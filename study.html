@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elis · Thử trình phát YouTube</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="study.css">
+  <script type="module" src="src/study.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Thử trình phát YouTube</h1>
+      <p>Mở video từ popup Elis, rồi nhập mốc tập và câu bạn muốn nghe lại.</p>
+    </header>
+    <div class="workspace">
+      <section class="card video-card" aria-label="Video YouTube">
+        <div id="player" class="player"><p>Mở popup Elis để nạp video</p></div>
+        <p id="player-status" role="status">Mở popup Elis để nạp video</p>
+        <div class="telemetry" aria-label="Thông tin đang phát">
+          <span>Video <output id="video-id">—</output></span>
+          <span>Vị trí <output id="position">—</output></span>
+          <span>Thời lượng <output id="duration">—</output></span>
+          <span>Trạng thái <output id="transport-state">—</output></span>
+        </div>
+        <div id="player-error-box" class="error-box" hidden>
+          <p id="player-error" class="error" role="alert"></p>
+          <div class="row">
+            <a id="open-original" class="button" target="_blank" rel="noopener" hidden>Mở bản gốc trên YouTube</a>
+            <button id="retry-privacy" type="button" hidden>Thử trình phát youtube-nocookie.com</button>
+          </div>
+        </div>
+        <div class="captions">
+          <div class="row">
+            <button id="hide-captions" type="button" disabled>Thử ẩn CC</button>
+            <label class="checkbox"><input id="mark-hardsubs" type="checkbox" disabled> Cảnh có chữ gắn sẵn trong hình</label>
+          </div>
+          <p id="captions-status" role="status">Nếu còn phụ đề gốc, hãy tắt CC trong trình phát trước khi nghe chép.</p>
+          <p id="hardsubs-warning" class="warning" role="status" hidden>Chữ gắn sẵn trong hình vẫn có thể làm lộ lời khi đã tắt CC. Chọn cảnh khác để nghe chép.</p>
+        </div>
+      </section>
+
+      <section class="card timing" aria-labelledby="timing-heading">
+        <h2 id="timing-heading">Mốc phát</h2>
+        <p id="time-hint">Nhập mốc tuyệt đối theo MM:SS hoặc HH:MM:SS. Có thể thêm .mmm.</p>
+        <fieldset>
+          <legend>Tập</legend>
+          <div class="time-fields">
+            <label for="episode-start">Đầu tập <input id="episode-start" value="00:40" aria-describedby="time-hint range-error"></label>
+            <label for="episode-end">Cuối tập <input id="episode-end" value="01:10" aria-describedby="time-hint range-error"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Câu</legend>
+          <div class="time-fields">
+            <label for="sentence-start">Đầu câu <input id="sentence-start" value="00:50" aria-describedby="time-hint range-error"></label>
+            <label for="sentence-end">Cuối câu <input id="sentence-end" value="00:55" aria-describedby="time-hint range-error"></label>
+          </div>
+        </fieldset>
+        <p id="range-error" class="error" role="alert" hidden></p>
+        <div class="row transport">
+          <button id="play-episode" class="primary" type="button" disabled>Phát tập</button>
+          <button id="play-sentence" type="button" disabled>Nghe lại câu</button>
+          <button id="toggle-play" type="button" disabled>Tạm dừng</button>
+        </div>
+        <dl id="measurements">
+          <dt>Mốc đích</dt><dd id="target-range">—</dd>
+          <dt>Bắt đầu sau tua</dt><dd id="actual-start">—</dd>
+          <dt>Tạm dừng</dt><dd id="actual-pause">—</dd>
+          <dt>Tiếp tục</dt><dd id="actual-resume">—</dd>
+          <dt>Khi gửi lệnh tự dừng</dt><dd id="stop-trigger">—</dd>
+          <dt>Tự dừng thực tế</dt><dd id="actual-stop">—</dd>
+          <dt>Chờ mở trình phát</dt><dd id="iframe-wait">—</dd>
+          <dt>Chờ phát sau lệnh tua</dt><dd id="start-wait">—</dd>
+        </dl>
+      </section>
+    </div>
+    <section class="card log" aria-labelledby="log-heading">
+      <div class="row log-heading">
+        <h2 id="log-heading">Nhật ký đo</h2>
+        <button id="copy-log" type="button">Sao chép JSON</button>
+      </div>
+      <p id="copy-status" role="status"></p>
+      <textarea id="log-output" readonly aria-labelledby="log-heading" rows="10" spellcheck="false">[]</textarea>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mở trang học Elis</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="src/popup.js"></script>
+</head>
+<body>
+  <main>
+    <form id="popup-form" class="card" novalidate>
+      <label for="video-input">Link hoặc ID video YouTube</label>
+      <input id="video-input" type="text" placeholder="https://youtu.be/…" autocomplete="off" spellcheck="false" aria-describedby="link-error" autofocus>
+      <p id="link-error" class="error" role="alert" hidden></p>
+      <button id="open-study" class="primary" type="submit">Mở trang học</button>
+    </form>
+  </main>
+</body>
+</html>

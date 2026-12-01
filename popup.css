@@ -1,0 +1,19 @@
+html, body {
+  width: 360px;
+  min-width: 360px;
+  overflow-x: hidden;
+}
+
+body {
+  padding: 12px;
+}
+
+#popup-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+#video-input { width: 100%; min-width: 0; }
+#link-error { font-size: .875rem; }
+#open-study { margin-top: 2px; width: 100%; }

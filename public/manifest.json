@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Elis — Thử trình phát YouTube",
+  "version": "0.1.0",
+  "description": "Nạp video YouTube, nghe lại câu và kiểm chứng điểm dừng trên trang học.",
+  "permissions": ["activeTab", "declarativeNetRequestWithHostAccess", "storage"],
+  "host_permissions": ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*"],
+  "background": {
+    "service_worker": "src/extension/action.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Mở trang học Elis",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com;"
+  }
+}
