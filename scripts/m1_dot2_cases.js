@@ -238,7 +238,7 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       equal([cueCard.hidden, byId('log-details').open, byId('hide-captions').classList.contains('primary')],
         [true, false, false]);
       equal(byId('copy-log').textContent, 'Sao chép log kỹ thuật');
-      equal(grant.textContent, 'Cấp quyền lấy phụ đề YouTube');
+      equal(grant.textContent, 'Lấy phụ đề');
       equal(fetchSubtitles.disabled, true);
       const disabledBackground = page.getComputedStyle(fetchSubtitles).backgroundColor;
       equal(disabledBackground, neutralBackground);

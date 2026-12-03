@@ -554,6 +554,7 @@ test('M1 Study: requests permission on click, preserves saved data on denial and
     const grant = doc.querySelector('#grant-youtube-subtitles');
     const error = doc.querySelector('#srt-error');
     await waitFor(doc, () => !grant.hidden && !grant.disabled && doc.querySelector('#player-embed').firstElementChild);
+    equal(grant.textContent, 'Lấy phụ đề');
     equal(/quyền/i.test(doc.querySelector('#srt-status').textContent), true);
     equal([error.hidden, transcript.permissions.length, transcript.injections.length], [true, 0, 0]);
     equal(doc.querySelector(MANUAL_SRT), null);
