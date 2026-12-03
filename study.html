@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Elis · Thử trình phát YouTube</title>
+  <title>Trang học Elis</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="study.css">
   <script type="module" src="src/study.js"></script>
@@ -11,19 +11,15 @@
 <body>
   <main>
     <header>
-      <h1>Thử trình phát YouTube</h1>
-      <p>Mở video từ popup Elis để xem.</p>
+      <h1>Trang học Elis</h1>
     </header>
     <div class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
-        <div id="player" class="player"><p>Mở popup Elis để nạp video</p></div>
-        <p id="player-status" role="status">Mở popup Elis để nạp video</p>
-        <div class="telemetry" aria-label="Thông tin đang phát">
-          <span>Video <output id="video-id">—</output></span>
-          <span>Vị trí <output id="position">—</output></span>
-          <span>Thời lượng <output id="duration">—</output></span>
-          <span>Trạng thái <output id="transport-state">—</output></span>
+        <div id="player" class="player">
+          <p id="empty-guide">Mở popup Elis để nạp video</p>
+          <div id="player-embed" hidden></div>
         </div>
+        <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <div id="player-error-box" class="error-box" hidden>
           <p id="player-error" class="error" role="alert"></p>
           <div class="row">
@@ -36,8 +32,63 @@
           <p id="captions-status" role="status"></p>
         </div>
       </section>
+      <div class="study-tools">
+        <section class="card tool-card" aria-labelledby="library-heading">
+          <h2 id="library-heading">Thư viện video</h2>
+          <p id="library-empty" class="secondary">Video nạp từ popup Elis sẽ xuất hiện ở đây.</p>
+          <ul id="video-library" class="choice-list" aria-label="Video đã lưu"></ul>
+          <form id="video-title-form" hidden>
+            <label for="video-title">Tên video đang mở</label>
+            <div class="title-row">
+              <input id="video-title" type="text">
+              <button type="submit">Lưu tên</button>
+            </div>
+          </form>
+          <p id="library-error" class="error" role="alert" hidden></p>
+        </section>
+        <div id="study-tools-for-video" class="study-tools" hidden>
+          <section class="card tool-card" aria-labelledby="srt-heading">
+            <h2 id="srt-heading"><label for="srt-file">Nạp phụ đề SRT tiếng Anh</label></h2>
+            <input id="srt-file" type="file" accept=".srt,text/plain" aria-describedby="srt-error" disabled>
+            <p id="srt-status" class="secondary" role="status"></p>
+            <p id="srt-error" class="error" role="alert" hidden></p>
+          </section>
+          <section class="card tool-card" aria-labelledby="episodes-heading">
+            <div class="row section-heading">
+              <h2 id="episodes-heading">Chọn tập</h2>
+              <button id="new-episode" type="button" disabled>Tạo tập mới</button>
+            </div>
+            <ul id="episode-list" class="choice-list" aria-label="Tập đã lưu"></ul>
+            <p id="episode-stale" class="warning" hidden></p>
+            <form id="episode-form">
+              <fieldset id="episode-fields" disabled>
+                <label for="episode-title">Tên tập</label>
+                <input id="episode-title" type="text" placeholder="Tập 1">
+                <label for="episode-start">Câu đầu</label>
+                <select id="episode-start" aria-describedby="episode-error"></select>
+                <label for="episode-end">Câu cuối</label>
+                <select id="episode-end" aria-describedby="episode-error"></select>
+                <div id="episode-preview" class="episode-preview" aria-live="polite" hidden></div>
+                <button id="save-episode" class="primary" type="submit">Lưu tập</button>
+              </fieldset>
+            </form>
+            <p id="episode-error" class="error" role="alert" hidden></p>
+          </section>
+        </div>
+      </div>
+      <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
+        <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>
+        <p id="cue-empty" class="secondary"></p>
+        <ol id="cue-list" class="cue-list"></ol>
+      </section>
     </div>
     <section class="card log" aria-labelledby="log-heading">
+      <div class="telemetry" aria-label="Thông tin đang phát">
+        <span>Video <output id="video-id">—</output></span>
+        <span>Vị trí <output id="position">—</output></span>
+        <span>Thời lượng <output id="duration">—</output></span>
+        <span>Trạng thái <output id="transport-state">—</output></span>
+      </div>
       <div class="row log-heading">
         <h2 id="log-heading">Nhật ký đo</h2>
         <button id="copy-log" type="button">Sao chép JSON</button>

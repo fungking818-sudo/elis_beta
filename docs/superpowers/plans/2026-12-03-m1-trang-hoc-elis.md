@@ -1,6 +1,6 @@
 # Elis M1 (M01) — Một tập học được
 
-Trạng thái ngày 03/12/2026 · Kế hoạch giao việc. Bản M0 hiện tại dùng tiêu đề “Thử trình phát YouTube”. Các mục dưới đây sẽ được triển khai khi giao M1.
+Trạng thái ngày 03/12/2026 · **Đã triển khai xong Đợt 1**, đang dừng ở **Điểm dừng 1** để nghiệm thu thực tế trên Chrome/Edge. Bản tóm tắt triển khai, kết quả review Sonnet 5.5 và kiểm thử xem tại [m1-dot-1-thu-vien-srt.md](../../m1-dot-1-thu-vien-srt.md).
 
 **Kết quả cần đạt.** Người học mở Elis, lưu một video, nạp SRT tiếng Anh, chọn một tập, sao chép prompt cho AI, dán JSON trả về và xem Vietsub đúng lời. Sau đó người học chuyển sang tự dịch, thấy Engsub và ô nhập ở sidebar, rồi đóng và mở lại vẫn còn nháp.
 

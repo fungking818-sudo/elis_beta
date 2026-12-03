@@ -1,4 +1,4 @@
-"""Package and validate the unpacked M0 Chrome extension using Python 3.12."""
+"""Package and validate the unpacked Elis extension using Python 3.12."""
 
 import json
 import re
@@ -96,6 +96,7 @@ def check_package(package):
     package = package.resolve()
     manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
     require(manifest.get("manifest_version") == 3, "Expected a Manifest V3 extension")
+    require(manifest.get("name") == "Elis", "Manifest name must be Elis")
     require(manifest.get("permissions") == ["activeTab", "declarativeNetRequestWithHostAccess", "storage"],
             "Manifest permissions must be exactly activeTab, declarativeNetRequestWithHostAccess and storage")
     require(manifest.get("host_permissions") == [
@@ -103,8 +104,8 @@ def check_package(package):
         "https://www.youtube-nocookie.com/embed/*",
     ], "Manifest host_permissions must be exactly the two YouTube /embed/* patterns")
     action = manifest.get("action")
-    require(isinstance(action, dict) and action.get("default_popup") == "popup.html",
-            "Manifest action.default_popup must be popup.html")
+    require(action == {"default_title": "Mở trang học Elis", "default_popup": "popup.html"},
+            "Manifest action must open popup.html with the Elis title")
     background = manifest.get("background", {})
     require(background.get("type") == "module" and background.get("service_worker") == WORKER,
             f"Expected the MV3 module service worker at {WORKER}")
@@ -188,6 +189,6 @@ if __name__ == "__main__":
     try:
         count = build()
     except (OSError, ValueError) as error:
-        print(f"M0 build failed: {error}", file=sys.stderr)
+        print(f"Elis build failed: {error}", file=sys.stderr)
         raise SystemExit(1)
     print(f"Built and validated {count} files in {DIST}")

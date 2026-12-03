@@ -1,6 +1,9 @@
 // @ts-check
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
+import { listVideos, renameVideo, saveEpisode, saveVideoSrt, selectEpisode, upsertVideo } from './storage/library.js';
+import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
+import { parseSrt } from './subtitles/srt.js';
 import { classifyPlayerError } from './video/errors.js';
 import { YouTubePlayer } from './video/player.js';
 import { formatTime } from './video/time.js';
@@ -20,7 +23,17 @@ const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
-const player = new YouTubePlayer(element('player'), onPlayerEvent);
+const playerEmbed = element('player-embed');
+const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
+const emptyGuide = element('empty-guide');
+const srtFile = /** @type {HTMLInputElement} */ (element('srt-file'));
+const videoTitle = /** @type {HTMLInputElement} */ (element('video-title'));
+const episodeTitle = /** @type {HTMLInputElement} */ (element('episode-title'));
+const episodeStart = /** @type {HTMLSelectElement} */ (element('episode-start'));
+const episodeEnd = /** @type {HTMLSelectElement} */ (element('episode-end'));
+const episodeFields = /** @type {HTMLFieldSetElement} */ (element('episode-fields'));
+const newEpisodeButton = /** @type {HTMLButtonElement} */ (element('new-episode'));
+const saveEpisodeButton = /** @type {HTMLButtonElement} */ (element('save-episode'));
 const stateLabels = new Map([
   [-1, 'Chưa phát'], [0, 'Hết video'], [1, 'Đang phát'], [2, 'Đã tạm dừng'], [3, 'Đang tải'], [5, 'Đã nạp'],
 ]);
@@ -35,6 +48,16 @@ let privacyEnhanced = false;
 let openedAt = 0;
 let reportedVideoId = '';
 let reportedAnotherVideo = false;
+/** @typedef {import('./storage/library.js').Video} Video */
+/** @typedef {import('./storage/library.js').Episode} Episode */
+/** @typedef {import('./subtitles/srt.js').Cue} Cue */
+/** @type {Video | null} */
+let savedVideo = null;
+/** @type {Video[]} */
+let libraryVideos = [];
+let editEpisodeId = '';
+let saving = false;
+let canReplayCue = false;
 /** @param {number | null} seconds */
 function toMilliseconds(seconds) {
   if (seconds === null) return null;
@@ -69,9 +92,249 @@ function record(event) {
 
 function renderTransport() {
   captionsButton.disabled = !player.ready;
+  const canReplay = player.ready && !reportedAnotherVideo;
+  if (canReplayCue !== canReplay) {
+    canReplayCue = canReplay;
+    for (const button of element('cue-list').querySelectorAll('button')) button.disabled = !canReplay;
+  }
   write('position', displayTime(toMilliseconds(player.currentTime)));
   write('duration', displayTime(toMilliseconds(player.duration)));
   write('transport-state', stateLabels.get(player.playerState ?? NaN) ?? '—');
+}
+
+/** @param {string} id @param {string} message */
+function showInlineError(id, message) {
+  const output = element(id);
+  output.textContent = message;
+  output.hidden = !message;
+  if (id === 'srt-error') {
+    if (message) srtFile.setAttribute('aria-invalid', 'true');
+    else srtFile.removeAttribute('aria-invalid');
+  }
+}
+
+/** @param {string} title @param {string} details @param {boolean} active */
+function choiceButton(title, details, active) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  if (active) button.setAttribute('aria-current', 'true');
+  const name = document.createElement('strong');
+  name.textContent = title;
+  const summary = document.createElement('span');
+  summary.className = 'secondary';
+  summary.textContent = details;
+  button.append(name, summary);
+  const item = document.createElement('li');
+  item.append(button);
+  return { item, button };
+}
+
+function renderLibrary() {
+  const list = element('video-library');
+  const focusedId = list.contains(document.activeElement)
+    ? /** @type {HTMLElement} */ (document.activeElement).dataset.videoId : undefined;
+  list.replaceChildren(...libraryVideos.map((video) => {
+    const details = [video.title !== video.videoId ? video.videoId : '',
+      `${video.srt?.cueCount ?? 0} câu · ${video.episodes.length} tập`].filter(Boolean).join(' · ');
+    const { item, button } = choiceButton(video.title, details, video.videoId === requestedVideoId);
+    button.dataset.videoId = video.videoId;
+    button.addEventListener('click', () => { void openVideo(video.videoId, 'library'); });
+    return item;
+  }));
+  if (focusedId) list.querySelector(`button[data-video-id="${focusedId}"]`)?.focus();
+  element('library-empty').hidden = libraryVideos.length > 0;
+}
+
+/** @param {Cue} cue */
+function cueTime(cue) {
+  return `${formatTime(cue.startMs)} → ${formatTime(cue.endMs)}`;
+}
+
+/** @param {Cue} cue */
+function cueText(cue) {
+  const text = document.createElement('p');
+  text.className = 'cue-text';
+  text.textContent = cue.text;
+  return text;
+}
+
+/** @param {string} label @param {Cue[]} cues */
+function previewBoundary(label, cues) {
+  const group = document.createElement('div');
+  const heading = document.createElement('h3');
+  heading.textContent = label;
+  const list = document.createElement('ul');
+  for (const cue of cues) {
+    const item = document.createElement('li');
+    const time = document.createElement('span');
+    time.className = 'secondary';
+    time.textContent = `${cue.id} · ${cueTime(cue)}`;
+    item.append(time, cueText(cue));
+    list.append(item);
+  }
+  group.append(heading, list);
+  return group;
+}
+
+function renderEpisodePreview() {
+  const preview = element('episode-preview');
+  const result = getBoundaryPreview(savedVideo?.srt, episodeStart.value, episodeEnd.value);
+  preview.hidden = !result.ok;
+  saveEpisodeButton.disabled = !result.ok;
+  for (const field of [episodeStart, episodeEnd]) {
+    if (!result.ok && savedVideo?.srt) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+  showInlineError('episode-error', result.ok || !savedVideo ? '' : result.message);
+  if (!result.ok) {
+    preview.replaceChildren();
+    return;
+  }
+  const summary = document.createElement('p');
+  summary.textContent = `${result.cueCount} câu · ${formatTime(result.startMs)} → ${formatTime(result.endMs)}`;
+  preview.replaceChildren(summary, previewBoundary('Đầu tập', result.startCues), previewBoundary('Cuối tập', result.endCues));
+}
+
+/** @param {Episode | undefined} episode */
+function editEpisode(episode) {
+  const cues = savedVideo?.srt?.cues ?? [];
+  const stale = episode && episode.srtVersion !== savedVideo?.srt?.version;
+  editEpisodeId = episode?.id ?? '';
+  const number = episode ? (savedVideo?.episodes.indexOf(episode) ?? 0) + 1 : (savedVideo?.episodes.length ?? 0) + 1;
+  episodeTitle.placeholder = `Tập ${number}`;
+  episodeTitle.value = episode?.title ?? '';
+  episodeStart.value = episode?.startCueId ?? cues[0]?.id ?? '';
+  episodeEnd.value = episode?.endCueId ?? cues.at(-1)?.id ?? '';
+  const warning = element('episode-stale');
+  warning.hidden = !stale;
+  warning.textContent = stale
+    ? `Mốc tập đã lưu là ${formatTime(episode.startMs)} → ${formatTime(episode.endMs)}. Chọn lại hai câu trong SRT mới và lưu tập.`
+    : '';
+  renderEpisodePreview();
+}
+
+/** @param {Episode | undefined} episode */
+function renderCueList(episode) {
+  const cues = getEpisodeCues(savedVideo?.srt, episode);
+  write('cue-empty', cues.length ? '' : episode ? 'Chọn và lưu lại phạm vi tập để xem các câu.' : 'Lưu một tập để xem các câu.');
+  const list = element('cue-list');
+  list.replaceChildren(...cues.map((cue) => {
+    const item = document.createElement('li');
+    item.dataset.cueId = cue.id;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const time = document.createElement('span');
+    time.className = 'secondary';
+    time.textContent = `${cue.id} · ${cueTime(cue)}`;
+    const replay = document.createElement('button');
+    replay.type = 'button';
+    replay.textContent = 'Nghe lại';
+    replay.setAttribute('aria-label', `Nghe lại câu ${cue.index} lúc ${formatTime(cue.startMs)}`);
+    replay.disabled = !canReplayCue;
+    replay.addEventListener('click', () => {
+      if (!reportedAnotherVideo && player.seekTo(cue.startMs / 1000)) player.play();
+    });
+    row.append(time, replay);
+    item.append(row, cueText(cue));
+    return item;
+  }));
+}
+
+function syncStudyControls() {
+  srtFile.disabled = !savedVideo || saving;
+  episodeFields.disabled = !savedVideo?.srt || saving;
+  newEpisodeButton.disabled = episodeFields.disabled;
+  videoTitle.disabled = saving;
+  /** @type {HTMLButtonElement} */ (element('video-title-form').querySelector('button')).disabled = saving;
+  for (const button of element('episode-list').querySelectorAll('button')) button.disabled = saving;
+}
+
+function renderSavedVideo() {
+  const srt = savedVideo?.srt;
+  write('srt-status', srt
+    ? `${srt.fileName} · v${srt.version} · ${srt.cueCount} câu · ${formatTime(srt.durationMs)}`
+    : savedVideo ? 'Chưa có phụ đề SRT.' : 'Đang đọc dữ liệu video…');
+  const options = (srt?.cues ?? []).map((cue) => new Option(
+    `${cue.id} · ${formatTime(cue.startMs)} · ${cue.text.replace(/\s+/g, ' ').trim().slice(0, 85)}`, cue.id,
+  ));
+  episodeStart.replaceChildren(...options);
+  episodeEnd.replaceChildren(...options.map((option) => option.cloneNode(true)));
+  const active = savedVideo?.episodes.find((episode) => episode.id === savedVideo?.activeEpisodeId);
+  element('episode-list').replaceChildren(...(savedVideo?.episodes ?? []).map((episode) => {
+    const details = episode.srtVersion === srt?.version
+      ? `${formatTime(episode.startMs)} → ${formatTime(episode.endMs)}` : 'Cần chọn lại phạm vi';
+    const { item, button } = choiceButton(episode.title, details, episode === active);
+    button.addEventListener('click', () => {
+      if (episode.id === savedVideo?.activeEpisodeId) editEpisode(episode);
+      else void updateStudyVideo('episode-error', (id) => selectEpisode(id, episode.id));
+    });
+    return item;
+  }));
+  editEpisode(active);
+  renderCueList(active);
+  syncStudyControls();
+}
+
+/** @param {number} request @param {string} [id] */
+async function loadLibrary(request, id) {
+  try {
+    let openError = '';
+    const video = id ? await upsertVideo(`https://www.youtube.com/watch?v=${id}`).catch((error) => {
+      openError = error instanceof Error ? error.message : 'Không thể lưu video. Hãy thử lại.';
+      return null;
+    }) : null;
+    if (request !== openRequest) return;
+    const videos = await listVideos();
+    if (request !== openRequest) return;
+    libraryVideos = videos;
+    savedVideo = video;
+    renderLibrary();
+    if (video) {
+      element('video-title-form').hidden = false;
+      videoTitle.value = video.title;
+      renderSavedVideo();
+    }
+    if (openError) {
+      write('srt-status', 'Chưa thể đọc dữ liệu đã lưu.');
+      showInlineError('library-error', openError);
+    }
+  } catch {
+    if (request !== openRequest) return;
+    if (id) write('srt-status', 'Chưa thể đọc dữ liệu đã lưu.');
+    showInlineError('library-error', 'Không thể tải thư viện video. Hãy mở lại video để thử lại.');
+  }
+}
+
+/**
+ * @param {string} errorId
+ * @param {(id: string, isCurrent: () => boolean) => Promise<Video | null>} writeVideo
+ */
+async function updateStudyVideo(errorId, writeVideo) {
+  if (!savedVideo || saving) return;
+  const request = openRequest;
+  const isCurrent = () => request === openRequest;
+  const id = savedVideo.videoId;
+  saving = true;
+  syncStudyControls();
+  showInlineError(errorId, '');
+  try {
+    const video = await writeVideo(id, isCurrent);
+    if (!isCurrent() || !video) return;
+    savedVideo = video;
+    const offset = libraryVideos.findIndex(({ videoId }) => videoId === id);
+    if (offset >= 0) libraryVideos[offset] = video;
+    renderLibrary();
+    if (errorId === 'library-error') videoTitle.value = video.title;
+    else renderSavedVideo();
+  } catch (error) {
+    if (isCurrent()) showInlineError(errorId, error instanceof Error ? error.message : 'Không thể lưu. Hãy thử lại.');
+    else console.error('Lỗi lưu thư viện sau khi đổi video:', error);
+  } finally {
+    if (isCurrent()) {
+      saving = false;
+      syncStudyControls();
+    }
+  }
 }
 
 /** @param {string} videoId */
@@ -80,6 +343,7 @@ function notifyStudyTabState(videoId) {
     void globalThis.chrome?.runtime?.sendMessage?.({
       type: 'elis:register-study-tab',
       videoId,
+      pageUrl: location.href,
       lastVisibleAt,
     })?.catch?.(() => {});
   } catch {
@@ -89,15 +353,16 @@ function notifyStudyTabState(videoId) {
 
 /** @param {string} id @param {string} source @param {boolean} [privacy] */
 export async function openVideo(id, source, privacy = false) {
+  if (source === 'library' && id === requestedVideoId && savedVideo && !privacy && !reportedAnotherVideo) return;
   const request = ++openRequest;
   player.destroy();
   requestedVideoId = id;
   launchSource = source;
   markIfVisible(false);
-  notifyStudyTabState(id);
   const nextUrl = new URL(location.href);
   nextUrl.search = new URLSearchParams({ v: id, source }).toString();
   history.replaceState(null, '', nextUrl);
+  notifyStudyTabState(id);
   privacyEnhanced = privacy;
   reportedVideoId = '';
   reportedAnotherVideo = false;
@@ -110,13 +375,27 @@ export async function openVideo(id, source, privacy = false) {
   write('video-id', id);
   renderTransport();
 
+  emptyGuide.hidden = true;
+  playerEmbed.hidden = false;
+  element('study-tools-for-video').hidden = false;
+  element('cue-card').hidden = false;
+  element('video-title-form').hidden = true;
+  srtFile.value = '';
+  savedVideo = null;
+  saving = false;
+  showInlineError('library-error', '');
+  showInlineError('srt-error', '');
+  renderLibrary();
+  renderSavedVideo();
+  const libraryReady = loadLibrary(request, id);
   const dnr = await ensureEmbedRefererRules();
-  if (request !== openRequest) return;
-
-  record({ type: 'dnr-status', status: dnr.status, ...(dnr.error ? { error: dnr.error } : {}) });
-  openedAt = performance.now();
-  player.open(id, { privacyEnhanced: privacy });
-  record({ type: 'open' });
+  if (request === openRequest) {
+    record({ type: 'dnr-status', status: dnr.status, ...(dnr.error ? { error: dnr.error } : {}) });
+    openedAt = performance.now();
+    player.open(id, { privacyEnhanced: privacy });
+    record({ type: 'open' });
+  }
+  await libraryReady;
 }
 
 /** @param {Extract<import('./video/player.js').PlayerEvent, {type: 'error'}>} event */
@@ -168,6 +447,41 @@ function validatePlaybackVideo(event) {
   }
 }
 
+element('video-title-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  void updateStudyVideo('library-error', (id) => renameVideo(id, videoTitle.value));
+});
+srtFile.addEventListener('change', () => {
+  const file = srtFile.files?.[0];
+  srtFile.value = '';
+  if (!file) return;
+  void updateStudyVideo('srt-error', async (id, isCurrent) => {
+    let bytes;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      throw new Error('Không thể đọc tệp SRT. Hãy chọn lại tệp.');
+    }
+    if (!isCurrent()) return null;
+    const parsed = parseSrt(bytes);
+    if (!parsed.ok) throw new Error(parsed.message);
+    return saveVideoSrt(id, parsed, { fileName: file.name });
+  });
+});
+newEpisodeButton.addEventListener('click', () => {
+  editEpisode(undefined);
+  episodeTitle.focus();
+});
+episodeStart.addEventListener('change', renderEpisodePreview);
+episodeEnd.addEventListener('change', renderEpisodePreview);
+element('episode-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const title = episodeTitle.value;
+  const startCueId = episodeStart.value;
+  const endCueId = episodeEnd.value;
+  const id = editEpisodeId || undefined;
+  void updateStudyVideo('episode-error', (videoId) => saveEpisode(videoId, { id, title, startCueId, endCueId }));
+});
 element('retry-privacy').addEventListener('click', () => {
   void openVideo(requestedVideoId, launchSource, true);
 });
@@ -224,10 +538,12 @@ if (launchId !== null && launchId.trim()) {
     void openVideo(video.videoId, source === 'icon' || source === 'popup' ? source : 'url');
   } else {
     notifyStudyTabState('');
+    void loadLibrary(openRequest);
     showStatus(playerStatus, `${EMPTY_STUDY_MESSAGE} (${video.message})`, 'warning');
     record({ type: 'invalid-link', message: video.message });
   }
 } else {
   notifyStudyTabState('');
+  void loadLibrary(openRequest);
   showStatus(playerStatus, EMPTY_STUDY_MESSAGE);
 }

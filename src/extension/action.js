@@ -25,11 +25,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (typeof tabId !== 'number' || typeof documentId !== 'string' || !url || !isStudyUrl(url)
     || (sender.frameId !== undefined && sender.frameId !== 0)) return;
   if (message?.type === 'elis:register-study-tab' && (message.videoId === '' || isVideoId(message.videoId))) {
+    // Chromium can keep the original document URL in sender.url after replaceState.
+    const pageUrl = message.pageUrl ?? url;
+    if (!isStudyUrl(pageUrl)) return;
+    const pageVideoId = new URL(pageUrl).searchParams.get('v');
+    if (message.videoId && message.videoId !== pageVideoId) return;
     void registerStudyTab(tabId, {
       videoId: message.videoId,
       lastVisibleAt: message.lastVisibleAt,
       documentId,
-    }, new URL(url).searchParams.get('v'));
+    }, pageVideoId);
   }
   if (message?.type === 'elis:unregister-study-tab') {
     void forgetStudyTab(tabId, documentId);

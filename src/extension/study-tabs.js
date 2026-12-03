@@ -3,12 +3,13 @@
 import { isVideoId, parseVideoInput } from '../video/url.js';
 import { ensureEmbedRefererRules } from './embed-referer.js';
 
-/** @typedef {{videoId: string, lastVisibleAt?: number, documentId?: string, pending?: boolean}} StudyState */
+/** @typedef {{videoId: string, lastVisibleAt?: number, documentId?: string, pending?: boolean, pendingAt?: number}} StudyState */
 /** @typedef {{ok: true} | {ok: false, message: string}} OpenResult */
 /** @typedef {{videoId: string, input: string, result: Promise<OpenResult>}} PendingOpen */
 /** @typedef {chrome.tabs.Tab & {pendingUrl?: string}} QueryTab */
 
-const STUDY_STATE_TIMEOUT_MS = 500;
+const STUDY_STATE_TIMEOUT_MS = 1000;
+const PENDING_TTL_MS = 15000;
 const STUDY_TABS_KEY = 'elis:studyTabs';
 
 /** @type {PendingOpen | undefined} */
@@ -31,7 +32,10 @@ function normalizeStudyState(state) {
     normalized.lastVisibleAt = state.lastVisibleAt;
   }
   if (typeof state.documentId === 'string') normalized.documentId = state.documentId;
-  if (state.pending === true) normalized.pending = true;
+  if (state.pending === true) {
+    normalized.pending = true;
+    if (Number.isFinite(state.pendingAt)) normalized.pendingAt = state.pendingAt;
+  }
   return normalized;
 }
 
@@ -81,13 +85,18 @@ function withStudyTabs(mutator) {
   return task;
 }
 
+/** @param {StudyState | undefined} entry */
+function isPending(entry, now = Date.now()) {
+  return Boolean(entry?.pending && (typeof entry.pendingAt !== 'number' || now - entry.pendingAt < PENDING_TTL_MS));
+}
+
 /** @param {number} tabId @param {StudyState} state @param {string | null} pageVideoId */
 export function registerStudyTab(tabId, state, pageVideoId) {
   if (typeof tabId !== 'number') return Promise.resolve();
   return withStudyTabs((registry) => {
     const current = registry[String(tabId)];
     // A previous study document can still send focus events while the next one loads.
-    if (current?.pending && (current.videoId !== pageVideoId || current.documentId === state.documentId)) return;
+    if (current && isPending(current) && (current.videoId !== pageVideoId || current.documentId === state.documentId)) return;
     registry[String(tabId)] = normalizeStudyState(state);
   }).catch(() => {});
 }
@@ -97,7 +106,7 @@ export function forgetStudyTab(tabId, documentId) {
   if (typeof tabId !== 'number') return Promise.resolve();
   return withStudyTabs((registry) => {
     const current = registry[String(tabId)];
-    if (documentId !== undefined && (current?.pending || current?.documentId !== documentId)) return;
+    if (documentId !== undefined && (isPending(current) || current?.documentId !== documentId)) return;
     delete registry[String(tabId)];
   }).catch(() => {});
 }
@@ -129,6 +138,8 @@ async function openStudyTab(videoId) {
 
   /** @type {Map<number, string>} */
   const contextUrls = new Map();
+  /** @type {Map<number, string>} */
+  const contextDocIds = new Map();
   /** @type {Set<number>} */
   const otherContextIds = new Set();
   if (typeof chrome.runtime?.getContexts === 'function') {
@@ -137,6 +148,7 @@ async function openStudyTab(videoId) {
       if (typeof ctx.tabId !== 'number' || ctx.tabId < 0 || (ctx.frameId !== undefined && ctx.frameId !== 0)) continue;
       if (ctx.documentUrl && isStudyUrl(ctx.documentUrl)) {
         contextUrls.set(ctx.tabId, ctx.documentUrl);
+        if (typeof ctx.documentId === 'string') contextDocIds.set(ctx.tabId, ctx.documentId);
         otherContextIds.delete(ctx.tabId);
       } else if (ctx.documentUrl && !contextUrls.has(ctx.tabId)) {
         otherContextIds.add(ctx.tabId);
@@ -177,7 +189,8 @@ async function openStudyTab(videoId) {
   const resolved = await Promise.all([...candidateIds].map(async (id) => {
     const tab = tabById.get(id);
     if (!tab) return null;
-    const candidateUrl = tab.pendingUrl || tab.url || contextUrls.get(id);
+    const tabUrl = tab.pendingUrl || tab.url;
+    const candidateUrl = tabUrl || contextUrls.get(id);
     const navigatedAway = otherContextIds.has(id)
       || (candidateUrl && !isStudyUrl(candidateUrl));
     if (navigatedAway) {
@@ -186,12 +199,21 @@ async function openStudyTab(videoId) {
     }
 
     const cached = registry[String(id)];
-    if (cached?.pending) return { id, tab, state: cached };
+    if (cached && isPending(cached)) return { id, tab, state: cached };
     const live = await readStudyState(id);
+    const expired = cached?.pending === true;
+    const contextDocId = contextDocIds.get(id);
+    // getContexts can still describe the URL from before in-page navigation.
+    const sameDoc = !expired && cached?.documentId && cached.documentId === contextDocId;
     const urlVideoId = candidateUrl ? new URL(candidateUrl).searchParams.get('v') : null;
-    const state = live || (candidateUrl
+    const useUrl = candidateUrl && (!sameDoc || tabUrl);
+    const fallback = useUrl || expired
       ? { ...cached, videoId: isVideoId(urlVideoId) ? urlVideoId : '' }
-      : cached);
+      : cached;
+    const observed = live ?? fallback;
+    const state = expired && observed
+      ? normalizeStudyState({ ...observed, documentId: contextDocId ?? observed.documentId ?? cached.documentId, pending: false })
+      : observed;
     return state ? { id, tab, state } : null;
   }));
 
@@ -213,14 +235,18 @@ async function openStudyTab(videoId) {
     const key = String(existing.id);
     if (existing.state.videoId === videoId) {
       await chrome.tabs.update(existing.id, { active: true });
-      await withStudyTabs((entries) => { entries[key] ??= existing.state; });
+      await withStudyTabs((entries) => {
+        const current = entries[key];
+        if (!current || (current.pending && !isPending(current) && !existing.state.pending)) entries[key] = existing.state;
+      });
       return;
     }
 
     await ensureEmbedRefererRules();
     const previous = await withStudyTabs((entries) => {
-      const state = entries[key] ?? existing.state;
-      entries[key] = { ...state, videoId, pending: true };
+      const current = entries[key];
+      const state = !current || (current.pending && !isPending(current)) ? existing.state : current;
+      entries[key] = { ...state, videoId, pending: true, pendingAt: Date.now() };
       return state;
     });
     try {

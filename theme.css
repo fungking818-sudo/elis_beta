@@ -35,7 +35,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body, h1, h2, p { margin: 0; }
+body, h1, h2, h3, p { margin: 0; }
 label, legend { font-weight: 600; }
 
 .card {
@@ -46,7 +46,7 @@ label, legend { font-weight: 600; }
   background: var(--background-secondary);
 }
 
-input, textarea, button, .button {
+input, textarea, select, button, .button {
   min-width: 0;
   border: 1px solid var(--control-border);
   border-radius: 6px;
@@ -54,7 +54,7 @@ input, textarea, button, .button {
   color: inherit;
 }
 
-input, textarea {
+input, textarea, select {
   padding: 8px 10px;
   background: var(--background-primary);
 }

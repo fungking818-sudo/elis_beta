@@ -31,7 +31,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function withFixturePage(path, callback, { scheme, width = 360 } = {}) {
+export async function withFixturePage(path, callback, { scheme, width = 360 } = {}) {
   const frame = document.createElement('iframe');
   frame.width = String(width);
   frame.height = '640';
@@ -697,6 +697,86 @@ test('Study tabs: reproduces complete stripped tab with failed/timed-out get-stu
 function studySender(id, videoId, documentId = `document-${id}`) {
   return { tab: { id }, frameId: 0, documentId, url: studyTab(id, videoId).url };
 }
+
+test('M1 Worker: validates the current study URL when Chromium reports the original sender URL', async () => {
+  await withWorker(async ({ api, session }) => {
+    let receive;
+    api.runtime.onInstalled = api.runtime.onStartup = { addListener() {} };
+    api.runtime.onMessage = { addListener: (listener) => { receive = listener; } };
+    await import('../src/extension/action.js?test=libraryUrl');
+    const sender = studySender(42, VIDEO_ID);
+    const report = (pageUrl) => receive({ type: 'elis:register-study-tab', videoId: OTHER_VIDEO_ID, pageUrl }, sender);
+    report(`https://example.invalid/study.html?v=${OTHER_VIDEO_ID}`);
+    report(`${STUDY_URL}?v=${VIDEO_ID}`);
+    await nextTask();
+    equal(session['elis:studyTabs']?.['42'], undefined);
+    report(`${STUDY_URL}?v=${OTHER_VIDEO_ID}&source=library`);
+    await nextTask();
+    equal(session['elis:studyTabs']['42']?.videoId, OTHER_VIDEO_ID);
+    equal(session['elis:studyTabs']['42']?.documentId, sender.documentId);
+    receive({ type: 'elis:register-study-tab', videoId: '', pageUrl: `${STUDY_URL}?v=${OTHER_VIDEO_ID}&source=library` }, sender);
+    await nextTask();
+    equal(session['elis:studyTabs']['42']?.videoId, '');
+  });
+});
+
+test('M1 Study tabs: trusts registered same-document video over stale context URL after live timeout', async () => {
+  const id = 42;
+  const documentId = 'library-document';
+  await withWorker(async ({ api, calls, open, session }) => {
+    api.runtime.getContexts = async () => [{ tabId: id, documentId, documentUrl: studyTab(id, VIDEO_ID).url }];
+    equal((await open(VIDEO_ID)).ok, true);
+    equal(calls.some(([type, tabId]) => type === 'state' && tabId === id), true);
+    sequence(calls.filter(([type]) => type === 'activate' || type === 'create'),
+      [['activate', id, { active: true, url: studyTab(id, VIDEO_ID).url }]]);
+    equal(typeof session['elis:studyTabs'][id].pendingAt, 'number');
+  }, {
+    initialTabs: [{ id, windowId: 1, status: 'complete' }],
+    initialStates: [[id, new Promise(() => {})]],
+    initialSessionTabs: { [id]: { videoId: OTHER_VIDEO_ID, documentId } },
+  });
+});
+
+test('M1 Study tabs: explicit tab URLs take precedence and contexts recover tabs without a registry', async () => {
+  const id = 42;
+  const documentId = 'context-document';
+  for (const options of [
+    { initialTabs: [studyTab(id, OTHER_VIDEO_ID)], initialSessionTabs: { [id]: { videoId: VIDEO_ID, documentId } } },
+    { initialTabs: [{ id, windowId: 1, status: 'complete' }] },
+  ]) {
+    const contextId = options.initialSessionTabs ? VIDEO_ID : OTHER_VIDEO_ID;
+    await withWorker(async ({ api, open, calls }) => {
+      api.runtime.getContexts = async () => [{ tabId: id, documentId, documentUrl: studyTab(id, contextId).url }];
+      equal((await open(OTHER_VIDEO_ID)).ok, true);
+      sequence(calls.filter(([type]) => type === 'activate' || type === 'create'), [['activate', id, { active: true }]]);
+    }, options);
+  }
+});
+
+test('M1 Study tabs: expired pending reads live state, clears pending and accepts the current document', async () => {
+  const expired = { videoId: OTHER_VIDEO_ID, documentId: 'expired-document', pending: true, pendingAt: Date.now() - 15001 };
+  const id = 42;
+  await withWorker(async ({ calls, open, session }) => {
+    equal((await open(VIDEO_ID)).ok, true);
+    equal(calls.some(([type, tabId]) => type === 'state' && tabId === id), true);
+    sequence(calls.filter(([type]) => type === 'activate' || type === 'create'), [['activate', id, { active: true }]]);
+    equal(session['elis:studyTabs'][id].videoId, VIDEO_ID);
+    equal(session['elis:studyTabs'][id].pendingAt, undefined);
+    equal(session['elis:studyTabs'][id].pending, undefined);
+  }, {
+    initialTabs: [studyTab(id, VIDEO_ID)],
+    initialStates: [[id, { videoId: VIDEO_ID, lastVisibleAt: 123 }]],
+    initialSessionTabs: { [id]: expired },
+  });
+  await withWorker(async ({ session }) => {
+    const { registerStudyTab, forgetStudyTab } = await import('../src/extension/study-tabs.js');
+    const state = { videoId: VIDEO_ID, documentId: expired.documentId };
+    await registerStudyTab(id, state, VIDEO_ID);
+    sequence(session['elis:studyTabs'][id], state);
+    await forgetStudyTab(43, expired.documentId);
+    equal(session['elis:studyTabs'][43], undefined);
+  }, { initialSessionTabs: { [id]: expired, 43: expired } });
+});
 
 test('Study tabs: prune the registry when the tab or its current study document leaves', async () => {
   await withWorker(async ({ api, calls, open, tabs, session }) => {
@@ -1390,23 +1470,24 @@ test('Study: proactively registers on open, visibility/focus, different-video, p
     await withFrame(async ({ receive }) => {
       void openVideo(VIDEO_ID, 'popup');
       equal(runtimeMessages.length, 1);
-      sequence(runtimeMessages[0], { type: 'elis:register-study-tab', videoId: VIDEO_ID, lastVisibleAt: 5000 });
+      const pageUrl = location.href;
+      sequence(runtimeMessages[0], { type: 'elis:register-study-tab', videoId: VIDEO_ID, pageUrl, lastVisibleAt: 5000 });
 
       time = 6000;
       document.dispatchEvent(new Event('visibilitychange'));
       equal(runtimeMessages.length, 2);
-      sequence(runtimeMessages[1], { type: 'elis:register-study-tab', videoId: VIDEO_ID, lastVisibleAt: 6000 });
+      sequence(runtimeMessages[1], { type: 'elis:register-study-tab', videoId: VIDEO_ID, pageUrl, lastVisibleAt: 6000 });
 
       time = 7000;
       window.dispatchEvent(new Event('focus'));
       equal(runtimeMessages.length, 3);
-      sequence(runtimeMessages[2], { type: 'elis:register-study-tab', videoId: VIDEO_ID, lastVisibleAt: 7000 });
+      sequence(runtimeMessages[2], { type: 'elis:register-study-tab', videoId: VIDEO_ID, pageUrl, lastVisibleAt: 7000 });
 
       await nextTask();
       receive({ event: 'onReady' });
       receive({ event: 'infoDelivery', info: { videoData: { video_id: OTHER_VIDEO_ID } } });
       equal(runtimeMessages.length, 4);
-      sequence(runtimeMessages[3], { type: 'elis:register-study-tab', videoId: '', lastVisibleAt: 7000 });
+      sequence(runtimeMessages[3], { type: 'elis:register-study-tab', videoId: '', pageUrl, lastVisibleAt: 7000 });
 
       const persistedHide = new Event('pagehide');
       Object.defineProperty(persistedHide, 'persisted', { value: true });

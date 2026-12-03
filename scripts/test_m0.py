@@ -1,4 +1,4 @@
-"""Run M0 unit cases against the actual ES modules in the installed Chrome.
+"""Run M0 and M1 Đợt 1 cases against the ES modules in Chromium.
 
 Python 3.12 starts a fixture-only loopback server. No Node or YouTube access
 is needed. Set M0_CHROME to an alternate chrome.exe if it is not in a standard
@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from html.parser import HTMLParser
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,21 +23,19 @@ from build import DIST, check_package, package_files
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_FILE = ROOT / "scripts/m0_cases.js"
+CASE_FILES = [ROOT / f"scripts/{name}_cases.js" for name in ("m0", "m1")]
 STUDY_ASSETS = re.compile(r"<script\b[^>]*>.*?</script>|<link\b[^>]*>", re.IGNORECASE | re.DOTALL)
-TEST_SCRIPTS = """<pre id="m0-results"></pre>
-<script src="/bootstrap.js"></script>
+TEST_SCRIPTS = """<script src="/bootstrap.js"></script>
 <script type="module" src="/run.js"></script>
 """
 BOOTSTRAP = """const tests = [];
-const output = document.querySelector("#m0-results");
+const submit = (report) => fetch("/results", {method: "POST", body: JSON.stringify(report)});
 const scheduleTask = window.setTimeout.bind(window);
 window.nextTask = (delay = 0) => new Promise((resolve) => scheduleTask(resolve, delay));
 window.chrome ??= {};
 window.chrome.runtime = {onMessage: {addListener(callback) { window.studyMessage = callback; }}};
-window.addEventListener("error", (event) => {
-    if (!output.textContent && event.message) output.textContent = JSON.stringify({error: event.message});
-});
+window.addEventListener("error", (event) => { if (event.message) void submit({error: event.message}); });
+window.addEventListener("unhandledrejection", (event) => { void submit({error: String(event.reason)}); });
 window.test = (name, callback) => { tests.push({name, callback}); };
 window.finishM0Tests = async () => {
     const cases = [];
@@ -49,10 +47,11 @@ window.finishM0Tests = async () => {
             cases.push({name, ok: false, error: String(error?.stack ?? error)});
         }
     }
-    output.textContent = JSON.stringify({cases});
+    await submit({cases});
 };
 """
 RUN_MODULE = """import "/scripts/m0_cases.js";
+import "/scripts/m1_cases.js";
 await window.finishM0Tests();
 """
 
@@ -95,9 +94,12 @@ def fixture_server():
     }
     for name in ("theme.css", "popup.css", "study.css"):
         resources["/" + name] = ("text/css", (ROOT / name).read_bytes())
-    for source in [CASE_FILE, *sorted((ROOT / "src").rglob("*.js"))]:
+    for source in [*CASE_FILES, *sorted((ROOT / "src").rglob("*.js"))]:
         path = "/" + source.relative_to(ROOT).as_posix()
         resources[path] = ("text/javascript", source.read_bytes())
+
+    received = threading.Event()
+    reports = []
 
     class FixtureHandler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -110,64 +112,64 @@ def fixture_server():
             self.send_header("Content-Type", mime_type + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'")
+                             "default-src 'none'; script-src 'self'; style-src 'self'; "
+                             "frame-src 'self'; connect-src 'self'")
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length", "0"))
+            if self.path != "/results" or not 0 < size <= 1024 * 1024:
+                self.send_error(400)
+                return
+            reports.append(self.rfile.read(size))
+            self.send_response(204)
+            self.end_headers()
+            received.set()
 
         def log_message(self, _format, *_args):
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler)
-
-
-class ResultsParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.in_results = False
-        self.parts = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "pre" and dict(attrs).get("id") == "m0-results":
-            self.in_results = True
-
-    def handle_endtag(self, tag):
-        if tag == "pre":
-            self.in_results = False
-
-    def handle_data(self, data):
-        if self.in_results:
-            self.parts.append(data)
+    return ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler), received, reports
 
 
 def run_cases():
     chrome = find_chrome()
-    with fixture_server() as server, tempfile.TemporaryDirectory(prefix="elis-m0-test-") as profile:
+    server, received, reports = fixture_server()
+    with server, tempfile.TemporaryDirectory(prefix="elis-test-") as profile:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            # Let asynchronous fixture cases complete before Chrome captures the DOM.
+            # IndexedDB uses real I/O. Wait for a report from the page before closing Chromium.
             args = [str(chrome), "--headless", "--no-first-run", "--disable-background-networking",
                     "--disable-extensions", "--disable-gpu", "--disable-software-rasterizer",
-                    "--in-process-gpu", "--no-proxy-server", f"--user-data-dir={profile}",
-                    "--virtual-time-budget=10000", "--dump-dom"]
+                    "--in-process-gpu", "--no-proxy-server", f"--user-data-dir={profile}"]
             if os.environ.get("M0_CHROME_NO_SANDBOX") == "1":
                 args.append("--no-sandbox")
             args.append(f"http://127.0.0.1:{server.server_port}/")
-            browser = subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+            with tempfile.TemporaryFile(mode="w+b") as stderr:
+                with subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=stderr) as browser:
+                    deadline = time.monotonic() + 30
+                    try:
+                        while not received.wait(0.1) and browser.poll() is None and time.monotonic() < deadline:
+                            pass
+                        if not received.is_set():
+                            stderr.seek(0)
+                            diagnostic = stderr.read().decode("utf-8", errors="replace").strip()
+                            reason = "timeout" if browser.returncode is None else f"exit {browser.returncode}"
+                            raise ValueError(f"Chromium did not report fixture results ({reason}).\n{diagnostic}")
+                    finally:
+                        if browser.poll() is None:
+                            browser.terminate()
         finally:
             server.shutdown()
             thread.join()
 
-    results = ResultsParser()
-    results.feed(browser.stdout)
-    results.close()
-    if browser.returncode or not results.parts:
-        raise ValueError(f"Chrome did not run the M0 fixture (exit {browser.returncode}).\n{browser.stderr.strip()}")
-    report = json.loads("".join(results.parts))
+    report = json.loads(reports[0])
     if report.get("error"):
-        raise ValueError(f"M0 fixture could not load: {report['error']}")
+        raise ValueError(f"M0/M1 fixture could not load: {report['error']}")
     if not report.get("cases"):
-        raise ValueError("M0 fixture registered no tests.")
+        raise ValueError("M0/M1 fixture registered no tests.")
     return report["cases"]
 
 
@@ -314,6 +316,8 @@ def run_build_cases():
             ), diagnostic="Extension CSP"))
         record("Build: requires popup.html as the manifest default popup", lambda: check_manifest_restriction(
             package, "action", (None, {}, {"default_popup": ""}, {"default_popup": "study.html"})))
+        record("M1 Build: requires Elis as the manifest name", lambda: check_manifest_restriction(
+            package, "name", ("", "Elis — Thử trình phát YouTube")))
         record("Build: requires both HTML pages and their packaged resources", lambda: check_packaged_pages(package))
         record("Build: requires a local theme.css stylesheet on both pages", lambda: check_page_stylesheets(package))
         record("Build: rejects video-form and video-input in study.html", lambda: check_study_form_removed(package))
@@ -325,7 +329,7 @@ def main():
     try:
         cases = run_build_cases() + run_cases()
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-        print(f"M0 unit tests could not run: {error}", file=sys.stderr)
+        print(f"M0/M1 tests could not run: {error}", file=sys.stderr)
         return 1
     for case in cases:
         result = "PASS" if case["ok"] else "FAIL"
