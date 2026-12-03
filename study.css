@@ -137,7 +137,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   gap: 6px;
 }
 .tool-form textarea, .prompt-details textarea { margin-top: 0; }
-.tool-form > button, #save-translation { justify-self: start; }
+.tool-form > button { justify-self: start; }
 #translation-preview { gap: 12px; }
 .missing-box {
   display: grid;
@@ -153,6 +153,20 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   margin: 4px 0 0;
   padding: 0;
 }
+.cue-list, #translation-preview-lines, #translation-missing-cues, #translation-conflicts {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+  padding-inline-end: 4px;
+}
+.cue-list { max-height: min(48vh, 420px); }
+#translation-preview-lines { max-height: min(36vh, 320px); }
+#translation-missing-cues, #translation-conflicts { max-height: min(36vh, 280px); }
+.cue-list:focus-visible, .translation-lines:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
 .translation-lines li {
   border: 1px solid var(--card-border);
   border-radius: 6px;
@@ -161,12 +175,17 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   padding: 8px;
 }
 .translation-lines p { white-space: pre-line; }
+.save-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
 .overwrite-label {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: 0;
 }
 .overwrite-label input { margin: 0; }
 

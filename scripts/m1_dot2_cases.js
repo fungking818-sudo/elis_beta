@@ -1028,6 +1028,103 @@ test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layo
     }
   }));
 
+test('M1 Đợt 2 study: bounds cue list and translation preview with fixed save actions across 64 cues', async () => {
+  const cueIds = Array.from({ length: 64 }, (_, index) => `cue-${index + 1}`);
+  const lastCueId = 'cue-64';
+  const original = cueIds.map((id) => line(id));
+  const revised = cueIds.map((id) => line(id, `Bản mới ${id} ${'ắ'.repeat(75)}`));
+
+  for (const width of [1366, 360]) {
+    const viewport = { width, height: 768 };
+    await withStudy(async ({ library, open }) => {
+      await library.upsertVideo(VIDEO);
+      await library.saveVideoSrt(VIDEO, parseSrt(makeSrt(cueIds.map((id) => `English line for ${id}.`))));
+      const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO, {
+        title: 'Tập 64 câu', startCueId: cueIds[0], endCueId: lastCueId,
+      });
+      const exported = await library.createTranslationExport(VIDEO, { episodeId });
+      const record = exported.translationExports.at(-1);
+      equal(record.parts.map(({ cueIds: ids }) => ids), [cueIds]);
+      const raw = (lines) => JSON.stringify(payload(record, 1, lines));
+
+      await open(async (page) => {
+        const { document: doc } = page;
+        const byId = (id) => doc.getElementById(id);
+        const cues = byId('cue-list');
+        const lines = byId('translation-preview-lines');
+        const missing = byId('translation-missing-cues');
+        const conflicts = byId('translation-conflicts');
+        const save = byId('save-translation');
+        const overwriteRow = byId('overwrite-confirm-row');
+        const confirm = byId('confirm-overwrite');
+        const focus = (node) => {
+          node.focus();
+          equal(doc.activeElement?.id, node.id);
+        };
+        const checkScrollable = (list, ids) => {
+          checkIds(list, ids);
+          equal([list.tabIndex, page.getComputedStyle(list).overflowY], [0, 'auto']);
+          expect(list.clientHeight > 0 && list.scrollHeight > list.clientHeight,
+            `#${list.id} does not have a bounded scroll area at ${width}px`);
+          expect(list.scrollWidth <= list.clientWidth, `#${list.id} overflows horizontally at ${width}px`);
+          list.scrollTop = list.scrollHeight;
+          const box = list.getBoundingClientRect();
+          const last = list.lastElementChild.getBoundingClientRect();
+          expect(list.scrollTop > 0 && last.top >= box.top && last.bottom <= box.bottom + 1,
+            `#${list.id} cannot scroll to ${ids.at(-1)} at ${width}px`);
+        };
+        const checkSaveActions = (actions) => {
+          for (const action of actions) {
+            for (const list of [cues, lines, missing, conflicts]) {
+              expect(!list.contains(action), `#${action.id} is inside #${list.id}`);
+            }
+            const box = action.getBoundingClientRect();
+            expect(box.height > 0 && box.top >= lines.getBoundingClientRect().bottom,
+              `#${action.id} is not visible below the preview at ${width}px`);
+          }
+        };
+
+        await waitFor(doc, () => !byId('validate-translation').disabled);
+        equal([page.innerWidth, page.innerHeight], [width, viewport.height]);
+        focus(cues);
+        checkScrollable(cues, cueIds);
+
+        validateInStudy(page, raw(original.slice(-1)));
+        equal([byId('translation-missing-box').hidden, overwriteRow.hidden, save.disabled], [false, true, false]);
+        checkScrollable(missing, cueIds.slice(0, -1));
+        checkSaveActions([save]);
+
+        validateInStudy(page, raw(original));
+        equal([byId('translation-missing-box').hidden, overwriteRow.hidden], [true, true]);
+        await saveInStudy(doc, lastCueId, original.at(-1).vi);
+
+        validateInStudy(page, raw(revised));
+        equal([byId('translation-conflict-box').hidden, overwriteRow.hidden, confirm.checked, save.disabled],
+          [false, false, false, true]);
+        focus(lines);
+        checkScrollable(lines, cueIds);
+        checkScrollable(conflicts, cueIds);
+        checkSaveActions([overwriteRow, save]);
+        expect(overwriteRow.getBoundingClientRect().bottom <= save.getBoundingClientRect().top,
+          'Overwrite confirmation must be above the save button');
+
+        focus(confirm);
+        confirm.click();
+        equal(save.disabled, false);
+        focus(save);
+        await saveInStudy(doc, lastCueId, revised.at(-1).vi);
+        equal([overwriteRow.hidden, confirm.checked], [true, false]);
+      }, viewport);
+
+      await open(async ({ document: doc }) => {
+        await waitFor(doc, () => doc.getElementById('step-translate-summary').textContent === 'Đã dịch 64/64 câu');
+        checkIds(doc.getElementById('cue-list'), cueIds);
+        equal(cueIds.map((id) => cueTranslation(doc, id)), revised.map(({ vi }) => vi));
+      }, viewport);
+    });
+  }
+});
+
 test('M1 Đợt 2 study: restores the missing prompt after leaving a partial preview', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const { episodeA, episodeB } = await loadTwoEpisodes(library);

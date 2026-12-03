@@ -358,6 +358,7 @@ function clearTranslationStatus(output) {
 function clearTranslationPreview() {
   translationInspection = null;
   confirmOverwrite.checked = false;
+  element('overwrite-confirm-row').hidden = true;
   element('translation-preview').hidden = true;
 }
 
@@ -453,6 +454,7 @@ function renderTranslationPreview(inspection, rawText) {
   element('translation-missing-box').hidden = !missingCues.length;
   element('translation-missing-cues').replaceChildren(...missingCues.map((cue) => translationRow(cue, [cue.text])));
   element('translation-conflict-box').hidden = !conflicts.length;
+  element('overwrite-confirm-row').hidden = !conflicts.length;
   element('translation-conflicts').replaceChildren(...conflicts.map((line) =>
     translationRow(line, [line.en, `Đã lưu: ${line.currentVi}`, `Bản mới: ${line.nextVi}`])));
   element('translation-preview-lines').replaceChildren(...previewLines.map((line) => translationRow(line, [line.en, line.vi])));

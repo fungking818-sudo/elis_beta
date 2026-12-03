@@ -31,10 +31,10 @@ function deferred() {
   return { promise, resolve };
 }
 
-export async function withFixturePage(path, callback, { scheme, width = 360 } = {}) {
+export async function withFixturePage(path, callback, { scheme, width = 360, height = 640 } = {}) {
   const frame = document.createElement('iframe');
   frame.width = String(width);
-  frame.height = '640';
+  frame.height = String(height);
   if (scheme) frame.style.colorScheme = scheme;
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
   frame.src = path;
@@ -84,75 +84,38 @@ function editPopupInput(popup, input, value) {
   input.dispatchEvent(new popup.Event('input', { bubbles: true }));
 }
 
-test('Popup: prefills the active YouTube URL for a different video', async () => {
-  const activeUrl = `https://www.youtube.com/watch?t=60&v=${VIDEO_ID}`;
-  const apis = popupApis({ activeUrl, storedInput: OTHER_VIDEO_ID });
-  await withPopup(apis, async ({ popup, input, button, form }) => {
-    await nextTask();
-    equal(input.value, activeUrl);
-    equal(input.readOnly, false);
-    equal(input.form, form);
-    equal(button.type, 'submit');
-    equal(button.textContent.trim(), 'Mở trang học');
-    equal(popup.document.querySelector('label[for="video-input"]').textContent.trim(), 'Link hoặc ID video YouTube');
-  });
+test('Popup: starts empty for the same video, a different video and non-video tabs', async () => {
+  const storedInput = `youtu.be/${VIDEO_ID}`;
+  const activeUrls = [
+    `https://www.youtube.com/watch?v=${VIDEO_ID}`,
+    `https://www.youtube.com/watch?t=60&v=${OTHER_VIDEO_ID}`,
+    `https://youtu.be/${OTHER_VIDEO_ID}`,
+    STUDY_URL,
+    'https://example.invalid/',
+    'https://www.youtube.com/feed/subscriptions',
+    undefined,
+  ];
+  for (const activeUrl of activeUrls) {
+    await withPopup(popupApis({ activeUrl, storedInput }), async ({ popup, input, button, form }) => {
+      await nextTask();
+      equal(input.value, '');
+      equal(input.readOnly, false);
+      equal(input.form, form);
+      equal(button.type, 'submit');
+      equal(button.textContent.trim(), 'Mở trang học');
+      equal(popup.document.querySelector('label[for="video-input"]').textContent.trim(), 'Link hoặc ID video YouTube');
+    });
+  }
 });
 
-test('Popup: reopens empty on the study page and other non-video tabs', async () => {
-  const storedInput = `youtu.be/${OTHER_VIDEO_ID}`;
-  for (const activeUrl of [STUDY_URL, 'https://example.invalid/', 'https://www.youtube.com/feed/subscriptions', undefined]) {
+test('Popup: starts empty on YouTube when saved input is absent or invalid', async () => {
+  const activeUrl = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
+  for (const storedInput of [undefined, 'https://example.invalid/video']) {
     await withPopup(popupApis({ activeUrl, storedInput }), async ({ input }) => {
       await nextTask();
       equal(input.value, '');
     });
   }
-});
-
-test('Popup: reopens empty on the same YouTube video even if the saved link uses another format', async () => {
-  const activeUrl = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
-  await withPopup(popupApis({ activeUrl, storedInput: `youtu.be/${VIDEO_ID}` }), async ({ input }) => {
-    await nextTask();
-    equal(input.value, '');
-  });
-});
-
-test('Popup: starts empty when saved input is absent or invalid', async () => {
-  for (const storedInput of [undefined, 'https://example.invalid/video']) {
-    await withPopup(popupApis({ storedInput }), async ({ input }) => {
-      await nextTask();
-      equal(input.value, '');
-    });
-  }
-});
-
-test('Popup: typing before the active tab query resolves preserves the edit', async () => {
-  const query = deferred();
-  const apis = popupApis();
-  apis.tabs.query = () => query.promise;
-  await withPopup(apis, async ({ popup, input }) => {
-    editPopupInput(popup, input, VIDEO_ID);
-    query.resolve([{ url: `https://youtu.be/${OTHER_VIDEO_ID}` }]);
-    await nextTask();
-    equal(input.value, VIDEO_ID);
-  });
-});
-
-test('Popup: typing before the storage read resolves preserves the edit', async () => {
-  const read = deferred();
-  const apis = popupApis({ activeUrl: `https://youtu.be/${OTHER_VIDEO_ID}` });
-  let started = false;
-  apis.storage.local.get = () => {
-    started = true;
-    return read.promise;
-  };
-  await withPopup(apis, async ({ popup, input }) => {
-    equal(started, true);
-    editPopupInput(popup, input, `youtu.be/${VIDEO_ID}`);
-    editPopupInput(popup, input, '');
-    read.resolve({ [STORED_INPUT]: VIDEO_ID });
-    await nextTask();
-    equal(input.value, '');
-  });
 });
 
 function studyTab(id, videoId, fields = {}) {
@@ -248,7 +211,7 @@ async function withWorker(callback, { storedInput, initialTabs = [], initialStat
   }
 }
 
-test('Popup: invalid input stays open, keeps stored input and focuses a Vietnamese alert', async () => {
+test('Popup: invalid input stays open, preserves both inputs and focuses the field with a Vietnamese alert', async () => {
   await withWorker(async ({ api, open, calls, stored }) => {
     const apis = popupApis();
     apis.storage = api.storage;
@@ -256,7 +219,7 @@ test('Popup: invalid input stays open, keeps stored input and focuses a Vietname
       equal(type, 'elis:open-study');
       return open(rawInput);
     } };
-    await withPopup(apis, async ({ popup, input, button, form, error, closed }) => {
+    await withPopup(apis, async ({ popup, input, button, error, closed }) => {
       for (const value of ['   ', 'https://example.invalid/video', 'ID-ngan']) {
         editPopupInput(popup, input, value);
         button.click();
@@ -265,6 +228,7 @@ test('Popup: invalid input stays open, keeps stored input and focuses a Vietname
         equal(error.getAttribute('role'), 'alert');
         equal(error.hidden, false);
         equal(error.textContent, !parsed.ok && parsed.message);
+        equal(input.value, value);
         equal(input.getAttribute('aria-invalid'), 'true');
         equal(popup.document.activeElement, input);
         equal(button.disabled, false);
@@ -272,21 +236,66 @@ test('Popup: invalid input stays open, keeps stored input and focuses a Vietname
         equal(stored(), OTHER_VIDEO_ID);
         equal(calls.length, 0);
       }
-
-      editPopupInput(popup, input, ` youtu.be/${VIDEO_ID} `);
-      // The form submit path also handles Enter via the browser's implicit submission.
-      form.requestSubmit();
-      await nextTask();
-      equal(error.hidden, true);
-      equal(input.getAttribute('aria-invalid') === 'true', false);
-      equal(stored(), `youtu.be/${VIDEO_ID}`);
-      equal(closed(), 1);
-      sequence(calls, [
-        ['query'], ['dnr'], ['create', `${STUDY_URL}?v=${VIDEO_ID}&source=popup`],
-        ['store', `youtu.be/${VIDEO_ID}`],
-      ]);
     });
   }, { storedInput: OTHER_VIDEO_ID });
+});
+
+test('Popup: submitting a pasted link through the Enter path opens the correct video in one study tab', async () => {
+  await withWorker(async ({ open, calls, tabs, stored }) => {
+    for (const videoId of [VIDEO_ID, OTHER_VIDEO_ID]) {
+      const rawInput = ` youtu.be/${videoId} `;
+      const apis = popupApis({ activeUrl: `https://www.youtube.com/watch?v=${videoId}`, storedInput: stored() });
+      apis.runtime = { sendMessage: (message) => {
+        sequence(message, { type: 'elis:open-study', rawInput });
+        return open(message.rawInput);
+      } };
+      await withPopup(apis, async ({ popup, input, form, error, closed }) => {
+        await nextTask();
+        equal(input.value, '');
+        editPopupInput(popup, input, rawInput);
+        input.focus();
+        // requestSubmit exercises the form submission the browser performs on Enter.
+        form.requestSubmit();
+        await nextTask();
+        equal(tabs.length, 1);
+        equal(tabs[0].url, `${STUDY_URL}?v=${videoId}&source=popup`);
+        equal(stored(), rawInput.trim());
+        equal(input.value, '');
+        equal(error.hidden, true);
+        equal(closed(), 1);
+      });
+    }
+    equal(calls.filter(([type]) => type === 'create').length, 1);
+  });
+});
+
+test('Popup: a rejected open keeps the link focused and allows a retry', async () => {
+  const apis = popupApis();
+  const rawInput = `youtu.be/${VIDEO_ID}`;
+  let attempts = 0;
+  apis.runtime = { sendMessage: async (message) => {
+    sequence(message, { type: 'elis:open-study', rawInput });
+    if (++attempts === 1) throw new Error('Message failed');
+    return { ok: true };
+  } };
+  await withPopup(apis, async ({ popup, input, button, form, error, closed }) => {
+    editPopupInput(popup, input, rawInput);
+    form.requestSubmit();
+    await nextTask();
+    equal(input.value, rawInput);
+    equal(popup.document.activeElement, input);
+    equal(input.getAttribute('aria-invalid'), 'true');
+    equal(error.hidden, false);
+    equal(button.disabled, false);
+    equal(closed(), 0);
+
+    form.requestSubmit();
+    await nextTask();
+    equal(input.value, '');
+    equal(error.hidden, true);
+    equal(input.hasAttribute('aria-invalid'), false);
+    equal(closed(), 1);
+  });
 });
 
 test('Popup: disables submit and ignores repeated submissions while opening', async () => {

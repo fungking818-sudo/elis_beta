@@ -125,22 +125,24 @@
                 <p id="translation-preview-summary" role="status"></p>
                 <div id="translation-missing-box" class="missing-box" hidden>
                   <h3>Câu còn thiếu</h3>
-                  <ul id="translation-missing-cues" class="translation-lines"></ul>
+                  <ul id="translation-missing-cues" class="translation-lines" tabindex="0" aria-label="Danh sách câu còn thiếu"></ul>
                   <button id="copy-preview-missing" type="button" hidden>Sao chép prompt bổ sung</button>
                 </div>
                 <div id="translation-conflict-box" hidden>
                   <h3>Đối chiếu bản dịch sẽ ghi đè</h3>
-                  <ul id="translation-conflicts" class="translation-lines"></ul>
-                  <label class="overwrite-label">
-                    <input id="confirm-overwrite" type="checkbox">
-                    <span>Xác nhận ghi đè bản dịch đã lưu</span>
-                  </label>
+                  <ul id="translation-conflicts" class="translation-lines" tabindex="0" aria-label="Danh sách câu sẽ ghi đè"></ul>
                 </div>
                 <div>
                   <h3>Xem trước bản dịch</h3>
-                  <ul id="translation-preview-lines" class="translation-lines"></ul>
+                  <ul id="translation-preview-lines" class="translation-lines" tabindex="0" aria-label="Danh sách câu xem trước bản dịch"></ul>
                 </div>
-                <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
+                <div id="translation-save-actions" class="save-actions">
+                  <label id="overwrite-confirm-row" class="overwrite-label" hidden>
+                    <input id="confirm-overwrite" type="checkbox">
+                    <span>Xác nhận ghi đè bản dịch đã lưu</span>
+                  </label>
+                  <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
+                </div>
               </div>
               <p id="translation-save-status" role="status" hidden></p>
             </div>
@@ -149,7 +151,7 @@
       </div>
       <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
         <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>
-        <ol id="cue-list" class="cue-list"></ol>
+        <ol id="cue-list" class="cue-list" tabindex="0" aria-labelledby="cues-heading"></ol>
       </section>
     </div>
     <details id="log-details" class="card log">
