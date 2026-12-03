@@ -198,6 +198,19 @@ Triển khai trên nền `2467f87`. Bước dịch có mục gập **Ghi chú ch
 
 **Kiểm chứng bản sửa.** Mã thay đổi ở `study.html`, `src/study.js`, `src/storage/library.js` và `src/translation/prompt.js`. Đã build 22 tệp vào `dist`. Bộ test tự động đạt **145/145 trên Chrome** và **145/145 trên Edge**, gồm ca lưu ghi chú, sao chép, đổi tập, đổi video và mở lại. Còn chờ dịch bằng AI thật trên các video mẫu và nhận xét Claude qua gói cục bộ `SONNET_REVIEW_M01_video_notes.md`.
 
+**Đối chiếu đầu vào và đầu ra thật trên `dd4dfbe`.** Prompt của video `bUGudiyGMl4` chứa 85 cue trong một phần. Trường tên video chỉ có ID, không có link hoặc hai khối ghi chú. Transcript chứa tên được gọi trong lời thoại và gợi quan hệ anh em ở cue 17. Các cue không có nhãn người nói của nguồn. JSON trả đủ 85 ID theo thứ tự, có “cậu” ở 41 cue, gán tên cho nhiều lượt chưa đối chiếu với clip và đổi giữa “tôi” với “tớ” trong cùng đoạn đối đáp quanh cue 48–53. Cue 12 và 76 có câu Anh khó hiểu từ nguồn. Bằng chứng xác nhận lỗi chất lượng lời dịch xuất hiện trước khi nhập JSON. Việc chọn xưng hô phù hợp và tách đúng lượt vẫn cần đối chiếu với âm thanh/hình ảnh hoặc ghi chú đã xác nhận. Lượt này chỉ chẩn đoán.
+
+#### Thử thay hướng dẫn dịch với JSON hiện tại
+
+- Review Claude đề xuất thử sửa prompt trước. Mã hiện tại đã có hướng dẫn dùng ngữ cảnh, lược đại từ và chỉ gắn tên có căn cứ. Bản B cần nói cụ thể hơn: tên được gọi trong lời thoại chưa xác nhận người đang nói. Câu hỏi nối tiếp như “What's yours?” là dấu hiệu cần xem xét, chưa đủ để chốt đổi lượt. Khi ranh giới rõ nhưng tên chưa rõ, dùng gạch đầu dòng trong cùng `vi`. Với nguồn đáng ngờ, giữ phần nghĩa hiểu được, không biến suy đoán thành lời thoại chắc chắn.
+- Chọn xưng hô nhất quán theo từng cặp nói–nghe và cho phép đổi khi cảnh có căn cứ. Đếm lỗi theo clip hoặc ghi chú đã xác nhận. Số lần dùng “cậu” chỉ là chỉ số quan sát.
+- So A từ `dd4dfbe` với B trên cùng model, cùng dữ liệu đầu vào và ghi chú, mỗi lượt chat mới. Thử trước một cảnh hoạt hình, một cảnh phim người đóng, một đoạn phỏng vấn hoặc bài giảng. Chấm tách lượt và tên, xưng hô, độ tự nhiên, giữ nghĩa và JSON nạp được. B cần giảm lỗi đã xác nhận, giữ độ tự nhiên và tránh tăng lỗi nghĩa. Giữ nguyên mã cue, mốc gốc và giới hạn 12.000 ký tự.
+- `inspectTranslationImport` hiện chỉ sử dụng `id` và `vi` của mỗi dòng. Thử cờ là một nhánh sau vì cần xác thực và hiển thị cờ trong bản xem trước. Chưa thay schema hoặc triển khai `flags`, `speaker`, `conf` trong lượt thử prompt.
+
+- Phân công lượt này: Anti khảo sát ngắn `buildTranslationPrompt` và các ca test hiện có, rồi gửi trong chat câu chữ B đề xuất, các ca cần chạy và dữ liệu còn thiếu. Codex tiếp nhận kế hoạch để triển khai và kiểm thử. Anti chưa cần sửa code, build, gọi thêm model hay tạo file.
+
+**Bản thử B ngày 04/12/2026.** Đã cập nhật `buildTranslationPrompt` và các assertion trong `scripts/m1_dot2_cases.js`. Ví dụ dùng dấu gạch và không gán tên. Với 85 cue của `bUGudiyGMl4`, bản A tái tạo khớp prompt gốc, dài 9.858 ký tự. Bản B dài 10.068 ký tự và giữ nguyên toàn bộ khối ID, mốc và lời thoại gốc. Build 22 tệp. Kiểm tra logic chọn lọc 10/10 và bộ test Chrome/Edge 145/145 mỗi trình duyệt. Gói thử A/B cục bộ nằm ở `SONNET_REVIEW_M01_prompt_B.md`. Chưa chấm chất lượng với AI thật. Còn thiếu clip hoặc bảng lượt nói đã xác nhận cho video hoạt hình, cùng đoạn SRT thật của phim người đóng và phỏng vấn hoặc bài giảng.
+
 ### Kiểm chứng đọc cảnh phim
 
 - Theo kết quả Gemini do người dùng gửi, lượt chỉ có transcript và lượt dán link YouTube đều dựa trên văn bản. Lượt đính kèm clip *The Joy* trả được chi tiết hình và tiếng ở khoảng 00:22–00:30. Kết quả nhận diện Anais nói với Richard, còn `them` chỉ Gumball và Darwin. Cách xưng **con** và gọi **hai anh ấy** phù hợp với cách hiểu cảnh đó. Đây là kết quả của một clip do người dùng thử.

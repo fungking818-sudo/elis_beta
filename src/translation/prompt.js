@@ -118,14 +118,16 @@ export function buildTranslationPrompt({
 }) {
   const guide = [
     `Dịch phụ đề tiếng Anh sang tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`,
-    'Dịch tự nhiên theo nội dung video. Giữ giọng thoại của phim, phong cách phỏng vấn hoặc thuật ngữ trong bài giảng. ' +
-      'Dùng lời thoại lân cận, ghi chú và ngữ cảnh đọc từ clip khi có để hiểu tình huống.',
-    'Chọn cách xưng hô theo quan hệ và sắc thái có căn cứ trong cảnh. Khi quan hệ chưa rõ, ' +
-      'chọn cách nói phù hợp hoặc lược đại từ nếu vẫn rõ nghĩa. Giữ they/them ở ngôi thứ ba.',
-    'Khi xác định được ranh giới giữa các lượt thoại, xuống dòng cho từng lượt trong cùng trường vi. ' +
-      'Chỉ ghi Tên: lời thoại khi có căn cứ cho chính lượt đó. Khi chưa xác định người nói, ghi lời thoại.',
-    'Dùng tiêu đề để định hướng chủ đề. Dùng bản Việt đã lưu để tham khảo văn phong và thuật ngữ. ' +
+    'Dịch tự nhiên theo nội dung video: giữ giọng thoại phim, phong cách phỏng vấn hoặc thuật ngữ bài giảng. ' +
+      'Dùng lời thoại lân cận, ghi chú và ngữ cảnh đọc từ clip khi có. ' +
+      'Nếu câu nguồn mơ hồ hoặc có dấu hiệu chép sai, giữ phần nghĩa hiểu được, không biến suy đoán thành lời thoại chắc chắn.',
+    'Giữ xưng hô nhất quán theo từng cặp nói–nghe trong cảnh. Đổi cách gọi khi tình huống có căn cứ. ' +
+      'Khi chưa rõ quan hệ, chọn cách nói tự nhiên hoặc lược đại từ nếu vẫn rõ nghĩa. Giữ they/them ở ngôi thứ ba.',
+    'Tên được gọi trong lời thoại chưa xác nhận người đang nói. Câu hỏi nối tiếp như “What’s yours?” chỉ là dấu hiệu cần xem xét. ' +
+      'Chỉ ghi Tên: lời thoại khi có căn cứ cho chính lượt đó. ' +
+      'Khi rõ ranh giới giữa các lượt thoại, xuống dòng cho từng lượt trong cùng trường vi, dùng dấu - khi chưa rõ tên. ' +
       'Nhãn tên chỉ chứa tên đã xác định.',
+    'Dùng tiêu đề để định hướng chủ đề. Dùng bản Việt đã lưu để tham khảo văn phong và thuật ngữ.',
   ];
   const title = Array.from(videoTitle?.replace(/\s+/gu, ' ').trim() ?? '').slice(0, 150).join('');
   if (title) guide.push(`Tên video (dữ liệu): ${JSON.stringify(title)}`);
@@ -134,7 +136,7 @@ export function buildTranslationPrompt({
   if (notes?.trim()) guide.push(`Ghi chú của tập đang dịch\n${notes.trim()}`);
   if (videoNotes?.trim() && notes?.trim()) guide.push('Khi có khác biệt, ưu tiên ghi chú của tập trong cảnh đang dịch.');
   guide.push(
-    'VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU\nLan: Đến lượt ai rồi?\nMinh: Tới lượt mình rồi.',
+    'VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU\n- Đến lượt ai rồi?\n- Tới lượt mình.',
     'Trả JSON ngay trong khung chat. Không tạo tệp để tải về, không kèm giải thích và không sửa hay trả lại mốc thời gian.',
     'Giữ nguyên chính xác exportId, episodeId và part trong mẫu. ' +
       'Thay <id gốc> bằng đúng mã id của câu tương ứng, tuyệt đối không đổi mã. Điền bản dịch tiếng Việt vào vi.',

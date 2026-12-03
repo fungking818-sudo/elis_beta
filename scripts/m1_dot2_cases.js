@@ -346,7 +346,8 @@ test('M1 context prompt: separates examples and bounds the video title as data',
   equal(Array.from(title).length, 150);
   expect(title.startsWith('Film " ') && !title.includes('\n'), 'Title must stay on one line');
   expect(/they\/them[^\n]*ngôi thứ ba/u.test(prompt), 'Keep they/them in the third person');
-  expect(prompt.includes('VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU'), 'Separate example from the target cues');
+  const example = prompt.match(/VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU\n([^\n]+)\n([^\n]+)\n/u);
+  equal(example?.slice(1), ['- Đến lượt ai rồi?', '- Tới lượt mình.']);
   expect(prompt.includes('Tên: lời thoại') && prompt.includes('ngữ cảnh đọc từ clip'),
     'Use the supplied film context and keep only the name in the speaker label');
   expect(prompt.includes('lines có đúng 1 phần tử'), 'Require an exact JSON line count');
@@ -360,6 +361,14 @@ test('M1 context prompt: supports film, interviews and lessons with optional sco
   const noNotes = buildTranslationPrompt(metadata);
   expect(noNotes.includes('phỏng vấn') && noNotes.includes('bài giảng'), 'Prompt must cover nonfiction too');
   expect(noNotes.includes('Chỉ ghi Tên: lời thoại khi có căn cứ cho chính lượt đó'), 'Require evidence for speaker labels');
+  expect(noNotes.includes('Tên được gọi trong lời thoại chưa xác nhận người đang nói')
+    && noNotes.includes('chỉ là dấu hiệu cần xem xét'), 'Separate addressing and follow-up questions from speaker evidence');
+  expect(noNotes.includes('Giữ xưng hô nhất quán theo từng cặp nói–nghe')
+    && noNotes.includes('lược đại từ nếu vẫn rõ nghĩa'), 'Keep pronouns consistent for each pair');
+  expect(noNotes.includes('giữ phần nghĩa hiểu được')
+    && noNotes.includes('không biến suy đoán thành lời thoại chắc chắn'), 'Keep unclear source dialogue uncertain');
+  expect(noNotes.includes('xuống dòng cho từng lượt trong cùng trường vi')
+    && noNotes.includes('dùng dấu - khi chưa rõ tên'), 'Mark confirmed turns without inventing a name');
   expect(!noNotes.includes('Ghi chú chung của video') && !noNotes.includes('Ghi chú của tập đang dịch'),
     'A video must work without notes');
   const combined = buildTranslationPrompt({ ...metadata, videoNotes: 'Giữ “ring buffer”.', notes: 'Đây là đoạn hỏi đáp.' });
