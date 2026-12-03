@@ -4,7 +4,7 @@ Trạng thái ngày 03/12/2026 · Đã triển khai [Đợt 1](../../m1-dot-1-th
 
 Áp dụng [quy tắc làm việc của Elis](../../../AGENTS.md) và ghi các quyết định riêng của M01 vào đúng mục trong file này.
 
-**Kết quả cần đạt.** Người học mở Elis, lưu một video, nạp SRT tiếng Anh, chọn một tập, sao chép prompt cho AI, dán JSON trả về và xem Vietsub đúng lời. Sau đó người học chuyển sang tự dịch, thấy Engsub và ô nhập ở sidebar, rồi đóng và mở lại vẫn còn nháp.
+**Kết quả cần đạt.** Người học mở Elis và nạp link YouTube. Elis thử lấy phụ đề tiếng Anh và lưu lời thoại với mốc gốc. Khi chưa lấy được, người học dán phụ đề có mốc thời gian. Sau đó người học chọn tập, sao chép prompt cho AI, dán JSON trả về và xem Vietsub đúng lời. Khi chuyển sang tự dịch, người học thấy Engsub và ô nhập ở sidebar, rồi đóng và mở lại vẫn còn nháp.
 
 **Nền triển khai.** Dùng extension Manifest V3, HTML/CSS và ES modules JavaScript hiện có. Tái sử dụng bộ phân tích link và trình phát M0. Dự kiến dùng IndexedDB để lưu video, tập, phiên bản SRT, bản dịch và nháp trên máy. Giữ quy trình build và test Python hiện có.
 
@@ -57,6 +57,24 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 - **Đối chiếu Perplexity trên 3 ảnh `b8de1a1` (`1366×768`):** Ba ảnh mới xác nhận màn hình chưa có SRT vừa gọn khung nhìn, màn hình đã chọn tập trước khi dán JSON hiện đúng một CTA xanh (`Sao chép prompt dịch`), còn khi mở xem trước thiếu câu cần cuộn `scrollY = 404px` để thấy đồng thời `Sao chép prompt bổ sung (1 câu)` và `Lưu phần hợp lệ (thiếu 1 câu)` (mất `332px` phía trên video). Nhận xét từ bản cũ về trùng nút bổ sung hoặc nhiều nút xanh đã hết hiệu lực. Chưa đổi bố cục, màu nút hay gập **Thư viện** trong Đợt 2; còn thiếu ảnh `b8de1a1` cho chế độ sáng, khung `360×768`, Bước 2–3 mở lúc khóa và bảng đối chiếu ghi đè.
 - **Nghiệm thu giao diện.** Ở 1366×768, zoom 100%, chụp các trạng thái trên cùng bản build: (A) video đã sẵn sàng và chưa có SRT với ô dán đã mở khóa nhìn thấy ngay; (B1) giao diện sáng ngay sau khi lưu tập để thấy dòng tóm tắt Bước 1–2; (B) tập đã kiểm tra JSON hợp lệ còn thiếu câu để thấy hộp câu thiếu, nút bổ sung và nút `Lưu phần hợp lệ (thiếu N câu)`. Ghi vị trí nút lưu và lúc nào phải cuộn. Thử cửa sổ hẹp để kiểm tra cuộn ngang. Thử thiếu câu, trùng mã, xác nhận ghi đè, chuyển focus khi gập bước, gập/mở khi đang nhập và mở lại sau khi lưu. Đối chiếu Chrome/Edge, ghi riêng test tự động và thao tác thật.
 
+## Bổ sung M01 trước Đợt 3 · Lấy phụ đề tiếng Anh từ YouTube
+
+**Trạng thái.** Đã chốt luồng sử dụng. Bản hiện tại nhận SRT dán hoặc chọn từ máy. Nguồn phụ đề tự động và cách lấy mốc gốc còn chờ kiểm chứng trên video thật.
+
+1. Người học nạp link YouTube từ popup Elis.
+2. Khi video chưa có phụ đề tiếng Anh đã lưu, Elis thử lấy phụ đề và báo đang tìm, đã lấy được hoặc lý do chưa lấy được.
+3. Khi lấy được, tự lưu lời thoại tiếng Anh cùng mốc đầu và cuối gốc theo thời gian tuyệt đối của video. Dùng lại dữ liệu đã lưu khi mở lại video.
+4. Khi chưa lấy được hoặc thiếu mốc cần thiết, mở đường dán phụ đề có mốc thời gian để người học tiếp tục. Giữ dữ liệu đã lưu nếu lần lấy gặp lỗi.
+5. Chọn tập, sao chép prompt sang AI, rồi dán JSON bản dịch về Elis để kiểm tra và lưu như Đợt 2.
+
+**Kiểm chứng nguồn trước khi giao code.** Neon kiểm tra khả năng lấy lời và mốc đầu/cuối từ video công khai có phụ đề Anh. YouTube có mục **Hiện bản chép lời** trên video có phụ đề. API chính thức `captions.download` yêu cầu quyền chỉnh sửa video. Ghi nguồn đã thử, loại phụ đề lấy được và giới hạn quan sát được. Chốt cách tích hợp dựa trên kết quả. [YouTube Help](https://support.google.com/youtube/answer/15930243?hl=en) · [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
+
+**Ca nghiệm thu trước khi sang Đợt 3.**
+
+- **Lấy được phụ đề.** Nạp một video thật có phụ đề Anh. Kiểm tra lời thoại và mốc đầu/cuối với nguồn, chọn vài câu để nghe lại. Mở lại video và xác nhận dùng đúng dữ liệu đã lưu.
+- **Chưa lấy được.** Thử video thiếu phụ đề Anh và lỗi lấy nguồn. Kiểm tra thông báo, ô dán vẫn dùng được và dữ liệu đã lưu được bảo toàn. Dán SRT Anh hợp lệ và kiểm tra chọn tập.
+- **Đi hết luồng.** Trên Edge, dùng video thật và phụ đề đã nạp để chọn tập, gửi prompt sang AI thật, dán JSON trả về, lưu và mở lại đúng tập. Gộp lượt này với nghiệm thu tay còn mở của Điểm dừng 2.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.
@@ -72,9 +90,9 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.
-- Khi còn việc sửa code, giao một job mới qua `codex exec` cho `gpt-6.2-sol`, reasoning high, với `$codex-62-sol`. Sol sửa code, build và chạy test logic liên quan. Neon kiểm tra thay đổi và phụ trách các ca Chrome/Edge của đợt. Nếu CLI bị chặn, lưu brief gọn trong `SOL_BRIEF.md`.
+- Áp dụng cách phân việc trong `AGENTS.md`. Khi cần Sol, dùng một job mới qua `codex exec` với `gpt-6.2-sol`, reasoning high và `$codex-62-sol`. Người triển khai chạy test logic liên quan. Neon kiểm tra thay đổi và phụ trách các ca Chrome/Edge của đợt. Nếu CLI bị chặn, lưu brief gọn trong `SOL_BRIEF.md`.
 - Khi có mục cần Sonnet 5.5 rà, chuẩn bị `SONNET_REVIEW.md` ngắn gồm tiêu chí, diff liên quan, kết quả test của bản đang review và câu hỏi. Người dùng tự copy qua Claude và dán phản hồi về. Yêu cầu trả lời ngắn trong chat. Neon đối chiếu phản hồi với mã trước khi giao vá.
-- Khi bàn giao, ghi một dòng mỗi job gồm việc đã làm, session mới hay resume, input, cached input, output và lý do nếu phải chạy lại. Nếu có số liệu, ghi rõ theo job hay tích lũy. Cached input nằm trong input. Khi dừng giữa chừng, ghi bước tiếp theo và bằng chứng còn thiếu trong `HANDOFF.md`.
+- Khi bàn giao, cập nhật mục của đợt và gửi `TOKEN_REPORT` theo `AGENTS.md`. Với job Sol, thêm mã job, session mới hay resume và ghi rõ usage theo job hay tích lũy. Khi dừng giữa chừng, ghi bước tiếp theo và bằng chứng còn thiếu trong `HANDOFF.md`.
 
 ## Prompt Đợt 1 đã dùng (lưu tham khảo)
 
