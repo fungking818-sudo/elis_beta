@@ -1,4 +1,4 @@
-"""Run M0 and M1 Đợt 1 cases against the ES modules in Chromium.
+"""Run M0 and M1 cases against the ES modules in Chromium.
 
 Python 3.12 starts a fixture-only loopback server. No Node or YouTube access
 is needed. Set M0_CHROME to an alternate chrome.exe if it is not in a standard
@@ -23,7 +23,7 @@ from build import DIST, check_package, package_files
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_FILES = [ROOT / f"scripts/{name}_cases.js" for name in ("m0", "m1")]
+CASE_FILES = [ROOT / f"scripts/{name}_cases.js" for name in ("m0", "m1", "m1_dot2")]
 STUDY_ASSETS = re.compile(r"<script\b[^>]*>.*?</script>|<link\b[^>]*>", re.IGNORECASE | re.DOTALL)
 TEST_SCRIPTS = """<script src="/bootstrap.js"></script>
 <script type="module" src="/run.js"></script>
@@ -52,6 +52,7 @@ window.finishM0Tests = async () => {
 """
 RUN_MODULE = """import "/scripts/m0_cases.js";
 import "/scripts/m1_cases.js";
+import "/scripts/m1_dot2_cases.js";
 await window.finishM0Tests();
 """
 

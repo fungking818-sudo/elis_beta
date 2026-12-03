@@ -50,6 +50,11 @@
           <section class="card tool-card" aria-labelledby="srt-heading">
             <h2 id="srt-heading"><label for="srt-file">Nạp phụ đề SRT tiếng Anh</label></h2>
             <input id="srt-file" type="file" accept=".srt,text/plain" aria-describedby="srt-error" disabled>
+            <form id="srt-paste-form" class="tool-form">
+              <label for="srt-paste">Hoặc dán nội dung SRT có mốc thời gian</label>
+              <textarea id="srt-paste" rows="4" spellcheck="false" aria-describedby="srt-error" disabled></textarea>
+              <button id="save-pasted-srt" type="submit" disabled>Lưu SRT đã dán</button>
+            </form>
             <p id="srt-status" class="secondary" role="status"></p>
             <p id="srt-error" class="error" role="alert" hidden></p>
           </section>
@@ -73,6 +78,55 @@
               </fieldset>
             </form>
             <p id="episode-error" class="error" role="alert" hidden></p>
+          </section>
+          <section id="translation-card" class="card tool-card" aria-labelledby="translation-heading">
+            <h2 id="translation-heading">Dịch tập với AI</h2>
+            <p id="translation-summary" class="secondary" role="status"></p>
+            <div class="tool-form">
+              <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh</label>
+              <textarea id="translation-notes" rows="2" disabled></textarea>
+              <div class="row">
+                <button id="copy-translation-prompt" type="button" disabled>Sao chép prompt dịch tập</button>
+                <button id="copy-missing-prompt" type="button" disabled hidden>Sao chép prompt bổ sung</button>
+              </div>
+            </div>
+            <div id="translation-parts" class="row" aria-label="Các phần prompt" hidden></div>
+            <p id="translation-prompt-status" role="status" hidden></p>
+            <div id="translation-prompt-box" class="tool-form" hidden>
+              <label for="translation-prompt-preview">Prompt để dán vào AI</label>
+              <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>
+            </div>
+            <form id="translation-import-form" class="tool-form">
+              <label for="translation-json-input">Dán JSON bản dịch từ AI</label>
+              <textarea id="translation-json-input" rows="5" spellcheck="false" aria-describedby="translation-error" disabled></textarea>
+              <button id="validate-translation" type="submit" disabled>Kiểm tra</button>
+            </form>
+            <p id="translation-error" class="error" role="alert" hidden></p>
+            <div id="translation-sample-box" class="tool-form" hidden>
+              <label for="translation-sample-json">JSON mẫu</label>
+              <textarea id="translation-sample-json" rows="6" spellcheck="false" readonly></textarea>
+            </div>
+            <div id="translation-preview" hidden>
+              <p id="translation-preview-summary" role="status"></p>
+              <div id="translation-missing-box" hidden>
+                <h3>Câu còn thiếu</h3>
+                <ul id="translation-missing-cues" class="translation-lines"></ul>
+              </div>
+              <div id="translation-conflict-box" hidden>
+                <h3>Đối chiếu bản dịch sẽ ghi đè</h3>
+                <ul id="translation-conflicts" class="translation-lines"></ul>
+                <label class="overwrite-label">
+                  <input id="confirm-overwrite" type="checkbox">
+                  <span>Xác nhận ghi đè bản dịch đã lưu</span>
+                </label>
+              </div>
+              <div>
+                <h3>Xem trước bản dịch</h3>
+                <ul id="translation-preview-lines" class="translation-lines"></ul>
+              </div>
+              <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
+            </div>
+            <p id="translation-save-status" role="status" hidden></p>
           </section>
         </div>
       </div>
