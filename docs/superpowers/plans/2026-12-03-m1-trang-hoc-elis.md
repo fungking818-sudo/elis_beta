@@ -1,6 +1,6 @@
 # Elis M1 (M01) — Một tập học được
 
-Trạng thái ngày 03/12/2026 · Đã hoàn tất [Đợt 1](../../m1-dot-1-thu-vien-srt.md), [Đợt 2](../../m1-dot-2-prompt-json.md), [bổ sung tự nạp Bản chép lời YouTube](../../m1-dot-2-prompt-json.md) (`05b1a28`/`694cd15`) và đang hoàn tất **Bản vá trước Đợt 3 · Ô link popup và khung cuộn** (nền `6642132`): Sol (`task-1973`, `0` agent con) + Neon (`study.css` nâng chiều cao `#translation-missing-cues, #translation-conflicts` lên `min(36vh, 280px)`) đã build `dist/` (`22` tệp), chạy đạt **`134/134`** trên Chrome & Edge, xác minh thực tế 64 câu + popup rỗng trên Chrome `dist/` và chụp 2 ảnh (`ui_shot_scroll_desktop.png`, `ui_shot_scroll_narrow.png`). **Trạng thái review Claude: Chờ review** (`SONNET_REVIEW.md`) trước khi chốt và mở **Đợt 3**.
+Trạng thái ngày 03/12/2026 · Đã hoàn tất [Đợt 1](../../m1-dot-1-thu-vien-srt.md), [Đợt 2](../../m1-dot-2-prompt-json.md), [bổ sung tự nạp Bản chép lời YouTube](../../m1-dot-2-prompt-json.md) (`05b1a28`/`694cd15`) và **Bản vá trước Đợt 3 · Ô link popup và khung cuộn** (`32c93d7`). Bản vá đạt **`134/134`** trên Chrome và Edge. Claude chốt bản vá với **0 lỗi chặn**. Trước **Đợt 3** còn ca nghiệm thu tay dùng video thật và JSON từ AI thật trên Edge.
 
 Áp dụng [quy tắc làm việc của Elis](../../../AGENTS.md) và ghi các quyết định riêng của M01 vào đúng mục trong file này.
 
@@ -126,7 +126,7 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
   - Sol (`task-1973`, `01a23c56-98e7-7ec0-8fcf-5b6a37b2d15d`, session mới, `0` agent con, `23` tool calls; `730,240` input gồm `675,584` cached / `54,656` không cache, `11,769` output) sửa `src/popup.js`, `src/study.js`, `study.html`, `study.css`, `scripts/m0_cases.js` và `scripts/m1_dot2_cases.js`.
   - Neon sửa thêm `study.css` nâng `#translation-missing-cues, #translation-conflicts` từ `min(26vh, 220px)` lên `min(36vh, 280px)` để ca xung đột 64 câu ở `360px` hiển thị trọn vẹn thẻ cuối khi cuộn đáy; đóng gói `dist/` (`22` tệp, `icacls` Exit `0`) và chạy đạt **`134 passed, 0 failed`** trên cả **Chrome `158.0.8127.91`** và **Edge `158.0.4370.45`** (`m1_dot2_ui_unit_test.log`).
   - **Chrome thật trên `C:\Elis_Beta\dist` (`0` lỗi console):** Popup trống ở mọi trạng thái (ban đầu trên A, sau chuyển A → B, trên `study.html`), gửi sai giữ link để sửa, dán B + Enter mở đúng 1 tab học; danh sách 64 câu & xem trước 63 câu xung đột/thiếu `cue-64` cuộn độc lập trên `1366×768` (`ui_shot_scroll_desktop.png`) và `360×768` (`ui_shot_scroll_narrow.png`), `#overwrite-confirm-row` và `#save-translation` nằm ngoài khung cuộn, tích ghi đè → lưu → tải lại giữ đủ dữ liệu.
-- **Trạng thái review Claude:** **Chờ review** (`C:\Elis_Beta\SONNET_REVIEW.md` kèm 2 ảnh `C:\Elis_Beta\ui_shot_scroll_desktop.png` và `C:\Elis_Beta\ui_shot_scroll_narrow.png`; chưa có phản hồi Claude). Phần còn thiếu trước Đợt 3: phản hồi Claude cho gói này và ca tay Điểm dừng 2 trên Edge (`Sao chép prompt dịch → Claude / AI thật → dán JSON → lưu → mở lại`).
+- **Trạng thái review Claude.** Sonnet 5.5 chốt `32c93d7` với **0 lỗi chặn**. Phần đánh giá cửa sổ hẹp dựa trên CSS và kết quả test. Các góp ý nhẹ đã ghi trong [bàn giao Đợt 2](../../m1-dot-2-prompt-json.md). Điểm dừng 2 còn ca tay trên Edge `Sao chép prompt dịch → Claude / AI thật → dán JSON → lưu → mở lại`.
 
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
