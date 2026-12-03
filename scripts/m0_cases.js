@@ -1034,10 +1034,14 @@ function checkTheme(page, scheme, hex) {
   equal(page.matchMedia('(prefers-color-scheme: dark)').matches, scheme === 'dark');
   sequence(THEME_TOKENS.map((token) => root.getPropertyValue(`--${token}`).trim().toUpperCase()), hex);
 
-  const button = page.getComputedStyle(document.querySelector('button.primary'));
+  const primaryButton = document.querySelector('button.primary');
+  const wasDisabled = primaryButton.disabled;
+  primaryButton.disabled = false;
+  const button = page.getComputedStyle(primaryButton);
   equal(button.backgroundColor, rgb(hex[4]));
   equal(button.color, rgb(hex[5]));
   checkContrast(button.color, button.backgroundColor);
+  primaryButton.disabled = wasDisabled;
 
   const input = document.getElementById('video-input') ?? document.getElementById('log-output');
   const detailsPanel = input.closest('details');

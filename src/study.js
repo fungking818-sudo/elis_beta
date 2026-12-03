@@ -534,8 +534,12 @@ function syncStudyControls() {
   savePastedSrt.disabled = srtFile.disabled || !srtPaste.value.length;
   episodeFields.disabled = !savedVideo?.srt || saving;
   newEpisodeButton.disabled = episodeFields.disabled;
-  element('step-episode-locked').hidden = Boolean(savedVideo?.srt);
-  element('step-translate-locked').hidden = translationCues.length > 0;
+  const hasSrt = Boolean(savedVideo?.srt);
+  element('step-episode-locked').hidden = hasSrt;
+  element('step-episode-body').hidden = !hasSrt;
+  const canTranslate = translationCues.length > 0;
+  element('step-translate-locked').hidden = canTranslate;
+  element('step-translate-body').hidden = !canTranslate;
   videoTitle.disabled = saving;
   /** @type {HTMLButtonElement} */ (element('video-title-form').querySelector('button')).disabled = saving;
   for (const button of element('episode-list').querySelectorAll('button')) button.disabled = saving;

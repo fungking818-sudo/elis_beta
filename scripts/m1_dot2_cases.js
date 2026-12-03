@@ -212,7 +212,16 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       const saveSrt = byId('save-pasted-srt');
       const saveEpisode = byId('save-episode');
       const episodeLocked = byId('step-episode-locked');
+      const episodeBody = byId('step-episode-body');
       const translateLocked = byId('step-translate-locked');
+      const translateBody = byId('step-translate-body');
+      const themeColors = doc.createElement('span');
+      themeColors.hidden = true;
+      themeColors.style.color = 'var(--background-primary)';
+      themeColors.style.backgroundColor = 'var(--action-primary)';
+      doc.body.append(themeColors);
+      const { color: neutralBackground, backgroundColor: activeBackground } = page.getComputedStyle(themeColors);
+      themeColors.remove();
       await waitFor(doc, () => !byId('srt-paste').disabled);
       equal(openSteps(), [true, false, false]);
       equal(summaries(), ['Chưa nạp', 'Cần lưu phụ đề trước', 'Cần lưu phụ đề và chọn tập trước']);
@@ -220,15 +229,23 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
         [true, false, false]);
       equal(byId('copy-log').textContent, 'Sao chép log kỹ thuật');
       equal(saveSrt.textContent, 'Lưu phụ đề');
+      equal(saveSrt.disabled, true);
+      const disabledBackground = page.getComputedStyle(saveSrt).backgroundColor;
+      equal(disabledBackground, neutralBackground);
+      expect(disabledBackground !== activeBackground, 'The disabled SRT save button must use a neutral background');
 
       steps[1].open = true;
       steps[2].open = true;
+      equal([episodeLocked.hidden, translateLocked.hidden], [false, false]);
+      equal([episodeBody.hidden, translateBody.hidden], [true, true]);
       expect(episodeLocked.getClientRects().length > 0, 'The locked episode step must show its instructions');
       expect(translateLocked.getClientRects().length > 0, 'The locked translation step must show its instructions');
       steps[1].open = false;
       steps[2].open = false;
 
       setText(page, 'srt-paste', SRT);
+      equal(saveSrt.disabled, false);
+      equal(page.getComputedStyle(saveSrt).backgroundColor, activeBackground);
       saveSrt.focus();
       expect(doc.activeElement === saveSrt, 'The SRT save button must have focus before saving');
       saveSrt.click();
@@ -237,6 +254,7 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       equal(summaries(), ['5 câu · v1', 'Chưa chọn tập', 'Cần chọn tập trước']);
       expect(doc.activeElement === steps[1].querySelector('summary'), 'Saving SRT must focus the episode summary');
       equal([episodeLocked.hidden, translateLocked.hidden], [true, false]);
+      equal([episodeBody.hidden, translateBody.hidden], [false, true]);
       equal(cueCard.hidden, true);
 
       setText(page, 'episode-title', 'Hội thoại buổi sáng');
@@ -249,6 +267,7 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       equal(summaries(), ['5 câu · v1', 'Hội thoại buổi sáng · 5 câu', 'Đã dịch 0/5 câu']);
       expect(doc.activeElement === steps[2].querySelector('summary'), 'Saving an episode must focus the translation summary');
       equal(translateLocked.hidden, true);
+      equal(translateBody.hidden, false);
       equal(cueCard.hidden, false);
       equal(cueCard.querySelectorAll('.cue-text').length, 5);
       equal(copy.textContent, 'Sao chép prompt dịch');

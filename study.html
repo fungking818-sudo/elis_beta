@@ -74,22 +74,24 @@
           </summary>
           <div class="step-content">
             <p id="step-episode-locked" class="secondary">Hãy lưu phụ đề ở Bước 1 trước khi chọn tập.</p>
-            <button id="new-episode" type="button" disabled>Tạo tập mới</button>
-            <ul id="episode-list" class="choice-list" aria-label="Tập đã lưu"></ul>
-            <p id="episode-stale" class="warning" hidden></p>
-            <form id="episode-form">
-              <fieldset id="episode-fields" disabled>
-                <label for="episode-title">Tên tập</label>
-                <input id="episode-title" type="text" placeholder="Tập 1">
-                <label for="episode-start">Câu đầu</label>
-                <select id="episode-start" aria-describedby="episode-error"></select>
-                <label for="episode-end">Câu cuối</label>
-                <select id="episode-end" aria-describedby="episode-error"></select>
-                <div id="episode-preview" class="episode-preview" aria-live="polite" hidden></div>
-                <button id="save-episode" class="primary" type="submit">Lưu tập</button>
-              </fieldset>
-            </form>
-            <p id="episode-error" class="error" role="alert" hidden></p>
+            <div id="step-episode-body" class="step-body" hidden>
+              <button id="new-episode" type="button" disabled>Tạo tập mới</button>
+              <ul id="episode-list" class="choice-list" aria-label="Tập đã lưu"></ul>
+              <p id="episode-stale" class="warning" hidden></p>
+              <form id="episode-form">
+                <fieldset id="episode-fields" disabled>
+                  <label for="episode-title">Tên tập</label>
+                  <input id="episode-title" type="text" placeholder="Tập 1">
+                  <label for="episode-start">Câu đầu</label>
+                  <select id="episode-start" aria-describedby="episode-error"></select>
+                  <label for="episode-end">Câu cuối</label>
+                  <select id="episode-end" aria-describedby="episode-error"></select>
+                  <div id="episode-preview" class="episode-preview" aria-live="polite" hidden></div>
+                  <button id="save-episode" class="primary" type="submit">Lưu tập</button>
+                </fieldset>
+              </form>
+              <p id="episode-error" class="error" role="alert" hidden></p>
+            </div>
           </div>
         </details>
         <details id="step-translate" class="card step-card">
@@ -99,52 +101,54 @@
           </summary>
           <div id="translation-card" class="step-content">
             <p id="step-translate-locked" class="secondary">Hãy lưu phụ đề và chọn một tập ở Bước 1–2 trước khi dịch.</p>
-            <div class="tool-form">
-              <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh (tùy chọn)</label>
-              <textarea id="translation-notes" rows="2" disabled></textarea>
-              <div class="row">
-                <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt dịch</button>
-                <button id="copy-missing-prompt" type="button" disabled hidden>Sao chép prompt bổ sung</button>
+            <div id="step-translate-body" class="step-body" hidden>
+              <div class="tool-form">
+                <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh (tùy chọn)</label>
+                <textarea id="translation-notes" rows="2" disabled></textarea>
+                <div class="row">
+                  <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt dịch</button>
+                  <button id="copy-missing-prompt" type="button" disabled hidden>Sao chép prompt bổ sung</button>
+                </div>
               </div>
+              <div id="translation-parts" class="row" aria-label="Các phần prompt" hidden></div>
+              <p id="translation-prompt-status" role="status" hidden></p>
+              <details id="translation-prompt-box" class="prompt-details" hidden>
+                <summary>Xem prompt vừa tạo</summary>
+                <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>
+              </details>
+              <form id="translation-import-form" class="tool-form">
+                <label for="translation-json-input">Dán kết quả từ AI</label>
+                <textarea id="translation-json-input" rows="5" spellcheck="false" aria-describedby="translation-error" disabled></textarea>
+                <button id="validate-translation" type="submit" disabled>Kiểm tra</button>
+                <p id="translation-error" class="error" role="alert" hidden></p>
+                <div id="translation-sample-box" class="tool-form" hidden>
+                  <label for="translation-sample-json">JSON mẫu</label>
+                  <textarea id="translation-sample-json" rows="6" spellcheck="false" readonly></textarea>
+                </div>
+              </form>
+              <div id="translation-preview" hidden>
+                <p id="translation-preview-summary" role="status"></p>
+                <div id="translation-missing-box" class="missing-box" hidden>
+                  <h3>Câu còn thiếu</h3>
+                  <ul id="translation-missing-cues" class="translation-lines"></ul>
+                  <button id="copy-preview-missing" type="button" hidden>Sao chép prompt bổ sung</button>
+                </div>
+                <div id="translation-conflict-box" hidden>
+                  <h3>Đối chiếu bản dịch sẽ ghi đè</h3>
+                  <ul id="translation-conflicts" class="translation-lines"></ul>
+                  <label class="overwrite-label">
+                    <input id="confirm-overwrite" type="checkbox">
+                    <span>Xác nhận ghi đè bản dịch đã lưu</span>
+                  </label>
+                </div>
+                <div>
+                  <h3>Xem trước bản dịch</h3>
+                  <ul id="translation-preview-lines" class="translation-lines"></ul>
+                </div>
+                <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
+              </div>
+              <p id="translation-save-status" role="status" hidden></p>
             </div>
-            <div id="translation-parts" class="row" aria-label="Các phần prompt" hidden></div>
-            <p id="translation-prompt-status" role="status" hidden></p>
-            <details id="translation-prompt-box" class="prompt-details" hidden>
-              <summary>Xem prompt vừa tạo</summary>
-              <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>
-            </details>
-            <form id="translation-import-form" class="tool-form">
-              <label for="translation-json-input">Dán kết quả từ AI</label>
-              <textarea id="translation-json-input" rows="5" spellcheck="false" aria-describedby="translation-error" disabled></textarea>
-              <button id="validate-translation" type="submit" disabled>Kiểm tra</button>
-              <p id="translation-error" class="error" role="alert" hidden></p>
-              <div id="translation-sample-box" class="tool-form" hidden>
-                <label for="translation-sample-json">JSON mẫu</label>
-                <textarea id="translation-sample-json" rows="6" spellcheck="false" readonly></textarea>
-              </div>
-            </form>
-            <div id="translation-preview" hidden>
-              <p id="translation-preview-summary" role="status"></p>
-              <div id="translation-missing-box" class="missing-box" hidden>
-                <h3>Câu còn thiếu</h3>
-                <ul id="translation-missing-cues" class="translation-lines"></ul>
-                <button id="copy-preview-missing" type="button" hidden>Sao chép prompt bổ sung</button>
-              </div>
-              <div id="translation-conflict-box" hidden>
-                <h3>Đối chiếu bản dịch sẽ ghi đè</h3>
-                <ul id="translation-conflicts" class="translation-lines"></ul>
-                <label class="overwrite-label">
-                  <input id="confirm-overwrite" type="checkbox">
-                  <span>Xác nhận ghi đè bản dịch đã lưu</span>
-                </label>
-              </div>
-              <div>
-                <h3>Xem trước bản dịch</h3>
-                <ul id="translation-preview-lines" class="translation-lines"></ul>
-              </div>
-              <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
-            </div>
-            <p id="translation-save-status" role="status" hidden></p>
           </div>
         </details>
       </div>

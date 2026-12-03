@@ -12,14 +12,14 @@ h3 { font-size: .9rem; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .secondary { color: var(--text-secondary); }
 
-.workspace, .study-tools, .tool-card, .step-content {
+.workspace, .study-tools, .tool-card, .step-content, .step-body {
   display: grid;
   min-width: 0;
   gap: 12px;
 }
 
 .study-tools { align-content: start; }
-.workspace > *, .tool-card > *, .step-content > * { min-width: 0; }
+.workspace > *, .tool-card > *, .step-content > *, .step-body > * { min-width: 0; }
 .tool-card, .step-card, .video-card, .log { overflow-wrap: anywhere; }
 .card { padding: 12px; }
 .step-card, .log { padding-block: 4px; }
@@ -34,9 +34,15 @@ summary {
 summary::marker { color: var(--text-secondary); }
 .step-summary { display: block; margin-inline-start: 1rem; color: var(--text-secondary); font-size: .875rem; font-weight: 400; }
 .step-content { border-top: 1px solid var(--card-border); padding-block: 10px 8px; }
-.step-content > button { justify-self: start; }
+.step-content > button, .step-body > button { justify-self: start; }
 
 button, .button, input:not([type="checkbox"]), select { min-height: 44px; }
+button.primary:disabled {
+  background: var(--background-primary);
+  color: var(--text-secondary);
+  border-color: var(--control-border);
+  font-weight: 400;
+}
 summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 @media (min-width: 960px) {
