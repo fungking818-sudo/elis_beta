@@ -2,19 +2,23 @@
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
-  createTranslationExport, getVideo, listVideos, renameVideo, saveEpisode, saveEpisodeTranslations,
+  createTranslationExport, getVideo, listVideos, nextExportId, renameVideo, saveEpisode, saveEpisodeTranslations,
   saveVideoSrt, selectEpisode, upsertVideo,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
-import { MAX_SRT_BYTES, parseSrt } from './subtitles/srt.js';
+import {
+  fetchYouTubeEnglishTranscript, hasYouTubeTranscriptPermission, requestYouTubeTranscriptPermission,
+  YOUTUBE_TRANSCRIPT_LABEL, YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE,
+} from './subtitles/youtube.js';
 import { inspectTranslationImport } from './translation/import.js';
-import { buildTranslationPrompt } from './translation/prompt.js';
+import { buildTranslationPrompt, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts } from './translation/prompt.js';
 import { classifyPlayerError } from './video/errors.js';
 import { YouTubePlayer } from './video/player.js';
 import { formatTime } from './video/time.js';
 import { parseVideoInput } from './video/url.js';
 
 const EMPTY_STUDY_MESSAGE = 'Mở popup Elis để nạp video';
+const FULL_VIDEO_EPISODE_TITLE = 'Toàn bộ video';
 
 /** @param {string} id */
 function element(id) {
@@ -43,10 +47,8 @@ const captionsStatus = element('captions-status');
 const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
 const emptyGuide = element('empty-guide');
-const srtFile = /** @type {HTMLInputElement} */ (element('srt-file'));
-const srtPaste = textarea('srt-paste');
-const savePastedSrt = button('save-pasted-srt');
-let srtErrorField = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (srtFile);
+const grantYouTubeSubtitles = button('grant-youtube-subtitles');
+const fetchYouTubeSubtitles = button('fetch-youtube-subtitles');
 const videoTitle = /** @type {HTMLInputElement} */ (element('video-title'));
 const episodeTitle = /** @type {HTMLInputElement} */ (element('episode-title'));
 const episodeStart = /** @type {HTMLSelectElement} */ (element('episode-start'));
@@ -93,6 +95,8 @@ let libraryVideos = [];
 let editEpisodeId = '';
 let stageKey = '';
 let saving = false;
+/** @type {'idle' | 'checking' | 'permission' | 'requesting' | 'fetching' | 'failed'} */
+let transcriptState = 'idle';
 let canReplayCue = false;
 let translationContext = '';
 let translationEpisodeKey = '';
@@ -152,12 +156,6 @@ function showInlineError(id, message) {
   const output = element(id);
   output.textContent = message;
   output.hidden = !message;
-  if (id === 'srt-error') {
-    for (const field of [srtFile, srtPaste]) {
-      if (message && field === srtErrorField) field.setAttribute('aria-invalid', 'true');
-      else field.removeAttribute('aria-invalid');
-    }
-  }
 }
 
 /** @param {string} title @param {string} details @param {boolean} active */
@@ -310,8 +308,9 @@ function currentTranslationLines(episode) {
   return savedVideo?.translations?.[episode.id]?.lines;
 }
 
-function activeEpisode() {
-  return savedVideo?.episodes.find(({ id }) => id === savedVideo?.activeEpisodeId);
+/** @param {Video | null} [video] */
+function activeEpisode(video = savedVideo) {
+  return video?.episodes.find(({ id }) => id === video.activeEpisodeId);
 }
 
 function missingTranslationCues() {
@@ -395,13 +394,14 @@ function renderTranslationCard(episode, cues) {
 /** @param {Episode | undefined} active @param {number} cueCount @param {Element | null} focusedBeforeSave */
 function renderStudySteps(active, cueCount, focusedBeforeSave) {
   const srt = savedVideo?.srt;
-  write('step-srt-summary', srt ? `${srt.cueCount} câu · v${srt.version}` : 'Chưa nạp');
-  let episodeSummary = srt ? 'Chưa chọn tập' : 'Cần lưu phụ đề trước';
+  write('step-srt-summary', !srt ? 'Chưa nạp' : srt.fileName === YOUTUBE_TRANSCRIPT_LABEL
+    ? subtitleSummary(srt) : `${srt.cueCount} câu · v${srt.version}`);
+  let episodeSummary = srt ? 'Chưa chọn tập' : 'Cần lấy phụ đề trước';
   if (srt && active) {
     episodeSummary = `${active.title} · ${cueCount ? `${cueCount} câu` : 'Cần chọn lại phạm vi'}`;
   }
   write('step-episode-summary', episodeSummary);
-  let translateSummary = srt ? 'Cần chọn tập trước' : 'Cần lưu phụ đề và chọn tập trước';
+  let translateSummary = srt ? 'Cần chọn tập trước' : 'Cần có phụ đề và chọn tập trước';
   if (cueCount) translateSummary = `Đã dịch ${cueCount - untranslatedCues.length}/${cueCount} câu`;
   write('step-translate-summary', translateSummary);
 
@@ -410,7 +410,7 @@ function renderStudySteps(active, cueCount, focusedBeforeSave) {
   if (nextStageKey === stageKey) return;
   stageKey = nextStageKey;
 
-  const nextSrt = !srt || (stepSrt.open && Boolean(srtPaste.value.trim()));
+  const nextSrt = !srt;
   const nextEpisode = Boolean(srt) && !hasCurrentEpisode;
   const nextTranslate = hasCurrentEpisode;
   const activeElement = document.activeElement;
@@ -529,9 +529,7 @@ async function exportTranslationPrompt(isSupplement) {
 }
 
 function syncStudyControls() {
-  srtFile.disabled = !savedVideo || saving;
-  srtPaste.disabled = srtFile.disabled;
-  savePastedSrt.disabled = srtFile.disabled || !srtPaste.value.length;
+  syncTranscriptControls();
   episodeFields.disabled = !savedVideo?.srt || saving;
   newEpisodeButton.disabled = episodeFields.disabled;
   const hasSrt = Boolean(savedVideo?.srt);
@@ -546,12 +544,47 @@ function syncStudyControls() {
   syncTranslationControls();
 }
 
+/** @param {NonNullable<Video['srt']>} srt */
+function subtitleSummary(srt) {
+  return `${srt.fileName} · v${srt.version} · ${srt.cueCount} câu · ${formatTime(srt.durationMs)}`;
+}
+
+function syncTranscriptControls() {
+  const videoNeedsSubtitles = Boolean(savedVideo && !savedVideo.srt);
+  const needsPermission = transcriptState === 'permission' || transcriptState === 'requesting';
+  grantYouTubeSubtitles.hidden = !videoNeedsSubtitles || !needsPermission;
+  grantYouTubeSubtitles.disabled = transcriptState === 'requesting';
+  fetchYouTubeSubtitles.hidden = !videoNeedsSubtitles || needsPermission;
+  fetchYouTubeSubtitles.disabled = !videoNeedsSubtitles || transcriptState !== 'failed';
+  fetchYouTubeSubtitles.textContent = transcriptState === 'failed' ? 'Thử lại' : 'Lấy phụ đề tiếng Anh';
+}
+
+function renderTranscriptStatus() {
+  const srt = savedVideo?.srt;
+  const messages = {
+    idle: 'Chưa có phụ đề tiếng Anh.',
+    checking: 'Đang kiểm tra quyền lấy phụ đề YouTube…',
+    permission: YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE,
+    requesting: 'Đang chờ cấp quyền lấy phụ đề YouTube…',
+    fetching: 'Đang lấy phụ đề tiếng Anh từ YouTube…',
+    failed: 'Chưa lấy được phụ đề tiếng Anh.',
+  };
+  write('srt-status', srt ? subtitleSummary(srt)
+    : savedVideo ? messages[transcriptState] : 'Đang đọc dữ liệu video…');
+}
+
+/** @param {typeof transcriptState} state @param {string} [error] */
+function showTranscriptState(state, error = '') {
+  transcriptState = state;
+  renderTranscriptStatus();
+  syncTranscriptControls();
+  showInlineError('srt-error', error);
+}
+
 /** @param {boolean} [preserveEpisodeEditor] @param {Element | null} [focusedBeforeSave] */
 function renderSavedVideo(preserveEpisodeEditor = false, focusedBeforeSave = null) {
   const srt = savedVideo?.srt;
-  write('srt-status', srt
-    ? `${srt.fileName} · v${srt.version} · ${srt.cueCount} câu · ${formatTime(srt.durationMs)}`
-    : savedVideo ? 'Chưa có phụ đề SRT.' : 'Đang đọc dữ liệu video…');
+  renderTranscriptStatus();
   if (!preserveEpisodeEditor) {
     const options = (srt?.cues ?? []).map((cue) => new Option(
       `${cue.id} · ${formatTime(cue.startMs)} · ${cue.text.replace(/\s+/g, ' ').trim().slice(0, 85)}`, cue.id,
@@ -596,6 +629,7 @@ async function loadLibrary(request, id) {
       element('video-title-form').hidden = false;
       videoTitle.value = video.title;
       renderSavedVideo();
+      if (!video.srt && requestedVideoId === video.videoId) void autoImportYouTubeSubtitles(video.videoId);
     }
     if (openError) {
       write('srt-status', 'Chưa thể đọc dữ liệu đã lưu.');
@@ -605,6 +639,77 @@ async function loadLibrary(request, id) {
     if (request !== openRequest) return;
     if (id) write('srt-status', 'Chưa thể đọc dữ liệu đã lưu.');
     showInlineError('library-error', 'Không thể tải thư viện video. Hãy mở lại video để thử lại.');
+  }
+}
+
+/** @param {Video} video @param {() => boolean} isCurrent */
+function saveDefaultYouTubeEpisode(video, isCurrent) {
+  const { srt } = video;
+  const active = activeEpisode(video);
+  if (!srt || srt.fileName !== YOUTUBE_TRANSCRIPT_LABEL || active?.srtVersion === srt.version) return video;
+  const { cues } = srt;
+  const metadata = {
+    exportId: nextExportId(video.translationExports ?? []),
+    episodeId: `ep-${video.episodes.length + 1}`,
+    episodeTitle: FULL_VIDEO_EPISODE_TITLE,
+  };
+  const overheadChars = buildTranslationPrompt({
+    ...metadata, part: cues.length, totalParts: cues.length, cues: [],
+  }).length;
+  if (splitCuesIntoParts(cues, { overheadChars }).length !== 1
+    || buildTranslationPrompt({ ...metadata, part: 1, totalParts: 1, cues }).length > DEFAULT_PROMPT_CHAR_LIMIT) return video;
+  return saveEpisode(video.videoId, {
+    title: FULL_VIDEO_EPISODE_TITLE, startCueId: cues[0].id, endCueId: cues[cues.length - 1].id,
+    srtVersion: srt.version,
+  }, { onlyIfNoCurrentEpisode: true, isCurrent });
+}
+
+/** @param {string} id @param {{requestPermission?: boolean}} [options] */
+async function autoImportYouTubeSubtitles(id, { requestPermission = false } = {}) {
+  if (savedVideo?.videoId !== id || savedVideo.srt
+    || ['checking', 'requesting', 'fetching'].includes(transcriptState)) return;
+  const request = openRequest;
+  const isCurrent = () => request === openRequest && requestedVideoId === id;
+  const focusedBeforeSave = document.activeElement;
+  try {
+    showTranscriptState(requestPermission ? 'requesting' : 'checking');
+    const chrome = globalThis.chrome;
+    const hasPermission = await (requestPermission
+      ? requestYouTubeTranscriptPermission(chrome) : hasYouTubeTranscriptPermission(chrome));
+    if (!isCurrent()) return;
+    if (!hasPermission) {
+      showTranscriptState('permission', requestPermission
+        ? 'Quyền lấy phụ đề YouTube chưa được cấp. Bạn vẫn có thể xem video và cấp quyền lại khi cần.' : '');
+      return;
+    }
+
+    showTranscriptState('fetching');
+    const result = await fetchYouTubeEnglishTranscript(id, { chrome, isCurrent });
+    if (!isCurrent()) return;
+    if (!result.ok) {
+      if (result.code === 'permission-required') showTranscriptState('permission');
+      else showTranscriptState('failed', result.message);
+      return;
+    }
+    let video = await saveVideoSrt(id, result.parsed, { fileName: result.fileName, onlyIfMissing: true, isCurrent });
+    if (!isCurrent()) return;
+    let episodeError = '';
+    try {
+      video = await saveDefaultYouTubeEpisode(video, isCurrent);
+    } catch (error) {
+      episodeError = error instanceof Error ? error.message : 'Chưa thể tạo tập mặc định. Hãy chọn phạm vi và lưu tập.';
+      video = await getVideo(id).catch(() => null) ?? video;
+    }
+    if (!isCurrent()) return;
+    showTranscriptState('idle');
+    applySavedVideoUpdate(video, 'srt-error', focusedBeforeSave);
+    if (episodeError && !getEpisodeCues(video.srt, activeEpisode(video)).length) {
+      showInlineError('episode-error', episodeError);
+    }
+  } catch (error) {
+    if (!isCurrent()) return;
+    showTranscriptState(requestPermission && transcriptState === 'requesting' ? 'permission' : 'failed',
+      error instanceof Error ? error.message : 'Không thể lấy phụ đề tiếng Anh. Hãy thử lại.');
   }
 }
 
@@ -708,10 +813,9 @@ export async function openVideo(id, source, privacy = false) {
   emptyGuide.hidden = true;
   playerEmbed.hidden = false;
   element('video-title-form').hidden = true;
-  srtFile.value = '';
-  srtPaste.value = '';
   savedVideo = null;
   saving = false;
+  transcriptState = 'idle';
   showInlineError('library-error', '');
   showInlineError('srt-error', '');
   renderLibrary();
@@ -781,42 +885,11 @@ element('video-title-form').addEventListener('submit', (event) => {
   event.preventDefault();
   void updateStudyVideo('library-error', (id) => renameVideo(id, videoTitle.value));
 });
-srtFile.addEventListener('change', () => {
-  const file = srtFile.files?.[0];
-  srtFile.value = '';
-  if (!file) return;
-  srtErrorField = srtFile;
-  void updateStudyVideo('srt-error', async (id, isCurrent) => {
-    if (Number.isFinite(file.size) && file.size > MAX_SRT_BYTES) {
-      throw new Error('Tệp SRT vượt quá giới hạn 2 MB. Hãy chọn tệp nhỏ hơn.');
-    }
-    let bytes;
-    try {
-      bytes = new Uint8Array(await file.arrayBuffer());
-    } catch {
-      throw new Error('Không thể đọc tệp SRT. Hãy chọn lại tệp.');
-    }
-    if (!isCurrent()) return null;
-    const parsed = parseSrt(bytes);
-    if (!parsed.ok) throw new Error(parsed.message);
-    return saveVideoSrt(id, parsed, { fileName: file.name });
-  });
+grantYouTubeSubtitles.addEventListener('click', () => {
+  void autoImportYouTubeSubtitles(requestedVideoId, { requestPermission: true });
 });
-srtPaste.addEventListener('input', syncStudyControls);
-element('srt-paste-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const raw = srtPaste.value;
-  srtErrorField = srtPaste;
-  void updateStudyVideo('srt-error', async (id, isCurrent) => {
-    if (new TextEncoder().encode(raw).byteLength > MAX_SRT_BYTES) {
-      throw new Error('SRT đã dán vượt quá giới hạn 2 MB. Hãy dán nội dung ngắn hơn.');
-    }
-    const parsed = parseSrt(raw);
-    if (!parsed.ok) throw new Error(parsed.message);
-    const video = await saveVideoSrt(id, parsed, { fileName: 'Phụ đề dán trực tiếp' });
-    if (isCurrent() && srtPaste.value === raw) srtPaste.value = '';
-    return video;
-  });
+fetchYouTubeSubtitles.addEventListener('click', () => {
+  void autoImportYouTubeSubtitles(requestedVideoId);
 });
 newEpisodeButton.addEventListener('click', () => {
   editEpisode(undefined);

@@ -1,6 +1,7 @@
 import { createLibrary } from '../src/storage/library.js';
 import { getBoundaryPreview, getEpisodeCues, validateEpisodeSelection } from '../src/subtitles/episodes.js';
 import { parseSrt } from '../src/subtitles/srt.js';
+import { buildTranscriptSrt, YOUTUBE_TRANSCRIPT_LABEL, YOUTUBE_TRANSCRIPT_PERMISSIONS } from '../src/subtitles/youtube.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
 
@@ -131,6 +132,25 @@ test('M1 SRT: rejects invalid UTF-8 and both UTF-16 BOMs and accepts SubRip coor
   equal(parseSrt(placed), parseSrt(SAMPLE));
   equal(parseSrt(placed.replace('Y2:40', 'Y2:-40')).ok, false);
   equal(parseSrt(placed.replace('01:05:13.500', '01:05:13.5000')).ok, false);
+});
+
+test('M1 YouTube transcript: normalizes rows, keeps distinct same-time dialogue and estimates end times', () => {
+  const result = buildTranscriptSrt([
+    { start_ms: 6700, text: 'Last.' },
+    { start_ms: -1000, text: 'Invalid time' },
+    { start_ms: 1000, text: '   First\n   phrase.  ' },
+    { start_ms: 1000, text: 'First phrase.' },
+    { start_ms: 1000, text: 'Second phrase, same time.' },
+    { start_ms: 3600, text: '[Applause]' },
+    { start_ms: 5200, text: '  ' },
+  ], 9000);
+  equal(result, { ok: true, cues: [
+    { id: 'cue-1', index: 1, startMs: 1000, endMs: 3600, text: 'First phrase.' },
+    { id: 'cue-2', index: 2, startMs: 1001, endMs: 3600, text: 'Second phrase, same time.' },
+    { id: 'cue-3', index: 3, startMs: 6700, endMs: 9000, text: 'Last.' },
+  ], durationMs: 9000 });
+  equal(buildTranscriptSrt([{ start_ms: 0, text: '[Music]' }]).ok, false);
+  equal(buildTranscriptSrt([{ start_ms: 1000, text: 'Only caption.' }]).durationMs, 5500);
 });
 
 test('M1 Episodes: inclusive cue selection and clear boundary previews', () => {
@@ -309,29 +329,83 @@ function waitFor(doc, condition) {
   });
 }
 
-function chooseFile(page, name, content) {
-  const input = page.document.getElementById('srt-file');
-  const transfer = new page.DataTransfer();
-  transfer.items.add(new page.File([content], name, { type: 'text/plain' }));
-  input.files = transfer.files;
-  input.dispatchEvent(new page.Event('change', { bubbles: true }));
-}
-
 function changeSelect(page, id, value) {
   const select = page.document.getElementById(id);
   select.value = value;
   select.dispatchEvent(new page.Event('change', { bubbles: true }));
 }
 
+const MANUAL_SRT = '#srt-paste, #srt-file, #save-pasted-srt, #srt-paste-form';
+const YOUTUBE_WATCH = 'https://www.youtube.com/watch?v=';
+const SHORT_TRANSCRIPT = [
+  { start_ms: 1000, text: 'The first line.' },
+  { start_ms: 4200, text: 'The second line.' },
+];
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+/** Fixtures still pass through the real permission, injection and persistence code. */
+export function createTranscriptFixture({ granted = false, grantAllowed = false, existingVideoId = null } = {}) {
+  const tabs = new Map(existingVideoId ? [[1, { id: 1, url: YOUTUBE_WATCH + existingVideoId, status: 'complete' }]] : []);
+  const fixture = {
+    granted, grantAllowed, permissions: [], queries: [], opened: [], closed: [], injections: [],
+    meta: (id) => ({ id, title: 'YouTube test title', lengthSeconds: 7, playabilityStatus: 'OK', hasEnglishCaptions: true }),
+    read: (id) => ({ id, rows: SHORT_TRANSCRIPT, englishConfirmed: true }),
+  };
+  fixture.chrome = {
+    permissions: {
+      contains: async (permissions) => {
+        equal(permissions, YOUTUBE_TRANSCRIPT_PERMISSIONS);
+        return fixture.granted;
+      },
+      request: async (permissions) => {
+        equal(permissions, YOUTUBE_TRANSCRIPT_PERMISSIONS);
+        fixture.permissions.push(permissions);
+        fixture.granted = fixture.grantAllowed;
+        return fixture.granted;
+      },
+    },
+    tabs: {
+      query: async (options) => {
+        fixture.queries.push(options);
+        return [...tabs.values()];
+      },
+      create: async (options) => {
+        fixture.opened.push(options);
+        const tab = { id: fixture.opened.length + 1, url: options.url, status: 'complete' };
+        tabs.set(tab.id, tab);
+        return tab;
+      },
+      get: async (id) => tabs.get(id),
+      remove: async (id) => {
+        tabs.delete(id);
+        fixture.closed.push(id);
+      },
+    },
+    scripting: { executeScript: async ({ target, world, args }) => {
+      const [id] = args;
+      equal(tabs.get(target.tabId)?.url, YOUTUBE_WATCH + id);
+      fixture.injections.push([id, world ?? 'ISOLATED']);
+      return [{ result: world === 'MAIN' ? await fixture.meta(id) : await fixture.read(id) }];
+    } },
+  };
+  return fixture;
+}
+
 /** Exercise the real study module with a fixture DB and a deterministic YouTube bridge. */
-function withStudyLibrary(callback) {
+function withStudyLibrary(callback, transcriptOptions) {
   return withLibrary(async (library, { dbName }) => {
     const sent = [];
     const outbound = [];
+    const transcript = createTranscriptFixture(transcriptOptions);
     let widget;
     window.setupM0Study = (study) => {
       Object.defineProperty(study, 'indexedDB', { value: { open: (_name, version) => indexedDB.open(dbName, version) } });
-      study.chrome = { runtime: { sendMessage: async (message) => {
+      study.chrome = { ...transcript.chrome, runtime: { sendMessage: async (message) => {
         if (message.type === 'elis:register-study-tab') sent.push([message.videoId, study.location.href, message.pageUrl]);
       } } };
       const { document } = study;
@@ -353,7 +427,7 @@ function withStudyLibrary(callback) {
       page.dispatchEvent(event);
     };
     try {
-      await callback({ library, dbName, open, sent, outbound, playerEvent });
+      await callback({ library, dbName, open, sent, outbound, playerEvent, transcript });
     } finally {
       delete window.setupM0Study;
     }
@@ -406,7 +480,7 @@ test('M1 Study: saves before import, switches saved videos in place and register
     // Reopen before the first database load finishes to exercise the generation guard.
     toggle.click();
     doc.querySelector(`[data-video-id="${VIDEO_A}"]`).click();
-    await waitFor(doc, () => !doc.querySelector('#srt-file').disabled);
+    await waitFor(doc, () => active() === VIDEO_A && !doc.querySelector('#video-title-form').hidden);
     equal(active(), VIDEO_A);
     equal(doc.querySelector('#video-title').value, VIDEO_A);
     equal((await library.listVideos()).length, 2);
@@ -416,37 +490,225 @@ test('M1 Study: saves before import, switches saved videos in place and register
   });
 }));
 
-test('M1 Study: rejects an oversized SRT before reading it and preserves the saved video', () => withStudyLibrary(async ({ library, open }) => {
+test('M1 Study: auto-imports a short YouTube transcript, opens translation and reuses the saved subtitles', () => withStudyLibrary(async ({ library, open, transcript }) => {
+  const reading = deferred();
+  transcript.read = () => reading.promise;
+  const query = `?v=${VIDEO_A}&source=popup`;
+  await open(query, async ({ document: doc }) => {
+    const status = doc.querySelector('#srt-status');
+    const copy = doc.querySelector('#copy-translation-prompt');
+    await waitFor(doc, () => status.textContent === 'Đang lấy phụ đề tiếng Anh từ YouTube…');
+    equal(doc.querySelector(MANUAL_SRT), null);
+    equal(doc.querySelector('#step-srt').open, true);
+    equal(copy.disabled, true);
+    reading.resolve({ id: VIDEO_A, rows: SHORT_TRANSCRIPT, englishConfirmed: true });
+    await waitFor(doc, () => !copy.disabled);
+    equal(status.textContent, `${YOUTUBE_TRANSCRIPT_LABEL} · v1 · 2 câu · 00:00:07.000`);
+    equal(doc.querySelector('#step-srt-summary').textContent, status.textContent);
+    equal(doc.querySelector('#step-episode-summary').textContent, 'Toàn bộ video · 2 câu');
+    equal([...doc.querySelectorAll('.step-card[open]')].map(({ id }) => id), ['step-translate']);
+    equal(doc.querySelector('#srt-error').hidden, true);
+    equal(doc.querySelector(MANUAL_SRT), null);
+    const saved = await library.getVideo(VIDEO_A);
+    const active = saved.episodes.find(({ id }) => id === saved.activeEpisodeId);
+    equal([saved.srt.fileName, saved.srt.version, saved.srt.cues.map(({ id, startMs, endMs, text }) => [id, startMs, endMs, text])],
+      [YOUTUBE_TRANSCRIPT_LABEL, 1, [['cue-1', 1000, 4200, SHORT_TRANSCRIPT[0].text], ['cue-2', 4200, 7000, SHORT_TRANSCRIPT[1].text]]]);
+    equal([active?.title, active?.startCueId, active?.endCueId, active?.srtVersion], ['Toàn bộ video', 'cue-1', 'cue-2', 1]);
+  });
+  equal(transcript.queries, [{ url: 'https://www.youtube.com/*' }]);
+  equal(transcript.injections, [[VIDEO_A, 'MAIN'], [VIDEO_A, 'ISOLATED']]);
+  equal([transcript.opened, transcript.closed], [[], []]);
+  await open(query, async ({ document: doc }) => {
+    await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
+    equal(doc.querySelector('#srt-status').textContent.includes(YOUTUBE_TRANSCRIPT_LABEL), true);
+    equal(doc.querySelector('#step-translate').open, true);
+    equal((await library.getVideo(VIDEO_A)).episodes.length, 1);
+  });
+  equal(transcript.injections.length, 2);
+}, { granted: true, existingVideoId: VIDEO_A }));
+
+test('M1 Study: long YouTube transcript opens episode selection and closes its temporary tab', () => withStudyLibrary(async ({ library, open, transcript }) => {
+  transcript.read = (id) => ({ id, englishConfirmed: true, rows: [0, 1000, 2000].map((start_ms, index) => ({
+    start_ms, text: `Line ${index + 1}. ` + 'A long caption sentence. '.repeat(260),
+  })) });
+  await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
+    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled);
+    const saved = await library.getVideo(VIDEO_A);
+    equal([saved.srt.cueCount, saved.activeEpisodeId, saved.episodes], [3, null, []]);
+    equal(doc.querySelector('#step-srt').open, false);
+    equal(doc.querySelector('#step-episode').open, true);
+    equal(doc.querySelector('#step-translate').open, false);
+    equal(doc.querySelector('#copy-translation-prompt').disabled, true);
+    equal(doc.querySelector(MANUAL_SRT), null);
+  });
+  equal(transcript.opened, [{ url: YOUTUBE_WATCH + VIDEO_A, active: false }]);
+  equal(transcript.closed, [2]);
+}, { granted: true, existingVideoId: VIDEO_B }));
+
+test('M1 Study: requests permission on click, preserves saved data on denial and imports after grant', () => withStudyLibrary(async ({ library, open, playerEvent, transcript }) => {
+  await library.upsertVideo(VIDEO_B);
+  await library.saveVideoSrt(VIDEO_B, parseSrt(SAMPLE));
+  const old = await library.saveEpisode(VIDEO_B, FIRST);
+  await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+    const { document: doc } = page;
+    const grant = doc.querySelector('#grant-youtube-subtitles');
+    const error = doc.querySelector('#srt-error');
+    await waitFor(doc, () => !grant.hidden && !grant.disabled && doc.querySelector('#player-embed').firstElementChild);
+    equal(/quyền/i.test(doc.querySelector('#srt-status').textContent), true);
+    equal([error.hidden, transcript.permissions.length, transcript.injections.length], [true, 0, 0]);
+    equal(doc.querySelector(MANUAL_SRT), null);
+    grant.click();
+    await waitFor(doc, () => !error.hidden && !grant.disabled);
+    equal(/quyền/i.test(error.textContent), true);
+    equal([transcript.permissions.length, transcript.injections.length], [1, 0]);
+    playerEvent(page, { event: 'onReady' });
+    equal(doc.querySelector('#player-error-box').hidden, true);
+    equal(doc.querySelector('#hide-captions').disabled, false);
+    equal((await library.getVideo(VIDEO_A)).srt, null);
+    equal(await library.getVideo(VIDEO_B), old);
+    equal(doc.querySelector(MANUAL_SRT), null);
+    transcript.grantAllowed = true;
+    grant.click();
+    await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
+    equal([grant.hidden, error.hidden, transcript.permissions.length], [true, true, 2]);
+    equal((await library.getVideo(VIDEO_A)).srt.fileName, YOUTUBE_TRANSCRIPT_LABEL);
+    equal(await library.getVideo(VIDEO_B), old);
+    equal(doc.querySelector(MANUAL_SRT), null);
+  });
+}));
+
+test('M1 Study: retries missing English captions, an empty transcript and a load failure without touching saved data', () => withStudyLibrary(async ({ library, open, playerEvent, transcript }) => {
+  const englishMetadata = transcript.meta;
+  const readEnglish = transcript.read;
+  transcript.meta = (id) => ({ ...englishMetadata(id), hasEnglishCaptions: false });
+  await library.upsertVideo(VIDEO_B);
+  await library.saveVideoSrt(VIDEO_B, parseSrt(SAMPLE));
+  const old = await library.saveEpisode(VIDEO_B, FIRST);
+  await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+    const { document: doc } = page;
+    const retry = doc.querySelector('#fetch-youtube-subtitles');
+    const error = doc.querySelector('#srt-error');
+    const failed = () => !error.hidden && !retry.hidden && !retry.disabled;
+    const checkFailed = async () => {
+      await waitFor(doc, failed);
+      equal(retry.textContent, 'Thử lại');
+      equal(error.getAttribute('role'), 'alert');
+      equal(doc.querySelector(MANUAL_SRT), null);
+      equal(doc.querySelector('#copy-translation-prompt').disabled, true);
+      equal((await library.getVideo(VIDEO_A)).srt, null);
+      equal(await library.getVideo(VIDEO_B), old);
+    };
+    await checkFailed();
+    equal(/tiếng Anh/i.test(error.textContent), true);
+    await waitFor(doc, () => doc.querySelector('#player-embed').firstElementChild);
+    playerEvent(page, { event: 'onReady' });
+    equal(doc.querySelector('#hide-captions').disabled, false);
+
+    transcript.meta = englishMetadata;
+    transcript.read = (id) => ({ id, rows: [] });
+    retry.click();
+    await checkFailed();
+    equal(/bản chép lời/i.test(error.textContent), true);
+
+    transcript.meta = () => { throw new Error('mock load failure'); };
+    retry.click();
+    await checkFailed();
+
+    transcript.meta = englishMetadata;
+    transcript.read = readEnglish;
+    retry.click();
+    await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
+    equal([retry.hidden, error.hidden], [true, true]);
+    equal((await library.getVideo(VIDEO_A)).srt.fileName, YOUTUBE_TRANSCRIPT_LABEL);
+    equal(await library.getVideo(VIDEO_B), old);
+  });
+  equal(transcript.injections.map(([, world]) => world), ['MAIN', 'MAIN', 'ISOLATED', 'MAIN', 'MAIN', 'ISOLATED']);
+  equal(transcript.closed, [2, 3, 4, 5]);
+}, { granted: true }));
+
+test('M1 Study: refuses metadata or transcript rows from a different YouTube video', () => withStudyLibrary(async ({ library, open, transcript }) => {
+  const correct = transcript.meta;
+  transcript.meta = (id) => ({ ...correct(id), id: VIDEO_B });
+  await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
+    const error = doc.querySelector('#srt-error');
+    const retry = doc.querySelector('#fetch-youtube-subtitles');
+    const failed = () => !error.hidden && !retry.hidden && !retry.disabled;
+    await waitFor(doc, failed);
+    equal(transcript.injections, [[VIDEO_A, 'MAIN']]);
+    equal((await library.getVideo(VIDEO_A)).srt, null);
+    transcript.meta = correct;
+    transcript.read = () => ({ id: VIDEO_B, rows: SHORT_TRANSCRIPT });
+    retry.click();
+    await waitFor(doc, failed);
+    equal(transcript.injections, [[VIDEO_A, 'MAIN'], [VIDEO_A, 'MAIN'], [VIDEO_A, 'ISOLATED']]);
+    equal((await library.getVideo(VIDEO_A)).srt, null);
+    equal(doc.querySelector(MANUAL_SRT), null);
+  });
+}, { granted: true, existingVideoId: VIDEO_A }));
+
+test('M1 Study: discards a late transcript after switching the study video', () => withStudyLibrary(async ({ library, open, transcript }) => {
+  const reading = deferred();
+  const started = deferred();
+  transcript.read = () => {
+    started.resolve();
+    return reading.promise;
+  };
+  await library.upsertVideo(VIDEO_B);
+  await library.saveVideoSrt(VIDEO_B, parseSrt(SAMPLE), { fileName: 'saved.srt' });
+  await library.saveEpisode(VIDEO_B, FIRST);
+  await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
+    const status = doc.querySelector('#srt-status');
+    await Promise.race([started.promise, nextTask(2500).then(() => { throw new Error('Transcript read never started'); })]);
+    doc.querySelector('#library-toggle').click();
+    doc.querySelector(`[data-video-id="${VIDEO_B}"]`).click();
+    await waitFor(doc, () => status.textContent.includes('saved.srt'));
+    const before = await library.getVideo(VIDEO_B);
+    const closed = deferred();
+    const remove = transcript.chrome.tabs.remove;
+    transcript.chrome.tabs.remove = async (id) => {
+      await remove(id);
+      closed.resolve();
+    };
+    reading.resolve({ id: VIDEO_A, rows: SHORT_TRANSCRIPT, englishConfirmed: true });
+    await Promise.race([closed.promise, nextTask(2500).then(() => { throw new Error('Temporary tab was not closed'); })]);
+    await nextTask();
+    equal((await library.getVideo(VIDEO_A)).srt, null);
+    equal(await library.getVideo(VIDEO_B), before);
+    equal(status.textContent, 'saved.srt · v1 · 5 câu · 01:12:03.000');
+    equal(doc.querySelector(MANUAL_SRT), null);
+  });
+  equal(transcript.closed, [2]);
+}, { granted: true }));
+
+test('M1 Study: does not overwrite subtitles and an episode saved in another tab during import', () => withStudyLibrary(async ({ library, open, transcript }) => {
+  const reading = deferred();
+  transcript.read = () => reading.promise;
+  await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
+    const status = doc.querySelector('#srt-status');
+    await waitFor(doc, () => status.textContent === 'Đang lấy phụ đề tiếng Anh từ YouTube…');
+    await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE), { fileName: 'other-tab.srt' });
+    const saved = await library.saveEpisode(VIDEO_A, FIRST);
+    reading.resolve({ id: VIDEO_A, rows: SHORT_TRANSCRIPT, englishConfirmed: true });
+    await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
+    equal(status.textContent, 'other-tab.srt · v1 · 5 câu · 01:12:03.000');
+    equal(doc.querySelector('#step-episode-summary').textContent, 'Tập 1 · 2 câu');
+    equal(await library.getVideo(VIDEO_A), saved);
+  });
+}, { granted: true }));
+
+test('M1 Study: opens saved subtitles without exposing manual inputs or querying YouTube', () => withStudyLibrary(async ({ library, open, transcript }) => {
   await library.upsertVideo(VIDEO_A);
   await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
   await library.saveEpisode(VIDEO_A, FIRST);
-  await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
-    const { document: doc } = page;
-    const input = doc.querySelector('#srt-file');
-    const error = doc.querySelector('#srt-error');
-    await waitFor(doc, () => !input.disabled);
+  await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
+    await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
     doc.querySelector('#step-srt').open = true;
-    const before = await library.getVideo(VIDEO_A);
-    let reads = 0;
-    Object.defineProperty(input, 'files', { configurable: true, value: [{
-      name: 'too-large.srt',
-      size: SRT_SIZE_LIMIT + 1,
-      arrayBuffer() {
-        reads++;
-        throw new Error('must not read');
-      },
-    }] });
-    try {
-      input.dispatchEvent(new page.Event('change', { bubbles: true }));
-    } finally {
-      delete input.files;
-    }
-    await waitFor(doc, () => !error.hidden && !input.disabled);
-    equal(reads, 0);
-    equal(error.textContent, SRT_SIZE_ERROR);
-    equal(await library.getVideo(VIDEO_A), before);
+    equal(doc.querySelector(MANUAL_SRT), null);
+    equal(doc.querySelector('#grant-youtube-subtitles').hidden, true);
+    equal(doc.querySelector('#fetch-youtube-subtitles').hidden, true);
   });
-}));
+  equal(transcript.queries, []);
+}, { granted: true }));
 
 test('M1 Study: clicking the active library video retries a failed player and leaves a healthy player alone', () => withStudyLibrary(async ({ open, playerEvent }) => {
   await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
@@ -457,7 +719,7 @@ test('M1 Study: clicking the active library video retries a failed player and le
       doc.querySelector('#library-toggle').click();
       doc.querySelector('#video-library [aria-current="true"]').click();
     };
-    await waitFor(doc, () => playerFrame() && !doc.querySelector('#srt-file').disabled);
+    await waitFor(doc, () => playerFrame() && !doc.querySelector('#grant-youtube-subtitles').hidden);
     const initialFrame = playerFrame();
     playerEvent(page, { event: 'onReady' });
     equal(errorBox.hidden, true);
@@ -469,21 +731,22 @@ test('M1 Study: clicking the active library video retries a failed player and le
     equal(errorBox.hidden, false);
     clickActive();
     equal(errorBox.hidden, true);
-    await waitFor(doc, () => playerFrame() && playerFrame() !== initialFrame && !doc.querySelector('#srt-file').disabled);
+    await waitFor(doc, () => playerFrame() && playerFrame() !== initialFrame
+      && !doc.querySelector('#grant-youtube-subtitles').hidden);
     equal(new URL(page.location.href).searchParams.get('source'), 'library');
   });
 }));
 
-test('M1 Study: imports SRT, previews and restores disjoint episodes, replays a cue, and keeps data on bad import', () => withStudyLibrary(async ({ library, open, outbound, playerEvent }) => {
+test('M1 Study: previews and restores disjoint episodes from saved subtitles and replays a cue', () => withStudyLibrary(async ({ library, open, outbound, playerEvent }) => {
   const query = `?v=${VIDEO_A}&source=popup`;
   const cueIds = (doc) => [...doc.querySelectorAll('#cue-list li')].map((item) => item.dataset.cueId);
+  await library.upsertVideo(VIDEO_A);
+  await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE), { fileName: 'english.srt' });
   await open(query, async (page) => {
     const { document: doc } = page;
     const status = doc.querySelector('#srt-status');
     const buttons = () => [...doc.querySelectorAll('#episode-list button strong')].map(({ textContent }) => textContent);
-    await waitFor(doc, () => !doc.querySelector('#srt-file').disabled);
-    chooseFile(page, 'english.srt', '\uFEFF' + SAMPLE.replaceAll('\n', '\r\n'));
-    await waitFor(doc, () => status.textContent.includes('v1'));
+    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled);
     equal(status.textContent, 'english.srt · v1 · 5 câu · 01:12:03.000');
 
     changeSelect(page, 'episode-end', 'cue-2');
@@ -508,21 +771,7 @@ test('M1 Study: imports SRT, previews and restores disjoint episodes, replays a 
     equal(cueIds(doc), ['cue-4', 'cue-5']);
     equal(doc.querySelector('#episode-list [aria-current="true"] strong').textContent, 'Tập 2');
 
-    const before = await library.getVideo(VIDEO_A);
-    doc.querySelector('#step-srt').open = true;
-    chooseFile(page, 'bad.srt', '\n1\nmalformed\nText');
-    const error = doc.querySelector('#srt-error');
-    await waitFor(doc, () => !error.hidden);
-    equal(error.getAttribute('role'), 'alert');
-    equal(error.textContent.includes('khối 1, dòng 3'), true);
-    equal(doc.querySelector('#srt-file').value, '');
-    equal(await library.getVideo(VIDEO_A), before);
-    equal(cueIds(doc), ['cue-4', 'cue-5']);
-
-    chooseFile(page, 'replacement.srt', SAMPLE);
-    await waitFor(doc, () => status.textContent.includes('v2'));
-    equal(cueIds(doc), ['cue-4', 'cue-5']);
-    equal(doc.querySelector('#srt-error').hidden, true);
+    equal(doc.querySelector(MANUAL_SRT), null);
   });
   await open(query, async (page) => {
     const { document: doc } = page;
@@ -554,15 +803,16 @@ test('M1 Study: responsive layout fits the player, study tools and library', () 
   for (const width of [320, 959, 960, 1100, 1366]) {
     await open(`?v=${VIDEO_A}`, async (page) => {
       const { document: doc } = page;
-      await waitFor(doc, () => !doc.querySelector('#srt-file').disabled);
+      const grant = doc.querySelector('#grant-youtube-subtitles');
+      await waitFor(doc, () => !grant.hidden);
       const player = doc.querySelector('.video-card').getBoundingClientRect();
       const step = doc.querySelector('#step-srt').getBoundingClientRect();
       equal(step.left > player.right, width >= 960);
       if (width < 960) equal(step.top > player.bottom, true);
       if (width === 1366) {
-        const paste = doc.querySelector('#srt-paste').getBoundingClientRect();
-        const save = doc.querySelector('#save-pasted-srt').getBoundingClientRect();
-        equal(paste.height > 0 && save.height > 0 && save.bottom <= page.innerHeight, true);
+        const status = doc.querySelector('#srt-status').getBoundingClientRect();
+        const grantButton = grant.getBoundingClientRect();
+        equal(status.height > 0 && grantButton.height > 0 && grantButton.bottom <= page.innerHeight, true);
       }
 
       doc.querySelector('#library-toggle').click();
@@ -593,34 +843,25 @@ test('M1 Study: a stale episode shows the previous time range and stays out of t
   });
 }));
 
-test('M1 Study: persists an edited video title and ignores a file read superseded by a video switch', () => withStudyLibrary(async ({ library, open }) => {
+test('M1 Study: persists an edited video title after a video switch', () => withStudyLibrary(async ({ library, open }) => {
   await library.upsertVideo(VIDEO_B);
   await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
     const { document: doc } = page;
-    const input = doc.querySelector('#srt-file');
     const title = doc.querySelector('#video-title');
-    await waitFor(doc, () => !input.disabled);
+    await waitFor(doc, () => !doc.querySelector('#video-title-form').hidden);
     doc.querySelector('#library-toggle').click();
     title.value = 'My video';
     doc.querySelector('#video-title-form').requestSubmit();
     await waitFor(doc, () => doc.querySelector('#video-library [aria-current="true"] strong').textContent === 'My video');
 
-    let finishReading;
-    const read = new Promise((resolve) => { finishReading = resolve; });
-    Object.defineProperty(input, 'files', { configurable: true, value: [
-      { name: 'delayed.srt', arrayBuffer: () => read },
-    ] });
-    input.dispatchEvent(new page.Event('change', { bubbles: true }));
-    delete input.files;
     doc.querySelector(`[data-video-id="${VIDEO_B}"]`).click();
-    finishReading(new TextEncoder().encode(SAMPLE).buffer);
-    await waitFor(doc, () => !input.disabled);
+    await waitFor(doc, () => !doc.querySelector('#video-title-form').hidden && title.value === VIDEO_B);
     equal(doc.querySelector('#video-title').value, VIDEO_B);
     equal((await library.getVideo(VIDEO_B)).srt, null);
     equal((await library.getVideo(VIDEO_A)).srt, null);
   });
   await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
-    await waitFor(doc, () => !doc.querySelector('#srt-file').disabled);
+    await waitFor(doc, () => !doc.querySelector('#video-title-form').hidden);
     equal(doc.querySelector('#video-title').value, 'My video');
   });
 }));

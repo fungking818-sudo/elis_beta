@@ -1,6 +1,6 @@
 # Elis M1 (M01) — Một tập học được
 
-Trạng thái ngày 03/12/2026 · Đã triển khai [Đợt 1](../../m1-dot-1-thu-vien-srt.md) và [Đợt 2](../../m1-dot-2-prompt-json.md). Bản `4e880d3` có ảnh/thao tác clipboard đầu; bản `5f3de5e` và `b8de1a1` hoàn thiện polish giao diện và nhận xét Sonnet 5.5 (`0` lỗi chặn). Trên `b8de1a1`, Neon đã xác minh thực tế 3 ca A/B/C về nút **Sao chép prompt bổ sung** (đều đạt trên Chrome `dist`), chụp lại 3 ảnh `1366×768` mới (`ui_shot_b8de1a1_1_no_srt.png`, `ui_shot_b8de1a1_2_episode_no_json.png`, `ui_shot_b8de1a1_3_missing_preview.png`) để đối chiếu góp ý Perplexity (chưa đổi bố cục/màu/Thư viện theo phỏng đoán), và Sol (`task-1674`) đã bổ sung test hồi quy A/B/C vào `scripts/m1_dot2_cases.js`; bản build cuối đạt **125/125** test tự động trên cả Chrome và Edge. **Điểm dừng 2** còn nghiệm thu tay với Edge, video YouTube thật và kết quả từ AI thật trước khi sang Đợt 3.
+Trạng thái ngày 03/12/2026 · Đã hoàn tất triển khai và kiểm chứng [Đợt 1](../../m1-dot-1-thu-vien-srt.md), [Đợt 2](../../m1-dot-2-prompt-json.md) và mục **Bổ sung M01 trước Đợt 3 · Lấy phụ đề tiếng Anh từ YouTube** (trên nền `533ad37`): Sol (`task-1800`) đã tích hợp tự lấy Bản chép lời YouTube qua quyền tùy chọn và gỡ hai đường nhập SRT khỏi giao diện; Neon đã vá bộ chọn panel `PAmodern_transcript_view` không có `target-id`/footer ở `src/subtitles/youtube.js`, đóng gói `dist/` (`22` tệp) và chạy đạt **`135/135`** test trên cả Chrome & Edge cùng kiểm tra thực tế Chrome có giao diện trên `dist/` (`Ks-_Mh1QhMc` `169` dòng → chuyển cùng tab sang `aircAruvnKk` `129` dòng, `0` lỗi console). Còn nghiệm thu tay tại **Điểm dừng 2** trên Edge với thao tác bấm cấp quyền thật và JSON từ AI thật trước khi sang Đợt 3.
 
 Áp dụng [quy tắc làm việc của Elis](../../../AGENTS.md) và ghi các quyết định riêng của M01 vào đúng mục trong file này.
 
@@ -61,7 +61,7 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
 
 ## Bổ sung M01 trước Đợt 3 · Lấy phụ đề tiếng Anh từ YouTube
 
-**Trạng thái.** Bản chép lời đã trả dữ liệu trên hai video thật khi thử bằng English Companion ở `C:\english-ext`. Kết quả được ghi trong commit bàn giao `f2f840f`. Elis đang chờ triển khai. Yêu cầu đã chốt cho giao diện người học là tự nạp phụ đề Anh và bỏ thao tác dán/chọn file SRT.
+**Trạng thái.** Đã triển khai, vá lỗi panel thực tế trên YouTube và kiểm chứng trên Chrome & Edge (nền `533ad37`, dùng lại bằng chứng nguồn tại `f2f840f`). Còn nghiệm thu tay trên Edge (bấm hộp thoại cấp quyền hệ điều hành + video thật + JSON AI thật) trước khi chốt sang Đợt 3.
 
 1. Người học nạp link YouTube từ popup Elis.
 2. Elis dùng phụ đề đã lưu cho đúng video. Nếu chưa có, Elis tự thử lấy phụ đề Anh khi có quyền và báo đang lấy, đã lấy được hoặc lý do chưa lấy được. Nếu cần quyền lần đầu, hiển thị thao tác cấp quyền và tự tiếp tục ngay khi người dùng đồng ý.
@@ -94,6 +94,25 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
 - **Lấy được phụ đề.** Nạp video thật có phụ đề Anh và xác nhận số câu xuất hiện sau khi Elis tự lấy. Bấm **Nghe lại** vài câu và đối chiếu mốc bắt đầu với bản chép lời. Kiểm tra nhãn ước tính, mở lại để xác nhận dùng dữ liệu đã lưu và chuyển video trong cùng tab để kiểm tra đúng lời thoại.
 - **Chưa lấy được.** Thử thiếu phụ đề Anh, lỗi lấy nguồn và từ chối quyền. Kiểm tra thông báo, video vẫn xem được và dữ liệu cũ được giữ. Kiểm tra ô dán/chọn SRT đã được gỡ ở cả trạng thái lấy được và chưa lấy được.
 - **Đi hết luồng.** Trên Edge, dùng video thật để tự lấy phụ đề, sao chép prompt, dán JSON từ AI thật, lưu và mở lại đúng bản dịch. Thử đoạn ngắn dùng phạm vi mặc định và video dài cho chọn tập. Gộp với lượt nghiệm thu tay còn mở của Điểm dừng 2.
+- **Ca fixture.** Kiểm tra trạng thái đang lấy, tự lưu và mở Bước 3 với tập **Toàn bộ video**, mở Bước 2 với video dài, mở lại phụ đề đã lưu, cấp hoặc từ chối quyền, lỗi nguồn và thử lại. Loại dữ liệu sai video hoặc phản hồi cũ khi đổi video. Kiểm tra không ghi đè phụ đề do phiên khác đã lưu trong lúc chờ và dọn tab YouTube tạm.
+- **Gói extension.** Bắt buộc đúng quyền tùy chọn `scripting` và `https://www.youtube.com/*`. Từ chối gói chứa các ID nhập SRT thủ công trong trang học. Kiểm tra lại màu và focus theo theme ở hai chế độ sáng và tối.
+
+**Bàn giao triển khai & kiểm chứng M01.**
+
+- `src/subtitles/youtube.js`: đọc `#movie_player?.getPlayerResponse()` đối chiếu đúng `videoId`, mở rộng/đọc Bản chép lời tiếng Anh qua DOM (`ytd-transcript-segment-renderer, transcript-segment-view-model`), tái dùng tab `/watch` đúng video (tạo tab `/watch` tạm cho link Shorts/embed rồi đóng sau khi đọc), chuẩn hóa cue với mốc kết thúc ước tính qua `buildTranscriptSrt`. Trong kiểm chứng Chrome có giao diện trên `dist/`, Neon phát hiện panel YouTube mới (`PAmodern_transcript_view`) bỏ `target-id*="transcript"` khi mở và không có `<ytd-transcript-footer-renderer>`, đã vá trực tiếp bộ chọn `panel()` và `unlabeledAttempts` trong `src/subtitles/youtube.js`.
+- `src/study.js`, `study.html`, `study.css`: chuyển Bước 1 sang tự nạp phụ đề khi chưa có dữ liệu (cấp quyền `#grant-youtube-subtitles`, thử lại `#fetch-youtube-subtitles`), gỡ bỏ hoàn toàn `#srt-paste`, `#srt-file`, `#save-pasted-srt`, hiển thị `Bản chép lời YouTube · mốc kết thúc ước tính`, tự tạo tập mặc định **Toàn bộ video** để mở thẳng Bước 3 khi vừa một prompt (hoặc mở Bước 2 khi video dài).
+- `src/storage/library.js`: thêm khóa giao dịch `onlyIfMissing`, `onlyIfNoCurrentEpisode`, `isCurrent` để bảo toàn dữ liệu khi chuyển video hoặc có phiên khác ghi trước.
+- `public/manifest.json`, `scripts/build.py`, `scripts/test_m0.py`, `scripts/m1_cases.js`, `scripts/m1_dot2_cases.js`: thêm `optional_permissions: ["scripting"]` và `optional_host_permissions: ["https://www.youtube.com/*"]`, kiểm tra từ chối các ID nhập SRT thủ công, cập nhật & bổ sung bộ test fixture YouTube.
+- **Kết quả kiểm chứng bản cuối (`m1_dot2_ui_unit_test.log`, sandbox bật):**
+  - `python scripts/build.py`: Exit `0`, đóng gói và xác thực **22 tệp** trong `C:\Elis_Beta\dist` (`icacls` Exit `0`).
+  - **Chrome `158.0.8127.91`** (`python -X utf8 scripts/test_m0.py`): **`135 passed, 0 failed`**.
+  - **Edge `158.0.4370.45`** (`M0_CHROME` trỏ Edge): **`135 passed, 0 failed`**.
+  - **Chrome có giao diện trên `C:\Elis_Beta\dist`:** Mở `study.html?v=aircAruvnKk&source=popup` xác nhận không có `#srt-paste`/`#srt-file`/`#save-pasted-srt`, hiện nút cấp quyền `#grant-youtube-subtitles`, `0` lỗi console; chạy hàm trích xuất của `dist/src/subtitles/youtube.js` trên YouTube thật (`Ks-_Mh1QhMc` `169` dòng → chuyển SPA cùng tab sang `aircAruvnKk` `129` dòng, chặn ID cũ `Ks-_Mh1QhMc`), lưu qua `buildTranscriptSrt` + `saveVideoSrt` và mở lại `study.html` hiển thị `Bản chép lời YouTube · mốc kết thúc ước tính · v1 · 129 câu · 00:18:29.500`.
+- **Còn thiếu bằng chứng (nghiệm thu tay):** Bấm cấp quyền qua hộp thoại trình duyệt thật trên Chrome/Edge (`chrome.permissions.request`), thử video thiếu phụ đề Anh trực tiếp trên Edge và đi hết luồng **Sao chép prompt dịch → Dán JSON từ AI thật → Lưu → Nghe lại / mở lại**.
+
+**TOKEN_REPORT M01 (bản bổ sung trước Đợt 3)**
+- `task-1800` (`01a23bcb-9b28-7940-8875-755499c2ddbe`) | Triển khai tự lấy Bản chép lời YouTube & gỡ UI nhập SRT | session mới | `2967750` input (`2845952` cached, `121798` không cache) | `17291` output | `42` tool calls | đạt kiểm tra tĩnh (`node --check`, `git diff --check`)
+- Neon | Vá trực tiếp 2 điểm ở `src/subtitles/youtube.js` (`panel()` không có `target-id` và `unlabeledAttempts` cho `PAmodern_transcript_view`), build 22 tệp, chạy Chrome/Edge `135/135` và kiểm chứng `dist/` trên YouTube thật | không có số liệu token | 1 lần vá sau kiểm tra trình duyệt | đạt
 
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 

@@ -62,7 +62,9 @@ class PageResources(HTMLParser):
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
-        if self.page.name == "study.html" and attrs.get("id") in {"video-form", "video-input"}:
+        if self.page.name == "study.html" and attrs.get("id") in {
+            "video-form", "video-input", "srt-paste", "srt-file", "save-pasted-srt", "srt-paste-form",
+        }:
             raise ValueError(f"study.html must not contain #{attrs['id']}")
         require(not any(name.startswith("on") for name in attrs),
                 f"Inline event handler in <{tag}>")
@@ -103,6 +105,10 @@ def check_package(package):
         "https://www.youtube.com/embed/*",
         "https://www.youtube-nocookie.com/embed/*",
     ], "Manifest host_permissions must be exactly the two YouTube /embed/* patterns")
+    require(manifest.get("optional_permissions") == ["scripting"],
+            "Manifest optional_permissions must be exactly scripting")
+    require(manifest.get("optional_host_permissions") == ["https://www.youtube.com/*"],
+            "Manifest optional_host_permissions must be exactly https://www.youtube.com/*")
     action = manifest.get("action")
     require(action == {"default_title": "Mở trang học Elis", "default_popup": "popup.html"},
             "Manifest action must open popup.html with the Elis title")

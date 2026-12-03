@@ -65,7 +65,12 @@ Sonnet 5.5 báo 0 lỗi chặn trên `5f3de5e`. Đã xử lý hai góp ý nhẹ 
   - Sol (`task-1674`, session mới `01a23b9c-c613-7f13-94c8-68a400f6bb12`, `25` tool calls; `input: 492,848`, `cached input: 447,744`, `output: 4,846`) bổ sung test `M1 Đợt 2 study: restores the missing prompt after leaving a partial preview` vào `scripts/m1_dot2_cases.js`.
   - `python scripts/build.py` (21 files) Exit `0` (`icacls` Exit `0`); **Chrome `158.0.8127.91`: `125 passed, 0 failed`**; **Edge `158.0.4370.45`: `125 passed, 0 failed`**.
 
-### 5. Mục còn thiếu bằng chứng tại Điểm dừng 2
+### 5. Bổ sung trước Đợt 3 · Tự nạp Bản chép lời YouTube & Gỡ nhập SRT thủ công (từ nền `533ad37`)
+
+- **Thay đổi chính:** Thêm `src/subtitles/youtube.js`, quyền tùy chọn `scripting` + `https://www.youtube.com/*` trong `public/manifest.json`, khóa ghi đồng thời trong `src/storage/library.js`; thay form dán/chọn file SRT ở `study.html`/`study.css`/`src/study.js` bằng nút **Cấp quyền lấy phụ đề YouTube** / **Thử lại**, hiển thị **Bản chép lời YouTube · mốc kết thúc ước tính**, tự tạo tập **Toàn bộ video** khi vừa một prompt (video dài mở Bước 2 Chọn tập). Neon vá thêm bộ chọn panel `PAmodern_transcript_view` không có `target-id`/footer trong `src/subtitles/youtube.js`.
+- **Kiểm chứng bản cuối (`m1_dot2_ui_unit_test.log`, sandbox bật):** `python scripts/build.py` (22 files) Exit `0` (`icacls` Exit `0`); **Chrome `158.0.8127.91`: `135 passed, 0 failed`**; **Edge `158.0.4370.45`: `135 passed, 0 failed`**. Kiểm tra trực tiếp trên `C:\Elis_Beta\dist` (Chrome có giao diện): `Ks-_Mh1QhMc` `169` dòng → chuyển cùng tab sang `aircAruvnKk` `129` dòng, chặn ID cũ, lưu và mở lại hiển thị `Bản chép lời YouTube · mốc kết thúc ước tính · v1 · 129 câu · 00:18:29.500`, không có `#srt-paste`/`#srt-file`/`#save-pasted-srt`, `0` lỗi console.
+
+### 6. Mục còn thiếu bằng chứng tại Điểm dừng 2
 - `chrome-devtools` MCP không kết nối được trong phiên Anti này (đã thay bằng Chrome CDP trực tiếp trên `C:\Elis_Beta\dist`).
-- Gửi prompt thật sang một dịch vụ AI thật (ChatGPT/Claude/Gemini...) và dán lại JSON thật từ câu trả lời.
-- Kiểm tra trực quan trên **Edge** giao diện bấm tay thật cùng **video YouTube thật**.
+- Bấm hộp thoại cấp quyền hệ điều hành thật (`chrome.permissions.request`) cho `youtube.com` trên Chrome/Edge và thử video thiếu phụ đề trên Edge.
+- Gửi prompt thật sang một dịch vụ AI thật (ChatGPT/Claude/Gemini...) và dán lại JSON thật từ câu trả lời, rồi lưu và mở lại trên Edge với video YouTube thật.

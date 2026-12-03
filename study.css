@@ -97,9 +97,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .title-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .title-row input { flex: 1 1 8rem; }
-#srt-file { width: 100%; }
-.srt-file-option { border-top: 1px solid var(--card-border); padding-top: 8px; }
 #srt-status:empty { display: none; }
+#srt-status + .row:not(:has(button:not([hidden]))) { display: none; }
 
 #episode-fields {
   display: grid;

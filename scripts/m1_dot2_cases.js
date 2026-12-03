@@ -1,9 +1,11 @@
 import { createLibrary } from '../src/storage/library.js';
-import { MAX_SRT_BYTES, parseSrt } from '../src/subtitles/srt.js';
+import { parseSrt } from '../src/subtitles/srt.js';
+import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
 import { inspectTranslationImport, MAX_TRANSLATION_JSON_BYTES, parseTranslationJsonText } from '../src/translation/import.js';
 import { DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts } from '../src/translation/prompt.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
+import { createTranscriptFixture } from './m1_cases.js';
 
 const VIDEO = 'dQw4w9WgXcQ';
 const OTHER_VIDEO = 'M7lc1UVf-VE';
@@ -76,9 +78,10 @@ async function withLibrary(callback) {
   }
 }
 
-function withStudy(callback) {
+function withStudy(callback, transcriptOptions) {
   return withLibrary(async (library, dbName) => {
     const clipboard = { writes: [], blocked: false };
+    const transcript = createTranscriptFixture(transcriptOptions);
     window.setupM0Study = (study) => {
       const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
       Object.defineProperty(study, 'indexedDB', {
@@ -88,7 +91,7 @@ function withStudy(callback) {
         if (clipboard.blocked) throw new study.DOMException('Mock denied clipboard', 'NotAllowedError');
         clipboard.writes.push(text);
       } } });
-      study.chrome = { runtime: { sendMessage: async () => {} } };
+      study.chrome = { ...transcript.chrome, runtime: { sendMessage: async () => {} } };
       // Avoid loading YouTube when exercising the real study module and its stylesheet.
       const { document } = study;
       const createElement = document.createElement.bind(document);
@@ -101,7 +104,7 @@ function withStudy(callback) {
     const open = (action, options = { width: 1100 }) =>
       withFixturePage(`/study-fixture.html?v=${VIDEO}&source=popup`, action, options);
     try {
-      await callback({ library, dbName, open, clipboard });
+      await callback({ library, dbName, open, clipboard, transcript });
     } finally {
       delete window.setupM0Study;
     }
@@ -200,7 +203,13 @@ function saveInStudy(doc, cueId, vi) {
 }
 
 test('M1 Đợt 2 study: opens the current step and preserves drafts and preview when panels are toggled', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withStudy(async ({ library, open, clipboard, transcript }) => {
+    const metadata = transcript.meta;
+    transcript.meta = (id) => ({ ...metadata(id), lengthSeconds: 15 });
+    transcript.read = (id) => ({ id, englishConfirmed: true, rows: ENGLISH.map((text, index) => ({
+      start_ms: (index + 1) * 2000,
+      text: index >= 3 ? text + ' A long caption sentence.'.repeat(280) : text,
+    })) });
     await open(async (page) => {
       const { document: doc } = page;
       const byId = (id) => doc.getElementById(id);
@@ -209,7 +218,8 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       const summaries = () => steps.map(({ id }) => byId(`${id}-summary`).textContent);
       const cueCard = byId('cue-card');
       const toggle = byId('library-toggle');
-      const saveSrt = byId('save-pasted-srt');
+      const grant = byId('grant-youtube-subtitles');
+      const fetchSubtitles = byId('fetch-youtube-subtitles');
       const saveEpisode = byId('save-episode');
       const episodeLocked = byId('step-episode-locked');
       const episodeBody = byId('step-episode-body');
@@ -222,17 +232,17 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       doc.body.append(themeColors);
       const { color: neutralBackground, backgroundColor: activeBackground } = page.getComputedStyle(themeColors);
       themeColors.remove();
-      await waitFor(doc, () => !byId('srt-paste').disabled);
+      await waitFor(doc, () => !grant.hidden && !grant.disabled);
       equal(openSteps(), [true, false, false]);
-      equal(summaries(), ['Chưa nạp', 'Cần lưu phụ đề trước', 'Cần lưu phụ đề và chọn tập trước']);
+      equal(summaries(), ['Chưa nạp', 'Cần lấy phụ đề trước', 'Cần có phụ đề và chọn tập trước']);
       equal([cueCard.hidden, byId('log-details').open, byId('hide-captions').classList.contains('primary')],
         [true, false, false]);
       equal(byId('copy-log').textContent, 'Sao chép log kỹ thuật');
-      equal(saveSrt.textContent, 'Lưu phụ đề');
-      equal(saveSrt.disabled, true);
-      const disabledBackground = page.getComputedStyle(saveSrt).backgroundColor;
+      equal(grant.textContent, 'Cấp quyền lấy phụ đề YouTube');
+      equal(fetchSubtitles.disabled, true);
+      const disabledBackground = page.getComputedStyle(fetchSubtitles).backgroundColor;
       equal(disabledBackground, neutralBackground);
-      expect(disabledBackground !== activeBackground, 'The disabled SRT save button must use a neutral background');
+      equal(page.getComputedStyle(grant).backgroundColor, activeBackground);
 
       steps[1].open = true;
       steps[2].open = true;
@@ -245,16 +255,13 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       steps[1].open = false;
       steps[2].open = false;
 
-      setText(page, 'srt-paste', SRT);
-      equal(saveSrt.disabled, false);
-      equal(page.getComputedStyle(saveSrt).backgroundColor, activeBackground);
-      saveSrt.focus();
-      expect(doc.activeElement === saveSrt, 'The SRT save button must have focus before saving');
-      saveSrt.click();
+      grant.focus();
+      grant.click();
       await waitFor(doc, () => !byId('episode-fields').disabled);
       equal(openSteps(), [false, true, false]);
-      equal(summaries(), ['5 câu · v1', 'Chưa chọn tập', 'Cần chọn tập trước']);
-      expect(doc.activeElement === steps[1].querySelector('summary'), 'Saving SRT must focus the episode summary');
+      const subtitleSummary = `${YOUTUBE_TRANSCRIPT_LABEL} · v1 · 5 câu · 00:00:14.500`;
+      equal(summaries(), [subtitleSummary, 'Chưa chọn tập', 'Cần chọn tập trước']);
+      expect(doc.activeElement === steps[1].querySelector('summary'), 'Import must focus the episode summary');
       equal([episodeLocked.hidden, translateLocked.hidden], [true, false]);
       equal([episodeBody.hidden, translateBody.hidden], [false, true]);
       equal(cueCard.hidden, true);
@@ -266,7 +273,7 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       const copy = byId('copy-translation-prompt');
       await waitFor(doc, () => !copy.disabled);
       equal(openSteps(), [false, false, true]);
-      equal(summaries(), ['5 câu · v1', 'Hội thoại buổi sáng · 5 câu', 'Đã dịch 0/5 câu']);
+      equal(summaries(), [subtitleSummary, 'Hội thoại buổi sáng · 5 câu', 'Đã dịch 0/5 câu']);
       expect(doc.activeElement === steps[2].querySelector('summary'), 'Saving an episode must focus the translation summary');
       equal(translateLocked.hidden, true);
       equal(translateBody.hidden, false);
@@ -279,7 +286,6 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       const record = (await library.getVideo(VIDEO)).translationExports.at(-1);
       steps[0].querySelector('summary').click();
       steps[1].querySelector('summary').click();
-      const paste = setText(page, 'srt-paste', 'Bản nháp SRT');
       const title = setText(page, 'episode-title', 'Tên tập đang sửa');
       const notes = setText(page, 'translation-notes', NOTES);
       const rawText = JSON.stringify(payload(record, 1, [line('cue-1')]));
@@ -301,59 +307,13 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       equal(openSteps(), [false, false, false]);
       for (const step of steps) step.querySelector('summary').click();
       equal(openSteps(), [true, true, true]);
-      equal([paste.value, title.value, notes.value, byId('translation-json-input').value],
-        ['Bản nháp SRT', 'Tên tập đang sửa', NOTES, rawText]);
+      equal([title.value, notes.value, byId('translation-json-input').value], ['Tên tập đang sửa', NOTES, rawText]);
       expect(preview.getBoundingClientRect().height > 0, 'Reopened step must show the reviewed preview');
       equal(byId('translation-preview-lines').textContent, previewLines);
       equal(byId('save-translation').disabled, false);
       equal(doc.querySelector('#player-embed').firstElementChild === playerFrame, true);
     });
-  }));
-
-test('M1 Đợt 2 SRT: pasted text matches file cues and keeps bad or oversized drafts editable', () =>
-  withStudy(async ({ library, open }) => {
-    await open(async (page) => {
-      const { document: doc } = page;
-      const file = doc.getElementById('srt-file');
-      const save = doc.getElementById('save-pasted-srt');
-      const status = doc.getElementById('srt-status');
-      const error = doc.getElementById('srt-error');
-      const copy = doc.getElementById('copy-translation-prompt');
-      const validate = doc.getElementById('validate-translation');
-      await waitFor(doc, () => !file.disabled);
-      equal([copy.disabled, validate.disabled], [true, true]);
-      const transfer = new page.DataTransfer();
-      transfer.items.add(new page.File([SRT], 'episode.srt', { type: 'text/plain' }));
-      file.files = transfer.files;
-      file.dispatchEvent(new page.Event('change', { bubbles: true }));
-      await waitFor(doc, () => status.textContent.includes('episode.srt'));
-      equal([copy.disabled, validate.disabled], [true, true]);
-      const fromFile = await library.getVideo(VIDEO);
-      doc.getElementById('step-srt').open = true;
-      const paste = setText(page, 'srt-paste', SRT);
-      save.click();
-      await waitFor(doc, () => status.textContent.includes('Phụ đề dán trực tiếp'));
-      const fromPaste = await library.getVideo(VIDEO);
-      equal(fromPaste.srt.version, fromFile.srt.version + 1);
-      equal(fromPaste.srt.cues, fromFile.srt.cues);
-      equal(fromPaste.srt.durationMs, fromFile.srt.durationMs);
-
-      const invalid = SRT.replace('00:00:02,125 -->', '00:00:02,125 ->');
-      setText(page, 'srt-paste', invalid);
-      save.click();
-      await waitFor(doc, () => !error.hidden && /khối 1.*dòng 2/i.test(error.textContent));
-      equal(paste.value, invalid);
-      equal(await library.getVideo(VIDEO), fromPaste);
-
-      const oversized = makeSrt(['é'.repeat(MAX_SRT_BYTES / 2)]);
-      expect(oversized.length < MAX_SRT_BYTES, 'Fixture must exceed the byte limit only after encoding');
-      setText(page, 'srt-paste', oversized);
-      save.click();
-      await waitFor(doc, () => !error.hidden && /2\s*MB/i.test(error.textContent));
-      expect(paste.value === oversized, 'Oversized draft was changed');
-      equal(await library.getVideo(VIDEO), fromPaste);
-    });
-  }));
+  }, { grantAllowed: true }));
 
 test('M1 Đợt 2 prompt: splits at cue boundaries and isolates a single oversized cue', () => {
   equal(DEFAULT_PROMPT_CHAR_LIMIT, 12000);
@@ -470,14 +430,10 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
       const previewSupplement = doc.getElementById('copy-preview-missing');
       const save = doc.getElementById('save-translation');
       await waitFor(doc, () => getEpisodeButton(doc, A.title)?.getAttribute('aria-current') === 'true' && !copy.disabled);
-      const stepSrt = doc.getElementById('step-srt');
-      stepSrt.open = true;
-      const draft = 'Bản nháp SRT khi đang xem tập A';
-      const paste = setText(page, 'srt-paste', draft);
       doc.getElementById('step-episode').open = true;
       getEpisodeButton(doc, B.title).click();
       await waitFor(doc, () => getEpisodeButton(doc, B.title)?.getAttribute('aria-current') === 'true' && !copy.disabled);
-      equal([stepSrt.open, paste.value], [true, draft]);
+      equal(doc.getElementById('step-srt').open, false);
       expect(summary.textContent.includes('Đã dịch 0/5 câu'), summary.textContent);
       setText(page, 'translation-notes', `  ${NOTES}  `);
       copy.click();
@@ -601,6 +557,8 @@ test('M1 Đợt 2 study: supplements only missing cues and requires a fresh conf
   withStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     await library.upsertVideo(OTHER_VIDEO);
+    const revisedVi = 'Lời dịch mới của câu thứ tư.';
+    let revised;
     await open(async (page) => {
       const { document: doc } = page;
       const copy = doc.getElementById('copy-translation-prompt');
@@ -648,8 +606,7 @@ test('M1 Đợt 2 study: supplements only missing cues and requires a fresh conf
       equal(duplicate.translations[episodeB].lines, before.translations[episodeB].lines);
       equal(Object.keys(duplicate.translations[episodeB].lines).length, 3);
 
-      const revisedVi = 'Lời dịch mới của câu thứ tư.';
-      const revised = JSON.stringify({ ...full, lines: [line('cue-4', revisedVi), line('cue-5')] });
+      revised = JSON.stringify({ ...full, lines: [line('cue-4', revisedVi), line('cue-5')] });
       validateInStudy(page, revised);
       equal([preview.hidden, save.disabled, confirm.checked], [false, true, false]);
       checkIds(conflicts, ['cue-4']);
@@ -683,9 +640,17 @@ test('M1 Đợt 2 study: supplements only missing cues and requires a fresh conf
       getEpisodeButton(doc, B.title).click();
       await waitFor(doc, () => getEpisodeButton(doc, B.title)?.getAttribute('aria-current') === 'true');
       checkConflict();
-      doc.getElementById('step-srt').open = true;
-      setText(page, 'srt-paste', SRT);
-      doc.getElementById('save-pasted-srt').click();
+    });
+
+    await library.saveVideoSrt(VIDEO, parseSrt(SRT));
+    await open(async (page) => {
+      const { document: doc } = page;
+      const copy = doc.getElementById('copy-translation-prompt');
+      const status = doc.getElementById('translation-prompt-status');
+      const confirm = doc.getElementById('confirm-overwrite');
+      const save = doc.getElementById('save-translation');
+      const preview = doc.getElementById('translation-preview');
+      const checkCleared = () => equal([preview.hidden, save.disabled, confirm.checked], [true, true, false]);
       await waitFor(doc, () => doc.getElementById('srt-status').textContent.includes('v2'));
       checkCleared();
       validateInStudy(page, revised);
@@ -702,7 +667,7 @@ test('M1 Đợt 2 study: supplements only missing cues and requires a fresh conf
       equal(save.disabled, false);
       doc.getElementById('library-toggle').click();
       doc.querySelector(`#video-library [data-video-id="${OTHER_VIDEO}"]`).click();
-      await waitFor(doc, () => doc.getElementById('srt-status').textContent.includes('Chưa có phụ đề'));
+      await waitFor(doc, () => !doc.getElementById('grant-youtube-subtitles').hidden);
       checkCleared();
       equal(copy.disabled, true);
     });
@@ -760,14 +725,12 @@ test('M1 Đợt 2 study: migrates each translation, marks changed English and sa
     const changedEn = 'The revised middle line.';
     const oldLines = complete.translations[episodeB].lines;
     equal(oldLines[changedId].en, LONG_EPISODE[4]);
+    const updatedSrt = makeSrt(LONG_EPISODE.map((en, index) => index === 4 ? changedEn : en));
+    await library.saveVideoSrt(VIDEO, parseSrt(updatedSrt));
     await open(async (page) => {
       const { document: doc } = page;
       const summary = doc.getElementById('step-translate-summary');
       const supplement = doc.getElementById('copy-missing-prompt');
-      await waitFor(doc, () => summary.textContent === 'Đã dịch 5/5 câu');
-      doc.getElementById('step-srt').open = true;
-      setText(page, 'srt-paste', makeSrt(LONG_EPISODE.map((en, index) => index === 4 ? changedEn : en)));
-      doc.getElementById('save-pasted-srt').click();
       await waitFor(doc, () => summary.textContent === 'Đã dịch 4/5 câu');
       equal(supplement.textContent, 'Sao chép prompt bổ sung (1 câu)');
       const migrated = await library.getVideo(VIDEO);
@@ -1053,7 +1016,7 @@ test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layo
         const maxWidth = doc.documentElement.clientWidth;
         expect(Math.max(doc.body.scrollWidth, doc.documentElement.scrollWidth) <= maxWidth,
           `Page overflows a ${width}px ${scheme} viewport`);
-        for (const id of ['library-panel', 'srt-paste', 'translation-card', 'translation-notes', 'translation-prompt-preview',
+        for (const id of ['library-panel', 'srt-status', 'translation-card', 'translation-notes', 'translation-prompt-preview',
           'translation-json-input', 'translation-preview', 'translation-preview-lines', 'translation-conflicts']) {
           const node = doc.getElementById(id);
           const box = node.getBoundingClientRect();
@@ -1076,7 +1039,7 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
     const v3Texts = [...v2Texts];
     v3Texts[3] = 'V3 Episode B has a revised middle cue.';
 
-    await open(async (page) => {
+    const withPage = (action) => open(async (page) => {
       const { document: doc } = page;
       const byId = (id) => doc.getElementById(id);
       const preview = byId('translation-preview');
@@ -1108,13 +1071,11 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
         checkPrompt(clipboard.writes[writeCount], record, record.parts[0], current.srt);
         return record;
       };
-      const saveSrtVersion = async (texts, version) => {
-        byId('step-srt').open = true;
-        setText(page, 'srt-paste', makeSrt(texts));
-        byId('save-pasted-srt').click();
-        await waitFor(doc, () => byId('srt-status').textContent.includes(`v${version}`));
-      };
+      await action({ page, doc, byId, preview, missingCopy, translateBody, visible, episodeIsActive,
+        openMissingPreview, checkRestoredPrompt, copyMissing });
+    });
 
+    await withPage(async ({ page, doc, byId, episodeIsActive, openMissingPreview, checkRestoredPrompt, copyMissing }) => {
       // A: Validate broken JSON after opening the missing-cue preview.
       await waitFor(doc, () => episodeIsActive(B, bCues.length));
       openMissingPreview(v1Export);
@@ -1131,12 +1092,17 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
       checkRestoredPrompt();
       await copyMissing(episodeA, 1, aCues);
 
-      // C1: Changed boundaries lock translation until B's range is saved again.
       byId('step-episode').open = true;
       getEpisodeButton(doc, B.title).click();
       await waitFor(doc, () => episodeIsActive(B, bCues.length));
       openMissingPreview(v1Export);
-      await saveSrtVersion(v2Texts, 2);
+    });
+
+    // Changed boundaries lock translation until B's range is saved again.
+    await library.saveVideoSrt(VIDEO, parseSrt(makeSrt(v2Texts)));
+    await withPage(async ({ page, doc, byId, preview, translateBody, missingCopy, visible,
+      openMissingPreview, checkRestoredPrompt, copyMissing }) => {
+      await waitFor(doc, () => byId('srt-status').textContent.includes('v2'));
       byId('step-translate').open = true;
       equal([preview.hidden, translateBody.hidden, missingCopy.disabled, visible(missingCopy)],
         [true, true, true, false]);
@@ -1151,10 +1117,13 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
       await waitFor(doc, () => !translateBody.hidden);
       checkRestoredPrompt();
       const v2Export = await copyMissing(episodeB, 2, bCues, v2Texts);
-
-      // C2: Matching boundaries keep B active and the prompt uses the revised cue.
       openMissingPreview(v2Export);
-      await saveSrtVersion(v3Texts, 3);
+    });
+
+    // Matching boundaries keep B active and the prompt uses the revised cue when reopened.
+    await library.saveVideoSrt(VIDEO, parseSrt(makeSrt(v3Texts)));
+    await withPage(async ({ doc, byId, translateBody, checkRestoredPrompt, copyMissing }) => {
+      await waitFor(doc, () => byId('srt-status').textContent.includes('v3'));
       equal(translateBody.hidden, false);
       checkRestoredPrompt();
       await copyMissing(episodeB, 3, bCues, v3Texts);

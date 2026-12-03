@@ -136,7 +136,7 @@ function migrateEpisodeTranslations(translation, srtVersion, currentById, previo
 }
 
 /** @param {TranslationExport[]} records */
-function nextExportId(records) {
+export function nextExportId(records) {
   let highest = 0;
   for (const { exportId } of records) {
     const match = /^exp-(\d+)$/.exec(exportId);
@@ -269,8 +269,12 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return changeSavedVideo(videoId, () => ({ title: title.trim() || videoId }));
   }
 
-  /** @param {string} videoId @param {SrtResult} parsedSrt @param {{fileName?: string}} [options] */
-  async function saveVideoSrt(videoId, parsedSrt, { fileName = 'Phụ đề.srt' } = {}) {
+  /**
+   * @param {string} videoId
+   * @param {SrtResult} parsedSrt
+   * @param {{fileName?: string, onlyIfMissing?: boolean, isCurrent?: () => boolean}} [options]
+   */
+  async function saveVideoSrt(videoId, parsedSrt, { fileName = 'Phụ đề.srt', onlyIfMissing = false, isCurrent } = {}) {
     if (!parsedSrt?.ok) throw new Error(parsedSrt?.message ?? 'SRT chưa hợp lệ.');
     if (!Array.isArray(parsedSrt.cues) || !parsedSrt.cues.length) throw new Error('SRT không có lời thoại.');
     let durationMs = 0;
@@ -286,6 +290,8 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       return { id, index, startMs, endMs, text };
     });
     return changeSavedVideo(videoId, (video) => {
+      // Recheck automatic imports against the latest record inside the write transaction.
+      if (isCurrent?.() === false || (onlyIfMissing && video.srt)) return;
       const now = Date.now();
       const previousSrt = video.srt;
       const version = (previousSrt?.version ?? 0) + 1;
@@ -315,11 +321,18 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     });
   }
 
-  /** @param {string} videoId @param {EpisodeInput} input */
-  function saveEpisode(videoId, input) {
+  /**
+   * @param {string} videoId
+   * @param {EpisodeInput} input
+   * @param {{onlyIfNoCurrentEpisode?: boolean, isCurrent?: () => boolean}} [options]
+   */
+  function saveEpisode(videoId, input, { onlyIfNoCurrentEpisode = false, isCurrent } = {}) {
     return changeSavedVideo(videoId, (video) => {
+      if (isCurrent?.() === false) return;
       const srt = video.srt;
       if (!srt) throw new Error('Nạp phụ đề SRT tiếng Anh trước khi chọn tập.');
+      if (onlyIfNoCurrentEpisode && video.episodes.some(({ id, srtVersion }) =>
+        id === video.activeEpisodeId && srtVersion === srt.version)) return;
       if (input.srtVersion !== undefined && input.srtVersion !== srt.version) {
         throw new Error('Phụ đề SRT đã thay đổi. Hãy kiểm tra lại phạm vi trước khi lưu tập.');
       }

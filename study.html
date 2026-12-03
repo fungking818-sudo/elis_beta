@@ -54,26 +54,21 @@
             <span id="step-srt-summary" class="step-summary">Chưa nạp</span>
           </summary>
           <div class="step-content">
-            <form id="srt-paste-form" class="tool-form">
-              <label for="srt-paste">Dán phụ đề tiếng Anh có mốc thời gian</label>
-              <textarea id="srt-paste" rows="4" spellcheck="false" aria-describedby="srt-error" disabled></textarea>
-              <button id="save-pasted-srt" class="primary" type="submit" disabled>Lưu phụ đề</button>
-            </form>
-            <div class="tool-form srt-file-option">
-              <label for="srt-file">Chọn file SRT</label>
-              <input id="srt-file" type="file" accept=".srt,text/plain" aria-describedby="srt-error" disabled>
-            </div>
             <p id="srt-status" class="secondary" role="status"></p>
+            <div class="row">
+              <button id="grant-youtube-subtitles" class="primary" type="button" hidden>Cấp quyền lấy phụ đề YouTube</button>
+              <button id="fetch-youtube-subtitles" class="primary" type="button" disabled>Lấy phụ đề tiếng Anh</button>
+            </div>
             <p id="srt-error" class="error" role="alert" hidden></p>
           </div>
         </details>
         <details id="step-episode" class="card step-card">
           <summary>
             <span>2. Chọn tập</span>
-            <span id="step-episode-summary" class="step-summary">Cần lưu phụ đề trước</span>
+            <span id="step-episode-summary" class="step-summary">Cần lấy phụ đề trước</span>
           </summary>
           <div class="step-content">
-            <p id="step-episode-locked" class="secondary">Hãy lưu phụ đề ở Bước 1 trước khi chọn tập.</p>
+            <p id="step-episode-locked" class="secondary">Cần có phụ đề ở Bước 1 trước khi chọn tập.</p>
             <div id="step-episode-body" class="step-body" hidden>
               <button id="new-episode" type="button" disabled>Tạo tập mới</button>
               <ul id="episode-list" class="choice-list" aria-label="Tập đã lưu"></ul>
@@ -97,10 +92,10 @@
         <details id="step-translate" class="card step-card">
           <summary>
             <span>3. Dịch với AI</span>
-            <span id="step-translate-summary" class="step-summary" role="status">Cần lưu phụ đề và chọn tập trước</span>
+            <span id="step-translate-summary" class="step-summary" role="status">Cần có phụ đề và chọn tập trước</span>
           </summary>
           <div id="translation-card" class="step-content">
-            <p id="step-translate-locked" class="secondary">Hãy lưu phụ đề và chọn một tập ở Bước 1–2 trước khi dịch.</p>
+            <p id="step-translate-locked" class="secondary">Cần có phụ đề và một tập đã chọn ở Bước 1–2 trước khi dịch.</p>
             <div id="step-translate-body" class="step-body" hidden>
               <div class="tool-form">
                 <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh (tùy chọn)</label>

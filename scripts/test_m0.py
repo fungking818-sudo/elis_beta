@@ -249,13 +249,14 @@ def check_page_stylesheets(package):
             path.write_text(original, encoding="utf-8")
 
 
-def check_study_form_removed(package):
+def check_study_controls_removed(package, ids):
     path = package / "study.html"
     original = path.read_text(encoding="utf-8")
     try:
-        for snippet in ('<form id="video-form"></form>', '<input id="video-input">'):
+        for element_id in ids:
+            snippet = f'<div id="{element_id}"></div>'
             path.write_text(original.replace("</body>", f"{snippet}</body>", 1), encoding="utf-8")
-            require_rejection(package, "study.html must not contain", snippet)
+            require_rejection(package, f"study.html must not contain #{element_id}", snippet)
     finally:
         path.write_text(original, encoding="utf-8")
 
@@ -308,6 +309,17 @@ def run_build_cases():
                 ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*", "<all_urls>"],
                 ["*://*.youtube.com/*", "https://www.youtube-nocookie.com/embed/*"],
             )))
+        record("Build: requires scripting as the only optional permission", lambda: check_manifest_restriction(
+            package, "optional_permissions", (None, [], ["tabs"], ["scripting", "tabs"], ["scripting", "scripting"])))
+        record("Build: requires www.youtube.com as the only optional host", lambda: check_manifest_restriction(
+            package, "optional_host_permissions", (
+                None,
+                [],
+                ["<all_urls>"],
+                ["*://*.youtube.com/*"],
+                ["https://www.youtube.com/embed/*"],
+                ["https://www.youtube.com/*", "https://www.youtube-nocookie.com/*"],
+            )))
         record("Build: frame-src allows exactly the two YouTube origins", lambda: check_frame_policy(package))
         record("Build: script-src and object-src are restricted to self", lambda: check_manifest_restriction(
             package, "content_security_policy", (
@@ -321,7 +333,10 @@ def run_build_cases():
             package, "name", ("", "Elis — Thử trình phát YouTube")))
         record("Build: requires both HTML pages and their packaged resources", lambda: check_packaged_pages(package))
         record("Build: requires a local theme.css stylesheet on both pages", lambda: check_page_stylesheets(package))
-        record("Build: rejects video-form and video-input in study.html", lambda: check_study_form_removed(package))
+        record("Build: rejects video-form and video-input in study.html", lambda: check_study_controls_removed(
+            package, ("video-form", "video-input")))
+        record("Build: rejects manual SRT controls in study.html", lambda: check_study_controls_removed(
+            package, ("srt-paste", "srt-file", "save-pasted-srt", "srt-paste-form")))
         record("Build: rejects remote and unverifiable dynamic imports", lambda: check_dynamic_imports(package))
     return cases
 
