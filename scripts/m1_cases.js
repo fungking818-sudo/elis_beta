@@ -127,8 +127,14 @@ test('M1 Episodes: inclusive cue selection and clear boundary previews', () => {
   equal(getEpisodeCues(srt, FIRST), srt.cues.slice(0, 2));
   equal(validateEpisodeSelection(srt, { startCueId: 'cue-5', endCueId: 'cue-1' }).ok, false);
   equal(validateEpisodeSelection(null, FIRST).ok, false);
-  const invalidRange = { cues: [{ ...srt.cues[0] }, { ...srt.cues[1], startMs: 1, endMs: 2 }] };
+  const invalidRange = { cues: [{ ...srt.cues[0], endMs: 1 }, { ...srt.cues[1], startMs: 1, endMs: 2 }] };
   equal(validateEpisodeSelection(invalidRange, FIRST).ok, false);
+});
+
+test('M1 Episodes: uses the latest end time when an earlier cue contains a later cue', () => {
+  const srt = parseSrt('1\n00:00:01,000 --> 00:00:05,000\nFirst\n\n2\n00:00:02,000 --> 00:00:03,000\nSecond');
+  const range = validateEpisodeSelection(srt, FIRST);
+  equal([range.ok, range.cueCount, range.startMs, range.endMs], [true, 2, 1000, 5000]);
 });
 
 test('M1 IndexedDB: deduplicates URL formats, stores before SRT and lists by recency', () => withLibrary(async (library, options) => {
@@ -184,6 +190,18 @@ test('M1 IndexedDB: rejects decreasing cue starts from callers and accepts overl
   srt.cues[1].startMs = srt.cues[0].startMs - 1;
   await rejects(library.saveVideoSrt(VIDEO_A, srt), 'SRT');
   equal(await library.getVideo(VIDEO_A), saved);
+}));
+
+test('M1 IndexedDB: rejects an episode save against an older SRT version', () => withLibrary(async (library, options) => {
+  const srt = parseSrt(SAMPLE);
+  await library.upsertVideo(VIDEO_A);
+  const first = await library.saveVideoSrt(VIDEO_A, srt);
+  const current = await createLibrary(options).saveVideoSrt(VIDEO_A, srt);
+  await rejects(library.saveEpisode(VIDEO_A, { ...FIRST, srtVersion: first.srt.version }),
+    'Phụ đề SRT đã thay đổi. Hãy kiểm tra lại phạm vi trước khi lưu tập.');
+  equal(await library.getVideo(VIDEO_A), current);
+  const saved = await library.saveEpisode(VIDEO_A, { ...FIRST, srtVersion: current.srt.version });
+  equal(saved.episodes[0].srtVersion, current.srt.version);
 }));
 
 async function putFixtureVideo(dbName, video) {
@@ -365,6 +383,29 @@ test('M1 Study: saves before import, switches saved videos in place and register
   });
   await open('', async ({ document: doc }) => {
     await waitFor(doc, () => doc.querySelectorAll('#video-library button').length === 2);
+  });
+}));
+
+test('M1 Study: clicking the active library video retries a failed player and leaves a healthy player alone', () => withStudyLibrary(async ({ open, playerEvent }) => {
+  await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+    const { document: doc } = page;
+    const errorBox = doc.querySelector('#player-error-box');
+    const playerFrame = () => doc.querySelector('#player-embed').firstElementChild;
+    const clickActive = () => doc.querySelector('#video-library [aria-current="true"]').click();
+    await waitFor(doc, () => playerFrame() && !doc.querySelector('#srt-file').disabled);
+    const initialFrame = playerFrame();
+    playerEvent(page, { event: 'onReady' });
+    equal(errorBox.hidden, true);
+    clickActive();
+    equal(playerFrame() === initialFrame, true);
+    equal(new URL(page.location.href).searchParams.get('source'), 'popup');
+
+    playerEvent(page, { event: 'onError', info: 153 });
+    equal(errorBox.hidden, false);
+    clickActive();
+    equal(errorBox.hidden, true);
+    await waitFor(doc, () => playerFrame() && playerFrame() !== initialFrame && !doc.querySelector('#srt-file').disabled);
+    equal(new URL(page.location.href).searchParams.get('source'), 'library');
   });
 }));
 

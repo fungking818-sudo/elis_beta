@@ -200,6 +200,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return changeSavedVideo(videoId, (video) => {
       const srt = video.srt;
       if (!srt) throw new Error('Nạp phụ đề SRT tiếng Anh trước khi chọn tập.');
+      if (input.srtVersion !== undefined && input.srtVersion !== srt.version) {
+        throw new Error('Phụ đề SRT đã thay đổi. Hãy kiểm tra lại phạm vi trước khi lưu tập.');
+      }
       const range = validateEpisodeSelection(srt, input);
       if (!range.ok) throw new Error(range.message);
       const offset = video.episodes.findIndex(({ id }) => id === input.id);

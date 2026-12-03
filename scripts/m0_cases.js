@@ -737,6 +737,21 @@ test('M1 Study tabs: trusts registered same-document video over stale context UR
   });
 });
 
+test('M1 Study tabs: focuses the same-document library video after live timeout without navigating', async () => {
+  const id = 42;
+  const documentId = 'library-document';
+  await withWorker(async ({ api, calls, open }) => {
+    api.runtime.getContexts = async () => [{ tabId: id, documentId, documentUrl: studyTab(id, VIDEO_ID).url }];
+    equal((await open(OTHER_VIDEO_ID)).ok, true);
+    sequence(calls.filter(([type]) => ['state', 'focus', 'activate', 'create'].includes(type)),
+      [['state', id], ['focus', 1, { focused: true }], ['activate', id, { active: true }]]);
+  }, {
+    initialTabs: [{ id, windowId: 1, status: 'complete' }],
+    initialStates: [[id, new Promise(() => {})]],
+    initialSessionTabs: { [id]: { videoId: OTHER_VIDEO_ID, documentId } },
+  });
+});
+
 test('M1 Study tabs: explicit tab URLs take precedence and contexts recover tabs without a registry', async () => {
   const id = 42;
   const documentId = 'context-document';

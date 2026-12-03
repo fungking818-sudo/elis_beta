@@ -353,7 +353,8 @@ function notifyStudyTabState(videoId) {
 
 /** @param {string} id @param {string} source @param {boolean} [privacy] */
 export async function openVideo(id, source, privacy = false) {
-  if (source === 'library' && id === requestedVideoId && savedVideo && !privacy && !reportedAnotherVideo) return;
+  if (source === 'library' && id === requestedVideoId && savedVideo && !privacy
+    && !reportedAnotherVideo && element('player-error-box').hidden) return;
   const request = ++openRequest;
   player.destroy();
   requestedVideoId = id;
@@ -480,7 +481,9 @@ element('episode-form').addEventListener('submit', (event) => {
   const startCueId = episodeStart.value;
   const endCueId = episodeEnd.value;
   const id = editEpisodeId || undefined;
-  void updateStudyVideo('episode-error', (videoId) => saveEpisode(videoId, { id, title, startCueId, endCueId }));
+  void updateStudyVideo('episode-error', (videoId) => saveEpisode(videoId, {
+    id, title, startCueId, endCueId, srtVersion: savedVideo?.srt?.version,
+  }));
 });
 element('retry-privacy').addEventListener('click', () => {
   void openVideo(requestedVideoId, launchSource, true);

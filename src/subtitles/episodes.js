@@ -20,7 +20,7 @@ export function validateEpisodeSelection(srt, { startCueId, endCueId }) {
   }
   const cues = srt.cues.slice(start, end + 1);
   const startMs = cues[0].startMs;
-  const endMs = cues[cues.length - 1].endMs;
+  const endMs = cues.reduce((max, cue) => Math.max(max, cue.endMs), 0);
   if (!(startMs < endMs)) return { ok: false, message: 'Mốc bắt đầu tập phải sớm hơn mốc kết thúc.' };
   return { ok: true, cueCount: cues.length, startMs, endMs, cues };
 }
