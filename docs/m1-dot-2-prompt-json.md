@@ -51,7 +51,21 @@ Sonnet 5.5 báo 0 lỗi chặn trên `5f3de5e`. Đã xử lý hai góp ý nhẹ 
 - Chỉ hiện nút sao chép trong hộp **Câu còn thiếu** khi hộp đang mở. Sau khi lưu phần hợp lệ, nút ở hàng thao tác hiện lại nếu tập còn câu cần dịch. Assertion mới tái hiện lỗi hai nút cùng hiện trên bản gốc và đạt sau bản vá.
 - Build cục bộ đóng gói 21 tệp. `scripts/test_m0.py` đạt 124/124 trên Chrome và 124/124 trên Edge. Ca dịch nhiều phần đã xác nhận vị trí nút trong hộp câu thiếu, nội dung prompt bổ sung, hộp **Xem prompt vừa tạo** đóng khi sao chép thành công và mở kèm focus khi clipboard bị chặn.
 
-### 4. Mục còn thiếu bằng chứng tại Điểm dừng 2
+### 4. Xác minh trên `b8de1a1` & Test hồi quy A/B/C (sau `b8de1a1`)
+
+- **Xác minh trực tiếp A/B/C trên Chrome `dist` (`b8de1a1`, từ xem trước thiếu 1 câu `cue-5` của Tập B):**
+  - `b8de1a1` | **A.** Sửa ô dán thành JSON hỏng (`{"lines":[}`) rồi bấm `Kiểm tra` | `#translation-preview` ẩn, `#copy-preview-missing` ẩn, `#copy-missing-prompt` (`Sao chép prompt bổ sung (3 câu)`) hiện/bật và sao chép đúng `cue-3`, `cue-4`, `cue-5` | **Đạt**.
+  - `b8de1a1` | **B.** Chuyển sang `Tập A` (chưa dịch `cue-1`, `cue-2`) | `#translation-preview` ẩn, `#copy-missing-prompt` (`Sao chép prompt bổ sung (2 câu)`) hiện/bật và sao chép đúng `cue-1`, `cue-2` | **Đạt**.
+  - `b8de1a1` | **C.** Lưu SRT mới (`v2` đổi biên khóa Bước 3 → lưu lại tập `v2`; `v3` khớp biên giữ tập hoạt động) | Ở `v2` Bước 3 khóa đúng (`#step-translate-body` ẩn) rồi mở lại khi chọn tập `v2`; ở cả `v2` và `v3` `#copy-missing-prompt` sao chép đúng lời thoại phiên bản mới | **Đạt**.
+- **3 ảnh `1366×768` trên `b8de1a1` (chế độ tối, sandbox bật, `0` lỗi console):**
+  - `ui_shot_b8de1a1_1_no_srt.png` (`scrollY = 0`): Trình phát và Bước 1 nằm trọn khung nhìn; nút `Lưu phụ đề` bị khóa mang màu trung tính; Bước 2–3 gập gọn.
+  - `ui_shot_b8de1a1_2_episode_no_json.png` (`scrollY = 0`): Tóm tắt Bước 1–2 gọn, Bước 3 mở rõ một CTA xanh (`Sao chép prompt dịch`) trước khi dán JSON — các góp ý Perplexity dựa trên ảnh cũ (nhiều nút xanh / trùng nút bổ sung) không còn áp dụng.
+  - `ui_shot_b8de1a1_3_missing_preview.png` (`scrollY = 404px`): Hiện đúng một nút bổ sung trong khung **Câu còn thiếu** và nút `Lưu phần hợp lệ (thiếu 1 câu)`; ảnh xác nhận phải cuộn xuống `404px` khiến `332px` đầu `.video-card` trôi khỏi khung nhìn (là điểm duy nhất có bằng chứng từ ảnh mới, ghi nhận cho Đợt 3, chưa sửa bố cục Đợt 2). Còn thiếu ảnh `b8de1a1` cho chế độ sáng, `360×768`, Bước 2–3 mở lúc khóa và khung đối chiếu ghi đè.
+- **Test hồi quy & Build cuối (sandbox bật, `m1_dot2_ui_unit_test.log`):**
+  - Sol (`task-1674`, session mới `01a23b9c-c613-7f13-94c8-68a400f6bb12`, `25` tool calls; `input: 492,848`, `cached input: 447,744`, `output: 4,846`) bổ sung test `M1 Đợt 2 study: restores the missing prompt after leaving a partial preview` vào `scripts/m1_dot2_cases.js`.
+  - `python scripts/build.py` (21 files) Exit `0` (`icacls` Exit `0`); **Chrome `158.0.8127.91`: `125 passed, 0 failed`**; **Edge `158.0.4370.45`: `125 passed, 0 failed`**.
+
+### 5. Mục còn thiếu bằng chứng tại Điểm dừng 2
 - `chrome-devtools` MCP không kết nối được trong phiên Anti này (đã thay bằng Chrome CDP trực tiếp trên `C:\Elis_Beta\dist`).
 - Gửi prompt thật sang một dịch vụ AI thật (ChatGPT/Claude/Gemini...) và dán lại JSON thật từ câu trả lời.
 - Kiểm tra trực quan trên **Edge** giao diện bấm tay thật cùng **video YouTube thật**.

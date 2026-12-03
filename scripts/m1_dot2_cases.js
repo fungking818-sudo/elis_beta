@@ -1064,3 +1064,99 @@ test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layo
       }, { width, scheme });
     }
   }));
+
+test('M1 Đợt 2 study: restores the missing prompt after leaving a partial preview', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const { episodeA, episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
+    const v1Export = seeded.translationExports.at(-1);
+    const aCues = ['cue-1', 'cue-2'];
+    const bCues = ['cue-3', 'cue-4', 'cue-5'];
+    const v2Texts = ENGLISH.map((text) => `V2 ${text}`);
+    const v3Texts = [...v2Texts];
+    v3Texts[3] = 'V3 Episode B has a revised middle cue.';
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = (id) => doc.getElementById(id);
+      const preview = byId('translation-preview');
+      const previewCopy = byId('copy-preview-missing');
+      const missingCopy = byId('copy-missing-prompt');
+      const translateBody = byId('step-translate-body');
+      const visible = (node) => node.getClientRects().length > 0;
+      const episodeIsActive = ({ title }, cueCount) =>
+        getEpisodeButton(doc, title)?.getAttribute('aria-current') === 'true'
+        && byId('step-translate-summary').textContent === `Đã dịch 0/${cueCount} câu`;
+
+      const openMissingPreview = (record) => {
+        validateInStudy(page, JSON.stringify(payload(record, 1, [line('cue-3'), line('cue-4')])));
+        equal([preview.hidden, visible(previewCopy), visible(missingCopy)], [false, true, false]);
+        checkIds(byId('translation-missing-cues'), ['cue-5']);
+      };
+      const checkRestoredPrompt = () => {
+        equal([preview.hidden, visible(previewCopy), visible(missingCopy), missingCopy.disabled],
+          [true, false, true, false]);
+      };
+      const copyMissing = async (episodeId, srtVersion, cueIds, texts = ENGLISH) => {
+        const writeCount = clipboard.writes.length;
+        missingCopy.click();
+        await waitFor(doc, () => clipboard.writes.length === writeCount + 1);
+        const current = await library.getVideo(VIDEO);
+        const record = current.translationExports.at(-1);
+        equal([record.episodeId, record.srtVersion, record.parts[0].cueIds], [episodeId, srtVersion, cueIds]);
+        equal(current.srt.cues.map(({ text }) => text), texts);
+        checkPrompt(clipboard.writes[writeCount], record, record.parts[0], current.srt);
+        return record;
+      };
+      const saveSrtVersion = async (texts, version) => {
+        byId('step-srt').open = true;
+        setText(page, 'srt-paste', makeSrt(texts));
+        byId('save-pasted-srt').click();
+        await waitFor(doc, () => byId('srt-status').textContent.includes(`v${version}`));
+      };
+
+      // A: Validate broken JSON after opening the missing-cue preview.
+      await waitFor(doc, () => episodeIsActive(B, bCues.length));
+      openMissingPreview(v1Export);
+      validateInStudy(page, '{"lines":[}');
+      equal(byId('translation-error').hidden, false);
+      checkRestoredPrompt();
+      await copyMissing(episodeB, 1, bCues);
+
+      // B: Switch from the preview on B to the untranslated episode A.
+      openMissingPreview(v1Export);
+      byId('step-episode').open = true;
+      getEpisodeButton(doc, A.title).click();
+      await waitFor(doc, () => episodeIsActive(A, aCues.length));
+      checkRestoredPrompt();
+      await copyMissing(episodeA, 1, aCues);
+
+      // C1: Changed boundaries lock translation until B's range is saved again.
+      byId('step-episode').open = true;
+      getEpisodeButton(doc, B.title).click();
+      await waitFor(doc, () => episodeIsActive(B, bCues.length));
+      openMissingPreview(v1Export);
+      await saveSrtVersion(v2Texts, 2);
+      byId('step-translate').open = true;
+      equal([preview.hidden, translateBody.hidden, missingCopy.disabled, visible(missingCopy)],
+        [true, true, true, false]);
+
+      byId('step-episode').open = true;
+      for (const [id, value] of [['episode-start', B.startCueId], ['episode-end', B.endCueId]]) {
+        const select = byId(id);
+        select.value = value;
+        select.dispatchEvent(new page.Event('change', { bubbles: true }));
+      }
+      byId('save-episode').click();
+      await waitFor(doc, () => !translateBody.hidden);
+      checkRestoredPrompt();
+      const v2Export = await copyMissing(episodeB, 2, bCues, v2Texts);
+
+      // C2: Matching boundaries keep B active and the prompt uses the revised cue.
+      openMissingPreview(v2Export);
+      await saveSrtVersion(v3Texts, 3);
+      equal(translateBody.hidden, false);
+      checkRestoredPrompt();
+      await copyMissing(episodeB, 3, bCues, v3Texts);
+    });
+  }));
