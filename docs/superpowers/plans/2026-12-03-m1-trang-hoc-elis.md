@@ -54,11 +54,27 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 ## Prompt dán vào Anti
 
 ```text
-Neon High phụ trách M1 của Elis. Đọc kế hoạch 2026-12-03-m1-trang-hoc-elis.md và SRS trong repo. Dùng ba điểm dừng trong kế hoạch, bắt đầu Đợt 1. Sau mỗi đợt trả bằng chứng và chờ tôi nghiệm thu trước khi làm tiếp.
+Triển khai M1 Đợt 1 của Elis tại C:\Elis_Beta. Neon High dùng skill agy-orchestrator, đọc SRS và kế hoạch 2026-12-03-m1-trang-hoc-elis.md. Kiểm tra git status và commit nền. Chỉ triển khai Đợt 1 rồi bàn giao để tôi nghiệm thu.
 
-Giao Hydrogen làm người duy nhất sửa code và chạy test. Neon đọc diff và xác minh bản build. Nếu cần review độc lập ở đợt nhập JSON và lưu dữ liệu, chỉ dùng Sonnet 5.5 qua /browser trên Claude Web sau khi có diff và log test của cùng bản sửa.
+1. Giao code cho Codex
+Neon chốt brief và tiêu chí nghiệm thu. Gọi Codex CLI bằng codex exec trong repo, chọn gpt-6.2-sol, reasoning high, sandbox workspace-write, và đưa tên skill $codex-62-sol vào brief. Sol là người duy nhất sửa code và test. Ghi mã task/session, theo dõi đến khi Sol trả diff và log test. Nếu CLI không chạy được, báo lỗi cụ thể và xuất SOL_BRIEF.md để tôi chuyển tay. Nếu đang dùng /swarm, ghi trên Board rằng Sol chạy qua Codex CLI.
 
-Ưu tiên đổi tên màn hình thành “Trang học Elis”, lưu video theo YouTube ID, nạp SRT Anh và chọn tập theo câu. Dùng luồng clipboard để gửi prompt cho AI rồi dán trực tiếp văn bản JSON trong Đợt 2. Mốc hiển thị dùng SRT gốc. Video tiếp tục qua mọi cảnh. Không đưa lại bảng nhập mốc thử M0.
+2. Hành vi và ca nghiệm thu
+- Tiêu đề trang và tab là “Trang học Elis”, tên extension là “Elis”. Hướng dẫn mở popup xuất hiện ở trạng thái trống.
+- Lưu video từ popup và mở lại từ thư viện. Nhập link đầy đủ, link youtu.be và ID của cùng video phải cho đúng một mục thư viện. Vẫn lưu được video trước khi có SRT.
+- Nạp SRT tiếng Anh UTF-8, kể cả BOM, câu nhiều dòng và timestamp qua một giờ. Lưu phiên bản SRT, mã câu ổn định và mốc mili giây. Cho chọn câu đầu/cuối để tạo tập và xem trước lời thuộc tập.
+- Thử hai tập rời nhau trên cùng video, đóng rồi mở lại và kiểm tra danh sách câu từng tập. Nạp SRT lỗi phải báo vị trí lỗi và bảo toàn dữ liệu trước đó. Kiểm tra lại một tab học mặc định, Tắt CC và phát liền mạch.
+- Sao chép prompt dịch và dán JSON là Đợt 2. Vietsub và sidebar tự dịch là Đợt 3. Chờ tôi duyệt Đợt 1 trước khi chuyển đợt.
 
-Trước mỗi lần bàn giao, chạy build và test hiện có, thêm ca hồi quy phù hợp với đợt đang làm, và kiểm tra từ bản dist trên Chrome/Edge khi cần bằng chứng trình duyệt. Cập nhật Markdown với hành vi đã triển khai và phần còn thiếu. Báo file đã sửa, lệnh và kết quả test, ca người dùng có thể tự thử, commit và trạng thái push. Nếu đợt chưa hoàn tất, cập nhật HANDOFF.md với lỗi cụ thể và bước tiếp theo.
+3. Skills và MCP
+Neon dùng ui-ux-pro-max cho giao diện thư viện, nhập SRT và chọn tập, theo bảng màu sáng/tối hiện có. Dùng git diff để rà thay đổi, thêm understand-diff nếu cần lần theo ảnh hưởng giữa các mô-đun. Dùng Context7 khi cần tra API, Firecrawl khi cần đọc một trang tài liệu chính thức công khai. Dùng chrome-devtools nếu phiên Anti có tool hoạt động để kiểm tra DOM, console và thao tác trên bản dist. Chỉ báo đã dùng MCP khi có kết quả thực tế. Nếu DevTools không kết nối, tiếp tục bằng bộ kiểm thử repo và ghi rõ ca trình duyệt nào còn thiếu bằng chứng.
+
+4. Review bắt buộc bằng Claude Web
+Khi có diff và log test của cùng bản sửa, Neon dùng /browser mở claude.ai trong trình duyệt tích hợp, tạo chat và xác nhận model hiển thị là Sonnet 5.5. Chỉ dùng đường Claude Web cho bước này. Chuẩn bị SONNET_REVIEW.md gồm tiêu chí Đợt 1, phiên bản đang review, diff hoặc file liên quan, log test và câu hỏi. Nhờ Sonnet tập trung vào mất dữ liệu khi SRT lỗi, sai mốc/mã câu, trùng video, hồi quy player và các ca test còn thiếu. Neon đối chiếu từng phát hiện với code, giao Sol sửa điểm đã xác nhận và chạy lại test.
+
+5. Nếu Claude Web hết lượt giữa chừng
+Lưu ngay vào SONNET_REVIEW.md phần đã rà, phát hiện đã nhận, mục còn mở và bước kế tiếp. Báo ngay trong chat Anti “Claude Web đã hết lượt ở [mục]. Tôi đã lưu SONNET_REVIEW.md. Bạn đổi tài khoản trong trình duyệt tích hợp rồi nhắn continue.” Tạm dừng bước Claude để tôi tự đổi tài khoản. Khi tôi nhắn continue, xác nhận lại Sonnet 5.5, mở chat mới nếu cần và gửi bản bàn giao mới nhất để rà tiếp. Nếu vướng đăng nhập, xác minh, thiếu model hoặc không đọc được phản hồi, báo đúng nguyên nhân và giữ gói review.
+
+6. Bàn giao
+Neon kiểm tra diff cuối, chạy build và bộ test repo, đối chiếu từng ca với bằng chứng Chrome/Edge. Cập nhật Markdown, commit đúng file của đợt và push GitHub. Báo mã task Sol, file đã sửa, lệnh và kết quả test, kết quả Claude, ca chưa xác minh, commit và trạng thái push. Nếu còn dang dở, cập nhật HANDOFF.md để tôi gửi lại ChatGPT nghiệm thu.
 ```
