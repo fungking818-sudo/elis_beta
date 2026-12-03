@@ -63,7 +63,14 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 ## Prompt hiện hành cho Anti · Chỉnh giao diện Đợt 2
 
 ```text
-Tại C:\Elis_Beta, Neon High dùng agy-orchestrator điều phối mục “Chỉnh giao diện Đợt 2” trong kế hoạch M01 này. Mỗi khi chốt hoặc sửa kế hoạch trong cùng đợt, Neon cập nhật trực tiếp mục của đợt trước khi giao code. Nếu các tiêu chí đã có, tham chiếu chúng trong brief và chỉ bổ sung phần thay đổi.
+Tại C:\Elis_Beta, Neon High triển khai mục “Chỉnh giao diện Đợt 2” trong kế hoạch M01 này. Mỗi khi chốt hoặc sửa kế hoạch trong cùng đợt, Neon cập nhật trực tiếp mục của đợt trước khi giao code. Nếu các tiêu chí đã có, tham chiếu chúng trong brief và chỉ bổ sung phần thay đổi.
+
+Neon dùng hai skill Anti ngay đầu lượt.
+
+- agy-orchestrator để điều phối, giao phạm vi cho Sol và đối chiếu kết quả với tiêu chí nghiệm thu.
+- ui-ux-pro-max để chuyển bản review giao diện thành yêu cầu cụ thể trong brief. Rà thứ tự thao tác, độ nổi của nút chính, bảng màu sáng/tối và bố cục hẹp theo mục “Chỉnh giao diện Đợt 2”.
+
+Sau khi Sol trả bản sửa, Neon đọc git diff. Dùng understand-diff nếu cần lần theo ảnh hưởng giữa panel, trình phát và dữ liệu lưu. Dùng skill chrome-devtools để kiểm tra DOM, console, thao tác và chụp ảnh nếu Chrome DevTools MCP kết nối được với bản build. Nếu kết nối thất bại, tiếp tục bộ test repo và các ca có thể kiểm tra trên trình duyệt, ghi phần còn thiếu bằng chứng. Context7 dành cho API thư viện cần tra, Firecrawl dành cho tài liệu chính thức công khai cần đọc. Chỉ báo đã dùng skill hoặc MCP khi thực sự nạp hoặc gọi thành công.
 
 Kiểm tra nhánh và diff hiện có. Gọi codex exec với gpt-6.2-sol, reasoning high và $codex-62-sol. Sol phụ trách toàn bộ code và test. Mỗi job, kể cả vá sau review, dùng session mới. Brief gọn gồm file/hàm liên quan, tiêu chí và lệnh test. Hai bên đọc chung diff trong repo. Nếu CLI bị chặn, xuất SOL_BRIEF.md. Đợt này bỏ Swarm và các worker trung gian.
 
