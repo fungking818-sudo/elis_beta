@@ -59,22 +59,31 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 
 ## Bổ sung M01 trước Đợt 3 · Lấy phụ đề tiếng Anh từ YouTube
 
-**Trạng thái.** Đã kiểm chứng nguồn phụ đề công khai trên HEAD `07c57f6` và **dừng trước khi giao code** để chờ bạn chốt hướng (0 job Sol ở lượt này).
+**Trạng thái.** Đã kiểm chứng thực tế cơ chế của `C:\english-ext\web-bridge.js`, `C:\english-ext\youtube-content.js` và `C:\english-ext\player.js` trên **Chrome thường có giao diện (`headed`)** (nạp `C:\english-ext` và giữ **Điểm dừng 2**, chưa viết code vào Elis). Đã tìm ra nhánh hoạt động qua **Bản chép lời (`transcript-segment-view-model`)**; sẵn sàng chốt đề xuất tích hợp trước khi giao Sol nếu bạn đồng ý cấp `optional_permissions` (`scripting`) + `optional_host_permissions` (`https://www.youtube.com/*`).
 
 1. Người học nạp link YouTube từ popup Elis.
 2. Khi video chưa có phụ đề tiếng Anh đã lưu, Elis thử lấy phụ đề và báo đang tìm, đã lấy được hoặc lý do chưa lấy được.
-3. Khi lấy được, tự lưu lời thoại tiếng Anh cùng mốc đầu và cuối gốc theo thời gian tuyệt đối của video. Dùng lại dữ liệu đã lưu khi mở lại video.
+3. Khi lấy được, tự lưu lời thoại tiếng Anh cùng mốc đầu và cuối gốc (hoặc ghi rõ mốc cuối ước tính khi lấy từ Bản chép lời) theo thời gian tuyệt đối của video. Dùng lại dữ liệu đã lưu khi mở lại video.
 4. Khi chưa lấy được hoặc thiếu mốc cần thiết, mở đường dán phụ đề có mốc thời gian để người học tiếp tục. Giữ dữ liệu đã lưu nếu lần lấy gặp lỗi.
 5. Chọn tập, sao chép prompt sang AI, rồi dán JSON bản dịch về Elis để kiểm tra và lưu như Đợt 2.
 
-**Kiểm chứng nguồn trước khi giao code (trên HEAD `07c57f6`).**
-- Video công khai đã thử: `aircAruvnKk` (31 track, gồm `.en` thủ công và `a.en` tự động) và `dQw4w9WgXcQ` (6 track, gồm `.en` thủ công và `a.en` tự động).
-- `captions.download` (YouTube Data API v3): yêu cầu quyền chỉnh sửa video nên không dùng được cho video công khai của kênh khác.
-- `captionTracks[].baseUrl` (`timedtext` gốc và `&fmt=json3`): cả gọi HTTP trực tiếp (`aircAruvnKk`, `dQw4w9WgXcQ`) lẫn `fetch(en.baseUrl + '&fmt=json3')` bên trong trang `watch?v=aircAruvnKk` trên Chrome đều trả `HTTP 200` nhưng **rỗng `0 bytes`**.
-- `POST /youtubei/v1/get_transcript` (kèm `INNERTUBE_API_KEY`, `INNERTUBE_CLIENT_VERSION`, `visitorData`, cookie và `getTranscriptEndpoint.params` từ trang `watch?v=aircAruvnKk`): trả **`HTTP 400 FAILED_PRECONDITION`**.
-- Nút **Show transcript** trên DOM trang `watch?v=aircAruvnKk` (Chrome headless khách): thấy nút (`foundBtn: true`), nhưng sau khi bấm tải `0` segment trong 6 giây; ngoài ra giao diện bản chép lời công khai của YouTube chỉ hiển thị mốc bắt đầu, không có mốc kết thúc từng câu.
-- Quyền hiện tại trong `public/manifest.json` chỉ giới hạn `host_permissions` cho `https://www.youtube.com/embed/*` và `https://www.youtube-nocookie.com/embed/*`; YouTube IFrame Player API cũng không trả lời thoại hay mốc đầu/cuối.
-- **Kết luận:** Chưa có nguồn công khai đáng tin cậy cho phép lấy cả lời thoại lẫn mốc đầu/cuối gốc mà không bị chặn rỗng / `400` hoặc mở rộng quyền ngoài `embed/*`. Cần bạn chốt một trong các hướng: (1) hỗ trợ dán thêm định dạng bản chép lời YouTube chỉ có mốc bắt đầu bên cạnh SRT; (2) giữ luồng dán SRT/file như Đợt 2 rồi đi tiếp Đợt 3 sau nghiệm thu tay Điểm dừng 2; hoặc (3) chỉ cấp thêm quyền đọc nếu chọn đường khai thác trên tab YouTube đang mở của người dùng. [YouTube Help](https://support.google.com/youtube/answer/15930243?hl=en) · [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
+**Kiểm chứng nguồn trước khi giao code (`C:\english-ext` trên Chrome thường có giao diện):**
+- **Hai video đã thử trong cùng một tab:**
+  1. `Ks-_Mh1QhMc` (*Your Body Language May Shape Who You Are | Amy Cuddy | TED*, `1263s`, 54 track gồm `en` thủ công & ASR).
+  2. `aircAruvnKk` (*But what is a neural network? | Deep learning chapter 1*, `1120s`, 31 track gồm `en` thủ công & ASR) — chuyển từ `Ks-_Mh1QhMc` sang ngay trong **cùng tab** qua điều hướng SPA `yt-navigate`.
+- **Kết quả từng nhánh (giống nhau trên cả 2 video):**
+  - **JSON3 (`readTimedCaptions` → `/api/timedtext?fmt=json3`):** `HTTP 200` nhưng **`0` event / `0` câu** ở cả 2 video.
+  - **Phụ đề đã nạp trong trình phát (`video.textTracks` / `nativeEnglishCaptions`):** `tracks: []` (`0` câu) ở cả 2 video.
+  - **Bản chép lời (`ensureEnglishTranscript` / `visibleTranscript`, khớp thẻ `transcript-segment-view-model`):** **Đạt trên cả 2 video**, tự mở panel rồi đóng lại gọn:
+    - `Ks-_Mh1QhMc` (dù đang hiện pre-roll ad `adShowing: true`, `allowAdWithMeta: true` vẫn đọc được `lengthSeconds = 1263`): **`169` dòng gốc → `168` câu sau lọc** (`0:00` `"Translator: Joseph Geni Reviewer: Morton Bast"`, `0:15` `"So I want to start by offering you a free no-tech life hack..."`, `0:28` `"But before I give it away..."`, cuối `20:40` `"They need their bodies, privacy and two minutes... Thank you."`).
+    - `aircAruvnKk` (sau chuyển video cùng tab): **`129` dòng gốc → `129` câu** (`0:04` `"This is a 3. It's sloppily written..."`, `0:14` `"And I want you to take a moment..."`, cuối `18:25` `"All right thank you Lisha."`).
+- **Mốc cuối gốc hay ước tính:** Bản chép lời YouTube chỉ trả mốc bắt đầu theo giây (`start_ms`), nên **`end_ms` là ước tính** (`lines[i + 1]?.start_ms` hoặc `min(durationMs, start_ms + 4500)` với câu cuối). JSON3/`textTracks` mới có mốc cuối gốc nhưng đều trả 0 câu ở 2 video thử nghiệm.
+- **Đổi video ngay trong cùng tab (`videoId`):** Sau chuyển SPA sang `aircAruvnKk`, `window.ytInitialPlayerResponse.videoDetails.videoId` vẫn giữ ID cũ `Ks-_Mh1QhMc`, còn URL (`?v=aircAruvnKk`), `ytd-watch-flexy[video-id]` và `#movie_player.getPlayerResponse().videoDetails.videoId` đều cập nhật đúng `aircAruvnKk`. Nhờ `readYoutubePlayerMeta` kiểm tra `videoDetails.videoId === expected`, dữ liệu lấy đúng video mới không bị lệch.
+
+**Đề xuất tích hợp vào Elis (trước bước 2 · Chọn tập):**
+- **Quyền mở rộng tùy chọn (opt-in theo thao tác bấm):** Thêm `optional_permissions: ["scripting"]` và `optional_host_permissions: ["https://www.youtube.com/*"]` (giữ nguyên `permissions` / `host_permissions` mặc định hiện tại để không phá kiểm tra manifest M0/M1; cập nhật rule test nếu cho phép `optional_*`). Nếu người dùng từ chối cấp quyền, báo lý do và giữ nguyên ô dán/chọn file SRT.
+- **Thứ tự thử nguồn phụ đề tiếng Anh:** Khi mở video chưa có SRT (hoặc bấm nút **Lấy phụ đề từ YouTube** ở Bước 1): tìm/mở tab `youtube.com/watch?v=<id>`, đối chiếu nghiêm `videoId` (`URL` + `ytd-watch-flexy[video-id]` + `#movie_player.getPlayerResponse()`), thử **JSON3** → **`video.textTracks`** → **Bản chép lời (`ytd-transcript-segment-renderer, transcript-segment-view-model`)**.
+- **Lưu dữ liệu & đánh dấu độ chính xác mốc:** Chuyển kết quả thành cue nối tiếp (`dialogueOnly`, giữ mốc ms hợp lệ; không âm thầm bỏ dòng trùng mốc đầu nếu xử lý được hoặc giữ `end_ms > start_ms`), gọi `saveVideoSrt` để lưu vào IndexedDB ngay trước **Chọn tập**. Ghi rõ trạng thái ở Bước 1: nguồn lấy được (ví dụ `Bản chép lời YouTube · mốc kết thúc ước tính` hoặc `JSON3 · mốc gốc`), giữ nguyên dữ liệu cũ nếu lần lấy gặp lỗi và mở sẵn ô dán SRT/file SRT làm đường dự phòng. Giữ nguyên hoàn toàn luồng **Chọn tập → Sao chép prompt dịch → Dán JSON → Kiểm tra → Lưu** cho Vietsub. [YouTube Help](https://support.google.com/youtube/answer/15930243?hl=en) · [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
 
 **Ca nghiệm thu trước khi sang Đợt 3.**
 
