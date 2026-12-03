@@ -1,30 +1,47 @@
 main {
   width: min(100% - 32px, 1280px);
-  margin: 32px auto;
+  margin: 16px auto;
 }
 
-h1 { font-size: clamp(1.65rem, 3vw, 2.35rem); line-height: 1.2; }
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); line-height: 1.2; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: .9rem; }
 
-.workspace, .log { margin-top: 16px; }
+#library-panel, .workspace, .log { margin-top: 12px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .secondary { color: var(--text-secondary); }
 
-.workspace, .study-tools, .tool-card {
+.workspace, .study-tools, .tool-card, .step-content {
   display: grid;
   min-width: 0;
   gap: 12px;
 }
 
 .study-tools { align-content: start; }
-.workspace > *, .tool-card > * { min-width: 0; }
-.tool-card { overflow-wrap: anywhere; }
-.section-heading { justify-content: space-between; }
+.workspace > *, .tool-card > *, .step-content > * { min-width: 0; }
+.tool-card, .step-card, .video-card, .log { overflow-wrap: anywhere; }
+.card { padding: 12px; }
+.step-card, .log { padding-block: 4px; }
+
+summary {
+  min-height: 44px;
+  padding: 8px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+summary::marker { color: var(--text-secondary); }
+.step-summary { display: block; margin-inline-start: 1rem; color: var(--text-secondary); font-size: .875rem; font-weight: 400; }
+.step-content { border-top: 1px solid var(--card-border); padding-block: 10px 8px; }
+.step-content > button { justify-self: start; }
+
+button, .button, input:not([type="checkbox"]), select { min-height: 44px; }
+summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 @media (min-width: 960px) {
   .workspace {
-    grid-template: "video tools" auto "cues tools" 1fr / minmax(0, 1.7fr) minmax(0, 1fr);
+    grid-template: "video tools" auto "cues tools" 1fr / minmax(0, 1.5fr) minmax(0, 1.05fr);
     align-items: start;
     gap: 16px;
   }
@@ -51,10 +68,9 @@ h3 { font-size: .9rem; }
 .player iframe { display: block; width: 100%; height: 100%; border: 0; }
 .telemetry { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-secondary); font-size: .92rem; }
 #player-status { margin-top: 10px; font-weight: 600; }
-.captions { margin-top: 14px; }
-#captions-status:not(:empty) { margin-top: 6px; color: var(--text-secondary); }
+.captions { margin-top: 8px; }
 .error-box { background: var(--background-primary); margin-top: 12px; padding: 10px; border-radius: 6px; }
-.error-box .row { margin-top: 8px; }
+.error-box .row, .error-box > .secondary { margin-top: 8px; }
 
 .choice-list, .cue-list, .episode-preview ul {
   display: grid;
@@ -76,6 +92,8 @@ h3 { font-size: .9rem; }
 .title-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .title-row input { flex: 1 1 8rem; }
 #srt-file { width: 100%; }
+.srt-file-option { border-top: 1px solid var(--card-border); padding-top: 8px; }
+#srt-status:empty { display: none; }
 
 #episode-fields {
   display: grid;
@@ -113,9 +131,18 @@ h3 { font-size: .9rem; }
   min-width: 0;
   gap: 6px;
 }
-.tool-form textarea { margin-top: 0; }
+.tool-form textarea, .prompt-details textarea { margin-top: 0; }
 .tool-form > button, #save-translation { justify-self: start; }
 #translation-preview { gap: 12px; }
+.missing-box {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--status-warning);
+  border-radius: 8px;
+  background: var(--background-primary);
+  padding: 8px;
+}
+.missing-box > button { justify-self: start; }
 .translation-lines {
   list-style: none;
   margin: 4px 0 0;
@@ -131,13 +158,14 @@ h3 { font-size: .9rem; }
 .translation-lines p { white-space: pre-line; }
 .overwrite-label {
   display: flex;
-  align-items: start;
+  align-items: center;
   gap: 8px;
+  min-height: 44px;
   margin-top: 8px;
 }
-.overwrite-label input { margin: .3em 0 0; }
+.overwrite-label input { margin: 0; }
 
 .log .telemetry { margin-bottom: 12px; }
-.log-heading { justify-content: space-between; }
+.log textarea { margin-bottom: 8px; }
 #copy-status:not(:empty) { margin-top: 6px; }
 textarea { display: block; width: 100%; resize: vertical; margin-top: 8px; font: .85rem/1.45 ui-monospace, monospace; }

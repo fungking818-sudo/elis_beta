@@ -369,6 +369,9 @@ test('M1 Study: Elis branding and popup-opening guidance in the empty state', ()
     equal(doc.querySelector('#empty-guide').textContent, 'Mở popup Elis để nạp video');
     equal(doc.querySelector('#empty-guide').hidden, false);
     await waitFor(doc, () => doc.querySelector('#video-library button'));
+    equal(doc.querySelector('#library-panel').hidden, false);
+    equal(doc.querySelector('#library-toggle').getAttribute('aria-expanded'), 'true');
+    equal(doc.querySelector('#cue-card').hidden, true);
   });
 }));
 
@@ -378,12 +381,19 @@ test('M1 Study: saves before import, switches saved videos in place and register
     const { document: doc } = page;
     const active = () => doc.querySelector('#video-library [aria-current="true"]')?.dataset.videoId;
     await waitFor(doc, () => active() === VIDEO_A);
+    const panel = doc.querySelector('#library-panel');
+    const toggle = doc.querySelector('#library-toggle');
+    equal([panel.hidden, toggle.getAttribute('aria-expanded')], [true, 'false']);
+    equal(toggle.textContent, 'Thư viện (2)');
     equal(doc.querySelector('#empty-guide').hidden, true);
     equal(doc.querySelector('#player-status').textContent.includes('Mở popup'), false);
     equal(doc.querySelector('#episode-error').hidden, true);
     equal((await library.getVideo(VIDEO_A)).srt, null);
     const path = page.location.pathname;
+    toggle.click();
+    equal([panel.hidden, toggle.getAttribute('aria-expanded')], [false, 'true']);
     doc.querySelector(`[data-video-id="${VIDEO_B}"]`).click();
+    equal([panel.hidden, toggle.getAttribute('aria-expanded')], [true, 'false']);
     equal(page.document === doc, true);
     equal(page.location.pathname, path);
     equal(new URL(page.location.href).searchParams.get('source'), 'library');
@@ -394,6 +404,7 @@ test('M1 Study: saves before import, switches saved videos in place and register
     equal(new URL(sent.at(-1)[1]).searchParams.get('v'), VIDEO_B);
     equal(sent.at(-1)[2], sent.at(-1)[1]);
     // Reopen before the first database load finishes to exercise the generation guard.
+    toggle.click();
     doc.querySelector(`[data-video-id="${VIDEO_A}"]`).click();
     await waitFor(doc, () => !doc.querySelector('#srt-file').disabled);
     equal(active(), VIDEO_A);
@@ -414,6 +425,7 @@ test('M1 Study: rejects an oversized SRT before reading it and preserves the sav
     const input = doc.querySelector('#srt-file');
     const error = doc.querySelector('#srt-error');
     await waitFor(doc, () => !input.disabled);
+    doc.querySelector('#step-srt').open = true;
     const before = await library.getVideo(VIDEO_A);
     let reads = 0;
     Object.defineProperty(input, 'files', { configurable: true, value: [{
@@ -441,7 +453,10 @@ test('M1 Study: clicking the active library video retries a failed player and le
     const { document: doc } = page;
     const errorBox = doc.querySelector('#player-error-box');
     const playerFrame = () => doc.querySelector('#player-embed').firstElementChild;
-    const clickActive = () => doc.querySelector('#video-library [aria-current="true"]').click();
+    const clickActive = () => {
+      doc.querySelector('#library-toggle').click();
+      doc.querySelector('#video-library [aria-current="true"]').click();
+    };
     await waitFor(doc, () => playerFrame() && !doc.querySelector('#srt-file').disabled);
     const initialFrame = playerFrame();
     playerEvent(page, { event: 'onReady' });
@@ -480,6 +495,7 @@ test('M1 Study: imports SRT, previews and restores disjoint episodes, replays a 
     await waitFor(doc, () => buttons().includes('Tập 1'));
     equal(cueIds(doc), ['cue-1', 'cue-2']);
 
+    doc.querySelector('#step-episode').open = true;
     doc.querySelector('#new-episode').click();
     changeSelect(page, 'episode-end', 'cue-2');
     changeSelect(page, 'episode-start', 'cue-4');
@@ -493,6 +509,7 @@ test('M1 Study: imports SRT, previews and restores disjoint episodes, replays a 
     equal(doc.querySelector('#episode-list [aria-current="true"] strong').textContent, 'Tập 2');
 
     const before = await library.getVideo(VIDEO_A);
+    doc.querySelector('#step-srt').open = true;
     chooseFile(page, 'bad.srt', '\n1\nmalformed\nText');
     const error = doc.querySelector('#srt-error');
     await waitFor(doc, () => !error.hidden);
@@ -521,6 +538,7 @@ test('M1 Study: imports SRT, previews and restores disjoint episodes, replays a 
     playerEvent(page, { event: 'infoDelivery', info: { currentTime: 4325, playerState: 1 } });
     equal(outbound.slice(from).map(({ func, args }) => [func, args]), [['seekTo', [4320.125, true]], ['playVideo', []]]);
     equal(doc.querySelector('#transport-state').textContent, 'Đang phát');
+    doc.querySelector('#step-episode').open = true;
     doc.querySelector('#episode-list button').click();
     await waitFor(doc, () => cueIds(doc)[0] === 'cue-1');
     equal(cueIds(doc), ['cue-1', 'cue-2']);
@@ -531,17 +549,27 @@ test('M1 Study: imports SRT, previews and restores disjoint episodes, replays a 
   }, { width: 360, scheme: 'dark' });
 }));
 
-test('M1 Study: responsive layout keeps the player and library in view', () => withStudyLibrary(async ({ library, open }) => {
+test('M1 Study: responsive layout fits the player, study tools and library', () => withStudyLibrary(async ({ library, open }) => {
   await library.upsertVideo(VIDEO_A);
-  for (const width of [320, 959, 960, 1100]) {
-    await open('', async (page) => {
+  for (const width of [320, 959, 960, 1100, 1366]) {
+    await open(`?v=${VIDEO_A}`, async (page) => {
       const { document: doc } = page;
-      await waitFor(doc, () => doc.querySelector('#video-library button'));
+      await waitFor(doc, () => !doc.querySelector('#srt-file').disabled);
       const player = doc.querySelector('.video-card').getBoundingClientRect();
-      const library = doc.querySelector('#library-heading').getBoundingClientRect();
+      const step = doc.querySelector('#step-srt').getBoundingClientRect();
+      equal(step.left > player.right, width >= 960);
+      if (width < 960) equal(step.top > player.bottom, true);
+      if (width === 1366) {
+        const paste = doc.querySelector('#srt-paste').getBoundingClientRect();
+        const save = doc.querySelector('#save-pasted-srt').getBoundingClientRect();
+        equal(paste.height > 0 && save.height > 0 && save.bottom <= page.innerHeight, true);
+      }
+
+      doc.querySelector('#library-toggle').click();
+      const library = doc.querySelector('#library-panel').getBoundingClientRect();
+      const shiftedPlayer = doc.querySelector('.video-card').getBoundingClientRect();
+      equal(library.height > 0 && library.bottom < shiftedPlayer.top, true);
       equal(doc.documentElement.scrollWidth, doc.documentElement.clientWidth);
-      equal(library.left > player.right, width >= 960);
-      if (width < 960) equal(library.top > player.bottom, true);
     }, { width });
   }
 }));
@@ -555,9 +583,13 @@ test('M1 Study: a stale episode shows the previous time range and stays out of t
   await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
     const warning = doc.querySelector('#episode-stale');
     await waitFor(doc, () => !warning.hidden);
-    const { startMs, endMs } = before.episodes[0];
+    const { startMs, endMs, title } = before.episodes[0];
     equal(warning.textContent.includes(`${formatTime(startMs)} → ${formatTime(endMs)}`), true);
     equal(doc.querySelectorAll('#cue-list li').length, 0);
+    equal(doc.querySelector('#cue-card').hidden, true);
+    equal(doc.querySelector('#step-episode').open, true);
+    equal(doc.querySelector('#step-translate').open, false);
+    equal(doc.querySelector('#step-episode-summary').textContent, `${title} · Cần chọn lại phạm vi`);
   });
 }));
 
@@ -568,6 +600,7 @@ test('M1 Study: persists an edited video title and ignores a file read supersede
     const input = doc.querySelector('#srt-file');
     const title = doc.querySelector('#video-title');
     await waitFor(doc, () => !input.disabled);
+    doc.querySelector('#library-toggle').click();
     title.value = 'My video';
     doc.querySelector('#video-title-form').requestSubmit();
     await waitFor(doc, () => doc.querySelector('#video-library [aria-current="true"] strong').textContent === 'My video');

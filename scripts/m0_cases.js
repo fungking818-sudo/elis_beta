@@ -1040,6 +1040,8 @@ function checkTheme(page, scheme, hex) {
   checkContrast(button.color, button.backgroundColor);
 
   const input = document.getElementById('video-input') ?? document.getElementById('log-output');
+  const detailsPanel = input.closest('details');
+  if (detailsPanel) detailsPanel.open = true;
   input.focus();
   const focusStyle = page.getComputedStyle(input);
   equal(input.matches(':focus-visible'), true);

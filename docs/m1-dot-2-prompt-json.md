@@ -1,44 +1,43 @@
-# Elis M1 Đợt 2 — Dán SRT, Sao chép Prompt dịch và Dán JSON
+# Elis M1 Đợt 2 — Dán SRT, Sao chép Prompt dịch, Dán JSON & Giao diện 3 bước
 
 ## Hướng dẫn luồng copy/paste (không cần tải hoặc đính kèm file)
 
-1. **Mở video & nạp phụ đề tiếng Anh có mốc thời gian:**
-   - Mở video qua popup Elis như Đợt 1.
-   - Dán trực tiếp nội dung SRT có timestamp vào ô **Hoặc dán nội dung SRT có mốc thời gian** (`#srt-paste`) rồi bấm **Lưu SRT đã dán** (`#save-pasted-srt`), hoặc chọn file SRT qua `#srt-file` như cũ (cả hai đường đều dùng chung bộ phân tích `parseSrt`, giới hạn **2 MB** và sinh cùng danh sách câu + mốc mili giây).
+1. **Mở video & nạp phụ đề tiếng Anh có mốc thời gian (Bước 1 — Phụ đề tiếng Anh):**
+   - Mở video qua popup Elis hoặc mở danh sách **Thư viện** (`#library-toggle`) ở đầu trang để chuyển giữa các video đã lưu.
+   - Khi video chưa có SRT, Bước 1 mở sẵn ngay đầu cột phải với ô **Dán phụ đề tiếng Anh có mốc thời gian** (`#srt-paste`) và nút chính **Lưu phụ đề** (`#save-pasted-srt`); **Chọn file SRT** (`#srt-file`) nằm ngay bên dưới như tùy chọn phụ. Hai bước sau thu gọn kèm điều kiện mở, `#cue-card` ẩn khi chưa có câu và **Nhật ký đo** (`#log-details`) gập mặc định ở cuối trang.
    - Nếu nội dung dán bị lỗi, Elis chỉ rõ khối/dòng lỗi ở `#srt-error`, giữ nguyên phần chữ đang dán trong `#srt-paste` để sửa tại chỗ và bảo toàn dữ liệu đã lưu.
-2. **Chọn tập & chuẩn bị ngữ cảnh dịch:**
-   - Tạo hoặc chọn tập cần dịch (ví dụ **Tập B**). Ở khối **Dịch tập với AI** (`#translation-card`), nhập thêm **Ghi chú xưng hô và ngữ cảnh** (`#translation-notes`) nếu cần.
-3. **Sao chép prompt dịch cho AI:**
-   - Bấm **Sao chép prompt dịch tập** (`#copy-translation-prompt`). Prompt chỉ lấy đúng lời thoại thuộc tập đang chọn kèm mã câu (`cue-N`), mốc gốc và ghi chú xưng hô.
-   - Nếu tập vượt giới hạn ký tự cấu hình (`DEFAULT_PROMPT_CHAR_LIMIT = 12000`), Elis tự chia thành nhiều phần ở ranh giới câu (`Phần 1/N`, `Phần 2/N`, ...), hiển thị các nút chuyển phần ở `#translation-parts` và bản xem trước dự phòng để Ctrl+C nếu trình duyệt chặn quyền clipboard.
-   - Prompt gắn mã nhận diện lượt xuất (`exportId`, `episodeId`, `part`) theo đúng phiên bản SRT hiện hành và yêu cầu AI trả JSON ngay trong khung chat. Bấm lại với cùng phạm vi, ghi chú và phiên bản SRT sẽ tái sử dụng `exportId` cũ.
+2. **Chọn tập (Bước 2 — Chọn tập):**
+   - Sau khi lưu phụ đề, Bước 1 tự thu gọn thành tóm tắt (`N câu · vX`), chuyển focus bàn phím sang tiêu đề Bước 2 và tự mở Bước 2 để tạo hoặc chọn tập (ví dụ **Tập B**). Bước 1 không bị ép gập nếu ô `#srt-paste` đang có nháp chưa lưu.
+3. **Sao chép prompt dịch cho AI (Bước 3 — Dịch với AI):**
+   - Khi đã lưu tập hợp lệ, Bước 1–2 tự thu gọn (kèm tóm tắt số câu và tên tập thực tế) và tự mở Bước 3 theo thứ tự: **Ghi chú xưng hô và ngữ cảnh (tùy chọn)** → **Sao chép prompt dịch** (`#copy-translation-prompt`).
+   - Hộp **Xem prompt vừa tạo** (`#translation-prompt-box`) gập mặc định sau khi sao chép vào clipboard thành công và tự mở sẵn văn bản bôi đen nếu trình duyệt chặn quyền clipboard.
+   - Prompt chỉ lấy đúng lời thoại thuộc tập đang chọn kèm mã câu (`cue-N`), mốc gốc và ghi chú xưng hô; tự chia ở ranh giới câu khi vượt `DEFAULT_PROMPT_CHAR_LIMIT = 12000`; tái sử dụng `exportId` cũ nếu trùng phạm vi, ghi chú và phiên bản SRT.
 4. **Dán kết quả JSON → Kiểm tra → Lưu:**
-   - Dán phản hồi JSON từ AI (chấp nhận JSON thuần, khối ` ```json ... ``` `, `~~~json ... ~~~` hoặc tiêu đề `json` ngay trước `{`, giới hạn 2 MB) vào `#translation-json-input` và bấm **Kiểm tra** (`#validate-translation`).
-   - Xem trước tổng hợp (`Thêm mới`, `Giữ nguyên`, `Thay đổi`, `Thiếu`), danh sách câu gắn mốc SRT gốc (mọi mốc AI tự chèn bị bỏ qua), danh sách câu thiếu và bảng đối chiếu câu thay đổi (nếu ghi đè bản dịch cũ cần tích **Xác nhận ghi đè bản dịch đã lưu** `#confirm-overwrite`), rồi bấm **Lưu bản dịch** (`#save-translation`).
-   - Dán nhiều phần theo thứ tự ngược (`Phần 2` trước `Phần 1`) vẫn ghép đúng câu vào tập; dán lặp cùng nội dung không tạo bản sao (chuẩn hóa Unicode NFC); nếu thiếu câu có thể lưu phần hợp lệ trước rồi bấm **Sao chép prompt bổ sung** (`#copy-missing-prompt`) cho các câu còn thiếu.
-   - Đóng và mở lại trang học Elis để đọc lại toàn bộ bản dịch đã lưu dưới từng câu (`.cue-translation`).
+   - Dán phản hồi JSON từ AI (hỗ trợ JSON trần, khối ` ```json ... ``` `, `~~~json ... ~~~` hoặc tiêu đề `json` trước `{`, giới hạn 2 MB) vào **Dán kết quả từ AI** (`#translation-json-input`) rồi bấm **Kiểm tra** (`#validate-translation`). Lỗi cú pháp, mã trùng hoặc sai phạm vi hiện ngay dưới nút **Kiểm tra** và giữ nguyên văn bản đã dán.
+   - Khi kiểm tra hợp lệ, xem trước tổng hợp, khung **Câu còn thiếu** (viền cảnh báo `--status-warning` kèm nút **Sao chép prompt bổ sung (N câu)** đặt ngay trong khung), bảng đối chiếu câu thay đổi (bắt buộc tích **Xác nhận ghi đè bản dịch đã lưu** `#confirm-overwrite`), và nút lưu (hiển thị **Lưu phần hợp lệ (thiếu N câu)** khi còn thiếu câu hoặc **Lưu bản dịch** khi đủ).
+   - Nút **Tắt CC** là nút phụ một chiều cạnh video; khi video lỗi phát, `#player-error-box` hiển thị ngay cạnh video kèm gợi ý mở **Nhật ký đo** để sao chép bằng nút **Sao chép log kỹ thuật**. Đóng và mở lại trang vẫn giữ đủ bản dịch đã lưu dưới từng câu (`.cue-translation`) kèm nút **Nghe lại**.
 
-## Các điểm đã sửa sau Review Sonnet 5.5 (`F1–F8`)
+## Các điểm đã sửa sau Review (`F1–F8` & Chỉnh giao diện Đợt 2)
 
-- **F1 (Cao):** Di chuyển bản dịch theo từng câu trong `src/storage/library.js` (`saveVideoSrt` & `saveEpisode`) khi SRT mới hoặc khi khôi phục tập `stale`; câu còn nguyên lời gốc giữ bản dịch hiện hành, câu đổi lời gốc giữ bản dịch cũ kèm đánh dấu `sourceChanged` (`(Lời gốc đã đổi — nên kiểm tra lại)`) và đưa vào prompt bổ sung; `inspectTranslationImport` và `saveEpisodeTranslations` luôn đối chiếu với `stored.lines` hiện có thay vì xóa ngầm.
-- **F2 (Trung bình):** Thu hẹp phạm vi tập trong `saveEpisode` không xóa bản dịch các câu ngoài phạm vi; mở rộng lại phạm vi sẽ khôi phục đầy đủ bản dịch đã lưu.
-- **F3 (Trung bình):** Bổ sung `sanitizeVideo` trong `src/storage/library.js` để cô lập/bỏ qua riêng các mục hỏng trong `translationExports`, `translations` hoặc `translationNotes` mà không làm khóa video, SRT hay tập.
-- **F4–F8:** Tái sử dụng bản ghi `translationExports` trùng thông số; loại bỏ câu ngoài phạm vi tập hiện tại khỏi `missingCues` (`src/translation/import.js`); chỉ xóa bản xem trước khi `saveEpisodeTranslations` lưu thành công (`src/study.js`); đếm tổng số câu còn thiếu của tập trên nút `#copy-missing-prompt` sau khi lưu; hỗ trợ bọc `~~~`, tiêu đề `json\n`, giới hạn 2 MB JSON và chuẩn hóa NFC/NFD.
-- **Nợ kỹ thuật ghi nhận (chưa sửa trong đợt này):** `F9` (`#translation-notes` chỉ được lưu khi bấm sao chép prompt; gõ xong mà đổi tập ngay trước khi bấm sao chép sẽ chưa lưu nháp).
+- **Dữ liệu & Import (`F1–F8`):** Di chuyển bản dịch theo từng câu khi đổi SRT hoặc khôi phục tập `stale`; giữ nguyên bản dịch ngoài phạm vi khi thu hẹp tập; cô lập dữ liệu dịch/export hỏng qua `sanitizeVideo`; tái sử dụng `exportId` trùng; bỏ câu ngoài phạm vi tập khỏi `missingCues`; giữ preview khi lưu bận/lỗi; chuẩn hóa Unicode NFC/NFD và giới hạn 2 MB JSON.
+- **Giao diện sau review Sonnet 5.5 & PERXI:** Gập mặc định `#translation-prompt-box` sau khi sao chép; làm nổi bật hộp `Câu còn thiếu` bằng `--status-warning` và đặt `#copy-preview-missing` ngay trong hộp cùng nhãn nút `Lưu phần hợp lệ (thiếu N câu)`; chuyển focus bàn phím sang `<summary>` bước mới khi bước đang chứa focus tự gập; giữ Bước 1 mở nếu `#srt-paste` đang có nháp; thêm hướng dẫn ngắn trong Bước 2–3 khi bị khóa và gợi ý mở Nhật ký đo trong `#player-error-box`.
+- **Nợ kỹ thuật ghi nhận (không chặn Đợt 3):** `F9` (`#translation-notes` chỉ lưu DB khi bấm sao chép prompt); xem xét video thu nhỏ (khoảng `45vh`) ở Đợt 3 khi thêm Vietsub sát mép dưới khung video và sidebar tự dịch. Độ tương phản chữ phụ (`--text-secondary`) trong `theme.css` đã kiểm chứng đạt WCAG AA (`5.15:1` trên nền thẻ / `5.7:1` trên nền chính ở chế độ sáng; `6.48:1` trên nền thẻ / `7.26:1` trên nền chính ở chế độ tối).
 
 ## Kết quả Kiểm chứng
 
-### 1. Kiểm thử tự động (chạy trực tiếp trên máy với sandbox bật, `C:\Elis_Beta\m1_dot2_unit_test.log`)
+### 1. Kiểm thử tự động (chạy trực tiếp trên máy với sandbox bật, `C:\Elis_Beta\m1_dot2_ui_unit_test.log`)
 - `python scripts/build.py`: **Exit `0`**, đóng gói và xác thực **21 tệp** trong `dist/` (`icacls C:\Elis_Beta\dist` **Exit `0`**).
-- **Chrome `158.0.8127.91`** (`python -X utf8 scripts/test_m0.py`): **Exit `0` — `123 passed, 0 failed`** (`108` ca Đợt 0–1 + `15` ca Đợt 2 trong `scripts/m1_dot2_cases.js`).
-- **Edge `158.0.4370.45`** (`M0_CHROME` trỏ Edge): **Exit `0` — `123 passed, 0 failed`**.
+- **Chrome `158.0.8127.91`** (`python -X utf8 scripts/test_m0.py`): **Exit `0` — `124 passed, 0 failed`** (`108` ca Đợt 0–1 + `16` ca Đợt 2 & UI; gồm cả `Theme` sáng/tối mở `<details>` cha khi kiểm `:focus-visible`).
+- **Edge `158.0.4370.45`** (`M0_CHROME` trỏ Edge): **Exit `0` — `124 passed, 0 failed`**.
 
-### 2. Vòng thao tác clipboard thật trên bản `dist` (CDP `Extensions.loadUnpacked`, `headless=new`, sandbox bật)
-- Nạp bản `dist` vào Chrome (`lncdbelbjegonnghbgffjfohcnjdeneg`) → dán SRT 5 câu bằng **`native Ctrl+V`** vào `#srt-paste` → bấm `#save-pasted-srt` lưu đủ 5 câu.
-- Tạo Tập A (`cue-1..2`) & Tập B (`cue-3..5`), nhập ghi chú cho Tập B, bấm `#copy-translation-prompt`, đọc lại clipboard thật (`navigator.clipboard.readText()`) xác nhận có `exp-01`, `ep-2`, ghi chú và chỉ chứa câu của Tập B.
-- Dán JSON lỗi `{bad json` bằng `native Ctrl+V` → bị từ chối rõ ràng và giữ nguyên dữ liệu cũ.
-- Dán JSON hợp lệ Tập B bằng `native Ctrl+V` → **Kiểm tra** → **Lưu bản dịch** → đóng tab và mở lại trang học trong cùng profile → bản dịch Tập B còn nguyên, Tập A vẫn `0` bản dịch.
+### 2. Thao tác thật trên Chrome `dist` ở `1366×768` (zoom 100%) & `360×768` (CDP `Extensions.loadUnpacked`, `native Ctrl+V`, sandbox bật)
+- **Trạng thái A (`ui_shot_a_no_srt.png`, Tối, `1366×768`, `scrollY = 0`):** Trình phát sẵn sàng (`Trình phát đã sẵn sàng.`), ô `#srt-paste` (`167..264px`) và nút `#save-pasted-srt` (`270..314px`) cùng `.video-card` (`72..582px`) hiển thị trọn vẹn **không cần cuộn**, `0` lỗi console.
+- **Trạng thái B1 (`ui_shot_b_summary_light.png`, Sáng, `1366×768`, `scrollY = 0`):** Ngay sau khi lưu Tập B, Bước 1 (`5 câu · v1`) và Bước 2 (`Tập B · 3 câu`) tự gập, Bước 3 mở và nhận focus bàn phím trên `<summary>`.
+- **Trạng thái B (`ui_shot_b_preview.png`, Tối, `1366×768`) & Đo cuộn:** Sau khi sao chép prompt (`#translation-prompt-box` gập gọn) và dán JSON thiếu `cue-5` rồi bấm `Kiểm tra`, ở `scrollY = 0` nút `Kiểm tra` nằm gọn trên nếp gấp (`673..717px`) và `#translation-preview` bắt đầu ở `729px`; cần cuộn **`scrollY = 404px`** để thấy hết phần xem trước và nút **Lưu phần hợp lệ (thiếu 1 câu)** (`bottom = 752px`), lúc này phần trên video trôi lên `-332px` (còn `178px` mép dưới `.video-card` và danh sách câu + `Nghe lại` vẫn trong khung nhìn).
+- **3 tình huống & Bền vững:** Thử trùng mã `cue-3` (báo lỗi dưới `Kiểm tra`, giữ văn bản dán), thiếu `cue-5` (lưu phần hợp lệ), ghi đè `cue-4` (đòi tích `#confirm-overwrite`); gập/mở các bước và `Thư viện` giữ nguyên nháp; đóng và mở lại tab còn nguyên bản dịch Tập B.
+- **Cửa sổ hẹp `360×768`:** Không tràn ngang cả lúc mặc định lẫn khi mở rộng Bước 1 và `Thư viện`.
 
 ### 3. Mục còn thiếu bằng chứng (nghiệm thu tay tại Điểm dừng 2)
-- Gửi prompt thật sang một dịch vụ AI (ChatGPT/Claude/Gemini...) và dán lại JSON thật từ câu trả lời.
-- Kiểm tra trực quan có giao diện trên **Edge** unpacked cùng một **video YouTube thật**.
+- `chrome-devtools` MCP không kết nối được trong phiên Anti này (đã thay bằng Chrome CDP trực tiếp trên `C:\Elis_Beta\dist`).
+- Gửi prompt thật sang một dịch vụ AI thật (ChatGPT/Claude/Gemini...) và dán lại JSON thật từ câu trả lời.
+- Kiểm tra trực quan trên **Edge** giao diện bấm tay thật cùng **video YouTube thật**.

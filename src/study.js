@@ -27,7 +27,14 @@ function element(id) {
 const button = (id) => /** @type {HTMLButtonElement} */ (element(id));
 /** @param {string} id */
 const textarea = (id) => /** @type {HTMLTextAreaElement} */ (element(id));
+/** @param {string} id */
+const details = (id) => /** @type {HTMLDetailsElement} */ (element(id));
 
+const libraryPanel = element('library-panel');
+const libraryToggle = button('library-toggle');
+const stepSrt = details('step-srt');
+const stepEpisode = details('step-episode');
+const stepTranslate = details('step-translate');
 const original = /** @type {HTMLAnchorElement} */ (element('open-original'));
 const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'));
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
@@ -56,6 +63,7 @@ const translationSaveStatus = element('translation-save-status');
 const translationParts = element('translation-parts');
 const copyTranslationPrompt = button('copy-translation-prompt');
 const copyMissingPrompt = button('copy-missing-prompt');
+const copyPreviewMissing = button('copy-preview-missing');
 const validateTranslation = button('validate-translation');
 const saveTranslation = button('save-translation');
 const confirmOverwrite = /** @type {HTMLInputElement} */ (element('confirm-overwrite'));
@@ -83,6 +91,7 @@ let savedVideo = null;
 /** @type {Video[]} */
 let libraryVideos = [];
 let editEpisodeId = '';
+let stageKey = '';
 let saving = false;
 let canReplayCue = false;
 let translationContext = '';
@@ -92,8 +101,6 @@ let copyRequest = 0;
 let translationCues = [];
 /** @type {Cue[]} */
 let untranslatedCues = [];
-/** @type {Cue[]} */
-let importMissingCues = [];
 /** @type {(TranslationInspection & {rawText: string}) | null} */
 let translationInspection = null;
 /** @param {number | null} seconds */
@@ -169,6 +176,14 @@ function choiceButton(title, details, active) {
   return { item, button };
 }
 
+/** @param {boolean} open */
+function setLibraryOpen(open) {
+  const returnFocus = !open && libraryPanel.contains(document.activeElement);
+  libraryPanel.hidden = !open;
+  libraryToggle.setAttribute('aria-expanded', String(open));
+  if (returnFocus) libraryToggle.focus();
+}
+
 function renderLibrary() {
   const list = element('video-library');
   const focusedId = list.contains(document.activeElement)
@@ -183,6 +198,7 @@ function renderLibrary() {
   }));
   if (focusedId) list.querySelector(`button[data-video-id="${focusedId}"]`)?.focus();
   element('library-empty').hidden = libraryVideos.length > 0;
+  libraryToggle.textContent = libraryVideos.length ? `Thư viện (${libraryVideos.length})` : 'Thư viện';
 }
 
 /** @param {Cue} cue */
@@ -253,11 +269,10 @@ function editEpisode(episode) {
   renderEpisodePreview();
 }
 
-/** @param {Episode | undefined} episode */
-function renderCueList(episode) {
-  const cues = getEpisodeCues(savedVideo?.srt, episode);
+/** @param {Episode | undefined} episode @param {Cue[]} cues */
+function renderCueList(episode, cues) {
   const translations = currentTranslationLines(episode);
-  write('cue-empty', cues.length ? '' : episode ? 'Chọn và lưu lại phạm vi tập để xem các câu.' : 'Lưu một tập để xem các câu.');
+  element('cue-card').hidden = cues.length === 0;
   const list = element('cue-list');
   list.replaceChildren(...cues.map((cue) => {
     const item = document.createElement('li');
@@ -300,22 +315,29 @@ function activeEpisode() {
 }
 
 function missingTranslationCues() {
-  return importMissingCues.length ? importMissingCues : untranslatedCues;
+  const missingCues = translationInspection?.missingCues;
+  return missingCues?.length ? missingCues : untranslatedCues;
 }
 
 function syncTranslationControls() {
   const enabled = translationCues.length > 0 && !saving;
-  const missing = missingTranslationCues();
+  const missingCount = missingTranslationCues().length;
+  const previewMissingCount = translationInspection?.missingCues.length ?? 0;
   translationNotes.disabled = !enabled;
   copyTranslationPrompt.disabled = !enabled;
   for (const partButton of translationParts.querySelectorAll('button')) partButton.disabled = !enabled;
-  copyMissingPrompt.hidden = missing.length === 0;
-  copyMissingPrompt.disabled = !enabled || copyMissingPrompt.hidden;
-  copyMissingPrompt.textContent = missing.length
-    ? `Sao chép prompt bổ sung (${missing.length} câu)` : 'Sao chép prompt bổ sung';
+  copyMissingPrompt.hidden = missingCount === 0;
+  copyPreviewMissing.hidden = previewMissingCount === 0;
+  for (const copyButton of [copyMissingPrompt, copyPreviewMissing]) {
+    copyButton.disabled = !enabled || missingCount === 0;
+    copyButton.textContent = missingCount
+      ? `Sao chép prompt bổ sung (${missingCount} câu)` : 'Sao chép prompt bổ sung';
+  }
   translationJson.disabled = !enabled;
   validateTranslation.disabled = !enabled;
   confirmOverwrite.disabled = !enabled || !translationInspection?.requiresOverwrite;
+  saveTranslation.textContent = previewMissingCount
+    ? `Lưu phần hợp lệ (thiếu ${previewMissingCount} câu)` : 'Lưu bản dịch';
   saveTranslation.disabled = !enabled || !translationInspection?.hasChanges
     || translationInspection.rawText !== translationJson.value
     || (translationInspection.requiresOverwrite && !confirmOverwrite.checked);
@@ -340,8 +362,8 @@ function clearTranslationPreview() {
   element('translation-preview').hidden = true;
 }
 
-/** @param {Episode | undefined} episode */
-function renderTranslationCard(episode) {
+/** @param {Episode | undefined} episode @param {Cue[]} cues */
+function renderTranslationCard(episode, cues) {
   const srt = savedVideo?.srt;
   const episodeKey = JSON.stringify([savedVideo?.videoId, episode?.id]);
   const context = JSON.stringify([episodeKey, srt?.version, episode?.srtVersion, episode?.startCueId, episode?.endCueId]);
@@ -350,7 +372,6 @@ function renderTranslationCard(episode) {
     translationEpisodeKey = episodeKey;
     translationContext = context;
     translationNotes.value = episode?.translationNotes ?? '';
-    importMissingCues = [];
     clearTranslationPreview();
     showTranslationError('');
     clearTranslationStatus(translationSaveStatus);
@@ -358,28 +379,54 @@ function renderTranslationCard(episode) {
     translationParts.replaceChildren();
     translationParts.hidden = true;
     translationPromptPreview.value = '';
-    element('translation-prompt-box').hidden = true;
+    const promptBox = details('translation-prompt-box');
+    promptBox.open = false;
+    promptBox.hidden = true;
     clearTranslationStatus(translationPromptStatus);
   }
-  translationCues = getEpisodeCues(srt, episode);
+  translationCues = cues;
   const lines = currentTranslationLines(episode);
   untranslatedCues = translationCues.filter(({ id }) => {
     const entry = lines?.[id];
     return !entry?.vi || entry.sourceChanged === true;
   });
-  const untranslatedIds = new Set(untranslatedCues.map(({ id }) => id));
-  importMissingCues = importMissingCues.filter(({ id }) => untranslatedIds.has(id));
-  let summary;
-  if (translationCues.length) {
-    summary = `Đã dịch ${translationCues.length - untranslatedCues.length}/${translationCues.length} câu`;
-  } else if (!srt) {
-    summary = 'Nạp phụ đề SRT tiếng Anh để dịch tập.';
-  } else if (!episode) {
-    summary = 'Lưu và chọn một tập để dịch.';
-  } else {
-    summary = 'Phụ đề đã thay đổi. Hãy lưu lại phạm vi tập trước khi dịch.';
+}
+
+/** @param {Episode | undefined} active @param {number} cueCount @param {Element | null} focusedBeforeSave */
+function renderStudySteps(active, cueCount, focusedBeforeSave) {
+  const srt = savedVideo?.srt;
+  write('step-srt-summary', srt ? `${srt.cueCount} câu · v${srt.version}` : 'Chưa nạp');
+  let episodeSummary = srt ? 'Chưa chọn tập' : 'Cần lưu phụ đề trước';
+  if (srt && active) {
+    episodeSummary = `${active.title} · ${cueCount ? `${cueCount} câu` : 'Cần chọn lại phạm vi'}`;
   }
-  write('translation-summary', summary);
+  write('step-episode-summary', episodeSummary);
+  let translateSummary = srt ? 'Cần chọn tập trước' : 'Cần lưu phụ đề và chọn tập trước';
+  if (cueCount) translateSummary = `Đã dịch ${cueCount - untranslatedCues.length}/${cueCount} câu`;
+  write('step-translate-summary', translateSummary);
+
+  const hasCurrentEpisode = Boolean(active && active.srtVersion === srt?.version);
+  const nextStageKey = JSON.stringify([savedVideo?.videoId, Boolean(srt), hasCurrentEpisode ? active?.id : null]);
+  if (nextStageKey === stageKey) return;
+  stageKey = nextStageKey;
+
+  const nextSrt = !srt || (stepSrt.open && Boolean(srtPaste.value.trim()));
+  const nextEpisode = Boolean(srt) && !hasCurrentEpisode;
+  const nextTranslate = hasCurrentEpisode;
+  const activeElement = document.activeElement;
+  const focused = activeElement && activeElement !== document.body && activeElement !== document.documentElement
+    ? activeElement : focusedBeforeSave;
+  const closingFocusedStep = (stepSrt.open && !nextSrt && stepSrt.contains(focused))
+    || (stepEpisode.open && !nextEpisode && stepEpisode.contains(focused))
+    || (stepTranslate.open && !nextTranslate && stepTranslate.contains(focused));
+
+  stepSrt.open = nextSrt;
+  stepEpisode.open = nextEpisode;
+  stepTranslate.open = nextTranslate;
+  if (closingFocusedStep) {
+    const nextStep = nextTranslate ? stepTranslate : nextEpisode ? stepEpisode : stepSrt;
+    nextStep.querySelector('summary')?.focus();
+  }
 }
 
 /** @param {Pick<Cue, 'id' | 'startMs' | 'endMs'>} cue @param {string[]} texts */
@@ -401,8 +448,6 @@ function translationRow(cue, texts) {
 /** @param {TranslationInspection} inspection @param {string} rawText */
 function renderTranslationPreview(inspection, rawText) {
   const { added, unchanged, conflicts, missingCues, previewLines } = inspection;
-  const missingIds = new Set(missingCues.map(({ id }) => id));
-  importMissingCues = translationCues.filter(({ id }) => missingIds.has(id));
   write('translation-preview-summary',
     `Thêm mới ${added.length} · Giữ nguyên ${unchanged.length} · Thay đổi ${conflicts.length} · Thiếu ${missingCues.length}`);
   element('translation-missing-box').hidden = !missingCues.length;
@@ -433,15 +478,19 @@ async function copyPromptPart(record, part, episodeTitle, isSupplement) {
   });
   const request = ++copyRequest;
   const label = `${exportId} · Phần ${part}/${totalParts}.`;
+  const promptBox = details('translation-prompt-box');
   translationPromptPreview.value = prompt;
-  element('translation-prompt-box').hidden = false;
+  promptBox.hidden = false;
   translationPromptStatus.hidden = false;
   showStatus(translationPromptStatus, label);
   try {
     await navigator.clipboard.writeText(prompt);
-    if (request === copyRequest) showStatus(translationPromptStatus, `${label} Đã sao chép prompt.`, 'success');
+    if (request !== copyRequest) return;
+    promptBox.open = false;
+    showStatus(translationPromptStatus, `${label} Đã sao chép prompt.`, 'success');
   } catch {
     if (request !== copyRequest) return;
+    promptBox.open = true;
     translationPromptPreview.focus();
     translationPromptPreview.select();
     showStatus(translationPromptStatus, `${label} Nhấn Ctrl+C để sao chép prompt đã chọn.`, 'warning');
@@ -485,14 +534,16 @@ function syncStudyControls() {
   savePastedSrt.disabled = srtFile.disabled || !srtPaste.value.length;
   episodeFields.disabled = !savedVideo?.srt || saving;
   newEpisodeButton.disabled = episodeFields.disabled;
+  element('step-episode-locked').hidden = Boolean(savedVideo?.srt);
+  element('step-translate-locked').hidden = translationCues.length > 0;
   videoTitle.disabled = saving;
   /** @type {HTMLButtonElement} */ (element('video-title-form').querySelector('button')).disabled = saving;
   for (const button of element('episode-list').querySelectorAll('button')) button.disabled = saving;
   syncTranslationControls();
 }
 
-/** @param {boolean} [preserveEpisodeEditor] */
-function renderSavedVideo(preserveEpisodeEditor = false) {
+/** @param {boolean} [preserveEpisodeEditor] @param {Element | null} [focusedBeforeSave] */
+function renderSavedVideo(preserveEpisodeEditor = false, focusedBeforeSave = null) {
   const srt = savedVideo?.srt;
   write('srt-status', srt
     ? `${srt.fileName} · v${srt.version} · ${srt.cueCount} câu · ${formatTime(srt.durationMs)}`
@@ -516,8 +567,10 @@ function renderSavedVideo(preserveEpisodeEditor = false) {
     return item;
   }));
   if (!preserveEpisodeEditor) editEpisode(active);
-  renderCueList(active);
-  renderTranslationCard(active);
+  const cues = getEpisodeCues(srt, active);
+  renderCueList(active, cues);
+  renderTranslationCard(active, cues);
+  renderStudySteps(active, cues.length, focusedBeforeSave);
   syncStudyControls();
 }
 
@@ -554,8 +607,9 @@ async function loadLibrary(request, id) {
 /**
  * @param {Video} video
  * @param {string} errorId
+ * @param {Element | null} focusedBeforeSave
  */
-function applySavedVideoUpdate(video, errorId) {
+function applySavedVideoUpdate(video, errorId, focusedBeforeSave) {
   const preserveEpisodeEditor = (errorId === 'library-error' || errorId === 'translation-error')
     && savedVideo?.srt?.version === video.srt?.version && savedVideo?.activeEpisodeId === video.activeEpisodeId;
   savedVideo = video;
@@ -563,7 +617,7 @@ function applySavedVideoUpdate(video, errorId) {
   if (offset >= 0) libraryVideos[offset] = video;
   renderLibrary();
   if (errorId === 'library-error') videoTitle.value = video.title;
-  renderSavedVideo(preserveEpisodeEditor);
+  renderSavedVideo(preserveEpisodeEditor, focusedBeforeSave);
 }
 
 /**
@@ -575,6 +629,8 @@ async function updateStudyVideo(errorId, writeVideo) {
   const request = openRequest;
   const isCurrent = () => request === openRequest;
   const id = savedVideo.videoId;
+  // Disabling the save controls can blur the button before the write finishes.
+  const focusedBeforeSave = document.activeElement;
   saving = true;
   syncStudyControls();
   if (errorId === 'translation-error') showTranslationError('');
@@ -582,7 +638,7 @@ async function updateStudyVideo(errorId, writeVideo) {
   try {
     const video = await writeVideo(id, isCurrent);
     if (!isCurrent() || !video) return;
-    applySavedVideoUpdate(video, errorId);
+    applySavedVideoUpdate(video, errorId, focusedBeforeSave);
     return video;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Không thể lưu. Hãy thử lại.';
@@ -591,7 +647,7 @@ async function updateStudyVideo(errorId, writeVideo) {
     } else if (errorId === 'translation-error') {
       const latest = await getVideo(id).catch(() => null);
       if (isCurrent()) {
-        if (latest) applySavedVideoUpdate(latest, errorId);
+        if (latest) applySavedVideoUpdate(latest, errorId, focusedBeforeSave);
         showTranslationError(message);
       }
     } else {
@@ -621,6 +677,7 @@ function notifyStudyTabState(videoId) {
 
 /** @param {string} id @param {string} source @param {boolean} [privacy] */
 export async function openVideo(id, source, privacy = false) {
+  if (source === 'library' || !requestedVideoId) setLibraryOpen(false);
   if (source === 'library' && id === requestedVideoId && savedVideo && !privacy
     && !reportedAnotherVideo && element('player-error-box').hidden) return;
   const request = ++openRequest;
@@ -646,8 +703,6 @@ export async function openVideo(id, source, privacy = false) {
 
   emptyGuide.hidden = true;
   playerEmbed.hidden = false;
-  element('study-tools-for-video').hidden = false;
-  element('cue-card').hidden = false;
   element('video-title-form').hidden = true;
   srtFile.value = '';
   srtPaste.value = '';
@@ -717,6 +772,7 @@ function validatePlaybackVideo(event) {
   }
 }
 
+libraryToggle.addEventListener('click', () => setLibraryOpen(libraryPanel.hidden));
 element('video-title-form').addEventListener('submit', (event) => {
   event.preventDefault();
   void updateStudyVideo('library-error', (id) => renameVideo(id, videoTitle.value));
@@ -776,11 +832,11 @@ element('episode-form').addEventListener('submit', (event) => {
 });
 copyTranslationPrompt.addEventListener('click', () => { void exportTranslationPrompt(false); });
 copyMissingPrompt.addEventListener('click', () => { void exportTranslationPrompt(true); });
+copyPreviewMissing.addEventListener('click', () => { void exportTranslationPrompt(true); });
 translationJson.addEventListener('input', () => {
   clearTranslationPreview();
   showTranslationError('');
   clearTranslationStatus(translationSaveStatus);
-  importMissingCues = [];
   syncTranslationControls();
 });
 element('translation-import-form').addEventListener('submit', (event) => {
@@ -795,7 +851,6 @@ element('translation-import-form').addEventListener('submit', (event) => {
     showTranslationError('');
     renderTranslationPreview(result, rawText);
   } else {
-    importMissingCues = [];
     showTranslationError(result.message, result.sampleJson);
   }
   syncTranslationControls();
@@ -819,7 +874,6 @@ saveTranslation.addEventListener('click', async () => {
   }));
   if (!video || request !== openRequest || context !== translationContext) return;
   clearTranslationPreview();
-  importMissingCues = [];
   syncTranslationControls();
   translationSaveStatus.hidden = false;
   showStatus(translationSaveStatus, 'Đã lưu bản dịch.', 'success');

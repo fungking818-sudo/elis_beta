@@ -10,9 +10,23 @@
 </head>
 <body>
   <main>
-    <header>
+    <header class="page-header">
       <h1>Trang học Elis</h1>
+      <button id="library-toggle" type="button" aria-expanded="true" aria-controls="library-panel">Thư viện</button>
     </header>
+    <section id="library-panel" class="card tool-card" aria-labelledby="library-heading">
+      <h2 id="library-heading">Thư viện video</h2>
+      <p id="library-empty" class="secondary">Video nạp từ popup Elis sẽ xuất hiện ở đây.</p>
+      <ul id="video-library" class="choice-list" aria-label="Video đã lưu"></ul>
+      <form id="video-title-form" hidden>
+        <label for="video-title">Tên video đang mở</label>
+        <div class="title-row">
+          <input id="video-title" type="text">
+          <button type="submit">Lưu tên</button>
+        </div>
+      </form>
+      <p id="library-error" class="error" role="alert" hidden></p>
+    </section>
     <div class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
         <div id="player" class="player">
@@ -20,49 +34,47 @@
           <div id="player-embed" hidden></div>
         </div>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
-        <div id="player-error-box" class="error-box" hidden>
-          <p id="player-error" class="error" role="alert"></p>
+        <div class="row captions">
+          <button id="hide-captions" type="button" disabled>Tắt CC</button>
+          <p id="captions-status" role="status"></p>
+        </div>
+        <div id="player-error-box" class="error-box" role="alert" hidden>
+          <p id="player-error" class="error"></p>
           <div class="row">
             <a id="open-original" class="button" target="_blank" rel="noopener" hidden>Mở bản gốc trên YouTube</a>
             <button id="retry-privacy" type="button" hidden>Thử trình phát youtube-nocookie.com</button>
           </div>
-        </div>
-        <div class="captions">
-          <button id="hide-captions" class="primary" type="button" disabled>Tắt CC</button>
-          <p id="captions-status" role="status"></p>
+          <p class="secondary">Mở mục “Nhật ký đo” ở cuối trang nếu cần sao chép log kỹ thuật.</p>
         </div>
       </section>
       <div class="study-tools">
-        <section class="card tool-card" aria-labelledby="library-heading">
-          <h2 id="library-heading">Thư viện video</h2>
-          <p id="library-empty" class="secondary">Video nạp từ popup Elis sẽ xuất hiện ở đây.</p>
-          <ul id="video-library" class="choice-list" aria-label="Video đã lưu"></ul>
-          <form id="video-title-form" hidden>
-            <label for="video-title">Tên video đang mở</label>
-            <div class="title-row">
-              <input id="video-title" type="text">
-              <button type="submit">Lưu tên</button>
-            </div>
-          </form>
-          <p id="library-error" class="error" role="alert" hidden></p>
-        </section>
-        <div id="study-tools-for-video" class="study-tools" hidden>
-          <section class="card tool-card" aria-labelledby="srt-heading">
-            <h2 id="srt-heading"><label for="srt-file">Nạp phụ đề SRT tiếng Anh</label></h2>
-            <input id="srt-file" type="file" accept=".srt,text/plain" aria-describedby="srt-error" disabled>
+        <details id="step-srt" class="card step-card" open>
+          <summary>
+            <span>1. Phụ đề tiếng Anh</span>
+            <span id="step-srt-summary" class="step-summary">Chưa nạp</span>
+          </summary>
+          <div class="step-content">
             <form id="srt-paste-form" class="tool-form">
-              <label for="srt-paste">Hoặc dán nội dung SRT có mốc thời gian</label>
+              <label for="srt-paste">Dán phụ đề tiếng Anh có mốc thời gian</label>
               <textarea id="srt-paste" rows="4" spellcheck="false" aria-describedby="srt-error" disabled></textarea>
-              <button id="save-pasted-srt" type="submit" disabled>Lưu SRT đã dán</button>
+              <button id="save-pasted-srt" class="primary" type="submit" disabled>Lưu phụ đề</button>
             </form>
+            <div class="tool-form srt-file-option">
+              <label for="srt-file">Chọn file SRT</label>
+              <input id="srt-file" type="file" accept=".srt,text/plain" aria-describedby="srt-error" disabled>
+            </div>
             <p id="srt-status" class="secondary" role="status"></p>
             <p id="srt-error" class="error" role="alert" hidden></p>
-          </section>
-          <section class="card tool-card" aria-labelledby="episodes-heading">
-            <div class="row section-heading">
-              <h2 id="episodes-heading">Chọn tập</h2>
-              <button id="new-episode" type="button" disabled>Tạo tập mới</button>
-            </div>
+          </div>
+        </details>
+        <details id="step-episode" class="card step-card">
+          <summary>
+            <span>2. Chọn tập</span>
+            <span id="step-episode-summary" class="step-summary">Cần lưu phụ đề trước</span>
+          </summary>
+          <div class="step-content">
+            <p id="step-episode-locked" class="secondary">Hãy lưu phụ đề ở Bước 1 trước khi chọn tập.</p>
+            <button id="new-episode" type="button" disabled>Tạo tập mới</button>
             <ul id="episode-list" class="choice-list" aria-label="Tập đã lưu"></ul>
             <p id="episode-stale" class="warning" hidden></p>
             <form id="episode-form">
@@ -78,39 +90,45 @@
               </fieldset>
             </form>
             <p id="episode-error" class="error" role="alert" hidden></p>
-          </section>
-          <section id="translation-card" class="card tool-card" aria-labelledby="translation-heading">
-            <h2 id="translation-heading">Dịch tập với AI</h2>
-            <p id="translation-summary" class="secondary" role="status"></p>
+          </div>
+        </details>
+        <details id="step-translate" class="card step-card">
+          <summary>
+            <span>3. Dịch với AI</span>
+            <span id="step-translate-summary" class="step-summary" role="status">Cần lưu phụ đề và chọn tập trước</span>
+          </summary>
+          <div id="translation-card" class="step-content">
+            <p id="step-translate-locked" class="secondary">Hãy lưu phụ đề và chọn một tập ở Bước 1–2 trước khi dịch.</p>
             <div class="tool-form">
-              <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh</label>
+              <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh (tùy chọn)</label>
               <textarea id="translation-notes" rows="2" disabled></textarea>
               <div class="row">
-                <button id="copy-translation-prompt" type="button" disabled>Sao chép prompt dịch tập</button>
+                <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt dịch</button>
                 <button id="copy-missing-prompt" type="button" disabled hidden>Sao chép prompt bổ sung</button>
               </div>
             </div>
             <div id="translation-parts" class="row" aria-label="Các phần prompt" hidden></div>
             <p id="translation-prompt-status" role="status" hidden></p>
-            <div id="translation-prompt-box" class="tool-form" hidden>
-              <label for="translation-prompt-preview">Prompt để dán vào AI</label>
+            <details id="translation-prompt-box" class="prompt-details" hidden>
+              <summary>Xem prompt vừa tạo</summary>
               <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>
-            </div>
+            </details>
             <form id="translation-import-form" class="tool-form">
-              <label for="translation-json-input">Dán JSON bản dịch từ AI</label>
+              <label for="translation-json-input">Dán kết quả từ AI</label>
               <textarea id="translation-json-input" rows="5" spellcheck="false" aria-describedby="translation-error" disabled></textarea>
               <button id="validate-translation" type="submit" disabled>Kiểm tra</button>
+              <p id="translation-error" class="error" role="alert" hidden></p>
+              <div id="translation-sample-box" class="tool-form" hidden>
+                <label for="translation-sample-json">JSON mẫu</label>
+                <textarea id="translation-sample-json" rows="6" spellcheck="false" readonly></textarea>
+              </div>
             </form>
-            <p id="translation-error" class="error" role="alert" hidden></p>
-            <div id="translation-sample-box" class="tool-form" hidden>
-              <label for="translation-sample-json">JSON mẫu</label>
-              <textarea id="translation-sample-json" rows="6" spellcheck="false" readonly></textarea>
-            </div>
             <div id="translation-preview" hidden>
               <p id="translation-preview-summary" role="status"></p>
-              <div id="translation-missing-box" hidden>
+              <div id="translation-missing-box" class="missing-box" hidden>
                 <h3>Câu còn thiếu</h3>
                 <ul id="translation-missing-cues" class="translation-lines"></ul>
+                <button id="copy-preview-missing" type="button" hidden>Sao chép prompt bổ sung</button>
               </div>
               <div id="translation-conflict-box" hidden>
                 <h3>Đối chiếu bản dịch sẽ ghi đè</h3>
@@ -127,29 +145,26 @@
               <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
             </div>
             <p id="translation-save-status" role="status" hidden></p>
-          </section>
-        </div>
+          </div>
+        </details>
       </div>
       <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
         <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>
-        <p id="cue-empty" class="secondary"></p>
         <ol id="cue-list" class="cue-list"></ol>
       </section>
     </div>
-    <section class="card log" aria-labelledby="log-heading">
+    <details id="log-details" class="card log">
+      <summary id="log-heading">Nhật ký đo</summary>
       <div class="telemetry" aria-label="Thông tin đang phát">
         <span>Video <output id="video-id">—</output></span>
         <span>Vị trí <output id="position">—</output></span>
         <span>Thời lượng <output id="duration">—</output></span>
         <span>Trạng thái <output id="transport-state">—</output></span>
       </div>
-      <div class="row log-heading">
-        <h2 id="log-heading">Nhật ký đo</h2>
-        <button id="copy-log" type="button">Sao chép JSON</button>
-      </div>
+      <button id="copy-log" type="button">Sao chép log kỹ thuật</button>
       <p id="copy-status" role="status"></p>
       <textarea id="log-output" readonly aria-labelledby="log-heading" rows="10" spellcheck="false">[]</textarea>
-    </section>
+    </details>
   </main>
 </body>
 </html>
