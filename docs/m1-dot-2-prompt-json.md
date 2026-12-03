@@ -25,19 +25,33 @@
 
 ## Kết quả Kiểm chứng
 
-### 1. Kiểm thử tự động (chạy trực tiếp trên máy với sandbox bật, `C:\Elis_Beta\m1_dot2_ui_unit_test.log`)
+### 1. Kiểm thử tự động bản `5f3de5e`
+
+Anti chạy trên máy với sandbox trình duyệt bật. Kết quả suite được ghi trong `m1_dot2_ui_unit_test.log`.
 - `python scripts/build.py`: **Exit `0`**, đóng gói và xác thực **21 tệp** trong `dist/` (`icacls C:\Elis_Beta\dist` **Exit `0`**).
 - **Chrome `158.0.8127.91`** (`python -X utf8 scripts/test_m0.py`): **Exit `0` — `124 passed, 0 failed`** (`108` ca Đợt 0–1 + `16` ca Đợt 2 & UI; gồm cả `Theme` sáng/tối mở `<details>` cha khi kiểm `:focus-visible`).
 - **Edge `158.0.4370.45`** (`M0_CHROME` trỏ Edge): **Exit `0` — `124 passed, 0 failed`**.
 
-### 2. Thao tác thật trên Chrome `dist` ở `1366×768` (zoom 100%) & `360×768` (CDP `Extensions.loadUnpacked`, `native Ctrl+V`, sandbox bật)
+Job Sol `task-1568` vá hai điểm giao diện trên qua session mới. Số riêng job là 519.895 input, gồm 471.808 cached input, và 6.444 output. Anti ghi nhận một lượt triển khai cho job này.
+
+### 2. Thao tác thật trên Chrome với bản `4e880d3`
+
+Anti thử bản `dist` ở `1366×768` (zoom 100%) và `360×768`. Phiên kiểm tra dùng Chrome CDP để tải extension, thao tác `Ctrl+V` và bật sandbox trình duyệt.
 - **Trạng thái A (`ui_shot_a_no_srt.png`, Tối, `1366×768`, `scrollY = 0`):** Trình phát sẵn sàng (`Trình phát đã sẵn sàng.`), ô `#srt-paste` (`167..264px`) và nút `#save-pasted-srt` (`270..314px`) cùng `.video-card` (`72..582px`) hiển thị trọn vẹn **không cần cuộn**, `0` lỗi console.
 - **Trạng thái B1 (`ui_shot_b_summary_light.png`, Sáng, `1366×768`, `scrollY = 0`):** Ngay sau khi lưu Tập B, Bước 1 (`5 câu · v1`) và Bước 2 (`Tập B · 3 câu`) tự gập, Bước 3 mở và nhận focus bàn phím trên `<summary>`.
 - **Trạng thái B (`ui_shot_b_preview.png`, Tối, `1366×768`) & Đo cuộn:** Sau khi sao chép prompt (`#translation-prompt-box` gập gọn) và dán JSON thiếu `cue-5` rồi bấm `Kiểm tra`, ở `scrollY = 0` nút `Kiểm tra` nằm gọn trên nếp gấp (`673..717px`) và `#translation-preview` bắt đầu ở `729px`; cần cuộn **`scrollY = 404px`** để thấy hết phần xem trước và nút **Lưu phần hợp lệ (thiếu 1 câu)** (`bottom = 752px`), lúc này phần trên video trôi lên `-332px` (còn `178px` mép dưới `.video-card` và danh sách câu + `Nghe lại` vẫn trong khung nhìn).
 - **3 tình huống & Bền vững:** Thử trùng mã `cue-3` (báo lỗi dưới `Kiểm tra`, giữ văn bản dán), thiếu `cue-5` (lưu phần hợp lệ), ghi đè `cue-4` (đòi tích `#confirm-overwrite`); gập/mở các bước và `Thư viện` giữ nguyên nháp; đóng và mở lại tab còn nguyên bản dịch Tập B.
 - **Cửa sổ hẹp `360×768`:** Không tràn ngang cả lúc mặc định lẫn khi mở rộng Bước 1 và `Thư viện`.
 
-### 3. Mục còn thiếu bằng chứng (nghiệm thu tay tại Điểm dừng 2)
+### 3. Bản vá cục bộ sau review `5f3de5e`
+
+Sonnet 5.5 báo 0 lỗi chặn trên `5f3de5e`. Đã xử lý hai góp ý nhẹ trong bản sửa cục bộ.
+
+- Kiểm tra kích thước bố cục của cả hai form khi người dùng mở Bước 2–3 lúc còn khóa. Chrome xác nhận form đã ẩn trên bản gốc nhờ quy tắc `[hidden]` của `theme.css`. Giữ quy tắc hiện có và bổ sung assertion kiểm tra bố cục vào suite.
+- Chỉ hiện nút sao chép trong hộp **Câu còn thiếu** khi hộp đang mở. Sau khi lưu phần hợp lệ, nút ở hàng thao tác hiện lại nếu tập còn câu cần dịch. Assertion mới tái hiện lỗi hai nút cùng hiện trên bản gốc và đạt sau bản vá.
+- Build cục bộ đóng gói 21 tệp. `scripts/test_m0.py` đạt 124/124 trên Chrome và 124/124 trên Edge. Ca dịch nhiều phần đã xác nhận vị trí nút trong hộp câu thiếu, nội dung prompt bổ sung, hộp **Xem prompt vừa tạo** đóng khi sao chép thành công và mở kèm focus khi clipboard bị chặn.
+
+### 4. Mục còn thiếu bằng chứng tại Điểm dừng 2
 - `chrome-devtools` MCP không kết nối được trong phiên Anti này (đã thay bằng Chrome CDP trực tiếp trên `C:\Elis_Beta\dist`).
 - Gửi prompt thật sang một dịch vụ AI thật (ChatGPT/Claude/Gemini...) và dán lại JSON thật từ câu trả lời.
 - Kiểm tra trực quan trên **Edge** giao diện bấm tay thật cùng **video YouTube thật**.

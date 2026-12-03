@@ -326,7 +326,7 @@ function syncTranslationControls() {
   translationNotes.disabled = !enabled;
   copyTranslationPrompt.disabled = !enabled;
   for (const partButton of translationParts.querySelectorAll('button')) partButton.disabled = !enabled;
-  copyMissingPrompt.hidden = missingCount === 0;
+  copyMissingPrompt.hidden = missingCount === 0 || previewMissingCount > 0;
   copyPreviewMissing.hidden = previewMissingCount === 0;
   for (const copyButton of [copyMissingPrompt, copyPreviewMissing]) {
     copyButton.disabled = !enabled || missingCount === 0;

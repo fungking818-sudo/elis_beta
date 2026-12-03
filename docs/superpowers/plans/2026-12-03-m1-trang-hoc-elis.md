@@ -1,8 +1,8 @@
 # Elis M1 (M01) — Một tập học được
 
-Trạng thái ngày 03/12/2026 · Đã triển khai và kiểm chứng xong [Đợt 1](../../m1-dot-1-thu-vien-srt.md), [luồng dịch qua clipboard của Đợt 2 và phần chỉnh giao diện Đợt 2](../../m1-dot-2-prompt-json.md) (bao gồm các chỉnh sửa sau review Claude Sonnet 5.5 và PERXI; `124/124` test Chrome & Edge đạt cùng vòng thao tác clipboard `1366×768` / `360×768` trên `dist/`). Đang dừng ở **Điểm dừng 2** chờ người dùng nghiệm thu thực tế trên trình duyệt với AI thật và video YouTube thật trước khi sang Đợt 3.
+Trạng thái ngày 03/12/2026 · Đã triển khai [Đợt 1](../../m1-dot-1-thu-vien-srt.md) và [Đợt 2](../../m1-dot-2-prompt-json.md). Ảnh và thao tác clipboard trên Chrome thuộc bản `4e880d3`. Bản `5f3de5e` bổ sung hai chỉnh sửa giao diện cuối của Anti và đạt 124/124 test tự động trên mỗi trình duyệt Chrome và Edge. Sonnet 5.5 báo 0 lỗi chặn trên bản đó. Ghi chú về lượt sửa hai góp ý nhẹ nằm trong bàn giao Đợt 2. **Điểm dừng 2** còn nghiệm thu tay với Edge, video YouTube thật và kết quả từ AI thật trước khi sang Đợt 3.
 
-**Cách cập nhật kế hoạch.** Mỗi khi lập hoặc điều chỉnh kế hoạch trong cùng đợt, ghi mục tiêu, thay đổi đã chốt và tiêu chí nghiệm thu vào đúng mục của đợt trong file này trước khi giao code. Khi bàn giao, cập nhật trạng thái theo bằng chứng và dẫn tới kết quả kiểm thử.
+Áp dụng [quy tắc làm việc của Elis](../../../AGENTS.md) và ghi các quyết định riêng của M01 vào đúng mục trong file này.
 
 **Kết quả cần đạt.** Người học mở Elis, lưu một video, nạp SRT tiếng Anh, chọn một tập, sao chép prompt cho AI, dán JSON trả về và xem Vietsub đúng lời. Sau đó người học chuyển sang tự dịch, thấy Engsub và ô nhập ở sidebar, rồi đóng và mở lại vẫn còn nháp.
 
@@ -45,12 +45,15 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 
 **Điểm dừng 2.** Dịch đúng tập B qua một AI do người dùng chọn. Dán trực tiếp hai phần theo thứ tự ngược vẫn ghép đúng. Thử JSON sai cú pháp, sai tập, phản hồi từ phiên bản SRT cũ và dán lặp. Tập A giữ nguyên.
 
+**Lượt nghiệm thu tay còn lại.** Trên Edge, mở video YouTube thật và kiểm tra nút chính lúc bị khóa, Bước 2–3 khi mở lúc chưa đủ điều kiện, rồi dán SRT và chọn tập. Sao chép prompt sang AI do người dùng chọn, dán JSON thật về Elis, kiểm tra, lưu và mở lại để xác nhận bản dịch. Ghi bản build và kết quả vào bàn giao Đợt 2.
+
 ### Chỉnh giao diện Đợt 2
 
 - Khi mở video chưa có SRT, hiện ô **Dán phụ đề tiếng Anh có mốc thời gian** và nút **Lưu phụ đề** đầu cột công cụ. **Chọn file SRT** là lựa chọn phụ. Gập hai bước **Chọn tập** và **Dịch với AI**, ghi điều kiện để mở; khi người dùng tự mở một bước đang khóa, ẩn toàn bộ form/nút bên trong (`#step-episode-body` / `#step-translate-body`) và chỉ hiển thị một câu giải thích điều kiện mở. Nút `.primary:disabled` (như **Lưu tập**, **Sao chép prompt dịch** khi khóa) dùng nền/viền/chữ trung tính thay vì xanh mờ, để chỉ CTA đang bật mới nổi màu xanh chính. Hiện danh sách câu khi tập có câu để nghe lại.
 - Khi đã lưu tập, tóm tắt hai bước đầu bằng số câu và tên tập thực tế, mở bước dịch; chuyển focus bàn phím sang tiêu đề bước vừa mở nếu thao tác tự gập bước đang chứa focus, và không ép gập Bước 1 nếu ô dán SRT đang có nháp chưa lưu. Cho mở lại từng bước và giữ văn bản đang nhập khi chỉ gập hoặc mở.
 - Xếp các thao tác dịch theo thứ tự ghi chú xưng hô (tùy chọn), sao chép prompt (gập mặc định hộp **Xem prompt vừa tạo** sau khi sao chép thành công, tự mở khi bị chặn clipboard), **Dán kết quả từ AI**, **Kiểm tra**, xem trước, **Lưu bản dịch**. Giữ lựa chọn phần prompt và xác nhận ghi đè. Đánh dấu hộp **Câu còn thiếu** bằng viền cảnh báo (không dùng chữ đỏ dài), đặt nút **Sao chép prompt bổ sung** ngay trong hộp câu thiếu và đổi nhãn nút lưu thành **Lưu phần hợp lệ (thiếu N câu)** khi còn câu thiếu. Lỗi nhập hiện cạnh nút **Kiểm tra** và giữ nội dung đã dán.
 - Đưa **Thư viện** lên đầu trang, gập **Nhật ký đo** mặc định (kèm gợi ý mở ở cuối trang bên trong hộp lỗi phát) và đổi nhãn nút thành **Sao chép log kỹ thuật**. Đặt nút phụ một chiều **Tắt CC** và thông báo lỗi phát cạnh video. Dùng bảng màu sáng/tối của Elis (`theme.css` đạt WCAG AA cho chữ phụ `--text-secondary`: `5.15:1` sáng trên nền thẻ / `5.7:1` nền chính; `6.48:1` tối trên nền thẻ / `7.26:1` nền chính). Giữ một tab học và phát liên tục khi thao tác trên panel; giữ nguyên trình phát chưa ghim ở Đợt 2 (cân nhắc thu nhỏ khung video ở Đợt 3).
+- Khi bản xem trước có câu thiếu, hiện nút sao chép prompt bổ sung trong hộp câu thiếu. Khi đóng bản xem trước và tập còn câu cần dịch, hiện lại nút ở hàng thao tác. Kiểm tra form khóa bằng bố cục thực tế trong trình duyệt sau khi mở rộng Bước 2–3.
 - **Nghiệm thu giao diện.** Ở 1366×768, zoom 100%, chụp các trạng thái trên cùng bản build: (A) video đã sẵn sàng và chưa có SRT với ô dán đã mở khóa nhìn thấy ngay; (B1) giao diện sáng ngay sau khi lưu tập để thấy dòng tóm tắt Bước 1–2; (B) tập đã kiểm tra JSON hợp lệ còn thiếu câu để thấy hộp câu thiếu, nút bổ sung và nút `Lưu phần hợp lệ (thiếu N câu)`. Ghi vị trí nút lưu và lúc nào phải cuộn. Thử cửa sổ hẹp để kiểm tra cuộn ngang. Thử thiếu câu, trùng mã, xác nhận ghi đè, chuyển focus khi gập bước, gập/mở khi đang nhập và mở lại sau khi lưu. Đối chiếu Chrome/Edge, ghi riêng test tự động và thao tác thật.
 
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
@@ -65,26 +68,12 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 
 **Điểm dừng 3.** Dùng video YouTube thật có hai tập. Đi hết luồng chọn B → lấy JSON từ AI → dán → xem Vietsub đúng câu → tự dịch → mở lại đúng nháp. Đối chiếu Chrome và Edge. Kiểm tra tab M0, **Tắt CC** và phát liền mạch vẫn dùng được.
 
-## Prompt hiện hành cho Anti · Chỉnh giao diện Đợt 2
+## Điều phối và bàn giao M01
 
-```text
-Tại C:\Elis_Beta, Neon High triển khai mục “Chỉnh giao diện Đợt 2” trong kế hoạch M01 này. Mỗi khi chốt hoặc sửa kế hoạch trong cùng đợt, Neon cập nhật trực tiếp mục của đợt trước khi giao code. Nếu các tiêu chí đã có, tham chiếu chúng trong brief và chỉ bổ sung phần thay đổi.
-
-Neon dùng hai skill Anti ngay đầu lượt.
-
-- agy-orchestrator để điều phối, giao phạm vi cho Sol và đối chiếu kết quả với tiêu chí nghiệm thu.
-- ui-ux-pro-max để chuyển bản review giao diện thành yêu cầu cụ thể trong brief. Rà thứ tự thao tác, độ nổi của nút chính, bảng màu sáng/tối và bố cục hẹp theo mục “Chỉnh giao diện Đợt 2”.
-
-Sau khi Sol trả bản sửa, Neon đọc git diff. Dùng understand-diff nếu cần lần theo ảnh hưởng giữa panel, trình phát và dữ liệu lưu. Dùng skill chrome-devtools để kiểm tra DOM, console, thao tác và chụp ảnh nếu Chrome DevTools MCP kết nối được với bản build. Nếu kết nối thất bại, tiếp tục bộ test repo và các ca có thể kiểm tra trên trình duyệt, ghi phần còn thiếu bằng chứng. Context7 dành cho API thư viện cần tra, Firecrawl dành cho tài liệu chính thức công khai cần đọc. Chỉ báo đã dùng skill hoặc MCP khi thực sự nạp hoặc gọi thành công.
-
-Kiểm tra nhánh và diff hiện có. Gọi codex exec với gpt-6.2-sol, reasoning high và $codex-62-sol. Sol phụ trách toàn bộ code và test. Mỗi job, kể cả vá sau review, dùng session mới. Brief gọn gồm file/hàm liên quan, tiêu chí và lệnh test. Hai bên đọc chung diff trong repo. Nếu CLI bị chặn, xuất SOL_BRIEF.md. Đợt này bỏ Swarm và các worker trung gian.
-
-Sol build và chạy test logic liên quan. Neon kiểm tra diff, chạy bộ test repo trên Chrome/Edge và thử luồng clipboard trên bản build cuối. Dùng tiêu chí và hai ảnh ở mục nghiệm thu giao diện. Ghi rõ kết quả đo được và phần chưa kiểm chứng.
-
-Khi có diff và log của cùng bản sửa, xuất SONNET_REVIEW.md đủ để tôi copy sang Sonnet 5.5, kèm đường dẫn hai ảnh. Báo “Chờ bạn dán phản hồi Sonnet”. Tôi tự chuyển nội dung hai chiều. Không gọi /browser hoặc Sonnet trong Anti. Neon xác minh phản hồi, gom các lỗi có căn cứ giao Sol và chạy lại test bị ảnh hưởng.
-
-Cập nhật trạng thái trong kế hoạch và kết quả trong Markdown bàn giao. Commit, push đúng file của đợt. Báo file đã sửa, kết quả test và review, mục còn mở, mã commit và trạng thái push. Nếu log có thống kê token, ghi một dòng mỗi job. Nếu còn dang dở, cập nhật HANDOFF.md. Dừng ở Đợt 2 để tôi nghiệm thu.
-```
+- Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.
+- Khi còn việc sửa code, giao một job mới qua `codex exec` cho `gpt-6.2-sol`, reasoning high, với `$codex-62-sol`. Sol sửa code, build và chạy test logic liên quan. Neon kiểm tra thay đổi và phụ trách các ca Chrome/Edge của đợt. Nếu CLI bị chặn, lưu brief gọn trong `SOL_BRIEF.md`.
+- Khi có mục cần Sonnet 5.5 rà, chuẩn bị `SONNET_REVIEW.md` ngắn gồm tiêu chí, diff liên quan, kết quả test của bản đang review và câu hỏi. Người dùng tự copy qua Claude và dán phản hồi về. Yêu cầu trả lời ngắn trong chat. Neon đối chiếu phản hồi với mã trước khi giao vá.
+- Khi bàn giao, ghi một dòng mỗi job gồm việc đã làm, session mới hay resume, input, cached input, output và lý do nếu phải chạy lại. Nếu có số liệu, ghi rõ theo job hay tích lũy. Cached input nằm trong input. Khi dừng giữa chừng, ghi bước tiếp theo và bằng chứng còn thiếu trong `HANDOFF.md`.
 
 ## Prompt Đợt 1 đã dùng (lưu tham khảo)
 

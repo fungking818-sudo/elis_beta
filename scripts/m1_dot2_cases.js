@@ -240,6 +240,8 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       equal([episodeBody.hidden, translateBody.hidden], [true, true]);
       expect(episodeLocked.getClientRects().length > 0, 'The locked episode step must show its instructions');
       expect(translateLocked.getClientRects().length > 0, 'The locked translation step must show its instructions');
+      equal([episodeBody.getClientRects().length, translateBody.getClientRects().length], [0, 0],
+        'Locked forms must have no visible layout boxes while their steps are open');
       steps[1].open = false;
       steps[2].open = false;
 
@@ -551,6 +553,8 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
           checkIds(doc.getElementById('translation-missing-cues'), ['cue-4']);
           expect(doc.getElementById('translation-missing-box').contains(previewSupplement),
             'The preview supplement button must be in the missing cues box');
+          expect(supplement.getClientRects().length === 0 && previewSupplement.getClientRects().length > 0,
+            'The missing cues preview must show only the prompt button inside the box');
           equal(supplement.textContent, 'Sao chép prompt bổ sung (1 câu)');
           equal([previewSupplement.hidden, previewSupplement.disabled, previewSupplement.textContent],
             [false, false, supplement.textContent]);
@@ -567,6 +571,7 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
         }
         await saveInStudy(doc, nextCueId, line(nextCueId).vi);
         if (part === 1 && cueIds.length === 1) {
+          expect(supplement.getClientRects().length > 0, 'The general supplement button must return after saving');
           equal(supplement.textContent, 'Sao chép prompt bổ sung (3 câu)');
         }
       }
