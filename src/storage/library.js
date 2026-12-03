@@ -17,13 +17,13 @@ import { isVideoId, parseVideoInput } from '../video/url.js';
  *   startText?: string, endText?: string, srtVersion: number, createdAt: number, updatedAt: number,
  *   translationNotes?: string}} Episode
  * @typedef {{exportId: string, episodeId: string, srtVersion: number, startCueId: string, endCueId: string,
- *   notes: string, parts: {part: number, cueIds: string[]}[], createdAt: number}} TranslationExport
+ *   notes: string, videoNotes?: string, parts: {part: number, cueIds: string[]}[], createdAt: number}} TranslationExport
  * @typedef {{vi: string, exportId: string, part: number, updatedAt: number,
  *   en?: string, sourceChanged?: boolean}} StoredTranslationLine
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>}} EpisodeTranslations
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
- *   translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>}} Video
+ *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>}} Video
  */
 const STORE = 'videos';
 
@@ -47,6 +47,7 @@ function isTranslationExport(record) {
     || typeof record.exportId !== 'string' || typeof record.episodeId !== 'string'
     || typeof record.startCueId !== 'string' || typeof record.endCueId !== 'string'
     || typeof record.notes !== 'string' || !Number.isSafeInteger(record.createdAt)
+    || (record.videoNotes !== undefined && typeof record.videoNotes !== 'string')
     || !Number.isSafeInteger(record.srtVersion) || record.srtVersion <= 0
     || !Array.isArray(record.parts) || !record.parts.length) return false;
   for (const [index, part] of record.parts.entries()) {
@@ -99,6 +100,7 @@ function sanitizeVideo(video) {
   };
   if (Array.isArray(translationExports)) clean.translationExports = translationExports.filter(isTranslationExport);
   else delete clean.translationExports;
+  if (typeof clean.translationNotes !== 'string') delete clean.translationNotes;
   if (translations && isPlainRecord(translations)) {
     const entries = Object.entries(translations).filter(([, translation]) => isEpisodeTranslations(translation));
     clean.translations = Object.fromEntries(entries.map(([episodeId, translation]) => [episodeId, {
@@ -271,6 +273,13 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return changeSavedVideo(videoId, () => ({ title: title.trim() || videoId }));
   }
 
+  /** @param {string} videoId @param {string} notes */
+  function saveVideoTranslationNotes(videoId, notes) {
+    const translationNotes = notes.trim();
+    return changeSavedVideo(videoId, (video) =>
+      (video.translationNotes ?? '') === translationNotes ? undefined : { translationNotes });
+  }
+
   /**
    * @param {string} videoId
    * @param {SrtResult} parsedSrt
@@ -400,6 +409,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
       const records = video.translationExports ?? [];
       const translationNotes = notes?.trim() || '';
+      const videoNotes = video.translationNotes ?? '';
       const isSupplement = cueIds !== undefined;
       const maxPromptChars = Math.min(maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT, DEFAULT_PROMPT_CHAR_LIMIT);
       const saved = getEpisodeTranslations(video, episodeId);
@@ -413,7 +423,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         if (!parts) {
           const metadata = {
             exportId, episodeId, episodeTitle: episode.title, videoTitle: video.title,
-            notes: translationNotes, isSupplement,
+            notes: translationNotes, videoNotes, isSupplement,
           };
           // The number of parts cannot have more digits than the number of target cues.
           const overheadChars = (part, partCues) => buildTranslationPrompt({
@@ -434,6 +444,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const reusedIndex = records.findLastIndex((record) => record.episodeId === episodeId
         && record.srtVersion === srt.version && record.startCueId === episode.startCueId
         && record.endCueId === episode.endCueId && record.notes === translationNotes
+        && (record.videoNotes ?? '') === videoNotes
         && JSON.stringify(record.parts, ['part', 'cueIds']) === JSON.stringify(partsFor(record.exportId)));
       /** @type {Partial<Video>} */
       const changes = {};
@@ -447,7 +458,8 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         const exportId = nextExportId(records);
         changes.translationExports = [...records, {
           exportId, episodeId, srtVersion: srt.version, startCueId: episode.startCueId, endCueId: episode.endCueId,
-          notes: translationNotes, parts: partsFor(exportId), createdAt: Date.now(),
+          notes: translationNotes, ...(videoNotes ? { videoNotes } : {}),
+          parts: partsFor(exportId), createdAt: Date.now(),
         }];
       }
       return changes;
@@ -491,11 +503,11 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
   return {
     upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
-    createTranslationExport, saveEpisodeTranslations,
+    createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
   };
 }
 
 export const {
   upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
-  createTranslationExport, saveEpisodeTranslations,
+  createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
 } = createLibrary();

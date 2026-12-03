@@ -354,6 +354,103 @@ test('M1 context prompt: separates examples and bounds the video title as data',
   expect(prompt.lastIndexOf('Chỉ đưa') > prompt.indexOf(cue.text), 'Remind the model of scope after the list');
 });
 
+test('M1 context prompt: supports film, interviews and lessons with optional scoped notes', () => {
+  const [cue] = parseSrt(makeSrt(['That is how it works.'])).cues;
+  const metadata = { exportId: 'exp-1', episodeId: 'ep-1', episodeTitle: 'A', part: 1, totalParts: 1, cues: [cue] };
+  const noNotes = buildTranslationPrompt(metadata);
+  expect(noNotes.includes('phỏng vấn') && noNotes.includes('bài giảng'), 'Prompt must cover nonfiction too');
+  expect(noNotes.includes('Chỉ ghi Tên: lời thoại khi có căn cứ cho chính lượt đó'), 'Require evidence for speaker labels');
+  expect(!noNotes.includes('Ghi chú chung của video') && !noNotes.includes('Ghi chú của tập đang dịch'),
+    'A video must work without notes');
+  const combined = buildTranslationPrompt({ ...metadata, videoNotes: 'Giữ “ring buffer”.', notes: 'Đây là đoạn hỏi đáp.' });
+  expect(combined.includes('Ghi chú chung của video') && combined.includes('Giữ “ring buffer”.')
+    && combined.includes('Ghi chú của tập đang dịch') && combined.includes('Đây là đoạn hỏi đáp.')
+    && combined.includes('ưu tiên ghi chú của tập'), 'Distinguish shared and scene-level notes');
+  equal(combined.match(/^cue-\d+$/gm), ['cue-1']);
+});
+
+test('M1 context storage: shares notes across episodes of one video and retains previous exports', () =>
+  withLibrary(async (library) => {
+    const { episodeA, episodeB } = await loadTwoEpisodes(library);
+    await library.upsertVideo(OTHER_VIDEO);
+    const previous = (await library.createTranslationExport(VIDEO, { episodeId: episodeB, notes: NOTES }))
+      .translationExports.at(-1);
+    equal(previous.videoNotes, undefined);
+
+    const shared = 'Hai vai chính là anh em. Giữ mã KAC.';
+    await library.saveVideoTranslationNotes(VIDEO, `  ${shared}  `);
+    equal((await library.getVideo(VIDEO)).translationNotes, shared);
+    equal((await library.getVideo(OTHER_VIDEO)).translationNotes, undefined);
+    for (const episodeId of [episodeA, episodeB]) {
+      const video = await library.createTranslationExport(VIDEO, { episodeId, notes: NOTES });
+      const record = video.translationExports.at(-1);
+      equal([record.videoNotes, record.notes], [shared, NOTES]);
+      expect(record.exportId !== previous.exportId, 'A prompt must reflect the saved notes for its video');
+      const episode = video.episodes.find(({ id }) => id === episodeId);
+      equal(findPendingTranslationPart(video.translationExports, episode, NOTES,
+        record.parts[0].cueIds, shared).record.exportId, record.exportId);
+      equal(findPendingTranslationPart([record], episode, NOTES, record.parts[0].cueIds, 'Notes changed'), undefined);
+    }
+
+    await library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: JSON.stringify(payload(previous, 1, [line('cue-3')])),
+    });
+    await library.saveVideoTranslationNotes(VIDEO, '  ');
+    const cleared = await library.createTranslationExport(VIDEO, { episodeId: episodeB, notes: NOTES });
+    equal(cleared.translationNotes, '');
+    equal(cleared.translationExports.at(-1).videoNotes, undefined);
+    equal(cleared.translations[episodeB].lines['cue-3'].vi, line('cue-3').vi);
+  }));
+
+test('M1 study: saved video notes appear in copied prompts and stay with their video', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    await loadTwoEpisodes(library);
+    await library.upsertVideo(OTHER_VIDEO, { title: 'Bài giảng' });
+    await library.saveVideoSrt(OTHER_VIDEO, parseSrt(SRT));
+    await library.saveEpisode(OTHER_VIDEO, A);
+    const shared = 'Dùng tên riêng của người nói khi đã xác nhận.';
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = (id) => doc.getElementById(id);
+      const copy = byId('copy-translation-prompt');
+      const save = byId('save-video-translation-notes');
+      const notesBox = byId('video-translation-notes-box');
+      const status = byId('video-translation-notes-status');
+      const form = byId('video-translation-notes-form');
+      const videoNotes = byId('video-translation-notes');
+      await waitFor(doc, () => !copy.disabled);
+      equal([notesBox.open, videoNotes.value, save.disabled], [false, '', true]);
+      notesBox.open = true;
+      setText(page, videoNotes.id, shared);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 1 && !save.disabled);
+      expect(!clipboard.writes[0].includes(shared), 'Unsaved notes must not be sent');
+      form.requestSubmit();
+      await waitFor(doc, () => !status.hidden && save.disabled && !copy.disabled);
+      equal((await library.getVideo(VIDEO)).translationNotes, shared);
+      setText(page, 'translation-notes', NOTES);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 2 && !copy.disabled);
+      expect(clipboard.writes[1].includes(shared) && clipboard.writes[1].includes(NOTES), 'Prompt needs both scopes');
+      getEpisodeButton(doc, A.title).click();
+      await waitFor(doc, () => getEpisodeButton(doc, A.title)?.getAttribute('aria-current') === 'true' && !copy.disabled);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 3 && !copy.disabled);
+      expect(clipboard.writes[2].includes(shared) && !clipboard.writes[2].includes(NOTES), 'Episode notes must stay local');
+      doc.querySelector(`[data-video-id="${OTHER_VIDEO}"]`).click();
+      await waitFor(doc, () => byId('video-title').value === 'Bài giảng' && !copy.disabled);
+      equal([videoNotes.value, notesBox.open], ['', false]);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 4 && !copy.disabled);
+      expect(!clipboard.writes[3].includes(shared), 'Notes must not leak to a different video');
+    });
+    await open(async ({ document: doc }) => {
+      const input = doc.getElementById('video-translation-notes');
+      await waitFor(doc, () => !input.disabled);
+      equal(input.value, shared);
+    });
+  }));
+
 test('M1 context import: removes descriptions from speaker labels and preserves each spoken turn', () => {
   const { cues } = parseSrt(makeSrt(['Wait! Let me help.']));
   const episode = { id: 'ep-1', startCueId: 'cue-1', endCueId: 'cue-1', srtVersion: 1 };

@@ -97,9 +97,19 @@
           <div id="translation-card" class="step-content">
             <p id="step-translate-locked" class="secondary">Cần có phụ đề và một tập đã chọn ở Bước 1–2 trước khi dịch.</p>
             <div id="step-translate-body" class="step-body" hidden>
+              <details id="video-translation-notes-box" class="prompt-details">
+                <summary>Ghi chú chung của video</summary>
+                <form id="video-translation-notes-form" class="tool-form">
+                  <label for="video-translation-notes">Dùng cho các tập của video này</label>
+                  <textarea id="video-translation-notes" rows="2" placeholder="Ví dụ: quan hệ nhân vật hoặc thuật ngữ cần giữ." disabled></textarea>
+                  <button id="save-video-translation-notes" type="submit" disabled>Lưu ghi chú chung</button>
+                  <p id="video-translation-notes-status" role="status" hidden></p>
+                  <p id="video-translation-notes-error" class="error" role="alert" hidden></p>
+                </form>
+              </details>
               <div class="tool-form">
-                <label for="translation-notes">Ghi chú xưng hô và ngữ cảnh (tùy chọn)</label>
-                <textarea id="translation-notes" rows="2" placeholder="Dán ngữ cảnh đã xác định từ clip: ai nói, nói với ai và nhắc đến ai." disabled></textarea>
+                <label for="translation-notes">Ghi chú cho tập này (tùy chọn)</label>
+                <textarea id="translation-notes" rows="2" placeholder="Ví dụ: ai đang nói, cách họ gọi nhau hoặc bối cảnh của đoạn này." disabled></textarea>
                 <div class="row">
                   <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt</button>
                 </div>

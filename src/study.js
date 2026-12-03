@@ -3,7 +3,7 @@
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
   createTranslationExport, getVideo, listVideos, nextExportId, renameVideo, saveEpisode, saveEpisodeTranslations,
-  saveVideoSrt, selectEpisode, upsertVideo,
+  saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
 import {
@@ -59,6 +59,9 @@ const episodeFields = /** @type {HTMLFieldSetElement} */ (element('episode-field
 const newEpisodeButton = /** @type {HTMLButtonElement} */ (element('new-episode'));
 const saveEpisodeButton = /** @type {HTMLButtonElement} */ (element('save-episode'));
 const translationNotes = textarea('translation-notes');
+const videoTranslationNotes = textarea('video-translation-notes');
+const saveVideoTranslationNotesButton = button('save-video-translation-notes');
+const videoTranslationNotesStatus = element('video-translation-notes-status');
 const translationJson = textarea('translation-json-input');
 const translationPromptPreview = textarea('translation-prompt-preview');
 const translationSample = textarea('translation-sample-json');
@@ -99,6 +102,7 @@ let transcriptState = 'idle';
 let canReplayCue = false;
 let translationContext = '';
 let translationEpisodeKey = '';
+let notesVideoId = '';
 let copyRequest = 0;
 /** @type {{record: TranslationExport, part: number} | null} */
 let translationRedo = null;
@@ -323,6 +327,9 @@ function syncTranslationControls() {
   const enabled = translationCues.length > 0 && !saving;
   const previewMissingCount = translationInspection?.missingCues.length ?? 0;
   translationNotes.disabled = !enabled;
+  videoTranslationNotes.disabled = !enabled;
+  saveVideoTranslationNotesButton.disabled = !enabled
+    || videoTranslationNotes.value.trim() === (savedVideo?.translationNotes ?? '');
   copyTranslationPrompt.disabled = !enabled;
   translationJson.disabled = !enabled;
   validateTranslation.disabled = !enabled;
@@ -354,9 +361,27 @@ function clearTranslationPreview() {
   element('translation-preview').hidden = true;
 }
 
+function clearCopiedTranslationPrompt() {
+  ++copyRequest;
+  translationRedo = null;
+  translationPromptPreview.value = '';
+  const promptBox = details('translation-prompt-box');
+  promptBox.open = false;
+  promptBox.hidden = true;
+  clearTranslationStatus(translationPromptStatus);
+}
+
 /** @param {Episode | undefined} episode @param {Cue[]} cues */
 function renderTranslationCard(episode, cues) {
   const srt = savedVideo?.srt;
+  const videoId = savedVideo?.videoId ?? '';
+  if (notesVideoId !== videoId) {
+    notesVideoId = videoId;
+    videoTranslationNotes.value = savedVideo?.translationNotes ?? '';
+    details('video-translation-notes-box').open = false;
+    showInlineError('video-translation-notes-error', '');
+    clearTranslationStatus(videoTranslationNotesStatus);
+  }
   const episodeKey = JSON.stringify([savedVideo?.videoId, episode?.id]);
   const context = JSON.stringify([episodeKey, srt?.version, episode?.srtVersion, episode?.startCueId, episode?.endCueId]);
   if (translationContext !== context) {
@@ -367,13 +392,7 @@ function renderTranslationCard(episode, cues) {
     clearTranslationPreview();
     showTranslationError('');
     clearTranslationStatus(translationSaveStatus);
-    ++copyRequest;
-    translationRedo = null;
-    translationPromptPreview.value = '';
-    const promptBox = details('translation-prompt-box');
-    promptBox.open = false;
-    promptBox.hidden = true;
-    clearTranslationStatus(translationPromptStatus);
+    clearCopiedTranslationPrompt();
   }
   translationCues = cues;
   const lines = currentTranslationLines(episode);
@@ -465,14 +484,14 @@ async function copyPromptPart(record, part, episodeTitle, videoTitle, isSuppleme
   if (!selected) return;
   const cueIds = new Set(selected.cueIds);
   const totalParts = record.parts.length;
-  const { exportId, episodeId, notes } = record;
+  const { exportId, episodeId, notes, videoNotes } = record;
   const cues = translationCues.filter(({ id }) => cueIds.has(id));
   const context = isSupplement || part > 1
     ? collectTranslationContext(translationCues, cues, currentTranslationLines(activeEpisode())) : [];
   let prompt;
   try {
     prompt = buildTranslationPrompt({
-      exportId, episodeId, episodeTitle, videoTitle, notes, part, totalParts, isSupplement,
+      exportId, episodeId, episodeTitle, videoTitle, notes, videoNotes, part, totalParts, isSupplement,
       cues, context, maxChars: DEFAULT_PROMPT_CHAR_LIMIT,
     });
   } catch (error) {
@@ -514,11 +533,13 @@ async function exportTranslationPrompt() {
   const isSupplement = pending.length > 0 && pending.length < translationCues.length;
   const cueIds = isSupplement ? pending.map(({ id }) => id) : undefined;
   const notes = translationNotes.value.trim();
+  const videoNotes = savedVideo.translationNotes ?? '';
   const isRedo = pending.length === 0;
-  if (translationRedo?.record.notes !== notes) translationRedo = null;
+  if (translationRedo && (translationRedo.record.notes !== notes
+    || (translationRedo.record.videoNotes ?? '') !== videoNotes)) translationRedo = null;
   let next = isRedo ? translationRedo : null;
   if (cueIds && notes === (episode.translationNotes ?? '')) {
-    next = findPendingTranslationPart(savedVideo.translationExports ?? [], episode, notes, cueIds) ?? null;
+    next = findPendingTranslationPart(savedVideo.translationExports ?? [], episode, notes, cueIds, videoNotes) ?? null;
   }
   if (next) {
     const { record, part } = next;
@@ -669,6 +690,7 @@ function saveDefaultYouTubeEpisode(video, isCurrent) {
     episodeId: `ep-${video.episodes.length + 1}`,
     episodeTitle: FULL_VIDEO_EPISODE_TITLE,
     videoTitle: video.title,
+    videoNotes: video.translationNotes,
   };
   const overheadChars = buildTranslationPrompt({
     ...metadata, part: 1, totalParts: 1, cues: [], cueCount: cues.length,
@@ -739,7 +761,7 @@ async function autoImportYouTubeSubtitles(id, { requestPermission = false } = {}
  * @param {Element | null} focusedBeforeSave
  */
 function applySavedVideoUpdate(video, errorId, focusedBeforeSave) {
-  const preserveEpisodeEditor = (errorId === 'library-error' || errorId === 'translation-error')
+  const preserveEpisodeEditor = ['library-error', 'translation-error', 'video-translation-notes-error'].includes(errorId)
     && savedVideo?.srt?.version === video.srt?.version && savedVideo?.activeEpisodeId === video.activeEpisodeId;
   savedVideo = video;
   const offset = libraryVideos.findIndex(({ videoId }) => videoId === video.videoId);
@@ -926,6 +948,23 @@ element('episode-form').addEventListener('submit', (event) => {
   void updateStudyVideo('episode-error', (videoId) => saveEpisode(videoId, {
     id, title, startCueId, endCueId, srtVersion: savedVideo?.srt?.version,
   }));
+});
+videoTranslationNotes.addEventListener('input', () => {
+  showInlineError('video-translation-notes-error', '');
+  clearTranslationStatus(videoTranslationNotesStatus);
+  syncTranslationControls();
+});
+element('video-translation-notes-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (saveVideoTranslationNotesButton.disabled) return;
+  const notes = videoTranslationNotes.value;
+  const video = await updateStudyVideo('video-translation-notes-error', (id) => saveVideoTranslationNotes(id, notes));
+  if (!video) return;
+  videoTranslationNotes.value = video.translationNotes ?? '';
+  clearCopiedTranslationPrompt();
+  videoTranslationNotesStatus.hidden = false;
+  showStatus(videoTranslationNotesStatus, video.translationNotes ? 'Đã lưu ghi chú chung.' : 'Đã xóa ghi chú chung.', 'success');
+  syncTranslationControls();
 });
 copyTranslationPrompt.addEventListener('click', () => { void exportTranslationPrompt(); });
 translationJson.addEventListener('input', () => {

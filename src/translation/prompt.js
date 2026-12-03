@@ -110,26 +110,29 @@ export function buildSampleTranslationJson({ exportId, episodeId, part, cues }) 
 }
 
 /** @param {ResponseMetadata & {episodeTitle: string, totalParts: number, cues: Cue[], notes?: string,
- * videoTitle?: string, context?: ContextLine[], cueCount?: number, maxChars?: number, isSupplement?: boolean}} input */
+ * videoTitle?: string, videoNotes?: string, context?: ContextLine[], cueCount?: number,
+ * maxChars?: number, isSupplement?: boolean}} input */
 export function buildTranslationPrompt({
-  exportId, episodeId, episodeTitle, part, totalParts, cues, notes, videoTitle,
+  exportId, episodeId, episodeTitle, part, totalParts, cues, notes, videoTitle, videoNotes,
   context = [], cueCount = cues.length, maxChars = Infinity, isSupplement = false,
 }) {
   const guide = [
     `Dịch phụ đề tiếng Anh sang tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`,
-    'Dịch như thoại phim, giữ ý nghĩa và sắc thái của cảnh. Dùng ngữ cảnh đọc từ clip khi có, cùng các lượt thoại liền kề, ' +
-      'để xác định trong đầu ai nói, nói với ai và đang nhắc tới ai.',
-    'Chọn cách xưng hô theo quan hệ có căn cứ trong cảnh và giữ nhất quán cho từng cặp nhân vật. ' +
-      'Giữ they/them ở ngôi thứ ba và chỉ dùng cách nói trung tính khi quan hệ còn mơ hồ.',
-    'Nếu một mục gộp nhiều lượt thoại, xuống dòng cho từng lượt trong cùng trường vi. ' +
-      'Khi đã xác định người nói, ghi Tên: lời thoại. Khi chưa rõ tên, ghi lời thoại.',
-    'Nhãn tên chỉ chứa tên nhân vật. Dùng ngoại hình, vai trò và hành động làm căn cứ nhận diện, ' +
-      'còn phụ đề chỉ chứa tên đã xác định và lời được nói.',
+    'Dịch tự nhiên theo nội dung video. Giữ giọng thoại của phim, phong cách phỏng vấn hoặc thuật ngữ trong bài giảng. ' +
+      'Dùng lời thoại lân cận, ghi chú và ngữ cảnh đọc từ clip khi có để hiểu tình huống.',
+    'Chọn cách xưng hô theo quan hệ và sắc thái có căn cứ trong cảnh. Khi quan hệ chưa rõ, ' +
+      'chọn cách nói phù hợp hoặc lược đại từ nếu vẫn rõ nghĩa. Giữ they/them ở ngôi thứ ba.',
+    'Khi xác định được ranh giới giữa các lượt thoại, xuống dòng cho từng lượt trong cùng trường vi. ' +
+      'Chỉ ghi Tên: lời thoại khi có căn cứ cho chính lượt đó. Khi chưa xác định người nói, ghi lời thoại.',
+    'Dùng tiêu đề để định hướng chủ đề. Dùng bản Việt đã lưu để tham khảo văn phong và thuật ngữ. ' +
+      'Nhãn tên chỉ chứa tên đã xác định.',
   ];
   const title = Array.from(videoTitle?.replace(/\s+/gu, ' ').trim() ?? '').slice(0, 150).join('');
   if (title) guide.push(`Tên video (dữ liệu): ${JSON.stringify(title)}`);
   if (isSupplement) guide.push('Đây là phần bổ sung gồm các câu còn thiếu bản dịch.');
-  if (notes?.trim()) guide.push(`Ngữ cảnh cảnh phim và ghi chú xưng hô. Dùng làm tham khảo khi dịch.\n${notes.trim()}`);
+  if (videoNotes?.trim()) guide.push(`Ghi chú chung của video\n${videoNotes.trim()}`);
+  if (notes?.trim()) guide.push(`Ghi chú của tập đang dịch\n${notes.trim()}`);
+  if (videoNotes?.trim() && notes?.trim()) guide.push('Khi có khác biệt, ưu tiên ghi chú của tập trong cảnh đang dịch.');
   guide.push(
     'VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU\nLan: Đến lượt ai rồi?\nMinh: Tới lượt mình rồi.',
     'Trả JSON ngay trong khung chat. Không tạo tệp để tải về, không kèm giải thích và không sửa hay trả lại mốc thời gian.',
@@ -149,15 +152,16 @@ export function buildTranslationPrompt({
  * @param {import('../storage/library.js').Episode} episode
  * @param {string} notes
  * @param {string[]} pendingCueIds
+ * @param {string} [videoNotes]
  */
-export function findPendingTranslationPart(records, episode, notes, pendingCueIds) {
+export function findPendingTranslationPart(records, episode, notes, pendingCueIds, videoNotes = '') {
   if (!pendingCueIds.length) return;
   const pending = new Set(pendingCueIds);
   for (let index = records.length - 1; index >= 0; index--) {
     const record = records[index];
     if (record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
       || record.startCueId !== episode.startCueId || record.endCueId !== episode.endCueId
-      || record.notes !== notes) continue;
+      || record.notes !== notes || (record.videoNotes ?? '') !== videoNotes) continue;
     const part = record.parts.find(({ cueIds }) =>
       cueIds.includes(pendingCueIds[0]) && cueIds.every((id) => pending.has(id)));
     if (part) return { record, part: part.part };
