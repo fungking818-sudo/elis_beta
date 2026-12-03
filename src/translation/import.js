@@ -20,6 +20,7 @@ export const MAX_TRANSLATION_JSON_BYTES = 2 * 1024 * 1024;
 
 const JSON_FENCE = /^(```|~~~)(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\1$/i;
 const JSON_HEADING = /^json[ \t]*\r?\n[ \t]*(?=\{)/i;
+const DESCRIBED_SPEAKER = /^([ \t]*(?:[-–—][ \t]+)?\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*){0,3})[ \t]+\([^()\r\n]+\)[ \t]*:/gmu;
 
 /** @param {string} rawText @returns {unknown} */
 export function parseTranslationJsonText(rawText) {
@@ -126,7 +127,8 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
       return invalid(`Mã id “${line.id}” nằm ngoài phần ${partRecord.part} hoặc ngoài phạm vi tập đã chọn.`);
     }
     if (typeof line.vi !== 'string') return invalid(`Bản dịch vi của “${line.id}” phải là chuỗi văn bản.`);
-    nextLines.set(line.id, line.vi.trim().normalize('NFC'));
+    // Strip parenthetical text only from a name label at the start of a turn.
+    nextLines.set(line.id, line.vi.trim().normalize('NFC').replace(DESCRIBED_SPEAKER, '$1:'));
   }
 
   /** @type {TranslationPreviewLine[]} */

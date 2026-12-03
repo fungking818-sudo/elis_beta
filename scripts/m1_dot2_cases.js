@@ -2,7 +2,9 @@ import { createLibrary } from '../src/storage/library.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
 import { inspectTranslationImport, MAX_TRANSLATION_JSON_BYTES, parseTranslationJsonText } from '../src/translation/import.js';
-import { DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts } from '../src/translation/prompt.js';
+import {
+  buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
+} from '../src/translation/prompt.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
 import { createTranscriptFixture } from './m1_cases.js';
@@ -178,10 +180,13 @@ function checkPrompt(text, exportRecord, partRecord, srt, notes) {
   expect(text.includes(exportRecord.episodeId), 'Prompt is missing episodeId');
   expect(new RegExp(`"part"\\s*:\\s*${partRecord.part}\\b`).test(text), 'Prompt is missing its JSON part number');
   if (notes) expect(text.includes(notes), 'Prompt is missing the episode notes');
+  const targetList = text.split('\n\nLỜI THOẠI CẦN DỊCH')[1];
+  expect(targetList, 'Prompt is missing the target list');
   for (const cue of srt.cues) {
     const included = partRecord.cueIds.includes(cue.id);
-    equal(new RegExp(`\\b${cue.id}\\b`).test(text), included);
-    equal(text.includes(cue.text), included);
+    equal(new RegExp(`^${cue.id}$`, 'm').test(text), included);
+    equal(new RegExp(`\\b${cue.id}\\b`).test(targetList), included);
+    equal(targetList.includes(cue.text), included);
     const time = `${formatTime(cue.startMs)} --> ${formatTime(cue.endMs)}`;
     equal(text.includes(time), included);
   }
@@ -279,7 +284,7 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       equal(translateBody.hidden, false);
       equal(cueCard.hidden, false);
       equal(cueCard.querySelectorAll('.cue-text').length, 5);
-      equal(copy.textContent, 'Sao chép prompt dịch');
+      equal(copy.textContent, 'Sao chép prompt');
 
       copy.click();
       await waitFor(doc, () => clipboard.writes.length === 1);
@@ -327,6 +332,134 @@ test('M1 Đợt 2 prompt: splits at cue boundaries and isolates a single oversiz
   equal(splitCuesIntoParts(cues.slice(0, 2), { maxChars: 400, overheadChars: 50 }).map((part) => part.cueIds),
     [['cue-1', 'cue-2']]);
 });
+
+test('M1 context prompt: separates examples and bounds the video title as data', () => {
+  const [cue] = parseSrt(makeSrt(['They need a ride.'])).cues;
+  const videoTitle = 'Film "\n' + '🎬'.repeat(155) + ' end of title';
+  const prompt = buildTranslationPrompt({
+    exportId: 'exp-01', episodeId: 'ep-1', episodeTitle: 'A', cues: [cue],
+    part: 1, totalParts: 1, videoTitle,
+  });
+  const titleLine = prompt.split('\n').find((line) => line.startsWith('Tên video (dữ liệu): '));
+  expect(titleLine, 'Prompt must identify the title as data');
+  const title = JSON.parse(titleLine.slice('Tên video (dữ liệu): '.length));
+  equal(Array.from(title).length, 150);
+  expect(title.startsWith('Film " ') && !title.includes('\n'), 'Title must stay on one line');
+  expect(/they\/them[^\n]*ngôi thứ ba/u.test(prompt), 'Keep they/them in the third person');
+  expect(prompt.includes('VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU'), 'Separate example from the target cues');
+  expect(prompt.includes('Tên: lời thoại') && prompt.includes('ngữ cảnh đọc từ clip'),
+    'Use the supplied film context and keep only the name in the speaker label');
+  expect(prompt.includes('lines có đúng 1 phần tử'), 'Require an exact JSON line count');
+  equal(prompt.match(/^cue-\d+$/gm), ['cue-1']);
+  expect(prompt.lastIndexOf('Chỉ đưa') > prompt.indexOf(cue.text), 'Remind the model of scope after the list');
+});
+
+test('M1 context import: removes descriptions from speaker labels and preserves each spoken turn', () => {
+  const { cues } = parseSrt(makeSrt(['Wait! Let me help.']));
+  const episode = { id: 'ep-1', startCueId: 'cue-1', endCueId: 'cue-1', srtVersion: 1 };
+  const record = { exportId: 'exp-1', episodeId: episode.id, srtVersion: 1, parts: [{ part: 1, cueIds: ['cue-1'] }] };
+  const vi = 'Anais (cô em gái thỏ hồng nhỏ): Khoan đã!\n' +
+    'Richard (bố): Để bố giúp (thật đấy).\nKhông đâu (chắc vậy): Mình đợi nhé.';
+  const result = inspectTranslationImport({
+    video: { srt: { cues, version: 1 }, episodes: [episode], translationExports: [record] },
+    episodeId: episode.id, rawText: JSON.stringify(payload(record, 1, [line('cue-1', vi)])),
+  });
+  expect(result.ok, result.message);
+  equal(result.previewLines[0].vi,
+    'Anais: Khoan đã!\nRichard: Để bố giúp (thật đấy).\nKhông đâu (chắc vậy): Mình đợi nhé.');
+});
+
+test('M1 context queue: resumes the first pending part and excludes already translated cues', () => {
+  const episode = { id: 'ep-01', srtVersion: 2, startCueId: 'cue-1', endCueId: 'cue-5' };
+  const record = {
+    ...episode, episodeId: episode.id, exportId: 'exp-01', notes: NOTES, createdAt: 0,
+    parts: [
+      { part: 1, cueIds: ['cue-1', 'cue-2'] },
+      { part: 2, cueIds: ['cue-3', 'cue-4'] },
+      { part: 3, cueIds: ['cue-5'] },
+    ],
+  };
+  const oldVersion = { ...record, srtVersion: 1 };
+  const otherBounds = { ...record, endCueId: 'cue-4' };
+  const records = [record, oldVersion, otherBounds];
+  const pending = ['cue-3', 'cue-4', 'cue-5'];
+  const next = findPendingTranslationPart(records, episode, NOTES, pending);
+  expect(next.record === record, 'Only an export for the current revision and boundaries may be reused');
+  equal(next.part, 2);
+  equal(findPendingTranslationPart(records, episode, NOTES, pending), next);
+  equal(findPendingTranslationPart(records, episode, NOTES, ['cue-5']).part, 3);
+  equal(findPendingTranslationPart(records, episode, NOTES, ['cue-4', 'cue-5']), undefined);
+  equal(findPendingTranslationPart(records, episode, 'Updated notes', pending), undefined);
+});
+
+test('M1 context prompt: merges overlapping windows and separates saved context from JSON targets', () => {
+  const cues = parseSrt(makeSrt(Array.from({ length: 9 }, (_, index) => `Sentence number ${index + 1}.`))).cues;
+  const targets = [cues[2], cues[5]];
+  const context = collectTranslationContext(cues, targets, {
+    'cue-2': { vi: 'Bản Việt đã lưu.' },
+    'cue-7': { vi: 'Bản Việt đã cũ.', sourceChanged: true },
+  });
+  equal(context.map(({ side, text }) => [side, text]), [
+    ['trước', cues[0].text], ['trước', cues[1].text], ['sau', cues[3].text],
+    ['trước', cues[4].text], ['sau', cues[6].text], ['sau', cues[7].text],
+  ]);
+  const prompt = buildTranslationPrompt({
+    exportId: 'exp-1', episodeId: 'ep-1', episodeTitle: 'A', part: 1, totalParts: 1,
+    cues: targets, context, isSupplement: true,
+  });
+  const contextText = prompt.split('NGỮ CẢNH THAM KHẢO')[1].split('LỜI THOẠI CẦN DỊCH')[0];
+  equal(contextText.match(/\[(?:trước|sau) \d+\]/gu),
+    ['[trước 1]', '[trước 2]', '[sau 1]', '[trước 3]', '[sau 2]', '[sau 3]']);
+  expect(contextText.includes('Việt đã lưu: Bản Việt đã lưu.'), 'Keep the confirmed Vietnamese wording');
+  expect(!contextText.includes('Bản Việt đã cũ.') && !/cue-\d+/u.test(contextText),
+    'Context must not contain stale translations or cue labels');
+  equal(prompt.match(/^cue-\d+$/gm), ['cue-3', 'cue-6']);
+  expect(prompt.includes('lines có đúng 2 phần tử'), 'Context must not count as target lines');
+
+  const metadata = { exportId: 'exp-1', episodeId: 'ep-1', episodeTitle: 'A', videoTitle: 'T'.repeat(150),
+    part: 2, totalParts: 2 };
+  const base = buildTranslationPrompt({ ...metadata, cues: [targets[0]] }).length;
+  const exactCue = { ...targets[0], text: targets[0].text + 'x'.repeat(DEFAULT_PROMPT_CHAR_LIMIT - base) };
+  const exact = buildTranslationPrompt({
+    ...metadata, cues: [exactCue], context, maxChars: DEFAULT_PROMPT_CHAR_LIMIT,
+  });
+  equal(exact.length, DEFAULT_PROMPT_CHAR_LIMIT);
+  expect(exact.includes(exactCue.text) && !exact.includes('[trước 1]'),
+    'Drop optional context before exceeding the limit or cutting a target cue');
+});
+
+test('M1 context storage: measures context and title within 12000 chars and rejects context IDs on import', () =>
+  withLibrary(async (library) => {
+    const texts = Array.from({ length: 8 }, (_, index) =>
+      `Sentence ${index + 1}. ` + (index === 1 || index === 4 ? 'a'.repeat(4900) : 'b'.repeat(480)));
+    const videoTitle = 'T'.repeat(150);
+    await library.upsertVideo(VIDEO, { title: videoTitle });
+    const { srt } = await library.saveVideoSrt(VIDEO, parseSrt(makeSrt(texts)));
+    const saved = await library.saveEpisode(VIDEO, { title: 'A', startCueId: 'cue-1', endCueId: 'cue-8' });
+    const episodeId = saved.activeEpisodeId;
+    const record = (await library.createTranslationExport(VIDEO, {
+      episodeId, cueIds: ['cue-2', 'cue-5'],
+    })).translationExports.at(-1);
+    equal(record.parts.map(({ cueIds }) => cueIds), [['cue-2'], ['cue-5']]);
+    for (const { part, cueIds } of record.parts) {
+      const cues = srt.cues.filter(({ id }) => cueIds.includes(id));
+      const context = collectTranslationContext(srt.cues, cues);
+      const meta = { exportId: record.exportId, episodeId, episodeTitle: 'A', videoTitle,
+        part, totalParts: record.parts.length, cues, isSupplement: true };
+      const prompt = buildTranslationPrompt({ ...meta, context, maxChars: DEFAULT_PROMPT_CHAR_LIMIT });
+      expect(prompt.length <= DEFAULT_PROMPT_CHAR_LIMIT && prompt.includes('[sau 1]'),
+        'Each part must fit the limit and keep some optional context');
+      equal(prompt.match(/^cue-\d+$/gm), cueIds);
+    }
+    await rejects(() => library.saveEpisodeTranslations(VIDEO, {
+      episodeId, rawText: JSON.stringify(payload(record, 1, [line('cue-1')])),
+    }), /ngoài phần/i);
+
+    const oversized = await library.saveVideoSrt(VIDEO, parseSrt(makeSrt(['x'.repeat(DEFAULT_PROMPT_CHAR_LIMIT)])));
+    const single = await library.saveEpisode(VIDEO, { title: 'B', startCueId: 'cue-1', endCueId: 'cue-1' });
+    equal(oversized.srt.cueCount, 1);
+    await rejects(() => library.createTranslationExport(VIDEO, { episodeId: single.activeEpisodeId }), /quá dài/i);
+  }));
 
 test('M1 Đợt 2 JSON: accepts supported wrappers and enforces the UTF-8 limit before parsing', async () => {
   const expected = { exportId: 'exp-01', episodeId: 'ep-2', part: 1, lines: [line('cue-3')] };
@@ -425,9 +558,8 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
       const promptBox = doc.getElementById('translation-prompt-box');
       const prompt = doc.getElementById('translation-prompt-preview');
       const summary = doc.getElementById('step-translate-summary');
-      const parts = doc.getElementById('translation-parts');
-      const supplement = doc.getElementById('copy-missing-prompt');
-      const previewSupplement = doc.getElementById('copy-preview-missing');
+      equal(doc.querySelectorAll('#step-translate button[id^="copy-"]').length, 1);
+      equal(doc.getElementById('translation-parts'), null);
       const save = doc.getElementById('save-translation');
       await waitFor(doc, () => getEpisodeButton(doc, A.title)?.getAttribute('aria-current') === 'true' && !copy.disabled);
       doc.getElementById('step-episode').open = true;
@@ -451,16 +583,14 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
       equal([promptBox.hidden, promptBox.open], [false, false]);
       equal([prompt.value, prompt.readOnly], [clipboard.writes[0], true]);
 
-      const buttons = [...parts.querySelectorAll('button')];
-      equal(buttons.map((part) => part.textContent.trim()), ['Phần 1/3', 'Phần 2/3', 'Phần 3/3']);
       promptBox.open = true;
-      buttons[2].click();
-      await waitFor(doc, () => clipboard.writes.length === 2 && /exp-02.*Phần 3\/3.*sao chép/i.test(status.textContent));
-      checkPrompt(clipboard.writes[1], exportB, exportB.parts[2], exported.srt, NOTES);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 2 && /exp-02.*Phần 1\/3.*sao chép/i.test(status.textContent));
+      equal(clipboard.writes[1], clipboard.writes[0]);
       equal(promptBox.open, false);
       equal(prompt.value, clipboard.writes[1]);
       clipboard.blocked = true;
-      parts.querySelector('button').click();
+      copy.click();
       await waitFor(doc, () => status.textContent.includes('Ctrl+C'));
       equal(promptBox.open, true);
       equal([prompt.value, prompt.readOnly, prompt.getClientRects().length > 0], [clipboard.writes[0], true, true]);
@@ -485,8 +615,8 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
       for (const [part, cueIds, nextCueId] of [
         [3, ['cue-7'], 'cue-7'],
         [1, ['cue-3'], 'cue-3'],
-        [2, ['cue-5', 'cue-6'], 'cue-5'],
         [1, ['cue-3', 'cue-4'], 'cue-4'],
+        [2, ['cue-5', 'cue-6'], 'cue-5'],
       ]) {
         const partRecord = exportB.parts[part - 1];
         const response = payload(exportB, partRecord.part,
@@ -510,28 +640,28 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
         }
         if (part === 1 && cueIds.length === 1) {
           checkIds(doc.getElementById('translation-missing-cues'), ['cue-4']);
-          expect(doc.getElementById('translation-missing-box').contains(previewSupplement),
-            'The preview supplement button must be in the missing cues box');
-          expect(supplement.getClientRects().length === 0 && previewSupplement.getClientRects().length > 0,
-            'The missing cues preview must show only the prompt button inside the box');
-          equal(supplement.textContent, 'Sao chép prompt bổ sung (1 câu)');
-          equal([previewSupplement.hidden, previewSupplement.disabled, previewSupplement.textContent],
-            [false, false, supplement.textContent]);
+          equal(doc.querySelectorAll('#step-translate button[id^="copy-"]').length, 1);
+          equal(copy.disabled, false);
           equal(save.textContent, 'Lưu phần hợp lệ (thiếu 1 câu)');
           const writesBeforeSupplement = clipboard.writes.length;
-          previewSupplement.click();
-          equal([supplement.disabled, previewSupplement.disabled], [true, true]);
+          copy.click();
+          equal(copy.disabled, true);
           await waitFor(doc, () => clipboard.writes.length === writesBeforeSupplement + 1);
           const supplemental = (await library.getVideo(VIDEO)).translationExports.at(-1);
           equal(supplemental.parts[0].cueIds, ['cue-4']);
           checkPrompt(clipboard.writes.at(-1), supplemental, supplemental.parts[0], exported.srt, NOTES);
         } else {
-          equal([previewSupplement.hidden, save.textContent], [true, 'Lưu bản dịch']);
+          equal(save.textContent, 'Lưu bản dịch');
         }
         await saveInStudy(doc, nextCueId, line(nextCueId).vi);
-        if (part === 1 && cueIds.length === 1) {
-          expect(supplement.getClientRects().length > 0, 'The general supplement button must return after saving');
-          equal(supplement.textContent, 'Sao chép prompt bổ sung (3 câu)');
+        if (nextCueId === 'cue-4') {
+          const writesBeforeNext = clipboard.writes.length;
+          copy.click();
+          await waitFor(doc, () => clipboard.writes.length === writesBeforeNext + 1
+            && /exp-02.*Phần 2\/3.*sao chép/i.test(status.textContent));
+          checkPrompt(clipboard.writes.at(-1), exportB, exportB.parts[1], exported.srt, NOTES);
+          expect(clipboard.writes.at(-1).includes('[trước 1]') && clipboard.writes.at(-1).includes(LONG_EPISODE[3]),
+            'Part 2 must include neighboring English lines without adding them to JSON');
         }
       }
 
@@ -540,6 +670,20 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
       expectedTranslations = after.translations[episodeB];
       equal(Object.keys(expectedTranslations.lines).sort(), ['cue-3', 'cue-4', 'cue-5', 'cue-6', 'cue-7']);
       expect(summary.textContent.includes('Đã dịch 5/5 câu'), summary.textContent);
+
+      const writesBeforeRedo = clipboard.writes.length;
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === writesBeforeRedo + 1
+        && /Phần 1\/\d+.*sao chép/i.test(status.textContent));
+      const redo = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      const first = redo.parts[0];
+      checkPrompt(clipboard.writes.at(-1), redo, first, exported.srt, NOTES);
+      validateInStudy(page, JSON.stringify(payload(redo, first.part, first.cueIds.map((id) => line(id)))));
+      equal(save.disabled, true);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === writesBeforeRedo + 2
+        && /Phần 2\/\d+.*sao chép/i.test(status.textContent));
+      checkPrompt(clipboard.writes.at(-1), redo, redo.parts[1], exported.srt, NOTES);
     });
     await open(async ({ document: doc }) => {
       await waitFor(doc, () => doc.querySelectorAll('#cue-list .cue-translation').length === 5);
@@ -565,7 +709,6 @@ test('M1 Đợt 2 study: supplements only missing cues and requires a fresh conf
     await open(async (page) => {
       const { document: doc } = page;
       const copy = doc.getElementById('copy-translation-prompt');
-      const missingCopy = doc.getElementById('copy-missing-prompt');
       const status = doc.getElementById('translation-prompt-status');
       const counts = doc.getElementById('translation-preview-summary');
       const missing = doc.getElementById('translation-missing-cues');
@@ -586,18 +729,20 @@ test('M1 Đợt 2 study: supplements only missing cues and requires a fresh conf
         expect(missing.textContent.includes(cue.id) && missing.textContent.includes(cue.text), 'Missing list lacks original cues');
       }
       await saveInStudy(doc, 'cue-3', line('cue-3').vi);
-      equal([missingCopy.hidden, missingCopy.disabled], [false, false]);
-      missingCopy.click();
+      equal(copy.disabled, false);
+      copy.click();
       await waitFor(doc, () => clipboard.writes.length === 2 && /exp-02.*Phần 1\/1/i.test(status.textContent));
       const supplemental = await library.getVideo(VIDEO);
       const supplement = supplemental.translationExports.at(-1);
       equal(supplement.parts[0].cueIds, ['cue-4', 'cue-5']);
       checkPrompt(clipboard.writes[1], supplement, supplement.parts[0], supplemental.srt);
+      expect(clipboard.writes[1].includes(`[trước 1] ${ENGLISH[2]}\nViệt đã lưu: ${line('cue-3').vi}`),
+        'Supplementary prompt must include the saved Vietnamese from its preceding cue');
       const full = payload(supplement, 1, [line('cue-4'), line('cue-5')]);
       const fullText = JSON.stringify(full);
       validateInStudy(page, fullText);
       await saveInStudy(doc, 'cue-5', line('cue-5').vi);
-      equal(missingCopy.hidden || missingCopy.disabled, true);
+      equal(copy.disabled, false);
 
       const before = await library.getVideo(VIDEO);
       const repeated = inspectTranslationImport({ rawText: fullText, video: before, episodeId: episodeB });
@@ -733,9 +878,9 @@ test('M1 Đợt 2 study: migrates each translation, marks changed English and sa
     await open(async (page) => {
       const { document: doc } = page;
       const summary = doc.getElementById('step-translate-summary');
-      const supplement = doc.getElementById('copy-missing-prompt');
+      const copy = doc.getElementById('copy-translation-prompt');
       await waitFor(doc, () => summary.textContent === 'Đã dịch 4/5 câu');
-      equal(supplement.textContent, 'Sao chép prompt bổ sung (1 câu)');
+      equal(copy.disabled, false);
       const migrated = await library.getVideo(VIDEO);
       equal(migrated.translations[episodeB].srtVersion, migrated.srt.version);
       const cleanIds = lineIds.filter((id) => id !== changedId);
@@ -748,7 +893,7 @@ test('M1 Đợt 2 study: migrates each translation, marks changed English and sa
       const warning = cueTranslation(doc, changedId);
       expect(warning.includes('Lời gốc đã đổi') && warning.includes(changed.vi), warning);
       equal(doc.querySelector('#cue-list [data-cue-id="cue-5"] .cue-text').textContent, changedEn);
-      supplement.click();
+      copy.click();
       await waitFor(doc, () => clipboard.writes.length === 1);
       const reexport = (await library.getVideo(VIDEO)).translationExports.at(-1);
       equal(reexport.parts[0].cueIds, [changedId]);
@@ -766,7 +911,8 @@ test('M1 Đợt 2 study: migrates each translation, marks changed English and sa
       equal([saved.lines[changedId].vi, saved.lines[changedId].en, saved.lines[changedId].sourceChanged],
         [revisedVi, changedEn, undefined]);
       for (const id of cleanIds) equal(saved.lines[id], oldLines[id]);
-      equal([summary.textContent, supplement.hidden], ['Đã dịch 5/5 câu', true]);
+      equal([summary.textContent, copy.disabled, doc.getElementById('copy-missing-prompt')],
+        ['Đã dịch 5/5 câu', false, null]);
     });
   }));
 
@@ -1143,8 +1289,7 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
       const { document: doc } = page;
       const byId = (id) => doc.getElementById(id);
       const preview = byId('translation-preview');
-      const previewCopy = byId('copy-preview-missing');
-      const missingCopy = byId('copy-missing-prompt');
+      const copy = byId('copy-translation-prompt');
       const translateBody = byId('step-translate-body');
       const visible = (node) => node.getClientRects().length > 0;
       const episodeIsActive = ({ title }, cueCount) =>
@@ -1153,16 +1298,15 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
 
       const openMissingPreview = (record) => {
         validateInStudy(page, JSON.stringify(payload(record, 1, [line('cue-3'), line('cue-4')])));
-        equal([preview.hidden, visible(previewCopy), visible(missingCopy)], [false, true, false]);
+        equal([preview.hidden, visible(copy), copy.disabled], [false, true, false]);
         checkIds(byId('translation-missing-cues'), ['cue-5']);
       };
       const checkRestoredPrompt = () => {
-        equal([preview.hidden, visible(previewCopy), visible(missingCopy), missingCopy.disabled],
-          [true, false, true, false]);
+        equal([preview.hidden, visible(copy), copy.disabled], [true, true, false]);
       };
       const copyMissing = async (episodeId, srtVersion, cueIds, texts = ENGLISH) => {
         const writeCount = clipboard.writes.length;
-        missingCopy.click();
+        copy.click();
         await waitFor(doc, () => clipboard.writes.length === writeCount + 1);
         const current = await library.getVideo(VIDEO);
         const record = current.translationExports.at(-1);
@@ -1171,7 +1315,7 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
         checkPrompt(clipboard.writes[writeCount], record, record.parts[0], current.srt);
         return record;
       };
-      await action({ page, doc, byId, preview, missingCopy, translateBody, visible, episodeIsActive,
+      await action({ page, doc, byId, preview, copy, translateBody, visible, episodeIsActive,
         openMissingPreview, checkRestoredPrompt, copyMissing });
     });
 
@@ -1200,11 +1344,11 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
 
     // Changed boundaries lock translation until B's range is saved again.
     await library.saveVideoSrt(VIDEO, parseSrt(makeSrt(v2Texts)));
-    await withPage(async ({ page, doc, byId, preview, translateBody, missingCopy, visible,
+    await withPage(async ({ page, doc, byId, preview, translateBody, copy, visible,
       openMissingPreview, checkRestoredPrompt, copyMissing }) => {
       await waitFor(doc, () => byId('srt-status').textContent.includes('v2'));
       byId('step-translate').open = true;
-      equal([preview.hidden, translateBody.hidden, missingCopy.disabled, visible(missingCopy)],
+      equal([preview.hidden, translateBody.hidden, copy.disabled, visible(copy)],
         [true, true, true, false]);
 
       byId('step-episode').open = true;

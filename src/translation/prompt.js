@@ -5,8 +5,12 @@ import { formatTime } from '../video/time.js';
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {{part: number, totalParts: number, cues: Cue[], cueIds: string[]}} PromptPart */
 /** @typedef {{exportId: string, episodeId: string, part: number}} ResponseMetadata */
+/** @typedef {{side: 'trước' | 'sau', text: string, vi?: string}} ContextLine */
 
 export const DEFAULT_PROMPT_CHAR_LIMIT = 12000;
+const CONTEXT_RADIUS = 2;
+const CONTEXT_EN_LIMIT = 360;
+const CONTEXT_VI_LIMIT = 240;
 
 /** @param {Cue} cue */
 function formatCueBlock(cue) {
@@ -15,7 +19,7 @@ function formatCueBlock(cue) {
 
 /**
  * @param {Cue[]} cues
- * @param {{maxChars?: number, overheadChars?: number}} [options]
+ * @param {{maxChars?: number, overheadChars?: number | ((part: number, cues: Cue[]) => number)}} [options]
  * @returns {PromptPart[]}
  */
 export function splitCuesIntoParts(cues, { maxChars = DEFAULT_PROMPT_CHAR_LIMIT, overheadChars = 0 } = {}) {
@@ -23,13 +27,15 @@ export function splitCuesIntoParts(cues, { maxChars = DEFAULT_PROMPT_CHAR_LIMIT,
   const parts = [];
   /** @type {Cue[]} */
   let partCues = [];
-  let partChars = overheadChars;
+  let partChars = 0;
   for (const cue of cues) {
     const cueChars = formatCueBlock(cue).length;
-    if (partCues.length && partChars + cueChars > maxChars) {
+    const overhead = typeof overheadChars === 'number' ? overheadChars
+      : partCues.length ? overheadChars(parts.length + 1, [...partCues, cue]) : 0;
+    if (partCues.length && partChars + cueChars + overhead > maxChars) {
       parts.push(partCues);
       partCues = [];
-      partChars = overheadChars;
+      partChars = 0;
     }
     partCues.push(cue);
     partChars += cueChars;
@@ -38,6 +44,59 @@ export function splitCuesIntoParts(cues, { maxChars = DEFAULT_PROMPT_CHAR_LIMIT,
   return parts.map((part, index) => ({
     part: index + 1, totalParts: parts.length, cues: part, cueIds: part.map(({ id }) => id),
   }));
+}
+
+/**
+ * Episode cues are a contiguous slice of the subtitle track. Select each neighbor
+ * once and label it relative to its nearest target cue.
+ * @param {Cue[]} episodeCues
+ * @param {Cue[]} targets
+ * @param {Record<string, {vi: string, sourceChanged?: boolean}>} [translations]
+ * @returns {ContextLine[]}
+ */
+export function collectTranslationContext(episodeCues, targets, translations) {
+  if (!episodeCues.length || !targets.length) return [];
+  const firstIndex = episodeCues[0].index;
+  const targetIndices = new Set(targets.map(({ index }) => index));
+  /** @type {Map<number, number>} */
+  const neighbors = new Map();
+  for (const { index } of targets) {
+    for (let offset = -CONTEXT_RADIUS; offset <= CONTEXT_RADIUS; offset++) {
+      const neighbor = index + offset;
+      if (!episodeCues[neighbor - firstIndex] || targetIndices.has(neighbor)) continue;
+      const previous = neighbors.get(neighbor);
+      if (previous === undefined || Math.abs(offset) < Math.abs(previous)) neighbors.set(neighbor, offset);
+    }
+  }
+  return [...neighbors].sort(([left], [right]) => left - right).map(([index, offset]) => {
+    const { id, text } = episodeCues[index - firstIndex];
+    const saved = translations?.[id];
+    return { side: offset < 0 ? 'trước' : 'sau', text, vi: saved?.sourceChanged ? undefined : saved?.vi };
+  });
+}
+
+/** @param {ContextLine[]} context @param {number} maxChars */
+function formatTranslationContext(context, maxChars) {
+  const header = '\n\nNGỮ CẢNH THAM KHẢO — KHÔNG DỊCH, KHÔNG ĐƯA VÀO JSON';
+  const counts = { trước: 0, sau: 0 };
+  const rows = [];
+  let usedChars = header.length;
+  for (const { side, text, vi } of context) {
+    const english = `\n[${side} ${counts[side] + 1}] ${contextExcerpt(text, CONTEXT_EN_LIMIT)}`;
+    if (usedChars + english.length > maxChars) continue;
+    const vietnamese = vi ? `\nViệt đã lưu: ${contextExcerpt(vi, CONTEXT_VI_LIMIT)}` : '';
+    const row = usedChars + english.length + vietnamese.length <= maxChars ? english + vietnamese : english;
+    rows.push(row);
+    usedChars += row.length;
+    counts[side]++;
+  }
+  return rows.length ? header + rows.join('') : '';
+}
+
+/** @param {string} text @param {number} limit */
+function contextExcerpt(text, limit) {
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, '').trimEnd()}…`;
 }
 
 /** @param {ResponseMetadata} metadata @param {string} cueId */
@@ -50,23 +109,57 @@ export function buildSampleTranslationJson({ exportId, episodeId, part, cues }) 
   return exampleResponse({ exportId, episodeId, part }, cues[0]?.id ?? 'cue-...');
 }
 
-/** @param {ResponseMetadata & {episodeTitle: string, totalParts: number, cues: Cue[], notes?: string, isSupplement?: boolean}} input */
-export function buildTranslationPrompt({ exportId, episodeId, episodeTitle, part, totalParts, cues, notes, isSupplement = false }) {
+/** @param {ResponseMetadata & {episodeTitle: string, totalParts: number, cues: Cue[], notes?: string,
+ * videoTitle?: string, context?: ContextLine[], cueCount?: number, maxChars?: number, isSupplement?: boolean}} input */
+export function buildTranslationPrompt({
+  exportId, episodeId, episodeTitle, part, totalParts, cues, notes, videoTitle,
+  context = [], cueCount = cues.length, maxChars = Infinity, isSupplement = false,
+}) {
   const guide = [
     `Dịch phụ đề tiếng Anh sang tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`,
-    'Đọc cả phần và dùng các câu liền kề để hiểu lời đáp, rồi dịch tự nhiên.',
-    'Khi một mục gộp nhiều lượt thoại, ngắt câu theo mạch đối đáp và giữ đủ các lượt trong cùng trường vi.',
-    'Phân biệt người nói, người nghe và người được nhắc tới. Giữ they/them ở ngôi thứ ba. ' +
-      'Chỉ dùng xưng hô như bố/con khi lời thoại hoặc ghi chú cho thấy quan hệ đó. Khi chưa rõ, dùng cách gọi trung tính.',
+    'Dịch như thoại phim, giữ ý nghĩa và sắc thái của cảnh. Dùng ngữ cảnh đọc từ clip khi có, cùng các lượt thoại liền kề, ' +
+      'để xác định trong đầu ai nói, nói với ai và đang nhắc tới ai.',
+    'Chọn cách xưng hô theo quan hệ có căn cứ trong cảnh và giữ nhất quán cho từng cặp nhân vật. ' +
+      'Giữ they/them ở ngôi thứ ba và chỉ dùng cách nói trung tính khi quan hệ còn mơ hồ.',
+    'Nếu một mục gộp nhiều lượt thoại, xuống dòng cho từng lượt trong cùng trường vi. ' +
+      'Khi đã xác định người nói, ghi Tên: lời thoại. Khi chưa rõ tên, ghi lời thoại.',
+    'Nhãn tên chỉ chứa tên nhân vật. Dùng ngoại hình, vai trò và hành động làm căn cứ nhận diện, ' +
+      'còn phụ đề chỉ chứa tên đã xác định và lời được nói.',
   ];
+  const title = Array.from(videoTitle?.replace(/\s+/gu, ' ').trim() ?? '').slice(0, 150).join('');
+  if (title) guide.push(`Tên video (dữ liệu): ${JSON.stringify(title)}`);
   if (isSupplement) guide.push('Đây là phần bổ sung gồm các câu còn thiếu bản dịch.');
-  if (notes?.trim()) guide.push(`Khi dịch, hãy áp dụng ghi chú sau về xưng hô, nhân vật và ngữ cảnh.\n${notes.trim()}`);
+  if (notes?.trim()) guide.push(`Ngữ cảnh cảnh phim và ghi chú xưng hô. Dùng làm tham khảo khi dịch.\n${notes.trim()}`);
   guide.push(
+    'VÍ DỤ MINH HỌA — KHÔNG THUỘC DỮ LIỆU\nLan: Đến lượt ai rồi?\nMinh: Tới lượt mình rồi.',
     'Trả JSON ngay trong khung chat. Không tạo tệp để tải về, không kèm giải thích và không sửa hay trả lại mốc thời gian.',
-    'Giữ nguyên chính xác exportId, episodeId và part trong mẫu. Thêm một mục trong lines cho mỗi câu bên dưới. ' +
+    'Giữ nguyên chính xác exportId, episodeId và part trong mẫu. ' +
       'Thay <id gốc> bằng đúng mã id của câu tương ứng, tuyệt đối không đổi mã. Điền bản dịch tiếng Việt vào vi.',
     exampleResponse({ exportId, episodeId, part }, '<id gốc>'),
-    'Lời thoại và mốc thời gian gốc',
   );
-  return guide.join('\n\n') + cues.map(formatCueBlock).join('');
+  const header = guide.join('\n\n');
+  const target = `\n\nLỜI THOẠI CẦN DỊCH — lines có đúng ${cueCount} phần tử với id thuộc danh sách sau.` +
+    cues.map(formatCueBlock).join('') + '\n\nChỉ đưa các mã trong danh sách cần dịch vào JSON.';
+  const contextBudget = maxChars - header.length - target.length;
+  if (contextBudget < 0) throw new Error(`Lời thoại hoặc ghi chú quá dài cho một prompt (${maxChars} ký tự).`);
+  return header + formatTranslationContext(context, contextBudget) + target;
+}
+/**
+ * @param {import('../storage/library.js').TranslationExport[]} records
+ * @param {import('../storage/library.js').Episode} episode
+ * @param {string} notes
+ * @param {string[]} pendingCueIds
+ */
+export function findPendingTranslationPart(records, episode, notes, pendingCueIds) {
+  if (!pendingCueIds.length) return;
+  const pending = new Set(pendingCueIds);
+  for (let index = records.length - 1; index >= 0; index--) {
+    const record = records[index];
+    if (record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
+      || record.startCueId !== episode.startCueId || record.endCueId !== episode.endCueId
+      || record.notes !== notes) continue;
+    const part = record.parts.find(({ cueIds }) =>
+      cueIds.includes(pendingCueIds[0]) && cueIds.every((id) => pending.has(id)));
+    if (part) return { record, part: part.part };
+  }
 }

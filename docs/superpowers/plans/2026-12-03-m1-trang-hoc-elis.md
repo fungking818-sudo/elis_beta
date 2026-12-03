@@ -153,6 +153,43 @@ Bổ sung trước Đợt 3 nhằm sửa lỗi AI tự bịa quan hệ vai vế 
    - Thêm test trong `scripts/m1_cases.js`: `autoImportYouTubeSubtitles` chỉ đặt `title` khi `video.title === video.videoId`.
    - Chạy kiểm tra cú pháp (`node --check`), `git diff --check`, chạy test logic, build (`python scripts/build.py`) & test trình duyệt Chrome/Edge bởi Neon, và thử mẫu prompt mới trên ~`10` cụm thoại khó (bao gồm `"Not me, them!"`) trước khi chốt.
 
+**Bàn giao triển khai trên nền `3831726`.** Prompt đặt ví dụ, tiêu đề video và ngữ cảnh ở ngoài danh sách cần dịch. Phần bổ sung và Phần 2 trở đi lấy hai câu lân cận mỗi phía trong tập, gộp các đoạn trùng và dùng bản Việt còn khớp lời gốc. Đoạn tham khảo dài có thể được rút gọn hoặc lược bớt để giữ trần 12.000 ký tự. Nếu phần bắt buộc của một câu vượt trần, Elis báo lỗi để chọn lại phạm vi hoặc rút ghi chú. Tiêu đề YouTube được lưu cùng phụ đề trong một giao dịch khi tên đang là ID video.
+
+**Kiểm tra logic.** Đạt `node --check`, `git diff --check` và 6/6 ca chọn lọc trên Node. Các ca lưu dữ liệu dùng bộ giả lập IndexedDB trong bộ nhớ. Neon phụ trách build, fixture Chrome/Edge, ca sao chép từng phần sau khi lưu bản dịch và thử prompt với AI thật. Review Claude đang chờ theo `SONNET_REVIEW_M01_prompt_context.md`.
+
+### Một nút sao chép prompt
+
+Bước dịch giữ một nút **Sao chép prompt**. Elis tự chọn phần còn thiếu đầu tiên. Bấm lại trước khi lưu sẽ lấy lại phần đang làm. Sau khi kiểm tra JSON thiếu câu, nút ưu tiên các câu thiếu của bản xem trước. Sau khi lưu, nút lấy phần chưa dịch tiếp theo. Số phần chỉ xuất hiện trong trạng thái sao chép. Mỗi prompt vẫn giữ giới hạn 12.000 ký tự, cùng mã xuất và định dạng JSON tương ứng.
+
+Khi tập đã dịch xong, vẫn có thể dùng cùng nút để dịch lại. Trong lượt dịch lại, xác nhận một phần qua thao tác lưu hoặc kiểm tra bản trả về hoàn toàn trùng bản đã lưu sẽ chuyển sang phần tiếp theo.
+
+Trên nền `3831726`, đã sửa `study.html`, `src/study.js`, `src/translation/prompt.js` và các ca liên quan trong `scripts/m1_dot2_cases.js`. Kiểm tra cú pháp, `git diff --check` và 8 ca logic chọn lọc trên Node đạt. Ca giao diện nhiều phần, bản xem trước thiếu câu, clipboard bị chặn và dịch lại đã có trong bộ test để Neon chạy khi build trên Chrome/Edge. Review chờ theo `SONNET_REVIEW_M01_prompt_context.md`.
+
+Đối chiếu bản đang bàn giao: `study.html` của mã nguồn có một nút, còn `dist/study.html` vẫn chứa các nút dịch và bổ sung của bản cũ. Neon cần build lại từ workspace có bản sửa, sau đó Reload Elis và mở lại trang học để nghiệm thu.
+
+### Mở trang học từ video đang xem
+
+Giữ popup và các quyền hiện có. Khi người dùng bấm icon Elis, popup đọc URL tab hiện tại qua `activeTab`. Nếu đó là link video mà Elis hỗ trợ, gửi qua `elis:open-study` và đóng popup khi mở hoặc đưa tab học cũ lên thành công. Nếu không đọc được URL, đang ở trang không phải video, hoặc mở tự động thất bại, vẫn dùng được ô dán link. Ô nhập không tự điền từ URL tab hay link đã lưu. Nếu người dùng bắt đầu nhập trước khi tra xong URL, giữ thao tác nhập tay của họ.
+
+Nghiệm thu link watch, Shorts, live và link rút gọn, chuyển video trong cùng tab, mở lại đúng tab học cũ và giữ mốc phát, trang chủ YouTube và trang ngoài YouTube, lỗi mạng gửi yêu cầu và thao tác gửi lặp. Anti phụ trách build bản cài, nghiệm thu extension đã nạp trên Chrome/Edge và đẩy Git.
+
+**Bàn giao trên nền `3831726`.** Đã sửa `src/popup.js` và cập nhật fixture trong `scripts/m0_cases.js`. `node --check`, `git diff --check` và 9/9 ca popup trên Node với DOM/API Chromium giả lập đã đạt. Fixture Chrome/Edge trong môi trường Codex hết thời gian chờ, kể cả khi chỉ chạy nhóm popup. Bản cài trong `dist` chờ Anti build và nghiệm thu. Gói review Claude nằm ở `SONNET_REVIEW_M01_popup_2A.md`.
+
+Phần dịch theo ngữ cảnh xử lý riêng. Mẫu Gumball–Darwin có nhiều lượt nói trong cùng một cue và bản dịch đổi giữa “cậu” với “tôi”. Dùng thông tin quan hệ anh em đã biết để nghiệm thu xưng hô khi đổi người nói.
+
+### Kiểm chứng đọc cảnh phim
+
+- Theo kết quả Gemini do người dùng gửi, lượt chỉ có transcript và lượt dán link YouTube đều dựa trên văn bản. Lượt đính kèm clip *The Joy* trả được chi tiết hình và tiếng ở khoảng 00:22–00:30. Kết quả nhận diện Anais nói với Richard, còn `them` chỉ Gumball và Darwin. Cách xưng **con** và gọi **hai anh ấy** phù hợp với cách hiểu cảnh đó. Đây là kết quả của một clip do người dùng thử.
+- Khi triển khai đọc cảnh, dùng thông tin nhận diện theo từng lượt thoại. Nhãn hiển thị trên phụ đề chỉ dùng **tên nhân vật và lời thoại**, chẳng hạn **Anais** và câu nói của Anais. Mô tả ngoại hình hoặc hành động chỉ dùng làm căn cứ nhận diện, tách khỏi phụ đề và dữ liệu bản dịch. Một mã phụ đề có nhiều người nói thì mỗi lượt có thể mang tên riêng khi đã nhận diện được.
+- **Bản sửa trong luồng dịch hiện tại.** Dán thông tin đã xác định từ clip vào **Ghi chú xưng hô và ngữ cảnh**. Prompt yêu cầu AI dùng thông tin đó để dịch như thoại phim, viết mỗi lượt trên một dòng và dùng mẫu `Tên: lời thoại` khi biết tên. Các lượt trong cùng một mã câu vẫn nằm trong một trường `vi`. Khi dán JSON mới, Elis bỏ phần trong ngoặc sau nhãn tên dạng `Tên (mô tả):` và giữ phần trong ngoặc thuộc lời thoại.
+- **Kiểm tra.** Hai ca prompt và nhập JSON phát hiện thiếu hướng dẫn hoặc còn mô tả ở bản cũ. Sau khi sửa, 7/7 ca Node chọn lọc đạt, cùng `node --check` và `git diff --check`. Ca giao diện và bản dịch AI thật chờ build của Neon. [Gói review Claude](../../../SONNET_REVIEW_M01_prompt_context.md)
+- **Neon build & nghiệm thu cuối (`C:\Elis_Beta\dist`):**
+  - Build `python scripts/build.py` đóng gói hợp lệ `22` tệp trong `C:\Elis_Beta\dist`.
+  - Cập nhật `scripts/m1_dot2_cases.js` (`checkPrompt` khớp đúng dòng `^cue-id$` và kiểm tra ID/text trong `LỜI THOẠI CẦN DỊCH` để không đụng `Việt đã lưu`; sửa dòng 914 bỏ `supplement.hidden` sang kiểm tra `copy.disabled` và `#copy-missing-prompt === null`).
+  - Bộ test tự động (`python scripts/test_m0.py`): **Chrome `142/142 passed`** và **Edge `142/142 passed`** (gồm các ca popup `activeTab` mở một chạm từ YouTube và giữ tab cũ không sinh trùng).
+  - Kiểm tra unpacked `C:\Elis_Beta\dist` qua CDP trên Chrome và Edge (`0` lỗi console): gọi `elis:open-study` cho video `M7lc1UVf-VE` mở đúng `1` tab `study.html?v=M7lc1UVf-VE&source=popup`; gọi lại khi quay về tab YouTube tái sử dụng đúng tab ID đó (`679269466` trên Chrome, `139581378` trên Edge), không sinh tab trùng; trên `study.html` chỉ có `1` nút `#copy-translation-prompt` (**Sao chép prompt**), không còn `#copy-missing-prompt`.
+  - **Còn thiếu (cần thao tác tay):** bấm trực tiếp icon thanh công cụ OS trên tab YouTube thật để xác nhận cấp `activeTab` ngoài fixture, và chạy thử bản dịch AI thật + rà soát theo `SONNET_REVIEW_M01_prompt_context.md` / `SONNET_REVIEW_M01_popup_2A.md`.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

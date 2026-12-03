@@ -2,7 +2,9 @@
 
 import { validateEpisodeSelection } from '../subtitles/episodes.js';
 import { inspectTranslationImport } from '../translation/import.js';
-import { buildTranslationPrompt, splitCuesIntoParts } from '../translation/prompt.js';
+import {
+  buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
+} from '../translation/prompt.js';
 import { isVideoId, parseVideoInput } from '../video/url.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
@@ -272,9 +274,11 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   /**
    * @param {string} videoId
    * @param {SrtResult} parsedSrt
-   * @param {{fileName?: string, onlyIfMissing?: boolean, isCurrent?: () => boolean}} [options]
+   * @param {{fileName?: string, title?: string, onlyIfMissing?: boolean, isCurrent?: () => boolean}} [options]
    */
-  async function saveVideoSrt(videoId, parsedSrt, { fileName = 'Phụ đề.srt', onlyIfMissing = false, isCurrent } = {}) {
+  async function saveVideoSrt(videoId, parsedSrt, {
+    fileName = 'Phụ đề.srt', title: importedTitle, onlyIfMissing = false, isCurrent,
+  } = {}) {
     if (!parsedSrt?.ok) throw new Error(parsedSrt?.message ?? 'SRT chưa hợp lệ.');
     if (!Array.isArray(parsedSrt.cues) || !parsedSrt.cues.length) throw new Error('SRT không có lời thoại.');
     let durationMs = 0;
@@ -307,7 +311,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         if (range.cues[0].text !== startText || range.cues.at(-1)?.text !== endText) return episode;
         return { ...episode, startText, endText, startMs: range.startMs, endMs: range.endMs, srtVersion: version, updatedAt: now };
       });
-      if (!previousSrt || !video.translations) return { srt, episodes };
+      const title = video.title === video.videoId && typeof importedTitle === 'string'
+        ? importedTitle.trim() || video.title : video.title;
+      if (!previousSrt || !video.translations) return { srt, episodes, title };
 
       const previousById = new Map(previousSrt.cues.map((cue) => [cue.id, cue]));
       const currentById = new Map(cues.map((cue) => [cue.id, cue]));
@@ -317,7 +323,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         if (episode.srtVersion !== version || translation?.srtVersion !== previousSrt.version) continue;
         translations[episode.id] = migrateEpisodeTranslations(translation, version, currentById, previousById);
       }
-      return { srt, episodes, translations };
+      return { srt, episodes, translations, title };
     });
   }
 
@@ -394,6 +400,10 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
       const records = video.translationExports ?? [];
       const translationNotes = notes?.trim() || '';
+      const isSupplement = cueIds !== undefined;
+      const maxPromptChars = Math.min(maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT, DEFAULT_PROMPT_CHAR_LIMIT);
+      const saved = getEpisodeTranslations(video, episodeId);
+      const translations = saved?.srtVersion === srt.version ? saved.lines : undefined;
       /** @type {Map<number, TranslationExport['parts']>} */
       const partsByIdLength = new Map();
       /** @param {string} exportId */
@@ -401,12 +411,22 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         const idLength = JSON.stringify(exportId).length;
         let parts = partsByIdLength.get(idLength);
         if (!parts) {
-          // Each part number has at most as many digits as the total number of cues.
-          const overheadChars = buildTranslationPrompt({
-            exportId, episodeId, episodeTitle: episode.title, notes: translationNotes,
-            cues: [], part: cues.length, totalParts: cues.length, isSupplement: cueIds !== undefined,
+          const metadata = {
+            exportId, episodeId, episodeTitle: episode.title, videoTitle: video.title,
+            notes: translationNotes, isSupplement,
+          };
+          // The number of parts cannot have more digits than the number of target cues.
+          const overheadChars = (part, partCues) => buildTranslationPrompt({
+            ...metadata, part, totalParts: cues.length, cues: [], cueCount: partCues.length,
+            context: isSupplement || part > 1 ? collectTranslationContext(range.cues, partCues, translations) : [],
           }).length;
-          parts = splitCuesIntoParts(cues, { maxChars, overheadChars }).map(({ part, cueIds }) => ({ part, cueIds }));
+          parts = splitCuesIntoParts(cues, { maxChars: maxPromptChars, overheadChars })
+            .map(({ part, totalParts, cues: partCues, cueIds }) => {
+              // Fail only if the required content alone cannot fit. Optional context
+              // can be shortened when copying a part that contains a long cue.
+              buildTranslationPrompt({ ...metadata, part, totalParts, cues: partCues, maxChars: maxPromptChars });
+              return { part, cueIds };
+            });
           partsByIdLength.set(idLength, parts);
         }
         return parts;

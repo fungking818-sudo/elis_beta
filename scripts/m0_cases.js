@@ -84,19 +84,21 @@ function editPopupInput(popup, input, value) {
   input.dispatchEvent(new popup.Event('input', { bubbles: true }));
 }
 
-test('Popup: starts empty for the same video, a different video and non-video tabs', async () => {
+test('Popup: leaves an empty field on non-video, unreadable and unrelated tabs', async () => {
   const storedInput = `youtu.be/${VIDEO_ID}`;
   const activeUrls = [
-    `https://www.youtube.com/watch?v=${VIDEO_ID}`,
-    `https://www.youtube.com/watch?t=60&v=${OTHER_VIDEO_ID}`,
-    `https://youtu.be/${OTHER_VIDEO_ID}`,
     STUDY_URL,
     'https://example.invalid/',
+    `https://example.invalid/watch?v=${VIDEO_ID}`,
+    'https://www.youtube.com/',
     'https://www.youtube.com/feed/subscriptions',
     undefined,
   ];
   for (const activeUrl of activeUrls) {
-    await withPopup(popupApis({ activeUrl, storedInput }), async ({ popup, input, button, form }) => {
+    const apis = popupApis({ activeUrl, storedInput });
+    const messages = [];
+    apis.runtime = { sendMessage: async (message) => { messages.push(message); return { ok: true }; } };
+    await withPopup(apis, async ({ popup, input, button, form, closed }) => {
       await nextTask();
       equal(input.value, '');
       equal(input.readOnly, false);
@@ -104,16 +106,101 @@ test('Popup: starts empty for the same video, a different video and non-video ta
       equal(button.type, 'submit');
       equal(button.textContent.trim(), 'Mở trang học');
       equal(popup.document.querySelector('label[for="video-input"]').textContent.trim(), 'Link hoặc ID video YouTube');
+      equal(messages.length, 0);
+      equal(closed(), 0);
     });
   }
 });
 
-test('Popup: starts empty on YouTube when saved input is absent or invalid', async () => {
+test('Popup: opens the current watch, Shorts, live or short link with one click and reuses its study tab', async () => {
+  await withWorker(async ({ open, calls, tabs, liveStates }) => {
+    const urls = [`https://www.youtube.com/watch?t=60&v=${VIDEO_ID}`,
+      `https://www.youtube.com/shorts/${VIDEO_ID}`, `https://www.youtube.com/live/${VIDEO_ID}`,
+      `https://youtu.be/${VIDEO_ID}`, `https://www.youtube.com/watch?v=${OTHER_VIDEO_ID}`];
+    for (const [index, rawInput] of urls.entries()) {
+      const messages = [];
+      const response = deferred();
+      const apis = popupApis({ activeUrl: rawInput, storedInput: 'stale link' });
+      apis.runtime = { sendMessage: (message) => {
+        messages.push(message);
+        return response.promise.then(() => open(message.rawInput));
+      } };
+      await withPopup(apis, async ({ input, button, form, error, closed }) => {
+        await nextTask();
+        equal(input.value, '');
+        equal(button.disabled, true);
+        equal(closed(), 0);
+        form.requestSubmit();
+        sequence(messages, [{ type: 'elis:open-study', rawInput }]);
+        response.resolve();
+        await nextTask();
+        equal(error.hidden, true);
+        equal(closed(), 1);
+        equal(tabs.length, 1);
+        equal(tabs[0].url, `${STUDY_URL}?v=${index === urls.length - 1 ? OTHER_VIDEO_ID : VIDEO_ID}&source=popup`);
+        if (index < urls.length - 1) liveStates.set(tabs[0].id, { videoId: VIDEO_ID, currentTime: 71, playing: false });
+      });
+    }
+    equal(calls.filter(([type]) => type === 'create').length, 1);
+    const activations = calls.filter(([type]) => type === 'activate');
+    sequence(activations.slice(0, -1), urls.slice(1, -1).map(() => ['activate', tabs[0].id, { active: true }]));
+    sequence(activations.at(-1), ['activate', tabs[0].id,
+      { active: true, url: `${STUDY_URL}?v=${OTHER_VIDEO_ID}&source=popup` }]);
+  });
+});
+
+test('Popup: a failed automatic open leaves an empty form and accepts a pasted retry', async () => {
   const activeUrl = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
-  for (const storedInput of [undefined, 'https://example.invalid/video']) {
-    await withPopup(popupApis({ activeUrl, storedInput }), async ({ input }) => {
+  const apis = popupApis({ activeUrl, storedInput: `https://youtu.be/${OTHER_VIDEO_ID}` });
+  const messages = [];
+  apis.runtime = { sendMessage: async ({ rawInput }) => {
+    messages.push(rawInput);
+    if (messages.length === 1) throw new Error('Open failed');
+    return { ok: true };
+  } };
+  await withPopup(apis, async ({ popup, input, button, form, error, closed }) => {
+    await nextTask();
+    equal(input.value, '');
+    equal(button.disabled, false);
+    equal(error.hidden, false);
+    equal(closed(), 0);
+    const pasted = `https://youtu.be/${OTHER_VIDEO_ID}`;
+    editPopupInput(popup, input, pasted);
+    form.requestSubmit();
+    await nextTask();
+    sequence(messages, [activeUrl, pasted]);
+    equal(closed(), 1);
+  });
+});
+
+test('Popup: a late tab lookup respects manual input, even if cleared, and a failed lookup keeps the form usable', async () => {
+  for (const rejected of [false, true]) {
+    const lookup = deferred();
+    const apis = popupApis();
+    const messages = [];
+    apis.tabs.query = async () => {
+      await lookup.promise;
+      if (rejected) throw new Error('Tab not accessible');
+      return [{ url: `https://www.youtube.com/watch?v=${VIDEO_ID}` }];
+    };
+    apis.runtime = { sendMessage: async ({ rawInput }) => { messages.push(rawInput); return { ok: true }; } };
+    await withPopup(apis, async ({ popup, input, button, form, error, closed }) => {
+      if (!rejected) {
+        editPopupInput(popup, input, 'some input');
+        editPopupInput(popup, input, '');
+      }
+      lookup.resolve();
       await nextTask();
+      equal(button.disabled, false);
       equal(input.value, '');
+      equal(error.hidden, true);
+      equal(closed(), 0);
+      equal(messages.length, 0);
+      editPopupInput(popup, input, OTHER_VIDEO_ID);
+      form.requestSubmit();
+      await nextTask();
+      sequence(messages, [OTHER_VIDEO_ID]);
+      equal(closed(), 1);
     });
   }
 });
@@ -244,7 +331,7 @@ test('Popup: submitting a pasted link through the Enter path opens the correct v
   await withWorker(async ({ open, calls, tabs, stored }) => {
     for (const videoId of [VIDEO_ID, OTHER_VIDEO_ID]) {
       const rawInput = ` youtu.be/${videoId} `;
-      const apis = popupApis({ activeUrl: `https://www.youtube.com/watch?v=${videoId}`, storedInput: stored() });
+      const apis = popupApis({ activeUrl: 'https://www.youtube.com/', storedInput: stored() });
       apis.runtime = { sendMessage: (message) => {
         sequence(message, { type: 'elis:open-study', rawInput });
         return open(message.rawInput);

@@ -511,6 +511,7 @@ test('M1 Study: auto-imports a short YouTube transcript, opens translation and r
     equal(doc.querySelector(MANUAL_SRT), null);
     const saved = await library.getVideo(VIDEO_A);
     const active = saved.episodes.find(({ id }) => id === saved.activeEpisodeId);
+    equal([saved.title, doc.querySelector('#video-title').value], ['YouTube test title', 'YouTube test title']);
     equal([saved.srt.fileName, saved.srt.version, saved.srt.cues.map(({ id, startMs, endMs, text }) => [id, startMs, endMs, text])],
       [YOUTUBE_TRANSCRIPT_LABEL, 1, [['cue-1', 1000, 4200, SHORT_TRANSCRIPT[0].text], ['cue-2', 4200, 7000, SHORT_TRANSCRIPT[1].text]]]);
     equal([active?.title, active?.startCueId, active?.endCueId, active?.srtVersion], ['Toàn bộ video', 'cue-1', 'cue-2', 1]);
@@ -527,7 +528,20 @@ test('M1 Study: auto-imports a short YouTube transcript, opens translation and r
   equal(transcript.injections.length, 2);
 }, { granted: true, existingVideoId: VIDEO_A }));
 
+test('M1 context title: automatic subtitle import sets only the placeholder title', () => withLibrary(async (library) => {
+  await library.upsertVideo(VIDEO_A);
+  await library.upsertVideo(VIDEO_B, { title: 'Tên tôi đặt' });
+  const parsed = parseSrt(SAMPLE);
+  const options = { title: ' YouTube test title ', fileName: YOUTUBE_TRANSCRIPT_LABEL, onlyIfMissing: true };
+  equal((await library.saveVideoSrt(VIDEO_A, parsed, options)).title, 'YouTube test title');
+  equal((await library.saveVideoSrt(VIDEO_B, parsed, options)).title, 'Tên tôi đặt');
+  equal((await library.getVideo(VIDEO_A)).title, 'YouTube test title');
+  await library.renameVideo(VIDEO_A, 'Tên mới');
+  equal((await library.saveVideoSrt(VIDEO_A, parsed, options)).title, 'Tên mới');
+}));
+
 test('M1 Study: long YouTube transcript opens episode selection and closes its temporary tab', () => withStudyLibrary(async ({ library, open, transcript }) => {
+  await library.upsertVideo(VIDEO_A, { title: 'Tên video bạn đặt' });
   transcript.read = (id) => ({ id, englishConfirmed: true, rows: [0, 1000, 2000].map((start_ms, index) => ({
     start_ms, text: `Line ${index + 1}. ` + 'A long caption sentence. '.repeat(260),
   })) });
@@ -535,6 +549,7 @@ test('M1 Study: long YouTube transcript opens episode selection and closes its t
     await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled);
     const saved = await library.getVideo(VIDEO_A);
     equal([saved.srt.cueCount, saved.activeEpisodeId, saved.episodes], [3, null, []]);
+    equal([saved.title, doc.querySelector('#video-title').value], ['Tên video bạn đặt', 'Tên video bạn đặt']);
     equal(doc.querySelector('#step-srt').open, false);
     equal(doc.querySelector('#step-episode').open, true);
     equal(doc.querySelector('#step-translate').open, false);
