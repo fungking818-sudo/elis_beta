@@ -115,6 +115,13 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
 - `task-1800` (`01a23bcb-9b28-7940-8875-755499c2ddbe`, nền `533ad37`) | Tích hợp tự lấy Bản chép lời YouTube & gỡ UI nhập SRT | session mới (`3` agent con nội bộ) | `2967750` input (`2845952` cached, `121798` không cache) | `17291` output | `42` tool calls | đạt kiểm tra tĩnh (`node --check`, `git diff --check`)
 - Neon (lượt `e750905`) | Đổi nhãn `#grant-youtube-subtitles` → **Lấy phụ đề** (`study.html`, `m1_cases.js`, `m1_dot2_cases.js`), build `22` tệp, chạy Chrome/Edge `135/135`; giữ Điểm dừng 2 chờ ca copy prompt → Claude → dán JSON → lưu → mở lại trước khi giao Đợt 3 | không có số liệu | `0` agent con | 1 lượt sửa nhỏ | đạt `135/135` Chrome & Edge
 
+### Bản vá trước Đợt 3 · Ô link popup và khung cuộn
+
+- Mỗi lần mở popup, ô link bắt đầu trống, kể cả khi đang xem video vừa nạp, một video YouTube khác hoặc đang ở trang học. Người dùng dán link mới, bấm Enter hoặc **Mở trang học**. Giữ link vừa nhập khi gửi thất bại để sửa và thử lại. Trước khi vá, tái hiện ca nạp video A, chuyển sang B rồi mở popup trên Chrome hoặc Edge thật. `prefill()` trong `src/popup.js` hiện tự điền URL từ tab khi ID khác video vừa nạp. Kiểm tra URL thực tế trong ca tái hiện để phân biệt tự điền video B với việc link A còn sót.
+- **Danh sách câu của tập đang chọn** và **Xem trước bản dịch** có giới hạn chiều cao theo cửa sổ và cuộn dọc bên trong. Giữ tiêu đề, tóm tắt, xác nhận ghi đè khi có và nút **Lưu bản dịch** hoặc **Lưu phần hợp lệ** ngoài vùng cuộn danh sách. Người học vẫn cuộn được tới câu cuối và thao tác bằng bàn phím. Các hộp danh sách câu thiếu và câu ghi đè cũng cần giới hạn chiều cao nếu danh sách dài.
+- Nghiệm thu popup khi mở cùng video, đổi video trong cùng tab, đổi qua tab YouTube khác và mở ở trang học. Dán link mới rồi Enter phải mở đúng video trong một tab học. Nghiệm thu giao diện với bản dịch khoảng 64 câu trên màn hình thường và cửa sổ hẹp. Cuộn tới câu cuối trong hai khung, kiểm tra nút lưu vẫn ngoài vùng cuộn và xác nhận ghi đè vẫn bắt buộc khi có xung đột. Kiểm tra bàn phím và lưu rồi mở lại.
+- Sau khi có diff, test và ảnh của cùng bản sửa, Neon tạo `SONNET_REVIEW.md` theo `AGENTS.md` để người dùng chuyển tay sang Claude. Câu hỏi review tập trung vào nguồn link trong popup, lỗi cuộn trên màn hình hẹp, khả năng bấm lưu và điều kiện ghi đè.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.
@@ -131,7 +138,7 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.
 - Áp dụng cách phân việc trong `AGENTS.md`. Khi cần Sol, dùng một job mới qua `codex exec` với `gpt-6.2-sol`, reasoning high và `$codex-62-sol`. Người triển khai chạy test logic liên quan. Neon kiểm tra thay đổi và phụ trách các ca Chrome/Edge của đợt. Nếu CLI bị chặn, lưu brief gọn trong `SOL_BRIEF.md`.
-- Khi có mục cần Sonnet 5.5 rà, chuẩn bị `SONNET_REVIEW.md` ngắn gồm tiêu chí, diff liên quan, kết quả test của bản đang review và câu hỏi. Người dùng tự copy qua Claude và dán phản hồi về. Yêu cầu trả lời ngắn trong chat. Neon đối chiếu phản hồi với mã trước khi giao vá.
+- Sau mỗi lượt sửa code hoặc giao diện, chuẩn bị `SONNET_REVIEW.md` theo `AGENTS.md`. Người dùng tự copy qua Claude và dán phản hồi về. Neon đối chiếu phản hồi với mã và test trước khi chốt hoặc giao vá.
 - Khi bàn giao, cập nhật mục của đợt và gửi `TOKEN_REPORT` theo `AGENTS.md`. Với job Sol, thêm mã job, session mới hay resume và ghi rõ usage theo job hay tích lũy. Khi dừng giữa chừng, ghi bước tiếp theo và bằng chứng còn thiếu trong `HANDOFF.md`.
 
 ## Prompt Đợt 1 đã dùng (lưu tham khảo)
