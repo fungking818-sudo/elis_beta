@@ -59,7 +59,7 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 
 ## Bổ sung M01 trước Đợt 3 · Lấy phụ đề tiếng Anh từ YouTube
 
-**Trạng thái.** Đã chốt luồng sử dụng. Bản hiện tại nhận SRT dán hoặc chọn từ máy. Nguồn phụ đề tự động và cách lấy mốc gốc còn chờ kiểm chứng trên video thật.
+**Trạng thái.** Đã kiểm chứng nguồn phụ đề công khai trên HEAD `07c57f6` và **dừng trước khi giao code** để chờ bạn chốt hướng (0 job Sol ở lượt này).
 
 1. Người học nạp link YouTube từ popup Elis.
 2. Khi video chưa có phụ đề tiếng Anh đã lưu, Elis thử lấy phụ đề và báo đang tìm, đã lấy được hoặc lý do chưa lấy được.
@@ -67,7 +67,14 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 4. Khi chưa lấy được hoặc thiếu mốc cần thiết, mở đường dán phụ đề có mốc thời gian để người học tiếp tục. Giữ dữ liệu đã lưu nếu lần lấy gặp lỗi.
 5. Chọn tập, sao chép prompt sang AI, rồi dán JSON bản dịch về Elis để kiểm tra và lưu như Đợt 2.
 
-**Kiểm chứng nguồn trước khi giao code.** Neon kiểm tra khả năng lấy lời và mốc đầu/cuối từ video công khai có phụ đề Anh. YouTube có mục **Hiện bản chép lời** trên video có phụ đề. API chính thức `captions.download` yêu cầu quyền chỉnh sửa video. Ghi nguồn đã thử, loại phụ đề lấy được và giới hạn quan sát được. Chốt cách tích hợp dựa trên kết quả. [YouTube Help](https://support.google.com/youtube/answer/15930243?hl=en) · [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
+**Kiểm chứng nguồn trước khi giao code (trên HEAD `07c57f6`).**
+- Video công khai đã thử: `aircAruvnKk` (31 track, gồm `.en` thủ công và `a.en` tự động) và `dQw4w9WgXcQ` (6 track, gồm `.en` thủ công và `a.en` tự động).
+- `captions.download` (YouTube Data API v3): yêu cầu quyền chỉnh sửa video nên không dùng được cho video công khai của kênh khác.
+- `captionTracks[].baseUrl` (`timedtext` gốc và `&fmt=json3`): cả gọi HTTP trực tiếp (`aircAruvnKk`, `dQw4w9WgXcQ`) lẫn `fetch(en.baseUrl + '&fmt=json3')` bên trong trang `watch?v=aircAruvnKk` trên Chrome đều trả `HTTP 200` nhưng **rỗng `0 bytes`**.
+- `POST /youtubei/v1/get_transcript` (kèm `INNERTUBE_API_KEY`, `INNERTUBE_CLIENT_VERSION`, `visitorData`, cookie và `getTranscriptEndpoint.params` từ trang `watch?v=aircAruvnKk`): trả **`HTTP 400 FAILED_PRECONDITION`**.
+- Nút **Show transcript** trên DOM trang `watch?v=aircAruvnKk` (Chrome headless khách): thấy nút (`foundBtn: true`), nhưng sau khi bấm tải `0` segment trong 6 giây; ngoài ra giao diện bản chép lời công khai của YouTube chỉ hiển thị mốc bắt đầu, không có mốc kết thúc từng câu.
+- Quyền hiện tại trong `public/manifest.json` chỉ giới hạn `host_permissions` cho `https://www.youtube.com/embed/*` và `https://www.youtube-nocookie.com/embed/*`; YouTube IFrame Player API cũng không trả lời thoại hay mốc đầu/cuối.
+- **Kết luận:** Chưa có nguồn công khai đáng tin cậy cho phép lấy cả lời thoại lẫn mốc đầu/cuối gốc mà không bị chặn rỗng / `400` hoặc mở rộng quyền ngoài `embed/*`. Cần bạn chốt một trong các hướng: (1) hỗ trợ dán thêm định dạng bản chép lời YouTube chỉ có mốc bắt đầu bên cạnh SRT; (2) giữ luồng dán SRT/file như Đợt 2 rồi đi tiếp Đợt 3 sau nghiệm thu tay Điểm dừng 2; hoặc (3) chỉ cấp thêm quyền đọc nếu chọn đường khai thác trên tab YouTube đang mở của người dùng. [YouTube Help](https://support.google.com/youtube/answer/15930243?hl=en) · [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
 
 **Ca nghiệm thu trước khi sang Đợt 3.**
 
