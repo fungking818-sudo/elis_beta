@@ -131,6 +131,28 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
 
 - **Sửa cảnh báo quyền YouTube trùng.** Bỏ `optional_host_permissions` vì cùng origin đã được khai báo trong quyền host bắt buộc. Giữ `scripting` là quyền tùy chọn, cập nhật kiểm tra build. Edge unpacked trong profile thử riêng báo 0 cảnh báo cài đặt, API xin quyền hiện có hoạt động sau thao tác bấm. Chrome và Edge đạt 134/134 test. [Bàn giao](../../m1-dot-2-prompt-json.md#8-xử-lý-cảnh-báo-quyền-youtube-khai-báo-trùng)
 
+### Cải tiến prompt dịch theo ngữ cảnh
+
+Bổ sung trước Đợt 3 nhằm sửa lỗi AI tự bịa quan hệ vai vế hoặc hiểu nhầm đại từ (ví dụ `"Not me, them!"` bị dịch thành `"Không phải bố, tụi con cơ!"` thay vì giữ nghĩa trung tính/đại từ ngôi ba `"các anh ấy"` / `"họ"`). Thực hiện đúng một lượt cho Codex (Sol), chạy test logic trước khi Neon build và nghiệm thu trình duyệt.
+
+1. **A2 — Sửa luật dịch trong `buildTranslationPrompt` (`src/translation/prompt.js`) & `placeholder` cho `#translation-notes` (`study.html`) (ưu tiên 1):**
+   - Đổi hướng dẫn chung thành *"dịch sát nghĩa, tự nhiên, không thêm thông tin hay quan hệ không có trong câu gốc"*.
+   - Thêm quy tắc người nói & đại từ: *"SRT không ghi người nói. Nếu không chắc, dùng xưng hô trung tính (tôi/bạn) hoặc lược chủ ngữ; chỉ dùng bố/mẹ/con/anh/chị/em khi lời thoại hoặc ghi chú nêu rõ"*; *"they/them chỉ người thứ ba dịch là họ/bọn họ/các anh ấy, không đổi thành ngôi thứ nhất"*; *"tự xác định nhân vật và quan hệ trong đầu trước khi dịch (không in ra), giữ nhất quán xuyên suốt phần"* (nhắc chú ý dấu `"-"` đổi người nói khi xuất hiện trong cue).
+   - Thêm 1 ví dụ minh họa `2–3` câu trung tính tách biệt (ghi rõ *"Ví dụ minh họa cách giữ đại từ, KHÔNG thuộc dữ liệu"*, khác câu thật để AI không chép lại) và nhắc ngay trước danh sách câu: *"lines có đúng N phần tử, id thuộc danh sách sau"*.
+   - Đặt `placeholder` gợi ý cụ thể cho `#translation-notes` trong `study.html` (ví dụ: *"Ví dụ: A nói với B; 'them' là các anh ấy; xưng tôi–bạn hoặc anh–em."*). Giữ nguyên cơ chế lưu `episode.translationNotes` hiện có trong `src/storage/library.js`.
+2. **A3 — Ngữ cảnh lân cận cho `isSupplement` và `Phần 2+` (`src/translation/prompt.js`, `src/study.js`, `src/storage/library.js`):**
+   - Khi xuất bổ sung (`cueIds` trong `copyPromptPart`) hoặc từ `part > 1`, kèm `2–3` câu liền trước và liền sau (gộp các cửa sổ giao nhau nếu các câu thiếu nằm rải rác).
+   - Với câu tham khảo phía trước đã có bản dịch lưu (`currentTranslationLines`), kèm cả bản dịch Việt đã lưu để giữ xưng hô; **không gắn `cue-N`** cho câu tham khảo mà đặt nhãn `[trước 1]`, `[sau 1]` trong khối riêng `"NGỮ CẢNH THAM KHẢO — KHÔNG DỊCH, KHÔNG ĐƯA VÀO JSON"`.
+   - Giữ nguyên `partRecord.cueIds` trong `inspectTranslationImport` (`src/translation/import.js`) chỉ chứa các câu cần dịch; tính cả phần ngữ cảnh lân cận vào `overheadChars` khi gọi `splitCuesIntoParts` ở `partsFor` (`src/storage/library.js`) và `saveDefaultYouTubeEpisode` (`src/study.js`) để không vượt ngưỡng `DEFAULT_PROMPT_CHAR_LIMIT = 12000`.
+3. **A1 — Tự lưu tên video thật & truyền vào prompt (`src/study.js`, `src/translation/prompt.js`, `src/storage/library.js`) (ưu tiên thấp):**
+   - Sau khi `autoImportYouTubeSubtitles` lấy được `result.title`, chỉ cập nhật tên video khi `video.title === video.videoId` (không ghi đè tên người dùng đã tự đặt).
+   - Truyền `videoTitle` cắt gọn tối đa ~`150` ký tự và bọc như dữ liệu (không phải chỉ dẫn) trong `buildTranslationPrompt`, đồng thời tính đồng bộ vào `overheadChars` ở `partsFor` và `saveDefaultYouTubeEpisode`.
+4. **Ngoài phạm vi (bỏ / hoãn):** Bỏ `shortDescription` (B5 — dễ lẫn quảng cáo/link và chèn chỉ dẫn lạ); hoãn nút tóm tắt nhân vật hai lượt (B4) và trường `flags` sang sau M01.
+5. **Kiểm tra & nghiệm thu:**
+   - Thêm test đơn vị trong `scripts/m1_dot2_cases.js`: luật prompt mới, ví dụ minh họa không đè ID thật, câu `[trước N]`/`[sau N]` (kèm bản Việt đã lưu) không lọt vào `partRecord.cueIds`, gộp cửa sổ giao nhau cho câu thiếu rải rác, và biên `12000` ký tự khi `splitCuesIntoParts` cộng `overheadChars`.
+   - Thêm test trong `scripts/m1_cases.js`: `autoImportYouTubeSubtitles` chỉ đặt `title` khi `video.title === video.videoId`.
+   - Chạy kiểm tra cú pháp (`node --check`), `git diff --check`, chạy test logic, build (`python scripts/build.py`) & test trình duyệt Chrome/Edge bởi Neon, và thử mẫu prompt mới trên ~`10` cụm thoại khó (bao gồm `"Not me, them!"`) trước khi chốt.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.
