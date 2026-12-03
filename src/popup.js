@@ -36,6 +36,7 @@ form.addEventListener('submit', async (event) => {
   try {
     const response = await chrome.runtime.sendMessage({ type: 'elis:open-study', rawInput: input.value });
     if (response?.ok) {
+      input.value = '';
       window.close();
       return;
     }
@@ -51,15 +52,16 @@ form.addEventListener('submit', async (event) => {
 
 async function prefill() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-  if (userEdited) return;
+  const value = tab?.url;
+  if (userEdited || !value) return;
 
-  let value = tab?.url;
-  if (!value || !parseVideoInput(value).ok) {
-    const stored = await chrome.storage.local.get('elis:lastSubmittedInput').catch(() => ({}));
-    const lastInput = stored['elis:lastSubmittedInput'];
-    if (userEdited || typeof lastInput !== 'string' || !parseVideoInput(lastInput).ok) return;
-    value = lastInput;
-  }
+  const current = parseVideoInput(value);
+  if (!current.ok) return;
+
+  const stored = await chrome.storage.local.get('elis:lastSubmittedInput').catch(() => ({}));
+  const lastInput = stored['elis:lastSubmittedInput'];
+  const lastVideo = typeof lastInput === 'string' ? parseVideoInput(lastInput) : undefined;
+  if (userEdited || (lastVideo?.ok && lastVideo.videoId === current.videoId)) return;
 
   input.value = value;
   if (document.activeElement === input) input.select();

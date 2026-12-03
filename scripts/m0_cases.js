@@ -84,12 +84,9 @@ function editPopupInput(popup, input, value) {
   input.dispatchEvent(new popup.Event('input', { bubbles: true }));
 }
 
-test('Popup: prefills the active YouTube URL before saved storage', async () => {
+test('Popup: prefills the active YouTube URL for a different video', async () => {
   const activeUrl = `https://www.youtube.com/watch?t=60&v=${VIDEO_ID}`;
   const apis = popupApis({ activeUrl, storedInput: OTHER_VIDEO_ID });
-  let reads = 0;
-  const getStored = apis.storage.local.get;
-  apis.storage.local.get = (key) => { reads++; return getStored(key); };
   await withPopup(apis, async ({ popup, input, button, form }) => {
     await nextTask();
     equal(input.value, activeUrl);
@@ -98,18 +95,25 @@ test('Popup: prefills the active YouTube URL before saved storage', async () => 
     equal(button.type, 'submit');
     equal(button.textContent.trim(), 'Mở trang học');
     equal(popup.document.querySelector('label[for="video-input"]').textContent.trim(), 'Link hoặc ID video YouTube');
-    equal(reads, 0);
   });
 });
 
-test('Popup: prefills valid saved input when the active tab has no YouTube video', async () => {
+test('Popup: reopens empty on the study page and other non-video tabs', async () => {
   const storedInput = `youtu.be/${OTHER_VIDEO_ID}`;
-  for (const activeUrl of ['https://example.invalid/', 'https://www.youtube.com/feed/subscriptions', undefined]) {
+  for (const activeUrl of [STUDY_URL, 'https://example.invalid/', 'https://www.youtube.com/feed/subscriptions', undefined]) {
     await withPopup(popupApis({ activeUrl, storedInput }), async ({ input }) => {
       await nextTask();
-      equal(input.value, storedInput);
+      equal(input.value, '');
     });
   }
+});
+
+test('Popup: reopens empty on the same YouTube video even if the saved link uses another format', async () => {
+  const activeUrl = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
+  await withPopup(popupApis({ activeUrl, storedInput: `youtu.be/${VIDEO_ID}` }), async ({ input }) => {
+    await nextTask();
+    equal(input.value, '');
+  });
 });
 
 test('Popup: starts empty when saved input is absent or invalid', async () => {
@@ -135,7 +139,7 @@ test('Popup: typing before the active tab query resolves preserves the edit', as
 
 test('Popup: typing before the storage read resolves preserves the edit', async () => {
   const read = deferred();
-  const apis = popupApis();
+  const apis = popupApis({ activeUrl: `https://youtu.be/${OTHER_VIDEO_ID}` });
   let started = false;
   apis.storage.local.get = () => {
     started = true;
@@ -145,7 +149,7 @@ test('Popup: typing before the storage read resolves preserves the edit', async 
     equal(started, true);
     editPopupInput(popup, input, `youtu.be/${VIDEO_ID}`);
     editPopupInput(popup, input, '');
-    read.resolve({ [STORED_INPUT]: OTHER_VIDEO_ID });
+    read.resolve({ [STORED_INPUT]: VIDEO_ID });
     await nextTask();
     equal(input.value, '');
   });
@@ -313,6 +317,7 @@ test('Popup: keeps submit disabled and ignores repeated Enter after response.ok 
     await nextTask();
     equal(closed(), 1);
     equal(button.disabled, true);
+    equal(input.value, '');
     form.requestSubmit();
     button.click();
     await nextTask();
@@ -911,21 +916,21 @@ function checkTheme(page, scheme, hex) {
   equal(button.color, rgb(hex[5]));
   checkContrast(button.color, button.backgroundColor);
 
-  const input = document.getElementById('video-input') ?? document.getElementById('episode-start');
+  const input = document.getElementById('video-input') ?? document.getElementById('log-output');
   input.focus();
   const focusStyle = page.getComputedStyle(input);
   equal(input.matches(':focus-visible'), true);
   equal(focusStyle.outlineColor, rgb(hex[6]));
 
-  const error = document.getElementById('link-error') ?? document.getElementById('range-error');
+  const error = document.getElementById('link-error') ?? document.getElementById('player-error');
+  document.getElementById('player-error-box')?.removeAttribute('hidden');
   error.hidden = false;
   const success = document.createElement('p');
   success.className = 'success';
   error.after(success);
-  const warning = document.getElementById('hardsubs-warning') ?? document.createElement('p');
-  warning.hidden = false;
-  warning.classList.add('warning');
-  if (!warning.isConnected) error.after(warning);
+  const warning = document.createElement('p');
+  warning.className = 'warning';
+  error.after(warning);
   for (const [element, foreground, marker] of [
     [success, hex[2], hex[7]],
     [warning, hex[2], hex[8]],
@@ -1293,12 +1298,15 @@ test('Study: has no video-form and shows "Mở popup Elis để nạp video" whe
     const doc = study.document;
     equal(doc.getElementById('video-form'), null);
     equal(doc.getElementById('video-input'), null);
+    equal(doc.querySelector('.timing'), null);
+    equal(doc.getElementById('mark-hardsubs'), null);
+    equal(doc.getElementById('hardsubs-warning'), null);
     equal(doc.querySelector('#player p')?.textContent.trim(), 'Mở popup Elis để nạp video');
     equal(doc.getElementById('player-status')?.textContent.trim(), 'Mở popup Elis để nạp video');
     equal(doc.getElementById('player-status')?.classList.contains('warning'), false);
-    for (const id of ['play-episode', 'play-sentence', 'toggle-play', 'hide-captions', 'mark-hardsubs']) {
-      equal(doc.getElementById(id).disabled, true);
-    }
+    const captions = doc.getElementById('hide-captions');
+    equal(captions.textContent.trim(), 'Tắt CC');
+    equal(captions.disabled, true);
   }, { width: 1100 });
 
   await withFixturePage('/study.html?v=%20%20', (study) => {
@@ -1594,6 +1602,26 @@ function studyLog() {
   return JSON.parse(document.getElementById('log-output').value);
 }
 
+test('Study: Tắt CC sends only a caption command and leaves video playback continuous', () => {
+  return withStudyPlayer(({ outbound, receive }) => {
+    const captions = document.getElementById('hide-captions');
+    equal(captions.textContent.trim(), 'Tắt CC');
+    equal(captions.disabled, false);
+    receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
+    const sent = outbound.length;
+    captions.click();
+    receive({ event: 'infoDelivery', info: { currentTime: 56, playerState: 1 } });
+    receive({ event: 'infoDelivery', info: { currentTime: 72, playerState: 1 } });
+    sequence(outbound.slice(sent).map(({ func, args }) => [func, args]), [
+      ['setOption', ['captions', 'track', {}]],
+    ]);
+    equal(document.getElementById('position').textContent, formatTime(72000));
+    equal(document.getElementById('transport-state').textContent, 'Đang phát');
+    equal(studyLog().at(-1).type, 'hide-captions-requested');
+    equal(studyLog().at(-1).currentMs, 50000);
+  });
+});
+
 test('Study: replies with an empty video ID after YouTube switches videos', () => {
   return withStudyPlayer(({ receive }) => {
     equal(getStudyState().videoId, VIDEO_ID);
@@ -1601,66 +1629,6 @@ test('Study: replies with an empty video ID after YouTube switches videos', () =
     equal(studyLog().at(-1).type, 'different-video');
     equal(getStudyState().videoId, '');
     equal(new URL(location.href).searchParams.get('v'), VIDEO_ID);
-  });
-});
-
-test('Study: a standalone PAUSED state confirms the stop and locks resume', () => {
-  return withStudyPlayer(({ outbound, receive }) => {
-    const toggle = document.getElementById('toggle-play');
-    equal(toggle.disabled, true);
-    document.getElementById('play-sentence').click();
-    receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
-    equal(toggle.disabled, false);
-    receive({ event: 'infoDelivery', info: { currentTime: 55.125, playerState: 1 } });
-    equal(outbound.at(-1).func, 'pauseVideo');
-    receive({ event: 'onStateChange', info: 2 });
-    equal(studyLog().at(-1).type, 'stopped');
-    equal(studyLog().at(-1).currentMs, 55125);
-    equal(toggle.disabled, true);
-    const sent = outbound.length;
-    toggle.dispatchEvent(new Event('click'));
-    equal(outbound.length, sent);
-  });
-});
-
-test('Study: a failed automatic pause cancels the range and displays the command failure', () => {
-  return withStudyPlayer(({ receive }) => {
-    document.getElementById('play-sentence').click();
-    receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
-    const pause = YouTubePlayer.prototype.pause;
-    try {
-      YouTubePlayer.prototype.pause = () => false;
-      receive({ event: 'infoDelivery', info: { currentTime: 55, playerState: 1 } });
-    } finally {
-      YouTubePlayer.prototype.pause = pause;
-    }
-    equal(studyLog().at(-1).reason, 'command-failed');
-    equal(document.getElementById('player-status').textContent.includes('Chưa gửi được lệnh'), true);
-    equal(document.getElementById('toggle-play').disabled, true);
-  });
-});
-
-test('Study: ad state events cannot confirm arming or stopping', () => {
-  return withStudyPlayer(({ outbound, receive }) => {
-    receive({ event: 'infoDelivery', info: { currentTime: 40, playerState: 1 } });
-    document.getElementById('play-sentence').click();
-    equal(outbound.at(-1).func, 'pauseVideo');
-    receive({ event: 'infoDelivery', info: { isAdPlaying: true } });
-    receive({ event: 'onStateChange', info: 2 });
-    equal(outbound.at(-1).func, 'pauseVideo');
-    receive({ event: 'infoDelivery', info: { isAdPlaying: false } });
-    equal(outbound.at(-1).func, 'pauseVideo');
-    receive({ event: 'infoDelivery', info: { currentTime: 40, playerState: 2 } });
-    equal(outbound.at(-1).func, 'playVideo');
-    receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
-    receive({ event: 'infoDelivery', info: { currentTime: 55, playerState: 1 } });
-    receive({ event: 'infoDelivery', info: { isAdPlaying: true } });
-    receive({ event: 'onStateChange', info: 0 });
-    equal(studyLog().at(-1).type, 'stop-requested');
-    receive({ event: 'infoDelivery', info: { isAdPlaying: false } });
-    equal(studyLog().at(-1).type, 'stop-requested');
-    receive({ event: 'onStateChange', info: 2 });
-    equal(studyLog().at(-1).type, 'stopped');
   });
 });
 
@@ -1694,74 +1662,4 @@ test('Study: handshake timeout preserves the manual 153 hint and stays separate 
     window.clearInterval = clearInterval;
     window.setInterval = setInterval;
   }
-});
-
-async function withConfirmationTimers(callback) {
-  const setTimeout = window.setTimeout;
-  const clearTimeout = window.clearTimeout;
-  const pending = new Map();
-  let timerId = 0;
-  window.setTimeout = (callback, delay) => {
-    pending.set(++timerId, { callback, delay });
-    return timerId;
-  };
-  window.clearTimeout = (id) => pending.delete(id);
-  try {
-    await callback(pending);
-  } finally {
-    window.setTimeout = setTimeout;
-    window.clearTimeout = clearTimeout;
-  }
-}
-
-test('Study: a seek without a start confirmation cancels and reports the timeout', () => {
-  return withConfirmationTimers((pending) => withStudyPlayer(({ outbound, receive }) => {
-    const sentence = document.getElementById('play-sentence');
-    sentence.click();
-    const requested = studyLog().at(-1);
-    equal(requested.type, 'requested');
-    equal(outbound.at(-1).func, 'playVideo');
-    receive({ event: 'infoDelivery', info: { currentTime: 40, playerState: 1 } });
-    equal(pending.size, 1);
-    const [[id, { callback, delay }]] = pending;
-    equal(delay, 10000);
-    pending.delete(id);
-    callback();
-    const cancelled = studyLog().at(-1);
-    equal(cancelled.type, 'cancelled');
-    equal(cancelled.playbackToken, requested.playbackToken);
-    equal(cancelled.reason, 'seek-confirmation-timeout');
-    equal(document.getElementById('player-status').textContent.includes('chưa xác nhận phát sau khi tua'), true);
-    equal(document.getElementById('toggle-play').disabled, true);
-    equal(sentence.disabled, false);
-    receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
-    equal(studyLog().at(-1).type, 'cancelled');
-  }));
-});
-
-test('Study: missing pause acknowledgments release arming and stopping', () => {
-  return withConfirmationTimers(async (pending) => {
-    for (const phase of ['arming', 'stopping']) {
-      await withStudyPlayer(({ outbound, receive }) => {
-        if (phase === 'arming') receive({ event: 'infoDelivery', info: { currentTime: 40, playerState: 1 } });
-        const sentence = document.getElementById('play-sentence');
-        sentence.click();
-        if (phase === 'stopping') {
-          receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
-          equal(pending.size, 0);
-          receive({ event: 'infoDelivery', info: { currentTime: 55, playerState: 1 } });
-        }
-        equal(pending.size, 1);
-        const [[id, { callback, delay }]] = pending;
-        equal(delay >= 2000 && delay <= 6000, true);
-        pending.delete(id);
-        const sent = outbound.length;
-        callback();
-        equal(outbound.length, sent);
-        equal(studyLog().at(-1).reason, 'pause-confirmation-timeout');
-        equal(document.getElementById('toggle-play').disabled, true);
-        equal(sentence.disabled, false);
-      });
-    }
-  });
 });

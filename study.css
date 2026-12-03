@@ -5,21 +5,10 @@ main {
 
 h1 { font-size: clamp(1.65rem, 3vw, 2.35rem); line-height: 1.2; }
 h2 { font-size: 1.2rem; }
-header p, #time-hint { margin-top: 6px; color: var(--text-secondary); }
-
-.workspace {
-  display: grid;
-  grid-template-areas: "video timing";
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
+header p { margin-top: 6px; color: var(--text-secondary); }
 
 .workspace, .log { margin-top: 16px; }
-.video-card { grid-area: video; }
-.timing { grid-area: timing; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#range-error { margin-top: 8px; }
 
 .player {
   display: grid;
@@ -37,26 +26,10 @@ header p, #time-hint { margin-top: 6px; color: var(--text-secondary); }
 .telemetry { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-secondary); font-size: .92rem; }
 #player-status { margin: 10px 0 4px; font-weight: 600; }
 .captions { margin-top: 14px; }
-.captions p { margin-top: 6px; }
-#captions-status:not(.success, .warning, .error) { color: var(--text-secondary); }
-.checkbox { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+#captions-status:not(:empty) { margin-top: 6px; color: var(--text-secondary); }
 .error-box { background: var(--background-primary); margin-top: 12px; padding: 10px; border-radius: 6px; }
 .error-box .row { margin-top: 8px; }
 
-fieldset { margin: 12px 0 0; padding: 7px 10px 10px; border: 1px solid var(--card-border); border-radius: 6px; }
-.time-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.time-fields input { display: block; width: 100%; font-variant-numeric: tabular-nums; }
-.transport { margin-top: 12px; }
-dl { margin: 16px 0 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 8px; font-size: .92rem; }
-dt { color: var(--text-secondary); }
-dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .log-heading { justify-content: space-between; }
 #copy-status:not(:empty) { margin-top: 6px; }
 textarea { display: block; width: 100%; resize: vertical; margin-top: 8px; font: .85rem/1.45 ui-monospace, monospace; }
-
-@media (max-width: 860px) {
-  .workspace {
-    grid-template-areas: "video" "timing";
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
