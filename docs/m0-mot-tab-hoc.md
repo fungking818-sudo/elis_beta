@@ -10,6 +10,10 @@
 - Nút **Tắt CC** gửi lệnh tắt phụ đề YouTube. Nhật ký vẫn ghi `hide-captions-requested` kèm vị trí phát. Sự kiện này xác nhận Elis đã gửi lệnh. Để xác nhận CC đã tắt, quan sát phụ đề YouTube trên hình.
 - Mốc lời thoại và luồng dán JSON từ AI thuộc M1. Đợt này cập nhật giao diện và luồng phát của M0.
 
+## Việc chuyển sang M1
+
+- “Thử trình phát YouTube” là tiêu đề tạm của M0. Đề xuất ở đầu M1 đổi tên hiển thị thành **Trang học Elis**, đồng bộ tiêu đề tab và tên extension, rồi bỏ dòng hướng dẫn mở video khi video đã có. Xem [kế hoạch M1 và prompt giao Anti](superpowers/plans/2026-12-03-m1-trang-hoc-elis.md).
+
 ## Kiểm chứng
 
 - Build thành công với 16 tệp trong `dist/`. Bộ test M0 đạt 78/78 trên cả Chrome và Edge headless. Ca mới dùng trình phát mô phỏng để xác nhận **Tắt CC** chỉ gửi lệnh phụ đề và vị trí phát tiếp tục tăng. Các ca cho giao diện nhập mốc đã bỏ được gỡ cùng giao diện. Bộ kiểm thử mô-đun phát theo mốc vẫn chạy.
