@@ -30,6 +30,7 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 ## Đợt 2 · Sao chép prompt và dán JSON
 
 1. Chọn tập B rồi sao chép prompt gồm đúng các câu của B, mã câu, mốc gốc, hướng dẫn dịch theo ngữ cảnh và ghi chú xưng hô nếu có. Chia phần ở ranh giới câu khi vượt giới hạn. Lưu phạm vi câu và phiên bản SRT gắn với mỗi lượt xuất.
+   - Prompt yêu cầu dùng các câu liền kề để hiểu lời đáp, giữ đủ lượt thoại trong cùng trường `vi` nếu một mã câu gộp nhiều người nói, và giữ đúng vai của đại từ. Cách xưng hô theo quan hệ nhân vật cần dựa vào lời thoại hoặc ghi chú. Khi thiếu căn cứ, dùng cách gọi trung tính.
 2. Dùng hợp đồng tối thiểu dưới đây. `exportId` nhận diện lượt xuất tương ứng với phiên bản SRT và phạm vi đã chọn. AI dịch trường `vi` và giữ nguyên các mã. Elis lấy mốc từ SRT đã lưu.
 
 ```json

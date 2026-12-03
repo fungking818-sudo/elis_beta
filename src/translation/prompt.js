@@ -54,7 +54,10 @@ export function buildSampleTranslationJson({ exportId, episodeId, part, cues }) 
 export function buildTranslationPrompt({ exportId, episodeId, episodeTitle, part, totalParts, cues, notes, isSupplement = false }) {
   const guide = [
     `Dịch phụ đề tiếng Anh sang tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`,
-    'Đọc toàn bộ lời thoại trong phần này để hiểu ngữ cảnh, rồi dịch từng câu tự nhiên.',
+    'Đọc cả phần và dùng các câu liền kề để hiểu lời đáp, rồi dịch tự nhiên.',
+    'Khi một mục gộp nhiều lượt thoại, ngắt câu theo mạch đối đáp và giữ đủ các lượt trong cùng trường vi.',
+    'Phân biệt người nói, người nghe và người được nhắc tới. Giữ they/them ở ngôi thứ ba. ' +
+      'Chỉ dùng xưng hô như bố/con khi lời thoại hoặc ghi chú cho thấy quan hệ đó. Khi chưa rõ, dùng cách gọi trung tính.',
   ];
   if (isSupplement) guide.push('Đây là phần bổ sung gồm các câu còn thiếu bản dịch.');
   if (notes?.trim()) guide.push(`Khi dịch, hãy áp dụng ghi chú sau về xưng hô, nhân vật và ngữ cảnh.\n${notes.trim()}`);

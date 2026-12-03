@@ -445,6 +445,9 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
       equal(exportB.parts.map((part) => part.cueIds), [['cue-3', 'cue-4'], ['cue-5', 'cue-6'], ['cue-7']]);
       equal(exported.episodes.find((episode) => episode.id === episodeB).translationNotes, NOTES);
       checkPrompt(clipboard.writes[0], exportB, exportB.parts[0], exported.srt, NOTES);
+      expect(clipboard.writes[0].includes('ngôi thứ ba'), 'Copied prompt must preserve third-person references');
+      expect(/lượt thoại[^\n]*cùng trường vi/u.test(clipboard.writes[0]),
+        'Copied prompt must preserve all dialogue turns in one response line per cue');
       equal([promptBox.hidden, promptBox.open], [false, false]);
       equal([prompt.value, prompt.readOnly], [clipboard.writes[0], true]);
 

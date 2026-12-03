@@ -86,3 +86,8 @@ Sonnet 5.5 báo 0 lỗi chặn trên `5f3de5e`. Đã xử lý hai góp ý nhẹ 
 
 - Chrome và Edge xét quyền host theo origin, bỏ qua phần `/embed/*`. Khai báo bắt buộc `https://www.youtube.com/embed/*` đã bao phủ origin của `https://www.youtube.com/*`. Bỏ mục `optional_host_permissions` bị trùng và giữ `scripting` là quyền tùy chọn. Luồng nút **Lấy phụ đề** tiếp tục kiểm tra và yêu cầu quyền qua API hiện có. [Quy tắc host](https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns) · [API permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions)
 - Bộ kiểm tra build từ chối đúng manifest cũ còn quyền trùng. Sau khi sửa, build thành công 22 tệp và Chrome, Edge đều đạt 134/134 test. Edge trong profile thử riêng nạp extension unpacked với 0 cảnh báo cài đặt. API thật xác nhận origin YouTube có sẵn, `scripting` chưa được cấp trước khi bấm và hàm xin quyền hiện có cấp thành công sau khi bấm.
+
+### 9. Prompt dịch giữ đúng người được nhắc tới
+
+- Trong cảnh Gumball người dùng báo, AI dịch `them` thành “tụi con” và tự đưa quan hệ bố/con vào lời thoại. Prompt mới trong `src/translation/prompt.js` yêu cầu đọc các câu liền kề, xử lý nhiều lượt thoại trong cùng trường `vi`, giữ đại từ ngôi thứ ba và chỉ chọn cách xưng hô theo quan hệ khi lời thoại hoặc ghi chú có căn cứ. Mã câu và hợp đồng JSON giữ nguyên.
+- Test sao chép prompt thất bại với bản cũ ở yêu cầu giữ ngôi thứ ba. Sau thay đổi, build 22 tệp và Chrome, Edge đều đạt 134/134. Ca test kiểm tra prompt thực sự được sao chép và JSON vẫn nhập được. Chất lượng bản dịch của cảnh Gumball cần đối chiếu lại bằng prompt mới gửi AI thật.
