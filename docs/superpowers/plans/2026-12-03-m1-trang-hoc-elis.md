@@ -128,6 +128,8 @@ Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng p
   - **Chrome thật trên `C:\Elis_Beta\dist` (`0` lỗi console):** Popup trống ở mọi trạng thái (ban đầu trên A, sau chuyển A → B, trên `study.html`), gửi sai giữ link để sửa, dán B + Enter mở đúng 1 tab học; danh sách 64 câu & xem trước 63 câu xung đột/thiếu `cue-64` cuộn độc lập trên `1366×768` (`ui_shot_scroll_desktop.png`) và `360×768` (`ui_shot_scroll_narrow.png`), `#overwrite-confirm-row` và `#save-translation` nằm ngoài khung cuộn, tích ghi đè → lưu → tải lại giữ đủ dữ liệu.
 - **Trạng thái review Claude.** Sonnet 5.5 chốt `32c93d7` với **0 lỗi chặn**. Phần đánh giá cửa sổ hẹp dựa trên CSS và kết quả test. Các góp ý nhẹ đã ghi trong [bàn giao Đợt 2](../../m1-dot-2-prompt-json.md). Điểm dừng 2 còn ca tay trên Edge `Sao chép prompt dịch → Claude / AI thật → dán JSON → lưu → mở lại`.
 
+- **Sửa cảnh báo quyền YouTube trùng.** Bỏ `optional_host_permissions` vì cùng origin đã được khai báo trong quyền host bắt buộc. Giữ `scripting` là quyền tùy chọn, cập nhật kiểm tra build. Edge unpacked trong profile thử riêng báo 0 cảnh báo cài đặt, API xin quyền hiện có hoạt động sau thao tác bấm. Chrome và Edge đạt 134/134 test. [Bàn giao](../../m1-dot-2-prompt-json.md#8-xử-lý-cảnh-báo-quyền-youtube-khai-báo-trùng)
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

@@ -311,10 +311,11 @@ def run_build_cases():
             )))
         record("Build: requires scripting as the only optional permission", lambda: check_manifest_restriction(
             package, "optional_permissions", (None, [], ["tabs"], ["scripting", "tabs"], ["scripting", "scripting"])))
-        record("Build: requires www.youtube.com as the only optional host", lambda: check_manifest_restriction(
+        record("Build: rejects duplicate YouTube host permissions and unexpected optional hosts", lambda: check_manifest_restriction(
             package, "optional_host_permissions", (
                 None,
                 [],
+                ["https://www.youtube.com/*"],
                 ["<all_urls>"],
                 ["*://*.youtube.com/*"],
                 ["https://www.youtube.com/embed/*"],

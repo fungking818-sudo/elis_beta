@@ -6,7 +6,6 @@
   "permissions": ["activeTab", "declarativeNetRequestWithHostAccess", "storage"],
   "host_permissions": ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*"],
   "optional_permissions": ["scripting"],
-  "optional_host_permissions": ["https://www.youtube.com/*"],
   "background": {
     "service_worker": "src/extension/action.js",
     "type": "module"

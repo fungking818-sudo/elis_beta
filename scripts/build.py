@@ -107,8 +107,8 @@ def check_package(package):
     ], "Manifest host_permissions must be exactly the two YouTube /embed/* patterns")
     require(manifest.get("optional_permissions") == ["scripting"],
             "Manifest optional_permissions must be exactly scripting")
-    require(manifest.get("optional_host_permissions") == ["https://www.youtube.com/*"],
-            "Manifest optional_host_permissions must be exactly https://www.youtube.com/*")
+    require("optional_host_permissions" not in manifest,
+            "Manifest must not duplicate required YouTube hosts in optional_host_permissions")
     action = manifest.get("action")
     require(action == {"default_title": "Mở trang học Elis", "default_popup": "popup.html"},
             "Manifest action must open popup.html with the Elis title")

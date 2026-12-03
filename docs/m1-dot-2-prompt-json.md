@@ -81,3 +81,8 @@ Sonnet 5.5 báo 0 lỗi chặn trên `5f3de5e`. Đã xử lý hai góp ý nhẹ 
 ### 7. Mục còn thiếu bằng chứng tại Điểm dừng 2
 - `chrome-devtools` MCP không kết nối được trong phiên Anti này (chỉ có `context7`, `firecrawl`, `windows-mcp`; đã thay bằng Chrome CDP trực tiếp trên `C:\Elis_Beta\dist`).
 - Ca đi hết luồng trên **Edge** với video YouTube thật: **Sao chép prompt dịch → gửi Claude (hoặc AI thật) → dán JSON trả về → Kiểm tra & Lưu → mở lại** (thử video ngắn mặc định và video dài chọn tập).
+
+### 8. Xử lý cảnh báo quyền YouTube khai báo trùng
+
+- Chrome và Edge xét quyền host theo origin, bỏ qua phần `/embed/*`. Khai báo bắt buộc `https://www.youtube.com/embed/*` đã bao phủ origin của `https://www.youtube.com/*`. Bỏ mục `optional_host_permissions` bị trùng và giữ `scripting` là quyền tùy chọn. Luồng nút **Lấy phụ đề** tiếp tục kiểm tra và yêu cầu quyền qua API hiện có. [Quy tắc host](https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns) · [API permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions)
+- Bộ kiểm tra build từ chối đúng manifest cũ còn quyền trùng. Sau khi sửa, build thành công 22 tệp và Chrome, Edge đều đạt 134/134 test. Edge trong profile thử riêng nạp extension unpacked với 0 cảnh báo cài đặt. API thật xác nhận origin YouTube có sẵn, `scripting` chưa được cấp trước khi bấm và hàm xin quyền hiện có cấp thành công sau khi bấm.
