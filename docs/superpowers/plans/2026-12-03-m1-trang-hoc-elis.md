@@ -4,7 +4,7 @@ Trạng thái ngày 03/12/2026 · Đã triển khai [Đợt 1](../../m1-dot-1-th
 
 Áp dụng [quy tắc làm việc của Elis](../../../AGENTS.md) và ghi các quyết định riêng của M01 vào đúng mục trong file này.
 
-**Kết quả cần đạt.** Người học mở Elis và nạp link YouTube. Elis thử lấy phụ đề tiếng Anh và lưu lời thoại với mốc gốc. Khi chưa lấy được, người học dán phụ đề có mốc thời gian. Sau đó người học chọn tập, sao chép prompt cho AI, dán JSON trả về và xem Vietsub đúng lời. Khi chuyển sang tự dịch, người học thấy Engsub và ô nhập ở sidebar, rồi đóng và mở lại vẫn còn nháp.
+**Kết quả cần đạt.** Người học nạp link YouTube. Elis tự lấy và lưu phụ đề tiếng Anh. Trong luồng dịch, người học sao chép prompt sang AI và dán JSON AI trả về vào Elis. Có thể chọn tập khi cần đổi phạm vi. Khi chuyển sang tự dịch, người học thấy Engsub và ô nhập ở sidebar, rồi đóng và mở lại vẫn còn nháp.
 
 **Nền triển khai.** Dùng extension Manifest V3, HTML/CSS và ES modules JavaScript hiện có. Tái sử dụng bộ phân tích link và trình phát M0. Dự kiến dùng IndexedDB để lưu video, tập, phiên bản SRT, bản dịch và nháp trên máy. Giữ quy trình build và test Python hiện có.
 
@@ -13,9 +13,9 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 ## Quyết định giao diện và phạm vi
 
 - Đề xuất `<h1>` là **Trang học Elis**, tiêu đề tab là **Trang học Elis**, tên ở trình quản lý extension là **Elis**. Dùng hướng dẫn **Mở popup Elis để nạp video** trong trạng thái trống hiện có. Khi đã có video, dành chỗ cho nội dung học. Sửa nhãn và mô tả ở mã nguồn `study.html` và `public/manifest.json`, rồi build lại `dist`.
-- Bảng nhập mốc thử của M0 đã được gỡ. Trong M1, mốc từng câu lấy từ SRT. Người học chọn phạm vi tập theo các câu có sẵn. Nếu bổ sung AI gợi ý biên tập, dùng mã câu đầu/cuối để xác định phạm vi trên SRT và cho người học xác nhận trước khi lưu.
+- Bảng nhập mốc thử của M0 đã được gỡ. Trong M1, mốc từng câu lấy từ phụ đề tiếng Anh đã lưu. Người học chọn phạm vi tập theo các câu có sẵn. Nếu bổ sung AI gợi ý biên tập, dùng mã câu đầu/cuối để xác định phạm vi và cho người học xác nhận trước khi lưu.
 - Chọn tập giới hạn danh sách câu và nội dung gửi AI. Video vẫn phát liền mạch qua mọi cảnh. Chọn một câu hoặc bấm **Nghe lại** có thể tua đến câu theo thao tác của người học. Giữ nút **Tắt CC** cho phụ đề YouTube.
-- Người học dán phụ đề SRT tiếng Anh có mốc thời gian hoặc chọn file SRT, bấm **Sao chép prompt dịch**, gửi cho AI họ chọn, rồi dán kết quả JSON vào Elis và bấm **Kiểm tra**.
+- Giao diện dịch tập trung vào **Sao chép prompt dịch** và **Dán kết quả từ AI**. Elis tự nạp phụ đề Anh. Người học gửi prompt đã sao chép cho AI họ chọn, rồi dán JSON trả về để kiểm tra và lưu.
 - M1 gồm **Xem hiểu** và **Tự dịch**. Các bước nghe chép, chấm điểm và sổ lỗi thuộc M2. Tra từ, IPA, shadowing và ghi âm thuộc M3.
 
 ## Đợt 1 · Tên trang, thư viện và SRT
@@ -45,9 +45,11 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 
 **Điểm dừng 2.** Dịch đúng tập B qua một AI do người dùng chọn. Dán trực tiếp hai phần theo thứ tự ngược vẫn ghép đúng. Thử JSON sai cú pháp, sai tập, phản hồi từ phiên bản SRT cũ và dán lặp. Tập A giữ nguyên.
 
-**Lượt nghiệm thu tay còn lại.** Trên Edge, mở video YouTube thật và kiểm tra nút chính lúc bị khóa, Bước 2–3 khi mở lúc chưa đủ điều kiện, rồi dán SRT và chọn tập. Sao chép prompt sang AI do người dùng chọn, dán JSON thật về Elis, kiểm tra, lưu và mở lại để xác nhận bản dịch. Ghi bản build và kết quả vào bàn giao Đợt 2.
+**Lượt nghiệm thu tay còn lại.** Gộp vào ca đi hết luồng tự nạp phụ đề ở mục bổ sung bên dưới. Trên Edge, mở video YouTube thật, chờ Elis tự lấy phụ đề, sao chép prompt sang AI do người dùng chọn, dán JSON thật, kiểm tra, lưu và mở lại. Ghi bản build và kết quả vào bàn giao Đợt 2.
 
 ### Chỉnh giao diện Đợt 2
+
+Phần này ghi lại giao diện của bản Đợt 2 đã bàn giao. Luồng phụ đề và thao tác trên trang học ở bản kế tiếp áp dụng mục **Bổ sung M01 trước Đợt 3**.
 
 - Khi mở video chưa có SRT, hiện ô **Dán phụ đề tiếng Anh có mốc thời gian** và nút **Lưu phụ đề** đầu cột công cụ. **Chọn file SRT** là lựa chọn phụ. Gập hai bước **Chọn tập** và **Dịch với AI**, ghi điều kiện để mở; khi người dùng tự mở một bước đang khóa, ẩn toàn bộ form/nút bên trong (`#step-episode-body` / `#step-translate-body`) và chỉ hiển thị một câu giải thích điều kiện mở. Nút `.primary:disabled` (như **Lưu tập**, **Sao chép prompt dịch** khi khóa) dùng nền/viền/chữ trung tính thay vì xanh mờ, để chỉ CTA đang bật mới nổi màu xanh chính. Hiện danh sách câu khi tập có câu để nghe lại.
 - Khi đã lưu tập, tóm tắt hai bước đầu bằng số câu và tên tập thực tế, mở bước dịch; chuyển focus bàn phím sang tiêu đề bước vừa mở nếu thao tác tự gập bước đang chứa focus, và không ép gập Bước 1 nếu ô dán SRT đang có nháp chưa lưu. Cho mở lại từng bước và giữ văn bản đang nhập khi chỉ gập hoặc mở.
@@ -59,13 +61,13 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 
 ## Bổ sung M01 trước Đợt 3 · Lấy phụ đề tiếng Anh từ YouTube
 
-**Trạng thái.** Đã kiểm chứng thực tế cơ chế của `C:\english-ext\web-bridge.js`, `C:\english-ext\youtube-content.js` và `C:\english-ext\player.js` trên **Chrome thường có giao diện (`headed`)** (nạp `C:\english-ext` và giữ **Điểm dừng 2**, chưa viết code vào Elis). Đã tìm ra nhánh hoạt động qua **Bản chép lời (`transcript-segment-view-model`)**; sẵn sàng chốt đề xuất tích hợp trước khi giao Sol nếu bạn đồng ý cấp `optional_permissions` (`scripting`) + `optional_host_permissions` (`https://www.youtube.com/*`).
+**Trạng thái.** Bản chép lời đã trả dữ liệu trên hai video thật khi thử bằng English Companion ở `C:\english-ext`. Kết quả được ghi trong commit bàn giao `f2f840f`. Elis đang chờ triển khai. Yêu cầu đã chốt cho giao diện người học là tự nạp phụ đề Anh và bỏ thao tác dán/chọn file SRT.
 
 1. Người học nạp link YouTube từ popup Elis.
-2. Khi video chưa có phụ đề tiếng Anh đã lưu, Elis thử lấy phụ đề và báo đang tìm, đã lấy được hoặc lý do chưa lấy được.
-3. Khi lấy được, tự lưu lời thoại tiếng Anh cùng mốc đầu và cuối gốc (hoặc ghi rõ mốc cuối ước tính khi lấy từ Bản chép lời) theo thời gian tuyệt đối của video. Dùng lại dữ liệu đã lưu khi mở lại video.
-4. Khi chưa lấy được hoặc thiếu mốc cần thiết, mở đường dán phụ đề có mốc thời gian để người học tiếp tục. Giữ dữ liệu đã lưu nếu lần lấy gặp lỗi.
-5. Chọn tập, sao chép prompt sang AI, rồi dán JSON bản dịch về Elis để kiểm tra và lưu như Đợt 2.
+2. Elis dùng phụ đề đã lưu cho đúng video. Nếu chưa có, Elis tự thử lấy phụ đề Anh khi có quyền và báo đang lấy, đã lấy được hoặc lý do chưa lấy được. Nếu cần quyền lần đầu, hiển thị thao tác cấp quyền và tự tiếp tục ngay khi người dùng đồng ý.
+3. Elis tự lưu lời thoại và mốc tuyệt đối theo video. Với Bản chép lời, ghi rõ mốc kết thúc là ước tính.
+4. Nếu thiếu phụ đề Anh, thiếu quyền hoặc lấy thất bại, hiện đúng lý do và thao tác **Thử lại** khi có thể. Người học vẫn xem được video và dữ liệu cũ được bảo toàn. Bỏ ô dán, nút lưu phụ đề thủ công và nút chọn file SRT khỏi giao diện học, kể cả khi lấy thất bại.
+5. Khi có phụ đề, dùng tập đang chọn nếu còn hợp lệ. Nếu chưa có tập và phụ đề vừa một prompt theo giới hạn hiện có, dùng toàn bộ đoạn làm phạm vi mặc định. Với video dài, cho chọn phạm vi khi cần. Hiện **Sao chép prompt dịch** và **Dán kết quả từ AI**. Ô dán nhận JSON Claude hoặc AI khác trả về. Dùng bước kiểm tra và lưu của Đợt 2 để bảo vệ bản dịch đã lưu.
 
 **Kiểm chứng nguồn trước khi giao code (`C:\english-ext` trên Chrome thường có giao diện):**
 - **Hai video đã thử trong cùng một tab:**
@@ -80,16 +82,18 @@ Tham chiếu [SRS tiếng Việt](../../../SRS-Extension-hoc-tieng-Anh-YouTube.m
 - **Mốc cuối gốc hay ước tính:** Bản chép lời YouTube chỉ trả mốc bắt đầu theo giây (`start_ms`), nên **`end_ms` là ước tính** (`lines[i + 1]?.start_ms` hoặc `min(durationMs, start_ms + 4500)` với câu cuối). JSON3/`textTracks` mới có mốc cuối gốc nhưng đều trả 0 câu ở 2 video thử nghiệm.
 - **Đổi video ngay trong cùng tab (`videoId`):** Sau chuyển SPA sang `aircAruvnKk`, `window.ytInitialPlayerResponse.videoDetails.videoId` vẫn giữ ID cũ `Ks-_Mh1QhMc`, còn URL (`?v=aircAruvnKk`), `ytd-watch-flexy[video-id]` và `#movie_player.getPlayerResponse().videoDetails.videoId` đều cập nhật đúng `aircAruvnKk`. Nhờ `readYoutubePlayerMeta` kiểm tra `videoDetails.videoId === expected`, dữ liệu lấy đúng video mới không bị lệch.
 
-**Đề xuất tích hợp vào Elis (trước bước 2 · Chọn tập):**
-- **Quyền mở rộng tùy chọn (opt-in theo thao tác bấm):** Thêm `optional_permissions: ["scripting"]` và `optional_host_permissions: ["https://www.youtube.com/*"]` (giữ nguyên `permissions` / `host_permissions` mặc định hiện tại để không phá kiểm tra manifest M0/M1; cập nhật rule test nếu cho phép `optional_*`). Nếu người dùng từ chối cấp quyền, báo lý do và giữ nguyên ô dán/chọn file SRT.
-- **Thứ tự thử nguồn phụ đề tiếng Anh:** Khi mở video chưa có SRT (hoặc bấm nút **Lấy phụ đề từ YouTube** ở Bước 1): tìm/mở tab `youtube.com/watch?v=<id>`, đối chiếu nghiêm `videoId` (`URL` + `ytd-watch-flexy[video-id]` + `#movie_player.getPlayerResponse()`), thử **JSON3** → **`video.textTracks`** → **Bản chép lời (`ytd-transcript-segment-renderer, transcript-segment-view-model`)**.
-- **Lưu dữ liệu & đánh dấu độ chính xác mốc:** Chuyển kết quả thành cue nối tiếp (`dialogueOnly`, giữ mốc ms hợp lệ; không âm thầm bỏ dòng trùng mốc đầu nếu xử lý được hoặc giữ `end_ms > start_ms`), gọi `saveVideoSrt` để lưu vào IndexedDB ngay trước **Chọn tập**. Ghi rõ trạng thái ở Bước 1: nguồn lấy được (ví dụ `Bản chép lời YouTube · mốc kết thúc ước tính` hoặc `JSON3 · mốc gốc`), giữ nguyên dữ liệu cũ nếu lần lấy gặp lỗi và mở sẵn ô dán SRT/file SRT làm đường dự phòng. Giữ nguyên hoàn toàn luồng **Chọn tập → Sao chép prompt dịch → Dán JSON → Kiểm tra → Lưu** cho Vietsub. [YouTube Help](https://support.google.com/youtube/answer/15930243?hl=en) · [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
+**Phạm vi tích hợp Elis.**
+
+- **Nguồn đã kiểm chứng.** Tích hợp Bản chép lời trước. Tham khảo `readYoutubePlayerMeta` trong `C:\english-ext\web-bridge.js` và `visibleTranscript` / `ensureEnglishTranscript` trong `C:\english-ext\youtube-content.js`. Dùng lại tab YouTube đúng video khi có. Xác minh `videoId` lúc đọc và trước khi lưu để kết quả đến muộn sau khi chuyển video được loại bỏ. JSON3 và `textTracks` đã trả 0 câu trên hai video thử, để ngoài lượt triển khai này.
+- **Quyền.** Neon kiểm tra quyền tối thiểu cần trên Chrome và Edge. Chỉ yêu cầu quyền còn thiếu qua thao tác của người dùng và giới hạn vào YouTube. Nếu quyền bị từ chối, báo lý do và giữ trình phát dùng được.
+- **Lưu và dịch.** Chuẩn hóa lời thoại thành cue có mốc mili giây hợp lệ, lưu qua `saveVideoSrt` trong `src/storage/library.js` và hiển thị **Bản chép lời YouTube · mốc kết thúc ước tính**. Dùng lại các cue, tập và bản dịch đã lưu. SRT vẫn có thể là định dạng nội bộ của bộ lưu và dữ liệu kiểm thử. Giao diện người học dùng dữ liệu lấy tự động và ô dán JSON.
+- **Giao việc.** Neon giao một job Sol High theo `AGENTS.md`. Brief dẫn tới hai hàm lấy bản chép lời ở bản tham chiếu, `saveVideoSrt`, Bước 1–3 trong `study.html` / `src/study.js` và các test bị ảnh hưởng. Dùng lại kết quả thử tại `f2f840f` để bắt đầu triển khai, rồi chạy ca tích hợp trên bản Elis mới.
 
 **Ca nghiệm thu trước khi sang Đợt 3.**
 
-- **Lấy được phụ đề.** Nạp một video thật có phụ đề Anh. Kiểm tra lời thoại và mốc đầu/cuối với nguồn, chọn vài câu để nghe lại. Mở lại video và xác nhận dùng đúng dữ liệu đã lưu.
-- **Chưa lấy được.** Thử video thiếu phụ đề Anh và lỗi lấy nguồn. Kiểm tra thông báo, ô dán vẫn dùng được và dữ liệu đã lưu được bảo toàn. Dán SRT Anh hợp lệ và kiểm tra chọn tập.
-- **Đi hết luồng.** Trên Edge, dùng video thật và phụ đề đã nạp để chọn tập, gửi prompt sang AI thật, dán JSON trả về, lưu và mở lại đúng tập. Gộp lượt này với nghiệm thu tay còn mở của Điểm dừng 2.
+- **Lấy được phụ đề.** Nạp video thật có phụ đề Anh và xác nhận số câu xuất hiện sau khi Elis tự lấy. Bấm **Nghe lại** vài câu và đối chiếu mốc bắt đầu với bản chép lời. Kiểm tra nhãn ước tính, mở lại để xác nhận dùng dữ liệu đã lưu và chuyển video trong cùng tab để kiểm tra đúng lời thoại.
+- **Chưa lấy được.** Thử thiếu phụ đề Anh, lỗi lấy nguồn và từ chối quyền. Kiểm tra thông báo, video vẫn xem được và dữ liệu cũ được giữ. Kiểm tra ô dán/chọn SRT đã được gỡ ở cả trạng thái lấy được và chưa lấy được.
+- **Đi hết luồng.** Trên Edge, dùng video thật để tự lấy phụ đề, sao chép prompt, dán JSON từ AI thật, lưu và mở lại đúng bản dịch. Thử đoạn ngắn dùng phạm vi mặc định và video dài cho chọn tập. Gộp với lượt nghiệm thu tay còn mở của Điểm dừng 2.
 
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
