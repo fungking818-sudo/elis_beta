@@ -15,6 +15,8 @@ const SAMPLE = [
 ].join('\n\n');
 const FIRST = { startCueId: 'cue-1', endCueId: 'cue-2' };
 const SECOND = { startCueId: 'cue-4', endCueId: 'cue-5' };
+const SRT_SIZE_LIMIT = 2 * 1024 * 1024;
+const SRT_SIZE_ERROR = 'Tệp SRT vượt quá giới hạn 2 MB. Hãy chọn tệp nhỏ hơn.';
 
 function equal(actual, expected) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -59,6 +61,19 @@ test('M1 SRT: parses UTF-8 BOM, CRLF/LF/CR, multiline text and hour timestamps',
   equal(result.cues.map((cue) => cue.id), ['cue-1', 'cue-2', 'cue-3', 'cue-4', 'cue-5']);
   const hours = parseSrt('1\n100:00:00,000 --> 100:01:00,000\nHello');
   equal(formatTime(hours.durationMs), '100:01:00.000');
+});
+
+test('M1 SRT: enforces the 2 MB UTF-8 limit before parsing', () => {
+  const header = '1\n00:00:01,000 --> 00:00:02,000\n';
+  const exact = header + 'A'.repeat(SRT_SIZE_LIMIT - header.length);
+  equal(parseSrt(new TextEncoder().encode(exact)).ok, true);
+  equal(parseSrt(exact).ok, true);
+  for (const input of [new Uint8Array(SRT_SIZE_LIMIT + 1), exact + 'A',
+    header + 'é'.repeat(SRT_SIZE_LIMIT / 2)]) {
+    const result = parseSrt(input);
+    equal([result.ok, result.blockIndex, result.lineNumber], [false, 1, 1]);
+    equal(result.message.includes(SRT_SIZE_ERROR), true);
+  }
 });
 
 test('M1 SRT: rejects malformed blocks with the original file line and block', () => {
@@ -238,6 +253,10 @@ test('M1 IndexedDB: verifies both boundary texts, including an episode saved bef
   equal([updated.srt.version, updated.srt.cueCount], [2, 5]);
   equal(updated.episodes, before.episodes);
   equal(getEpisodeCues(updated.srt, updated.episodes[0]), []);
+  const restored = await library.saveVideoSrt(VIDEO_A, srt);
+  equal(restored.srt.version, 3);
+  equal(restored.episodes, before.episodes);
+  for (const episode of restored.episodes) equal(getEpisodeCues(restored.srt, episode), []);
 }));
 
 test('M1 IndexedDB: isolates a damaged video record and keeps healthy videos writable', () => withStudyLibrary(async ({ library, dbName, open }) => {
@@ -361,7 +380,7 @@ test('M1 Study: saves before import, switches saved videos in place and register
     await waitFor(doc, () => active() === VIDEO_A);
     equal(doc.querySelector('#empty-guide').hidden, true);
     equal(doc.querySelector('#player-status').textContent.includes('Mở popup'), false);
-    equal(doc.querySelector('#episode-error').textContent.includes('Nạp phụ đề SRT'), true);
+    equal(doc.querySelector('#episode-error').hidden, true);
     equal((await library.getVideo(VIDEO_A)).srt, null);
     const path = page.location.pathname;
     doc.querySelector(`[data-video-id="${VIDEO_B}"]`).click();
@@ -383,6 +402,37 @@ test('M1 Study: saves before import, switches saved videos in place and register
   });
   await open('', async ({ document: doc }) => {
     await waitFor(doc, () => doc.querySelectorAll('#video-library button').length === 2);
+  });
+}));
+
+test('M1 Study: rejects an oversized SRT before reading it and preserves the saved video', () => withStudyLibrary(async ({ library, open }) => {
+  await library.upsertVideo(VIDEO_A);
+  await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
+  await library.saveEpisode(VIDEO_A, FIRST);
+  await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+    const { document: doc } = page;
+    const input = doc.querySelector('#srt-file');
+    const error = doc.querySelector('#srt-error');
+    await waitFor(doc, () => !input.disabled);
+    const before = await library.getVideo(VIDEO_A);
+    let reads = 0;
+    Object.defineProperty(input, 'files', { configurable: true, value: [{
+      name: 'too-large.srt',
+      size: SRT_SIZE_LIMIT + 1,
+      arrayBuffer() {
+        reads++;
+        throw new Error('must not read');
+      },
+    }] });
+    try {
+      input.dispatchEvent(new page.Event('change', { bubbles: true }));
+    } finally {
+      delete input.files;
+    }
+    await waitFor(doc, () => !error.hidden && !input.disabled);
+    equal(reads, 0);
+    equal(error.textContent, SRT_SIZE_ERROR);
+    equal(await library.getVideo(VIDEO_A), before);
   });
 }));
 

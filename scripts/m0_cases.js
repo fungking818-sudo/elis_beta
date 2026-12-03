@@ -752,6 +752,34 @@ test('M1 Study tabs: focuses the same-document library video after live timeout 
   });
 });
 
+test('M1 Study tabs: prunes a missing study document but keeps a discarded tab with the same registry entry', async () => {
+  const id = 42;
+  const entry = { videoId: VIDEO_ID, documentId: 'doc-study' };
+  for (const [discarded, videoId, live] of [
+    [false, VIDEO_ID, new Promise(() => {})],
+    [false, OTHER_VIDEO_ID, null],
+    [true, VIDEO_ID, null],
+  ]) {
+    await withWorker(async ({ api, calls, open, session }) => {
+      api.runtime.getContexts = async () => [];
+      equal((await open(videoId)).ok, true);
+      equal(calls.some(([type, tabId]) => type === 'state' && tabId === id), true);
+      const tabCalls = calls.filter(([type]) => ['focus', 'activate', 'create'].includes(type));
+      if (discarded) {
+        sequence(tabCalls, [['focus', 1, { focused: true }], ['activate', id, { active: true }]]);
+        sequence(session['elis:studyTabs'][id], entry);
+      } else {
+        sequence(tabCalls, [['create', studyTab(id, videoId).url]]);
+        equal(session['elis:studyTabs'][id], undefined);
+      }
+    }, {
+      initialTabs: [{ id, windowId: 1, status: 'complete', discarded }],
+      initialStates: [[id, live]],
+      initialSessionTabs: { [id]: entry },
+    });
+  }
+});
+
 test('M1 Study tabs: explicit tab URLs take precedence and contexts recover tabs without a registry', async () => {
   const id = 42;
   const documentId = 'context-document';

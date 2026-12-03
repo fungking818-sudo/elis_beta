@@ -3,7 +3,7 @@
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import { listVideos, renameVideo, saveEpisode, saveVideoSrt, selectEpisode, upsertVideo } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
-import { parseSrt } from './subtitles/srt.js';
+import { MAX_SRT_BYTES, parseSrt } from './subtitles/srt.js';
 import { classifyPlayerError } from './video/errors.js';
 import { YouTubePlayer } from './video/player.js';
 import { formatTime } from './video/time.js';
@@ -185,7 +185,7 @@ function renderEpisodePreview() {
     if (!result.ok && savedVideo?.srt) field.setAttribute('aria-invalid', 'true');
     else field.removeAttribute('aria-invalid');
   }
-  showInlineError('episode-error', result.ok || !savedVideo ? '' : result.message);
+  showInlineError('episode-error', result.ok || !savedVideo?.srt ? '' : result.message);
   if (!result.ok) {
     preview.replaceChildren();
     return;
@@ -457,6 +457,9 @@ srtFile.addEventListener('change', () => {
   srtFile.value = '';
   if (!file) return;
   void updateStudyVideo('srt-error', async (id, isCurrent) => {
+    if (Number.isFinite(file.size) && file.size > MAX_SRT_BYTES) {
+      throw new Error('Tệp SRT vượt quá giới hạn 2 MB. Hãy chọn tệp nhỏ hơn.');
+    }
     let bytes;
     try {
       bytes = new Uint8Array(await file.arrayBuffer());

@@ -142,7 +142,8 @@ async function openStudyTab(videoId) {
   const contextDocIds = new Map();
   /** @type {Set<number>} */
   const otherContextIds = new Set();
-  if (typeof chrome.runtime?.getContexts === 'function') {
+  const hasContexts = typeof chrome.runtime?.getContexts === 'function';
+  if (hasContexts) {
     const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
     for (const ctx of contexts) {
       if (typeof ctx.tabId !== 'number' || ctx.tabId < 0 || (ctx.frameId !== undefined && ctx.frameId !== 0)) continue;
@@ -201,8 +202,13 @@ async function openStudyTab(videoId) {
     const cached = registry[String(id)];
     if (cached && isPending(cached)) return { id, tab, state: cached };
     const live = await readStudyState(id);
-    const expired = cached?.pending === true;
     const contextDocId = contextDocIds.get(id);
+    if (!live && !tabUrl && !tab.discarded && hasContexts && cached?.documentId
+      && contextDocId !== cached.documentId) {
+      staleIds.add(id);
+      return null;
+    }
+    const expired = cached?.pending === true;
     // getContexts can still describe the URL from before in-page navigation.
     const sameDoc = !expired && cached?.documentId && cached.documentId === contextDocId;
     const urlVideoId = candidateUrl ? new URL(candidateUrl).searchParams.get('v') : null;

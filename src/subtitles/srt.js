@@ -6,6 +6,8 @@ import { parseTime } from '../video/time.js';
 /** @typedef {{ok: true, cueCount: number, durationMs: number, cues: Cue[]}} ParsedSrt */
 /** @typedef {{ok: false, message: string, blockIndex: number, lineNumber: number}} SrtError */
 
+export const MAX_SRT_BYTES = 2 * 1024 * 1024;
+
 const TIMESTAMP = String.raw`\d{2,}:[0-5]\d:[0-5]\d[,.]\d{3}`;
 const POSITION = String.raw`(?:[ \t]+(?:X1|X2|Y1|Y2):\d+)*`;
 const TIME_RANGE = new RegExp(`^(${TIMESTAMP})[ \\t]*-->[ \\t]*(${TIMESTAMP})${POSITION}$`);
@@ -18,6 +20,11 @@ function invalid(detail, blockIndex, lineNumber) {
 
 /** @param {string | Uint8Array} input @returns {ParsedSrt | SrtError} */
 export function parseSrt(input) {
+  const tooLarge = typeof input === 'string'
+    ? input.length > MAX_SRT_BYTES || new TextEncoder().encode(input).byteLength > MAX_SRT_BYTES
+    : input?.byteLength > MAX_SRT_BYTES;
+  if (tooLarge) return invalid('Tệp SRT vượt quá giới hạn 2 MB. Hãy chọn tệp nhỏ hơn.', 1, 1);
+
   let text;
   if (typeof input === 'string') {
     text = input;
