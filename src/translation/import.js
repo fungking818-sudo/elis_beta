@@ -114,6 +114,10 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   if (!partRecord) return invalid('part phải là số nguyên chỉ một phần có trong prompt dịch này.');
   sampleJson = sampleFor(exportRecord, partRecord.part);
   if (!Array.isArray(payload.lines)) return invalid('lines phải là một mảng gồm các mục có id và vi.');
+  const { revisionLines } = exportRecord;
+  if (revisionLines && (exportRecord.startCueId !== episode.startCueId || exportRecord.endCueId !== episode.endCueId)) {
+    return invalid('Phạm vi tập đã thay đổi. Hãy tạo prompt hiệu đính mới.');
+  }
 
   const partCueIds = new Set(partRecord.cueIds);
   /** @type {Map<string, string>} */
@@ -146,6 +150,15 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
 
   const stored = video.translations?.[episode.id];
   const currentLines = stored?.lines;
+  if (revisionLines) {
+    if (missingCues.length) return invalid('JSON hiệu đính phải có bản dịch cho mọi câu đã chọn trong phần này.');
+    if (partRecord.cueIds.some((id) => {
+      const before = revisionLines[id];
+      const current = currentLines?.[id];
+      return !before || !current || before.vi !== current.vi || before.updatedAt !== current.updatedAt
+        || before.exportId !== current.exportId || before.part !== current.part;
+    })) return invalid('Bản dịch đã thay đổi sau khi tạo yêu cầu. Hãy tạo prompt hiệu đính mới.');
+  }
   /** @type {TranslationPreviewLine[]} */
   const added = [];
   /** @type {TranslationPreviewLine[]} */

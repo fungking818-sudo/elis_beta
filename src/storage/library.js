@@ -17,7 +17,8 @@ import { isVideoId, parseVideoInput } from '../video/url.js';
  *   startText?: string, endText?: string, srtVersion: number, createdAt: number, updatedAt: number,
  *   translationNotes?: string}} Episode
  * @typedef {{exportId: string, episodeId: string, srtVersion: number, startCueId: string, endCueId: string,
- *   notes: string, videoNotes?: string, parts: {part: number, cueIds: string[]}[], createdAt: number}} TranslationExport
+ *   notes: string, videoNotes?: string, parts: {part: number, cueIds: string[]}[], createdAt: number,
+ *   revisionLines?: Record<string, StoredTranslationLine>}} TranslationExport
  * @typedef {{vi: string, exportId: string, part: number, updatedAt: number,
  *   en?: string, sourceChanged?: boolean}} StoredTranslationLine
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>}} EpisodeTranslations
@@ -54,7 +55,9 @@ function isTranslationExport(record) {
     if (!isPlainRecord(part) || part.part !== index + 1 || !Array.isArray(part.cueIds) || !part.cueIds.length) return false;
     for (const id of part.cueIds) if (typeof id !== 'string') return false;
   }
-  return true;
+  const { revisionLines } = record;
+  return revisionLines === undefined || (isPlainRecord(revisionLines)
+    && record.parts.every(({ cueIds }) => cueIds.every((id) => isStoredTranslationLine(revisionLines[id]))));
 }
 
 /** @param {EpisodeTranslations} translation */
@@ -389,8 +392,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     });
   }
 
-  /** @param {string} videoId @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number}} options */
-  function createTranslationExport(videoId, { episodeId, notes, cueIds, maxChars }) {
+  /** @param {string} videoId
+   * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[]}} options */
+  function createTranslationExport(videoId, { episodeId, notes, cueIds, maxChars, revisionCueIds }) {
     return changeSavedVideo(videoId, (video) => {
       const { srt } = video;
       if (!srt) throw new Error('Nạp phụ đề SRT tiếng Anh trước khi tạo prompt dịch.');
@@ -400,20 +404,33 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const range = validateEpisodeSelection(srt, episode);
       if (!range.ok) throw new Error(range.message);
       let cues = range.cues;
-      if (cueIds !== undefined) {
-        if (!Array.isArray(cueIds) || !cueIds.length) throw new Error('Chọn ít nhất một câu để dịch bổ sung.');
-        const requested = new Set(cueIds);
+      const isRevision = revisionCueIds !== undefined;
+      const requestedIds = isRevision ? revisionCueIds : cueIds;
+      if (requestedIds !== undefined) {
+        if (!Array.isArray(requestedIds) || !requestedIds.length) throw new Error('Chọn ít nhất một câu.');
+        const requested = new Set(requestedIds);
         cues = range.cues.filter(({ id }) => requested.has(id));
-        if (cues.length !== requested.size) throw new Error('Có câu cần dịch bổ sung nằm ngoài phạm vi tập.');
+        if (cues.length !== requested.size) throw new Error('Có câu được chọn nằm ngoài phạm vi tập.');
       }
 
       const records = video.translationExports ?? [];
       const translationNotes = notes?.trim() || '';
       const videoNotes = video.translationNotes ?? '';
-      const isSupplement = cueIds !== undefined;
+      const isSupplement = cueIds !== undefined && !isRevision;
       const maxPromptChars = Math.min(maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT, DEFAULT_PROMPT_CHAR_LIMIT);
       const saved = getEpisodeTranslations(video, episodeId);
       const translations = saved?.srtVersion === srt.version ? saved.lines : undefined;
+      /** @type {TranslationExport['revisionLines']} */
+      let revisionLines;
+      if (isRevision) {
+        revisionLines = {};
+        for (const { id } of cues) {
+          const entry = translations?.[id];
+          if (!entry?.vi) throw new Error(`Câu ${id} chưa có bản dịch để hiệu đính.`);
+          revisionLines[id] = entry;
+        }
+      }
+      const revisionKey = JSON.stringify(revisionLines);
       /** @type {Map<number, TranslationExport['parts']>} */
       const partsByIdLength = new Map();
       /** @param {string} exportId */
@@ -423,14 +440,14 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         if (!parts) {
           const metadata = {
             exportId, episodeId, episodeTitle: episode.title, videoTitle: video.title,
-            notes: translationNotes, videoNotes, isSupplement,
+            notes: translationNotes, videoNotes, isSupplement, revisionLines,
           };
           // The number of parts cannot have more digits than the number of target cues.
           const overheadChars = (part, partCues) => buildTranslationPrompt({
             ...metadata, part, totalParts: cues.length, cues: [], cueCount: partCues.length,
-            context: isSupplement || part > 1 ? collectTranslationContext(range.cues, partCues, translations) : [],
+            context: isSupplement || revisionLines || part > 1 ? collectTranslationContext(range.cues, partCues, translations) : [],
           }).length;
-          parts = splitCuesIntoParts(cues, { maxChars: maxPromptChars, overheadChars })
+          parts = splitCuesIntoParts(cues, { maxChars: maxPromptChars, overheadChars, revisionLines })
             .map(({ part, totalParts, cues: partCues, cueIds }) => {
               // Fail only if the required content alone cannot fit. Optional context
               // can be shortened when copying a part that contains a long cue.
@@ -445,6 +462,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         && record.srtVersion === srt.version && record.startCueId === episode.startCueId
         && record.endCueId === episode.endCueId && record.notes === translationNotes
         && (record.videoNotes ?? '') === videoNotes
+        && JSON.stringify(record.revisionLines) === revisionKey
         && JSON.stringify(record.parts, ['part', 'cueIds']) === JSON.stringify(partsFor(record.exportId)));
       /** @type {Partial<Video>} */
       const changes = {};
@@ -459,7 +477,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         changes.translationExports = [...records, {
           exportId, episodeId, srtVersion: srt.version, startCueId: episode.startCueId, endCueId: episode.endCueId,
           notes: translationNotes, ...(videoNotes ? { videoNotes } : {}),
-          parts: partsFor(exportId), createdAt: Date.now(),
+          parts: partsFor(exportId), createdAt: Date.now(), ...(revisionLines ? { revisionLines } : {}),
         }];
       }
       return changes;
@@ -494,7 +512,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const { exportId, srtVersion } = exportRecord;
       const current = getEpisodeTranslations(video, episodeId);
       const lines = current?.lines ? { ...current.lines } : {};
-      const updatedAt = Date.now();
+      const updatedAt = Math.max(Date.now(), (current?.updatedAt ?? 0) + 1);
       for (const { id, en, vi } of added) lines[id] = { vi, exportId, part, updatedAt, en };
       for (const { id, en, nextVi } of conflicts) lines[id] = { vi: nextVi, exportId, part, updatedAt, en };
       return { translations: { ...video.translations, [episodeId]: { srtVersion, updatedAt, lines } } };

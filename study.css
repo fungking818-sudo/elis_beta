@@ -123,6 +123,12 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .episode-preview ul { font-size: .9rem; }
 .cue-text { white-space: pre-line; overflow-wrap: anywhere; }
 .cue-list .row { justify-content: space-between; }
+.cue-list .revision-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
 .cue-list .cue-text { margin-top: 6px; }
 .cue-translation {
   margin-top: 4px;

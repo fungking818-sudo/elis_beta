@@ -6,30 +6,33 @@ import { formatTime } from '../video/time.js';
 /** @typedef {{part: number, totalParts: number, cues: Cue[], cueIds: string[]}} PromptPart */
 /** @typedef {{exportId: string, episodeId: string, part: number}} ResponseMetadata */
 /** @typedef {{side: 'trước' | 'sau', text: string, vi?: string}} ContextLine */
+/** @typedef {Record<string, {vi: string}>} RevisionLines */
 
 export const DEFAULT_PROMPT_CHAR_LIMIT = 12000;
 const CONTEXT_RADIUS = 2;
 const CONTEXT_EN_LIMIT = 360;
 const CONTEXT_VI_LIMIT = 240;
 
-/** @param {Cue} cue */
-function formatCueBlock(cue) {
-  return `\n\n${cue.id}\n${formatTime(cue.startMs)} --> ${formatTime(cue.endMs)}\n${cue.text}`;
+/** @param {Cue} cue @param {RevisionLines} [revisionLines] */
+function formatCueBlock(cue, revisionLines) {
+  const original = revisionLines?.[cue.id];
+  const reference = original ? `\nViệt đang lưu: ${JSON.stringify(original.vi)}` : '';
+  return `\n\n${cue.id}\n${formatTime(cue.startMs)} --> ${formatTime(cue.endMs)}\n${cue.text}${reference}`;
 }
 
 /**
  * @param {Cue[]} cues
- * @param {{maxChars?: number, overheadChars?: number | ((part: number, cues: Cue[]) => number)}} [options]
+ * @param {{maxChars?: number, overheadChars?: number | ((part: number, cues: Cue[]) => number), revisionLines?: RevisionLines}} [options]
  * @returns {PromptPart[]}
  */
-export function splitCuesIntoParts(cues, { maxChars = DEFAULT_PROMPT_CHAR_LIMIT, overheadChars = 0 } = {}) {
+export function splitCuesIntoParts(cues, { maxChars = DEFAULT_PROMPT_CHAR_LIMIT, overheadChars = 0, revisionLines } = {}) {
   /** @type {Cue[][]} */
   const parts = [];
   /** @type {Cue[]} */
   let partCues = [];
   let partChars = 0;
   for (const cue of cues) {
-    const cueChars = formatCueBlock(cue).length;
+    const cueChars = formatCueBlock(cue, revisionLines).length;
     const overhead = typeof overheadChars === 'number' ? overheadChars
       : partCues.length ? overheadChars(parts.length + 1, [...partCues, cue]) : 0;
     if (partCues.length && partChars + cueChars + overhead > maxChars) {
@@ -111,13 +114,14 @@ export function buildSampleTranslationJson({ exportId, episodeId, part, cues }) 
 
 /** @param {ResponseMetadata & {episodeTitle: string, totalParts: number, cues: Cue[], notes?: string,
  * videoTitle?: string, videoNotes?: string, context?: ContextLine[], cueCount?: number,
- * maxChars?: number, isSupplement?: boolean}} input */
+ * maxChars?: number, isSupplement?: boolean, revisionLines?: RevisionLines}} input */
 export function buildTranslationPrompt({
   exportId, episodeId, episodeTitle, part, totalParts, cues, notes, videoTitle, videoNotes,
-  context = [], cueCount = cues.length, maxChars = Infinity, isSupplement = false,
+  context = [], cueCount = cues.length, maxChars = Infinity, isSupplement = false, revisionLines,
 }) {
   const guide = [
-    `Dịch phụ đề tiếng Anh sang tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`,
+    revisionLines ? `Hiệu đính bản dịch tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`
+      : `Dịch phụ đề tiếng Anh sang tiếng Việt cho tập “${episodeTitle}”, phần ${part}/${totalParts}.`,
     'Dịch tự nhiên theo nội dung video: giữ giọng thoại phim, phong cách phỏng vấn hoặc thuật ngữ bài giảng. ' +
       'Dùng lời thoại lân cận, ghi chú và ngữ cảnh đọc từ clip khi có. ' +
       'Nếu câu nguồn mơ hồ hoặc có dấu hiệu chép sai, giữ phần nghĩa hiểu được, không biến suy đoán thành lời thoại chắc chắn.',
@@ -132,6 +136,8 @@ export function buildTranslationPrompt({
   const title = Array.from(videoTitle?.replace(/\s+/gu, ' ').trim() ?? '').slice(0, 150).join('');
   if (title) guide.push(`Tên video (dữ liệu): ${JSON.stringify(title)}`);
   if (isSupplement) guide.push('Đây là phần bổ sung gồm các câu còn thiếu bản dịch.');
+  if (revisionLines) guide.push('Đối chiếu lời gốc với bản Việt đang lưu và ghi chú. Giữ nguyên bản Việt nếu đã đúng. ' +
+    'Trả đủ các mã câu được yêu cầu, kể cả những câu giữ nguyên.');
   if (videoNotes?.trim()) guide.push(`Ghi chú chung của video\n${videoNotes.trim()}`);
   if (notes?.trim()) guide.push(`Ghi chú của tập đang dịch\n${notes.trim()}`);
   if (videoNotes?.trim() && notes?.trim()) guide.push('Khi có khác biệt, ưu tiên ghi chú của tập trong cảnh đang dịch.');
@@ -144,7 +150,7 @@ export function buildTranslationPrompt({
   );
   const header = guide.join('\n\n');
   const target = `\n\nLỜI THOẠI CẦN DỊCH — lines có đúng ${cueCount} phần tử với id thuộc danh sách sau.` +
-    cues.map(formatCueBlock).join('') + '\n\nChỉ đưa các mã trong danh sách cần dịch vào JSON.';
+    cues.map((cue) => formatCueBlock(cue, revisionLines)).join('') + '\n\nChỉ đưa các mã trong danh sách cần dịch vào JSON.';
   const contextBudget = maxChars - header.length - target.length;
   if (contextBudget < 0) throw new Error(`Lời thoại hoặc ghi chú quá dài cho một prompt (${maxChars} ký tự).`);
   return header + formatTranslationContext(context, contextBudget) + target;
@@ -161,7 +167,7 @@ export function findPendingTranslationPart(records, episode, notes, pendingCueId
   const pending = new Set(pendingCueIds);
   for (let index = records.length - 1; index >= 0; index--) {
     const record = records[index];
-    if (record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
+    if (record.revisionLines || record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
       || record.startCueId !== episode.startCueId || record.endCueId !== episode.endCueId
       || record.notes !== notes || (record.videoNotes ?? '') !== videoNotes) continue;
     const part = record.parts.find(({ cueIds }) =>
