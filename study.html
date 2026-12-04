@@ -199,7 +199,43 @@
         <p id="character-error" class="error" role="alert" hidden></p>
         <div id="character-manager"></div>
       </details>
+      <details id="episode-quality" class="card tool-card" hidden>
+        <summary>Rà chất lượng phụ đề</summary>
+        <p id="episode-quality-summary"></p>
+        <p class="secondary">Cảnh báo gợi ý chỗ cần nghe lại. Lỗi chặn nhập xuất hiện ở Bước 3.</p>
+        <ul id="episode-quality-warnings" class="translation-lines" aria-label="Câu cần rà"></ul>
+      </details>
     </div>
+    <dialog id="quick-edit-dialog" class="card quick-edit" aria-labelledby="quick-edit-title">
+      <form id="quick-edit-form" class="tool-form">
+        <h2 id="quick-edit-title">Sửa câu</h2>
+        <p id="quick-edit-source" class="secondary cue-text"></p>
+        <label for="quick-edit-text">Bản Việt</label>
+        <textarea id="quick-edit-text" rows="6"></textarea>
+        <label for="quick-edit-turn">Lượt trong câu</label>
+        <select id="quick-edit-turn"></select>
+        <label for="quick-edit-speaker">Người nói</label>
+        <select id="quick-edit-speaker"></select>
+        <div class="row">
+          <button id="quick-edit-assign" type="button">Gán người nói</button>
+          <button id="quick-edit-split" type="button">Tách tại con trỏ</button>
+          <button id="quick-edit-merge" type="button">Gộp với lượt trước</button>
+          <button id="quick-edit-sfx" type="button">Đổi thoại / SFX</button>
+        </div>
+        <label for="quick-edit-person">Tên nhân vật mới</label>
+        <div class="row">
+          <input id="quick-edit-person" type="text">
+          <button id="quick-edit-add" type="button">Thêm nhân vật</button>
+        </div>
+        <p id="quick-edit-error" class="error" role="alert" hidden></p>
+        <div class="row">
+          <button id="quick-edit-save" class="primary" type="submit">Lưu câu</button>
+          <button id="quick-edit-restore" type="button">Khôi phục bản trước khi chỉnh</button>
+          <button id="quick-edit-undo" type="button">Hoàn tác lần sửa của tập</button>
+          <button id="quick-edit-close" type="button">Đóng</button>
+        </div>
+      </form>
+    </dialog>
     <details id="log-details" class="card log">
       <summary id="log-heading">Nhật ký đo</summary>
       <div class="telemetry" aria-label="Thông tin đang phát">

@@ -171,6 +171,13 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #translation-preview-lines { max-height: min(36vh, 320px); }
 #translation-missing-cues, #translation-conflicts { max-height: min(36vh, 280px); }
 #translation-character-warnings, #translation-character-conflicts { max-height: 180px; }
+#episode-quality-warnings { max-height: 280px; overflow: auto; }
+.quick-edit {
+  width: min(640px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.quick-edit::backdrop { background: rgb(0 0 0 / 45%); }
 .translation-lines:empty { display: none; }
 .cue-list:focus-visible, .translation-lines:focus-visible {
   outline: 3px solid var(--focus);

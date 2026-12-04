@@ -1845,6 +1845,47 @@ test('Elis job 4 study: saves a new character and exposes contrast and undo in a
     }, { width: 360, scheme: 'dark' });
   }));
 
+test('Elis job 5: edits a turn, restores its original, and keeps the source and other cues', () =>
+  withStudy(async ({ library, open }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = seeded.translationExports.at(-1);
+    const lines = [line('cue-3', 'Minh: Chào.\n[Tiếng gõ]\nMinh: Đi nào.'), line('cue-4', 'Chưa rõ: Ừ.'), line('cue-5', 'Được.')];
+    const profile = { role: 'Bạn', pronouns: 'tớ', color: '#38BDF8' };
+    const saved = await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify({
+      ...payload(record, 1, lines), characters: { Minh: profile, 'Chưa rõ': profile },
+    }) });
+    await open(async (page) => {
+      const doc = page.document;
+      const edit = () => doc.querySelector('#cue-list [data-cue-id="cue-3"] [data-edit-cue]');
+      await waitFor(doc, edit);
+      const quality = doc.getElementById('episode-quality');
+      expect(quality.textContent.includes('Chưa rõ'), 'Quality summary should report unknown speakers');
+      const jump = quality.querySelector('[data-go-cue="cue-3"]');
+      expect(jump, 'Quality warning should link to its cue');
+      jump.click();
+      equal(doc.activeElement.dataset.cueId, 'cue-3');
+      edit().click();
+      const dialog = doc.getElementById('quick-edit-dialog');
+      equal(dialog.open, true);
+      const text = setText(page, 'quick-edit-text', 'Minh: Chào bạn.');
+      const splitAt = text.value.indexOf(' bạn');
+      text.setSelectionRange(splitAt, splitAt);
+      doc.getElementById('quick-edit-split').click();
+      equal(text.value, 'Minh: Chào\n bạn.');
+      doc.getElementById('quick-edit-merge').click();
+      equal(text.value, 'Minh: Chào bạn.');
+      doc.getElementById('quick-edit-save').click();
+      await waitFor(doc, () => !dialog.open && cueTranslation(doc, 'cue-3') === 'Minh: Chào bạn.');
+      edit().click();
+      doc.getElementById('quick-edit-restore').click();
+      await waitFor(doc, () => cueTranslation(doc, 'cue-3') === lines[0].vi);
+      const current = await library.getVideo(VIDEO);
+      equal(current.srt, saved.srt);
+      equal(current.translations[episodeB].lines['cue-4'], saved.translations[episodeB].lines['cue-4']);
+    });
+  }));
+
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);

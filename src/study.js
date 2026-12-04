@@ -2,7 +2,7 @@
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
-  acceptCharacterProposal, createTranslationExport, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
+  acceptCharacterProposal, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
   renameVideo, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
   saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo,
 } from './storage/library.js';
@@ -15,6 +15,8 @@ import { inspectTranslationImport, revisionPartMatches } from './translation/imp
 import { isCharacterColor } from './translation/characters.js';
 import { parseSubtitleTurns } from './translation/subtitle-turns.js';
 import { renderCharacterManager } from './study/character-manager.js';
+import { createQuickEditor } from './study/quick-edit.js';
+import { inspectEpisodeQuality } from './translation/quality.js';
 import { buildV121Prompt } from './translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
@@ -79,6 +81,7 @@ const translationCustomCount = /** @type {HTMLInputElement} */ (element('transla
 const validateTranslation = button('validate-translation');
 const saveTranslation = button('save-translation');
 const confirmOverwrite = /** @type {HTMLInputElement} */ (element('confirm-overwrite'));
+const quickEditor = createQuickEditor(/** @type {HTMLDialogElement} */ (element('quick-edit-dialog')));
 const stateLabels = new Map([
   [-1, 'Chưa phát'], [0, 'Hết video'], [1, 'Đang phát'], [2, 'Đã tạm dừng'], [3, 'Đang tải'], [5, 'Đã nạp'],
 ]);
@@ -293,6 +296,7 @@ function renderCueList(episode, cues) {
   list.replaceChildren(...cues.map((cue) => {
     const item = document.createElement('li');
     item.dataset.cueId = cue.id;
+    item.tabIndex = -1;
     const row = document.createElement('div');
     row.className = 'row';
     const time = document.createElement('span');
@@ -306,7 +310,13 @@ function renderCueList(episode, cues) {
     replay.addEventListener('click', () => {
       if (!reportedAnotherVideo && player.seekTo(cue.startMs / 1000)) player.play();
     });
-    row.append(time, replay);
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.textContent = 'Sửa câu';
+    edit.dataset.editCue = cue.id;
+    edit.setAttribute('aria-label', `Sửa câu ${cue.index}`);
+    edit.addEventListener('click', () => openQuickEdit(cue));
+    row.append(time, replay, edit);
     item.append(row, cueText(cue));
     const entry = translations?.[cue.id];
     if (entry?.vi) {
@@ -577,7 +587,18 @@ function renderImportQuality(inspection) {
   };
   element('translation-character-warnings').replaceChildren(...(inspection.characterWarnings ?? [])
     .filter(({ code }) => code !== 'locked-field' && code !== 'character-conflict')
-    .map(({ code, name, cueId }) => item([cueId, name, CHARACTER_WARNING_TEXT[code] ?? code].filter(Boolean).join(' · '))));
+    .map(({ code, name, cueId }) => {
+      const message = [cueId, name, CHARACTER_WARNING_TEXT[code] ?? code].filter(Boolean).join(' · ');
+      const row = item(cueId ? '' : message);
+      if (cueId) {
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.textContent = message;
+        link.addEventListener('click', () => goToCue(cueId));
+        row.append(link);
+      }
+      return row;
+    }));
   element('translation-character-conflicts').replaceChildren(...(inspection.characterConflicts ?? [])
     .map(({ code, name, field, current, proposed }) => item(`${name} · ${CHARACTER_FIELD_TEXT[field]}${code === 'locked-field' ? ' (đã khóa)' : ''} · ` +
       `Giữ giá trị đang lưu “${current}” · AI đề xuất “${proposed}”`)));
@@ -623,6 +644,73 @@ function renderEpisodeCharacters() {
       renderEpisodeCharacters();
     },
   });
+}
+
+/** @param {Cue} cue */
+function openQuickEdit(cue) {
+  const scope = currentEditScope();
+  if (!scope || !savedVideo) return;
+  const context = translationContext;
+  const stored = savedVideo.translations?.[scope.episodeId];
+  const entry = stored?.lines[cue.id];
+  const keepScope = () => {
+    if (context !== translationContext) throw new Error('Đã đổi tập. Hãy mở lại câu.');
+  };
+  const editLine = (options) => {
+    keepScope();
+    return updateEpisodeEdit((id, current) => editCueTranslation(id, current, {
+      cueId: cue.id, expectedLineAt: entry?.updatedAt, ...options,
+    }));
+  };
+  quickEditor.open({
+    cue, vi: entry?.vi ?? '', registry: stored?.characterRegistry ?? {},
+    canRestore: entry?.manualOriginal !== undefined,
+    canUndo: Boolean(stored?.manualUndo && stored.manualUndo.expectedUpdatedAt === stored.updatedAt),
+    onSave: (vi) => editLine({ vi }), onRestore: () => editLine({ restore: true }),
+    onUndo: () => {
+      keepScope();
+      return updateEpisodeEdit((id, current) => undoEpisodeEdit(id, current));
+    },
+    onAdd: async (name) => {
+      keepScope();
+      const video = await updateEpisodeEdit((id, current) => saveCharacterProfile(id, current, {
+        name, profile: { role: '', pronouns: '', color: '#D1D5DB', confirmed: true, locks: {} },
+      }));
+      return video.translations?.[scope.episodeId]?.characterRegistry ?? {};
+    },
+  });
+}
+
+/** @param {string} cueId */
+function goToCue(cueId) {
+  const row = element('cue-list').querySelector(`[data-cue-id="${CSS.escape(cueId)}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: 'nearest' });
+  if (row instanceof HTMLElement) row.focus({ preventScroll: true });
+}
+
+/** @param {Episode | undefined} episode @param {Cue[]} cues */
+function renderEpisodeQuality(episode, cues) {
+  element('episode-quality').hidden = !cues.length;
+  if (!episode || !cues.length) return;
+  const stored = savedVideo?.translations?.[episode.id];
+  const quality = inspectEpisodeQuality(cues, stored?.lines ?? {}, stored?.characterRegistry ?? {});
+  write('episode-quality-summary', `${quality.translatedCount}/${quality.expectedCount} câu đã dịch · ` +
+    `${quality.unknownCueCount} câu Chưa rõ · ${quality.warnings.length} cảnh báo`);
+  element('episode-quality-warnings').replaceChildren(...quality.warnings.map(({ cueId, message }) => {
+    const row = document.createElement('li');
+    if (!cueId) {
+      row.textContent = message;
+      return row;
+    }
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.dataset.goCue = cueId;
+    link.textContent = `${cueId} · ${message}`;
+    link.addEventListener('click', () => goToCue(cueId));
+    row.append(link);
+    return row;
+  }));
 }
 
 /**
@@ -834,6 +922,7 @@ function renderSavedVideo(preserveEpisodeEditor = false, focusedBeforeSave = nul
   renderTranslationCard(active, cues);
   renderCueList(active, cues);
   renderEpisodeCharacters();
+  renderEpisodeQuality(active, cues);
   renderStudySteps(active, cues.length, focusedBeforeSave);
   syncStudyControls();
 }

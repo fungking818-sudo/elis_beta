@@ -99,6 +99,32 @@ export function applyCharacterProposal(current, { name, field, proposed, current
   return { characterRegistry: { ...registry, [name]: { ...profile, [field]: proposed } } };
 }
 
+/**
+ * @param {EpisodeTranslations} current
+ * @param {import('../subtitles/srt.js').Cue} cue
+ * @param {{vi?: string, expectedLineAt?: number, restore?: boolean}} change
+ * @param {number} stamp
+ */
+export function editCueLine(current, cue, { vi, expectedLineAt, restore }, stamp) {
+  const entry = current.lines[cue.id];
+  if (entry?.updatedAt !== expectedLineAt) throw new Error('Bản dịch của câu đã thay đổi. Hãy mở lại câu.');
+  const lines = { ...current.lines };
+  if (restore) {
+    if (entry?.manualOriginal === undefined) throw new Error('Chưa có bản dịch trước khi chỉnh.');
+    if (entry.manualOriginal) lines[cue.id] = { ...entry.manualOriginal, updatedAt: stamp };
+    else delete lines[cue.id];
+    return { lines };
+  }
+  if (!vi?.trim()) throw new Error('Hãy nhập lời thoại hoặc ghi chú âm thanh.');
+  if (vi === entry?.vi) return;
+  const original = entry?.manualOriginal === undefined ? entry ?? null : entry.manualOriginal;
+  lines[cue.id] = {
+    vi, exportId: entry?.exportId ?? 'manual', part: entry?.part ?? 1, updatedAt: stamp,
+    en: cue.text, manualOriginal: original,
+  };
+  return { lines };
+}
+
 /** @param {EpisodeTranslations} before @param {Partial<EpisodeTranslations>} action @param {number} stamp */
 export function writeManualEdit(before, action, stamp) {
   const lines = /** @type {ManualUndo['lines']} */ ({});

@@ -332,6 +332,8 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Job 4.** Hồ sơ theo tập có thêm, sửa, xác nhận, bí danh, bốn khóa, hợp nhất và hoàn tác gần nhất. Chấp nhận hoặc bỏ đề xuất khi xem trước; trường bị khóa được giữ. Hợp nhất thay nhãn tại đầu lượt và giữ nguyên chữ trong lời thoại/SFX. Cảnh báo dùng ngưỡng khoảng cách OKLab 0,08 do dự án chọn và tỷ lệ tương phản 4,5:1 với nền đang dùng. Chrome 162/162, build 28 tệp, gồm ca hẹp 360px và tránh hoàn tác lên dữ liệu nguồn đã đổi. [W3C OKLab](https://www.w3.org/TR/css-color-4/) · [W3C WCAG](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
 
+**Job 5.** Bảng rà phân biệt lỗi nhập chặn ở Bước 3 và dấu hiệu cần xem lại. Cảnh báo cho nhãn thiếu/không rõ, nhãn lặp ngay hoặc qua SFX, đoạn nghi rút gọn, lời hát, SFX và xưng hô có căn cứ. Nút cảnh báo dẫn đến câu tương ứng. Hộp chỉnh nhanh sửa bản Việt, gán người nói, tách/gộp lượt, đổi thoại/SFX, thêm nhân vật, hoàn tác và khôi phục bản trước khi chỉnh. ID, mốc và nguồn Anh giữ nguyên. Chrome 163/163, build 30 tệp.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

@@ -8,7 +8,7 @@ import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
 } from '../translation/prompt.js';
 import { isVideoId, parseVideoInput } from '../video/url.js';
-import { applyCharacterProposal, editCharacterProfile, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
+import { applyCharacterProposal, editCharacterProfile, editCueLine, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../subtitles/srt.js').ParsedSrt | import('../subtitles/srt.js').SrtError} SrtResult */
@@ -26,7 +26,7 @@ import { applyCharacterProposal, editCharacterProfile, mergeProfiles, undoManual
  *   revisionLines?: Record<string, StoredTranslationLine>, schemaVersion?: number, promptVersion?: '1.2.1',
  *   maxCues?: number, maxChars?: number}} TranslationExport
  * @typedef {{vi: string, exportId: string, part: number, updatedAt: number,
- *   en?: string, sourceChanged?: boolean}} StoredTranslationLine
+ *   en?: string, sourceChanged?: boolean, manualOriginal?: Omit<StoredTranslationLine, 'manualOriginal'> | null}} StoredTranslationLine
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>,
  *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
  *   manualUndo?: import('./episode-edits.js').ManualUndo}} EpisodeTranslations
@@ -143,7 +143,8 @@ function migrateEpisodeTranslations(translation, srtVersion, currentById, previo
     const current = currentById.get(cueId);
     if (!current) continue;
     const en = entry.en ?? previousById?.get(cueId)?.text;
-    const line = { ...entry, en };
+    const { manualOriginal, ...retained } = entry;
+    const line = { ...retained, en };
     if (current.text === en) delete line.sourceChanged;
     else line.sourceChanged = true;
     lines[cueId] = line;
@@ -620,16 +621,23 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     editEpisodeData(videoId, scope, (current) => applyCharacterProposal(current, conflict));
   /** @param {string} videoId @param {import('./episode-edits.js').EpisodeEditScope} scope */
   const undoEpisodeEdit = (videoId, scope) => editEpisodeData(videoId, scope, undoManualEdit, true);
+  /** @param {string} videoId @param {import('./episode-edits.js').EpisodeEditScope} scope
+   * @param {Parameters<typeof editCueLine>[2] & {cueId: string}} change */
+  const editCueTranslation = (videoId, scope, change) => editEpisodeData(videoId, scope, (current, stamp, cues) => {
+    const cue = cues.find(({ id }) => id === change.cueId);
+    if (!cue) throw new Error('Câu đã chọn nằm ngoài phạm vi tập.');
+    return editCueLine(current, cue, change, stamp);
+  });
 
   return {
     upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
     createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
-    saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit,
+    saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation,
   };
 }
 
 export const {
   upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
   createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
-  saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit,
+  saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation,
 } = createLibrary();
