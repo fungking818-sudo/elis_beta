@@ -4,7 +4,7 @@ import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
   acceptCharacterProposal, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
   renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
-  saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo,
+  saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
 import {
@@ -19,7 +19,7 @@ import { createQuickEditor } from './study/quick-edit.js';
 import { inspectEpisodeQuality } from './translation/quality.js';
 import { buildEpisodeBackup, MAX_BACKUP_BYTES, parseEpisodeBackup } from './storage/episode-backup.js';
 import { buildVietnameseAss, buildVietnameseSrt } from './subtitles/export.js';
-import { planV121Prompt } from './translation/prompt-v121.js';
+import { planV121Prompt, protectedPromptProfile } from './translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
 } from './translation/prompt.js';
@@ -81,6 +81,8 @@ const copyTranslationPrompt = button('copy-translation-prompt');
 const translationMode = /** @type {HTMLSelectElement} */ (element('translation-mode'));
 const translationPreset = /** @type {HTMLSelectElement} */ (element('translation-preset'));
 const translationCharLimit = /** @type {HTMLSelectElement} */ (element('translation-char-limit'));
+const splitTranslationPrompt = button('split-translation-prompt');
+const increaseTranslationLimit = button('increase-translation-limit');
 const translationCustomCount = /** @type {HTMLInputElement} */ (element('translation-custom-count'));
 const validateTranslation = button('validate-translation');
 const saveTranslation = button('save-translation');
@@ -121,6 +123,8 @@ let notesVideoId = '';
 let copyRequest = 0;
 /** @type {{record: TranslationExport, part: number} | null} */
 let translationRedo = null;
+/** @type {{canSplit: boolean, higherLimit?: number, forceNew: boolean} | undefined} */
+let translationOverflow;
 /** @type {Set<string>} */
 const revisionCueIds = new Set();
 /** @type {Cue[]} */
@@ -378,6 +382,8 @@ function syncTranslationControls() {
   translationPreset.disabled = !enabled || !v121;
   translationCharLimit.disabled = !enabled || !v121;
   button('rebuild-translation-prompt').disabled = !enabled || !v121;
+  splitTranslationPrompt.disabled = !enabled || !translationOverflow?.canSplit;
+  increaseTranslationLimit.disabled = !enabled || !translationOverflow?.higherLimit;
   translationCustomCount.disabled = !enabled || !custom;
   element('translation-presets').hidden = !v121;
   element('translation-custom-label').hidden = !custom;
@@ -425,6 +431,27 @@ function clearCopiedTranslationPrompt(keepRedo = false) {
   promptBox.hidden = true;
   clearTranslationStatus(translationPromptStatus);
   clearTranslationStatus(translationBudgetStatus);
+  clearTranslationOverflow();
+}
+
+function clearTranslationOverflow() {
+  translationOverflow = undefined;
+  element('translation-overflow').hidden = true;
+}
+
+/** @param {WholePromptTooLongError} error @param {boolean} forceNew */
+function showTranslationOverflow(error, forceNew) {
+  const higherLimits = [...translationCharLimit.options].map(({ value }) => Number(value))
+    .filter((limit) => limit > error.maxChars);
+  const higherLimit = higherLimits.find((limit) => limit >= error.requiredChars) ?? higherLimits.at(-1);
+  translationOverflow = { canSplit: error.canSplit, higherLimit, forceNew };
+  const fallback = !error.canSplit && !higherLimit ? ' Hãy rút gọn ghi chú hoặc hồ sơ cần giữ.' : '';
+  write('translation-overflow-message', error.message + fallback);
+  splitTranslationPrompt.hidden = !error.canSplit;
+  increaseTranslationLimit.hidden = !higherLimit;
+  if (higherLimit) increaseTranslationLimit.textContent = `Tăng lên ${higherLimit.toLocaleString('vi-VN')} ký tự và thử lại`;
+  element('translation-overflow').hidden = false;
+  syncTranslationControls();
 }
 
 /** @param {Episode | undefined} episode @param {Cue[]} cues */
@@ -785,17 +812,16 @@ async function copyPromptPart(record, part, episodeTitle, videoTitle, isSuppleme
     ? collectTranslationContext(translationCues, cues, currentTranslationLines(activeEpisode()), v121 ? 5 : 2) : [];
   let prompt;
   clearTranslationStatus(translationBudgetStatus);
+  const data = {
+    exportId, episodeId, episodeTitle, videoTitle, notes, videoNotes, part, totalParts, isSupplement,
+    cues, context, revisionLines, maxChars: record.maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT,
+  };
+  const scoped = savedVideo?.translations?.[episodeId];
+  const v121Data = { ...data, videoId: savedVideo?.videoId, characterRegistry: scoped?.characterRegistry,
+    characterSourceChanged: scoped?.characterSourceChanged };
   try {
-    const data = {
-      exportId, episodeId, episodeTitle, videoTitle, notes, videoNotes, part, totalParts, isSupplement,
-      cues, context, revisionLines, maxChars: record.maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT,
-    };
-    const scoped = savedVideo?.translations?.[episodeId];
     if (v121) {
-      const plan = planV121Prompt({
-        ...data, videoId: savedVideo?.videoId, characterRegistry: scoped?.characterRegistry,
-        characterSourceChanged: scoped?.characterSourceChanged,
-      });
+      const plan = planV121Prompt(v121Data);
       prompt = plan.text;
       const notices = [];
       if (record.maxCues === undefined && totalParts > 1) {
@@ -814,6 +840,15 @@ async function copyPromptPart(record, part, episodeTitle, videoTitle, isSuppleme
       }
     } else prompt = buildTranslationPrompt(data);
   } catch (error) {
+    if (v121) {
+      const required = planV121Prompt({ ...v121Data, maxChars: Infinity, context: [],
+        characterRegistry: Object.fromEntries(Object.entries(scoped?.characterRegistry ?? {})
+          .filter(([, profile]) => protectedPromptProfile(profile))) }).text.length;
+      if (required > data.maxChars) {
+        showTranslationOverflow(new WholePromptTooLongError(required, data.maxChars, cues.length > 1), true);
+        return false;
+      }
+    }
     showTranslationError(error instanceof Error ? error.message : 'Chưa thể tạo prompt dịch.');
     return false;
   }
@@ -851,9 +886,11 @@ function advanceTranslationRedo({ exportRecord, part, missingCues }) {
   }
 }
 
-async function exportTranslationPrompt(forceNew = false) {
+/** @param {{forceNew?: boolean, splitWhole?: boolean}} [options] */
+async function exportTranslationPrompt({ forceNew = false, splitWhole = false } = {}) {
   const episode = activeEpisode();
   if (!episode || !savedVideo || !translationCues.length || saving) return;
+  clearTranslationOverflow();
   const v121 = translationMode.value === '1.2.1';
   const promptVersion = v121 ? /** @type {const} */ ('1.2.1') : undefined;
   const preset = translationPreset.value;
@@ -873,8 +910,11 @@ async function exportTranslationPrompt(forceNew = false) {
     || (translationRedo.record.videoNotes ?? '') !== videoNotes
     || translationRedo.record.promptVersion !== promptVersion || translationRedo.record.maxCues !== maxCues
     || translationRedo.record.maxChars !== maxChars)) translationRedo = null;
-  let next = isRedo && !forceNew ? translationRedo : null;
-  if (!forceNew && cueIds && notes === (episode.translationNotes ?? '')) {
+  const queuedPart = translationRedo?.record.parts[translationRedo.part - 1];
+  const pendingIds = new Set(pending.map(({ id }) => id));
+  const canContinue = isRedo || (v121 && queuedPart?.cueIds.every((id) => pendingIds.has(id)));
+  let next = canContinue && !forceNew ? translationRedo : null;
+  if (!next && !forceNew && cueIds && notes === (episode.translationNotes ?? '')) {
     next = findPendingTranslationPart(savedVideo.translationExports ?? [], episode, notes, cueIds, videoNotes,
       { promptVersion, maxCues, maxChars }) ?? null;
   }
@@ -902,9 +942,22 @@ async function exportTranslationPrompt(forceNew = false) {
   const request = openRequest;
   const context = translationContext;
   const copyGeneration = copyRequest;
-  const video = await updateStudyVideo('translation-error', (id) =>
-    createTranslationExport(id, { episodeId: episode.id, notes, cueIds, revisionCueIds: revisionIds,
-      schemaVersion: v121 ? 2 : undefined, promptVersion, maxCues, maxChars, forceNew }));
+  /** @type {WholePromptTooLongError | undefined} */
+  let overflow;
+  const video = await updateStudyVideo('translation-error', async (id) => {
+    try {
+      return await createTranslationExport(id, { episodeId: episode.id, notes, cueIds, revisionCueIds: revisionIds,
+        schemaVersion: v121 ? 2 : undefined, promptVersion, maxCues, maxChars, forceNew,
+        allowSplit: !v121 || maxCues !== undefined || splitWhole });
+    } catch (error) {
+      if (!(error instanceof WholePromptTooLongError)) throw error;
+      overflow = error;
+      return null;
+    }
+  });
+  if (overflow && request === openRequest && context === translationContext && copyGeneration === copyRequest) {
+    showTranslationOverflow(overflow, forceNew);
+  }
   if (!video || request !== openRequest) return;
   if (context !== translationContext) {
     showTranslationError('Tập hoặc phụ đề đã thay đổi. Hãy kiểm tra phạm vi rồi tạo prompt mới.');
@@ -915,7 +968,7 @@ async function exportTranslationPrompt(forceNew = false) {
   if (!record) return;
   const episodeTitle = activeEpisode(video)?.title ?? episode.title;
   translationNotes.value = record.notes;
-  if (isRedo) translationRedo = { record, part: 1 };
+  if (isRedo || (v121 && record.parts.length > 1)) translationRedo = { record, part: 1 };
   await copyPromptPart(record, 1, episodeTitle, video.title, isSupplement);
 }
 
@@ -1312,6 +1365,7 @@ videoTranslationNotes.addEventListener('input', () => {
   clearTranslationStatus(videoTranslationNotesStatus);
   syncTranslationControls();
 });
+translationNotes.addEventListener('input', clearTranslationOverflow);
 element('video-translation-notes-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (saveVideoTranslationNotesButton.disabled) return;
@@ -1362,7 +1416,19 @@ element('restore-backup-form').addEventListener('submit', async (event) => {
   }
 });
 copyTranslationPrompt.addEventListener('click', () => { void exportTranslationPrompt(); });
-button('rebuild-translation-prompt').addEventListener('click', () => { void exportTranslationPrompt(true); });
+button('rebuild-translation-prompt').addEventListener('click', () => { void exportTranslationPrompt({ forceNew: true }); });
+splitTranslationPrompt.addEventListener('click', () => {
+  if (!splitTranslationPrompt.disabled && translationOverflow) {
+    void exportTranslationPrompt({ forceNew: translationOverflow.forceNew, splitWhole: true });
+  }
+});
+increaseTranslationLimit.addEventListener('click', () => {
+  if (increaseTranslationLimit.disabled || !translationOverflow?.higherLimit) return;
+  const { forceNew, higherLimit } = translationOverflow;
+  translationCharLimit.value = String(higherLimit);
+  clearCopiedTranslationPrompt(true);
+  void exportTranslationPrompt({ forceNew });
+});
 translationJson.addEventListener('input', () => {
   clearTranslationPreview();
   showTranslationError('');

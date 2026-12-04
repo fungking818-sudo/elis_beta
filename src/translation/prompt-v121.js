@@ -174,7 +174,7 @@ Không trả lại timestamp, không giải thích, không tạo file, không th
 
 /** @type {OptionalSlot[]} */
 const OPTIONAL_SLOTS = ['PREVIOUS_CHARACTERS', 'PREVIOUS_TRANSLATIONS', 'PREVIOUS_CONTEXT', 'NEXT_CONTEXT'];
-export const MAX_V121_PROMPT_CHARS = 24000;
+export const MAX_V121_PROMPT_CHARS = 48000;
 const PROFILE_FIELDS = /** @type {const} */ (['name', 'role', 'pronouns', 'color']);
 const optionalHeadings = new Map();
 const TEMPLATE = FROZEN_TEMPLATE.replace(

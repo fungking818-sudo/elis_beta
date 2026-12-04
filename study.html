@@ -110,45 +110,59 @@
               <div class="tool-form">
                 <label for="translation-notes">Ghi chú cho tập này (tùy chọn)</label>
                 <textarea id="translation-notes" rows="2" placeholder="Ví dụ: ai đang nói, cách họ gọi nhau hoặc bối cảnh của đoạn này." disabled></textarea>
-                <label for="translation-mode">Mẫu prompt</label>
-                <select id="translation-mode">
-                  <option value="">Dịch thường</option>
-                  <option value="1.2.1">Dịch theo nhân vật · v1.2.1</option>
-                </select>
-                <div id="translation-presets" class="tool-form" hidden>
-                  <label for="translation-preset">Số câu mỗi phần</label>
-                  <select id="translation-preset">
-                    <option value="20">Chính xác · 20 câu</option>
-                    <option value="25" selected>Cân bằng · 25 câu</option>
-                    <option value="40">Nhanh · 40 câu</option>
-                    <option value="all">Toàn tập</option>
-                    <option value="custom">Tùy chỉnh</option>
-                  </select>
-                  <label id="translation-custom-label" for="translation-custom-count" hidden>Số câu tối đa</label>
-                  <input id="translation-custom-count" type="number" min="1" step="1" value="25" hidden>
-                  <label for="translation-char-limit">Giới hạn mỗi prompt của Elis</label>
-                  <select id="translation-char-limit">
-                    <option value="12000" selected>12.000 ký tự (mặc định)</option>
-                    <option value="18000">18.000 ký tự</option>
-                    <option value="24000">24.000 ký tự</option>
-                  </select>
-                  <button id="rebuild-translation-prompt" type="button" disabled>Tạo lượt mới và sao chép</button>
-                  <details>
-                    <summary>Gợi ý chọn AI</summary>
-                    <ul>
-                      <li>Claude Sonnet 5.5 Medium và Gemini Nhiệm vụ/Công việc · 25–40 câu</li>
-                      <li>ChatGPT Thinking · 20–25 câu</li>
-                      <li>ChatGPT không Thinking · 15–20 câu, ưu tiên cảnh đã có hồ sơ</li>
-                      <li>Gemini Auto/Cuộc trò chuyện · dùng cho dịch thường</li>
-                    </ul>
-                  </details>
-                </div>
+                <details id="translation-advanced" class="prompt-details">
+                  <summary>Cài đặt nâng cao</summary>
+                  <div class="tool-form">
+                    <label for="translation-mode">Mẫu prompt</label>
+                    <select id="translation-mode">
+                      <option value="1.2.1" selected>Dịch theo nhân vật · v1.2.1</option>
+                      <option value="">Legacy · Dịch thường</option>
+                    </select>
+                  </div>
+                  <div id="translation-presets" class="tool-form">
+                    <label for="translation-preset">Số câu mỗi phần</label>
+                    <select id="translation-preset">
+                      <option value="all" selected>Toàn tập</option>
+                      <option value="20">Chính xác · 20 câu</option>
+                      <option value="25">Cân bằng · 25 câu</option>
+                      <option value="40">Nhanh · 40 câu</option>
+                      <option value="custom">Tùy chỉnh</option>
+                    </select>
+                    <label id="translation-custom-label" for="translation-custom-count" hidden>Số câu tối đa</label>
+                    <input id="translation-custom-count" type="number" min="1" step="1" value="25" hidden>
+                    <label for="translation-char-limit">Giới hạn mỗi prompt của Elis</label>
+                    <select id="translation-char-limit">
+                      <option value="12000">12.000 ký tự</option>
+                      <option value="18000">18.000 ký tự</option>
+                      <option value="24000" selected>24.000 ký tự (mặc định)</option>
+                      <option value="36000">36.000 ký tự</option>
+                      <option value="48000">48.000 ký tự</option>
+                    </select>
+                    <button id="rebuild-translation-prompt" type="button" disabled>Tạo lượt mới và sao chép</button>
+                    <details>
+                      <summary>Gợi ý chọn AI</summary>
+                      <ul>
+                        <li>Claude Sonnet 5.5 Medium và Gemini Nhiệm vụ/Công việc · 25–40 câu</li>
+                        <li>ChatGPT Thinking · 20–25 câu</li>
+                        <li>ChatGPT không Thinking · 15–20 câu, ưu tiên cảnh đã có hồ sơ</li>
+                        <li>Gemini Auto/Cuộc trò chuyện · dùng cho dịch thường</li>
+                      </ul>
+                    </details>
+                  </div>
+                </details>
                 <div class="row">
                   <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt</button>
                 </div>
               </div>
               <p id="translation-prompt-status" role="status" hidden></p>
               <p id="translation-budget-status" class="secondary" role="status" hidden></p>
+              <div id="translation-overflow" class="missing-box" hidden>
+                <p id="translation-overflow-message" role="status"></p>
+                <div class="row">
+                  <button id="split-translation-prompt" type="button">Chia phần và sao chép</button>
+                  <button id="increase-translation-limit" type="button">Tăng giới hạn và thử lại</button>
+                </div>
+              </div>
               <details id="translation-prompt-box" class="prompt-details" hidden>
                 <summary>Xem prompt vừa tạo</summary>
                 <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>

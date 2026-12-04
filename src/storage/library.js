@@ -37,6 +37,16 @@ import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js'
  */
 const STORE = 'videos';
 
+export class WholePromptTooLongError extends Error {
+  /** @param {number} requiredChars @param {number} maxChars @param {boolean} canSplit */
+  constructor(requiredChars, maxChars, canSplit) {
+    super(`Prompt cần ít nhất ${requiredChars.toLocaleString('vi-VN')} ký tự để giữ đủ nội dung, vượt giới hạn ${maxChars.toLocaleString('vi-VN')} ký tự.`);
+    this.requiredChars = requiredChars;
+    this.maxChars = maxChars;
+    this.canSplit = canSplit;
+  }
+}
+
 /** @param {Cue} cue @param {number} offset */
 function isCue(cue, offset) {
   return Boolean(cue && cue.id === `cue-${offset + 1}` && cue.index === offset + 1
@@ -418,9 +428,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
   /** @param {string} videoId
    * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[],
-   *   schemaVersion?: number, promptVersion?: '1.2.1', maxCues?: number, forceNew?: boolean}} options */
+   *   schemaVersion?: number, promptVersion?: '1.2.1', maxCues?: number, forceNew?: boolean, allowSplit?: boolean}} options */
   function createTranslationExport(videoId, {
-    episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion, promptVersion, maxCues, forceNew = false,
+    episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion, promptVersion, maxCues, forceNew = false, allowSplit = true,
   }) {
     return changeSavedVideo(videoId, (video) => {
       if (schemaVersion !== undefined && schemaVersion !== 1 && schemaVersion !== 2) {
@@ -484,6 +494,17 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           if (v121) {
             parts = [];
             const budgetInput = { ...metadata, videoId, totalParts: cues.length, characterSourceChanged };
+            if (maxCues === undefined) {
+              const wholeSize = buildV121Prompt({
+                ...budgetInput, part: 1, totalParts: 1, cues, characterRegistry: protectedRegistry,
+              }).length;
+              if (wholeSize <= maxPromptChars) {
+                parts = [{ part: 1, cueIds: cues.map(({ id }) => id) }];
+                partsByIdLength.set(idLength, parts);
+                return parts;
+              }
+              if (!allowSplit) throw new WholePromptTooLongError(wholeSize, maxPromptChars, cues.length > 1);
+            }
             const withRegistry = (registry, candidate, part) => buildV121Prompt({
               ...budgetInput, part, cues: candidate, characterRegistry: registry,
             }).length;
@@ -501,8 +522,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
                 parts.push({ part: parts.length + 1, cueIds: batch.map(({ id }) => id) });
                 batch = [];
               }
-              if (!batch.length && required([cue]) > maxPromptChars) {
-                throw new Error(`Câu ${cue.id}, ghi chú và hồ sơ cần giữ vượt ${maxPromptChars.toLocaleString('vi-VN')} ký tự. Hãy tăng giới hạn hoặc rút gọn ghi chú/hồ sơ.`);
+              if (!batch.length) {
+                const minimum = required([cue]);
+                if (minimum > maxPromptChars) throw new WholePromptTooLongError(minimum, maxPromptChars, false);
               }
               batch.push(cue);
             }

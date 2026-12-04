@@ -353,6 +353,16 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Kiểm chứng.** Chrome và Edge đều đạt 169/169; build 32 tệp; các lệnh exit 0. Bốn nhóm hồi quy kiểm tra khóa, hồ sơ 5/15/30 mục, thiếu ngân sách/đổi preset, Cleaner, đổi tên/hợp nhất, backup/undo và thay nguồn. Hai smoke test bằng Chrome DevTools đọc 68 và 99 dòng transcript tiếng Anh công khai rồi chuẩn hóa thành 64 và 85 cue. Trên fixture Elis, cả hai qua tạo Part 1 và Part 2, nhập JSON mẫu, khóa xưng hô, tô tên, Quick Edit, tạo Patch, SRT/ASS và backup/restore. Chrome mở được trang nhưng video không bắt đầu phát trong phiên thử. Chất lượng bản dịch từ AI thật và phát video nhúng trong extension cài đặt còn cần nghiệm thu. [The Joy](https://www.youtube.com/watch?v=FJKEt9DgFTk) · [The Bros](https://www.youtube.com/watch?v=bUGudiyGMl4).
 
+### Đơn giản hóa sao chép prompt AI
+
+- Mặc định Bước 3 dùng Dịch theo nhân vật v1.2.1, Toàn tập và giới hạn nội bộ Elis 24.000 ký tự. Cài đặt nâng cao gập sẵn, có preset, số câu tùy chỉnh, giới hạn ký tự và Legacy.
+- Toàn tập thử dựng một phần với đủ cue nguồn. Nếu nội dung bắt buộc vượt giới hạn, Elis hiển thị dung lượng cần thiết và cho người dùng chọn chia hoặc tăng giới hạn trước khi tạo lượt xuất. Preset có số câu tối đa là lựa chọn chia chủ động. Sau khi đã chọn chia, các phần còn lại tiếp tục theo cùng lượt nếu cài đặt và phạm vi vẫn khớp.
+- Giữ nguyên quy tắc v1.2.1, JSON, Validator, hồ sơ nhân vật, Patch Mode và các lượt xuất cũ. Kiểm tra luồng một phần, quá giới hạn, chọn chia/tăng giới hạn, nhập JSON cũ, Chrome, Edge và build.
+
+**Kết quả.** Bản mặc định Toàn tập chỉ tạo lượt xuất sau khi đủ chỗ cho toàn bộ cue nguồn và thông tin bắt buộc, hoặc sau khi người dùng chọn chia. Hộp quá giới hạn có mức 36.000 và 48.000 để thử lại khi phù hợp. Với hồ sơ bổ sung, Elis vẫn dùng thông báo dung lượng hiện có. Luồng chọn phạm vi tập và cấu hình Legacy cấp thư viện giữ theo hành vi cũ. Các lượt Strict/Legacy đã lưu vẫn nhập được theo metadata của lượt.
+
+**Kiểm chứng.** Ba ca Chrome tái hiện yêu cầu chưa có trên `41122ee` và đạt sau sửa, gồm 31 cue trong một prompt, chờ xác nhận rồi tiếp tục Part 2 cùng lượt, và tăng giới hạn để thử lại nguyên tập. Ca hồi quy Final Fix vẫn kiểm tra registry lớn và giữ lượt cũ qua hộp quá giới hạn. Chrome và Edge đều 172/172, build 32 tệp, tất cả exit 0. Chạy bộ tạo prompt trên transcript đã thu ở Final Fix cho The Joy (64 cue) và The Bros (85 cue) lần lượt dùng 17.561 và 18.665 ký tự khi chưa có hồ sơ, vừa một phần ở mức mặc định.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

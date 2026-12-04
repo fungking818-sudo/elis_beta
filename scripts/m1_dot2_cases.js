@@ -113,6 +113,18 @@ function withStudy(callback, transcriptOptions) {
   });
 }
 
+function withLegacyStudy(callback, transcriptOptions) {
+  return withStudy(({ open, ...fixture }) => callback({
+    ...fixture,
+    open: (action, options) => open((page) => {
+      const mode = page.document.getElementById('translation-mode');
+      mode.value = '';
+      mode.dispatchEvent(new page.Event('change', { bubbles: true }));
+      return action(page);
+    }, options),
+  }), transcriptOptions);
+}
+
 async function accessStoredVideo(dbName, change) {
   const db = await new Promise((resolve, reject) => {
     const request = indexedDB.open(dbName, 1);
@@ -208,7 +220,7 @@ function saveInStudy(doc, cueId, vi) {
 }
 
 test('M1 Đợt 2 study: opens the current step and preserves drafts and preview when panels are toggled', () =>
-  withStudy(async ({ library, open, clipboard, transcript }) => {
+  withLegacyStudy(async ({ library, open, clipboard, transcript }) => {
     const metadata = transcript.meta;
     transcript.meta = (id) => ({ ...metadata(id), lengthSeconds: 15 });
     transcript.read = (id) => ({ id, englishConfirmed: true, rows: ENGLISH.map((text, index) => ({
@@ -412,7 +424,7 @@ test('M1 context storage: shares notes across episodes of one video and retains 
   }));
 
 test('M1 study: saved video notes appear in copied prompts and stay with their video', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     await loadTwoEpisodes(library);
     await library.upsertVideo(OTHER_VIDEO, { title: 'Bài giảng' });
     await library.saveVideoSrt(OTHER_VIDEO, parseSrt(SRT));
@@ -646,7 +658,7 @@ test('M1 Đợt 2 import: bad metadata, lines and old SRT versions leave stored 
   }));
 
 test('M1 Đợt 2 study: copies only the selected episode, merges three parts out of order and counts all pending cues after saving', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const source = makeSrt(LONG_EPISODE.map((text, index) => [2, 4, 6].includes(index) ? text + 'x'.repeat(7000) : text));
     const { episodeA, episodeB } = await loadTwoEpisodes(library, source, EXTENDED_B);
     const withExportA = await library.createTranslationExport(VIDEO, { episodeId: episodeA });
@@ -807,7 +819,7 @@ test('M1 Đợt 2 study: copies only the selected episode, merges three parts ou
   }));
 
 test('M1 Đợt 2 study: supplements only missing cues and requires a fresh confirmation for overwrites', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     await library.upsertVideo(OTHER_VIDEO);
     const revisedVi = 'Lời dịch mới của câu thứ tư.';
@@ -967,7 +979,7 @@ test('M1 Đợt 2 study: narrows the visible range without deleting translations
   }));
 
 test('M1 Đợt 2 study: migrates each translation, marks changed English and saves only its supplemental translation', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library, makeSrt(LONG_EPISODE), EXTENDED_B);
     const exported = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
     const record = exported.translationExports.at(-1);
@@ -1132,7 +1144,7 @@ test('M1 Đợt 2 storage: corrupt export, episode notes and translation entries
   }));
 
 test('M1 Đợt 2 study: repeatedly copying the same export is a no-op and reselecting it brings it back to the end', () =>
-  withStudy(async ({ library, dbName, open, clipboard }) => {
+  withLegacyStudy(async ({ library, dbName, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     await open(async (page) => {
       const { document: doc } = page;
@@ -1272,7 +1284,7 @@ test('M1 revision storage: accepts only the chosen cues and rejects changes afte
   }));
 
 test('M1 revision study: copies a targeted prompt, previews and saves revisions, and clears selection on switching episodes', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
     await library.saveEpisodeTranslations(VIDEO, {
@@ -1325,7 +1337,7 @@ test('M1 revision study: copies a targeted prompt, previews and saves revisions,
   }));
 
 test('M1 revision study: reads current translations before validation and refreshes a stale prompt after either check or save', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
     const replace = (vi) => library.saveEpisodeTranslations(VIDEO, {
@@ -1372,7 +1384,7 @@ test('M1 revision study: reads current translations before validation and refres
   }));
 
 test('M1 revision study: copies current lines on first export and recopy without a prior validation', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
     const replace = (vi) => library.saveEpisodeTranslations(VIDEO, {
@@ -1433,7 +1445,7 @@ test('M1 revision study: recognizes an export from another tab and still rejects
   }));
 
 test('M1 revision study: changes selection and continues a multipart revision after saving its first part', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
     const original = base.parts[0].cueIds.map((id) => line(id, `${id} nguyên bản ${'a'.repeat(4000)}`));
@@ -1710,6 +1722,91 @@ test('M1 job 1 fix: an independent JSON fence survives unbalanced prose and ambi
     equal(inspect(`{"wrapper":\n${fence(raw)}`).ok, false);
   }));
 
+test('Elis simple prompt: copies a complete episode with more than 25 short cues from the default settings', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const source = ENGLISH.slice(0, 2).concat(Array.from({ length: 31 }, (_, i) => `Line ${i + 1} in this episode.`));
+    const { episodeB } = await loadTwoEpisodes(library, makeSrt(source), { ...B, endCueId: 'cue-33' });
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = (id) => doc.getElementById(id);
+      const copy = byId('copy-translation-prompt');
+      await waitFor(doc, () => !copy.disabled);
+      const advanced = byId('translation-advanced');
+      expect(advanced && !advanced.open, 'Advanced settings must be closed initially');
+      const controls = ['translation-mode', 'translation-preset', 'translation-char-limit'].map(byId);
+      expect(controls.every((control) => advanced.contains(control)), 'Prompt options belong in Advanced settings');
+      equal(controls.map(({ value }) => value), ['1.2.1', 'all', '24000']);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 1);
+      const record = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      equal([record.schemaVersion, record.promptVersion, record.episodeId, record.maxChars, record.parts.length],
+        [2, '1.2.1', episodeB, 24000, 1]);
+      equal(record.parts[0].cueIds, Array.from({ length: 31 }, (_, i) => `cue-${i + 3}`));
+      for (const cue of source.slice(2)) expect(clipboard.writes[0].includes(cue), `Source cue was lost: ${cue}`);
+      expect(clipboard.writes[0].length <= 24000, 'Whole prompt exceeded its character limit');
+    });
+  }));
+
+test('Elis simple prompt: waits for permission to split and continues the approved export', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const source = ENGLISH.map((text, i) => i < 2 ? text : `${text} ${'x'.repeat(6200)}`);
+    const { episodeB } = await loadTwoEpisodes(library, makeSrt(source));
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = (id) => doc.getElementById(id);
+      const copy = byId('copy-translation-prompt');
+      await waitFor(doc, () => !copy.disabled);
+      copy.click();
+      await waitFor(doc, () => byId('translation-overflow') && !byId('translation-overflow').hidden);
+      equal(clipboard.writes.length, 0);
+      equal((await library.getVideo(VIDEO)).translationExports ?? [], []);
+      byId('split-translation-prompt').click();
+      await waitFor(doc, () => clipboard.writes.length === 1);
+      const record = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      expect(record.parts.length > 1, 'The user-approved split must produce multiple parts');
+      equal(record.parts.flatMap(({ cueIds }) => cueIds), ['cue-3', 'cue-4', 'cue-5']);
+      expect(byId('translation-overflow').hidden, 'Prompt succeeded but the overflow actions are still visible');
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 2);
+      equal(clipboard.writes[1], clipboard.writes[0]);
+      const first = record.parts[0].cueIds;
+      const preview = validateInStudy(page, JSON.stringify({ ...payload(record, 1, first.map((id) => line(id))),
+        characters: {} }));
+      await waitFor(doc, () => !preview.hidden);
+      await saveInStudy(doc, first[0], line(first[0]).vi);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 3);
+      const latest = (await library.getVideo(VIDEO)).translationExports;
+      equal(latest.map(({ exportId }) => exportId), [record.exportId]);
+      expect(clipboard.writes[2].includes(record.exportId) && clipboard.writes[2].includes('Phần 2/'),
+        'Following part must use the approved export');
+    });
+  }));
+
+test('Elis simple prompt: increasing the limit retries the whole episode without splitting', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const source = ENGLISH.map((text, i) => i < 2 ? text : `${text} ${'y'.repeat(6200)}`);
+    await loadTwoEpisodes(library, makeSrt(source));
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = (id) => doc.getElementById(id);
+      const copy = byId('copy-translation-prompt');
+      await waitFor(doc, () => !copy.disabled);
+      copy.click();
+      await waitFor(doc, () => byId('translation-overflow') && !byId('translation-overflow').hidden);
+      equal(clipboard.writes.length, 0);
+      byId('increase-translation-limit').click();
+      await waitFor(doc, () => clipboard.writes.length === 1);
+      const records = (await library.getVideo(VIDEO)).translationExports;
+      equal(records.length, 1);
+      const [record] = records;
+      expect(record.maxChars > 24000, 'The retry did not raise the character limit');
+      equal([Number(byId('translation-char-limit').value), byId('translation-preset').value], [record.maxChars, 'all']);
+      equal(record.parts.map(({ cueIds }) => cueIds), [['cue-3', 'cue-4', 'cue-5']]);
+      for (const cue of source.slice(2)) expect(clipboard.writes[0].includes(cue), 'The retry truncated a source cue');
+    });
+  }));
+
 test('Elis job 2 study: creates Strict parts from the v1.2.1 preset and preserves the Legacy option', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);
@@ -1725,6 +1822,7 @@ test('Elis job 2 study: creates Strict parts from the v1.2.1 preset and preserve
       };
       choose('translation-mode', '1.2.1');
       choose('translation-preset', 'custom');
+      choose('translation-char-limit', '12000');
       byId('translation-custom-count').value = '2';
       copy.click();
       await waitFor(doc, () => clipboard.writes.length === 1);
@@ -2026,7 +2124,11 @@ test('Elis release study: rebuilds a budget-limited export after registry growth
       };
       choose('translation-mode', '1.2.1');
       choose('translation-preset', 'all');
+      choose('translation-char-limit', '12000');
       byId('copy-translation-prompt').click();
+      await waitFor(doc, () => !byId('translation-overflow').hidden);
+      equal(clipboard.writes.length, 0);
+      byId('split-translation-prompt').click();
       await waitFor(doc, () => clipboard.writes.length === 1);
       expect(/chia.*phần/i.test(byId('translation-budget-status').textContent), 'Whole-episode split must explain its reason');
       const initial = (await library.getVideo(VIDEO)).translationExports.at(-1);
@@ -2043,9 +2145,10 @@ test('Elis release study: rebuilds a budget-limited export after registry growth
         };
       });
       byId('copy-translation-prompt').click();
-      await waitFor(doc, () => !byId('translation-error').hidden);
+      await waitFor(doc, () => !byId('translation-overflow').hidden);
       equal(clipboard.writes.length, 1);
-      expect(byId('translation-error').textContent.includes('hồ sơ'), 'Oversized protected data must require reconfiguration');
+      expect(byId('translation-overflow-message').textContent.includes('vượt giới hạn')
+        && !byId('increase-translation-limit').disabled, 'Oversized protected data must offer reconfiguration');
       choose('translation-char-limit', '24000');
       byId('rebuild-translation-prompt').click();
       await waitFor(doc, () => clipboard.writes.length === 2);
@@ -2136,7 +2239,7 @@ test('Elis release history: keeps original speaker labels through rename, merge,
   }));
 
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);
     const { episodeB } = await loadTwoEpisodes(library, makeSrt(
       ENGLISH.map((text, index) => index >= 2 ? `${text}\n${longWord}` : text),
@@ -2280,7 +2383,7 @@ test('M1 Đợt 2 study: bounds cue list and translation preview with fixed save
 });
 
 test('M1 Đợt 2 study: restores the missing prompt after leaving a partial preview', () =>
-  withStudy(async ({ library, open, clipboard }) => {
+  withLegacyStudy(async ({ library, open, clipboard }) => {
     const { episodeA, episodeB } = await loadTwoEpisodes(library);
     const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
     const v1Export = seeded.translationExports.at(-1);
