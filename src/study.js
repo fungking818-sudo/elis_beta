@@ -54,6 +54,9 @@ const stepEpisode = details('step-episode');
 const stepTranslate = details('step-translate');
 const original = /** @type {HTMLAnchorElement} */ (element('open-original'));
 const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'));
+const fullscreenButton = button('toggle-fullscreen');
+const studyWorkspace = element('study-workspace');
+const fullscreenStatus = element('fullscreen-status');
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
@@ -175,6 +178,7 @@ function record(event) {
 
 function renderTransport() {
   captionsButton.disabled = !player.ready;
+  syncFullscreenButton();
   const canReplay = player.ready && !reportedAnotherVideo;
   if (canReplayCue !== canReplay) {
     canReplayCue = canReplay;
@@ -184,6 +188,25 @@ function renderTransport() {
   write('duration', displayTime(toMilliseconds(player.duration)));
   write('transport-state', stateLabels.get(player.playerState ?? NaN) ?? '—');
 }
+
+function syncFullscreenButton() {
+  const active = document.fullscreenElement === studyWorkspace;
+  fullscreenButton.disabled = !active && (!document.fullscreenEnabled || !player.ready);
+  const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình Elis';
+  if (fullscreenButton.textContent !== label) fullscreenButton.textContent = label;
+}
+
+document.addEventListener('fullscreenchange', syncFullscreenButton);
+fullscreenButton.addEventListener('click', async () => {
+  fullscreenStatus.hidden = true;
+  try {
+    if (document.fullscreenElement === studyWorkspace) await document.exitFullscreen();
+    else await studyWorkspace.requestFullscreen();
+  } catch {
+    fullscreenStatus.textContent = 'Trình duyệt chưa cho mở hoặc thoát toàn màn hình. Bạn vẫn có thể tiếp tục học.';
+    fullscreenStatus.hidden = false;
+  }
+});
 
 /** @param {string} id @param {string} message */
 function showInlineError(id, message) {

@@ -403,6 +403,13 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Kiểm chứng.** `scripts/build.py` đóng gói 34 tệp. Chrome và Edge đạt 181/181 ca. Bốn ca mới phủ mốc và khoảng trống, tạm dừng, quảng cáo, sai video, lỗi phạm vi lưu, hai tab, đổi tập và khôi phục nháp. Trên `dist` thật trong hồ sơ riêng của cả hai trình duyệt, chọn Tập B của *The Web*, sao chép prompt, nhập lại nguyên văn ba bản dịch Claude đã cung cấp trước đó với thông tin lượt xuất mới, kiểm tra và lưu. Player YouTube thật hiện đúng Engsub và Vietsub ở `00:20.000`. Mở lại đúng Tập B, cue-4 và nháp. Nút Tắt CC vẫn dùng được. Không gửi một yêu cầu mới sang Claude. Phụ đề Elis nằm trong khung trang học, toàn màn hình riêng của iframe YouTube nằm ngoài phép thử. [Video thử](https://www.youtube.com/watch?v=VsMwXrE0KbA).
 
+### Vá toàn màn hình Đợt 3
+
+- Nút **Toàn màn hình Elis** mở cả vùng học. Xem hiểu giữ Vietsub. Tự dịch giữ Engsub, danh sách câu và ô nháp. Chuẩn bị mở video và điều khiển. Bố cục hẹp xếp sidebar dưới video. Lối thoát trên trang và Escape cập nhật đúng trạng thái. Cùng iframe, vị trí phát và dữ liệu khi vào hoặc thoát.
+- Ẩn nút toàn màn hình riêng của iframe YouTube trên Trang học. Nghiệm thu bằng player thật trên Chrome/Edge và ca trình duyệt giả lập, gồm từ chối fullscreen, khung hẹp và tiếp tục nhập nháp sau khi thoát.
+
+**Kết quả.** `study.html` và `study.css` dùng cả vùng học làm phần tử fullscreen. `src/study.js` đồng bộ nút khi mở, thoát và khi trình duyệt từ chối. `src/video/player.js` đặt `fs=0` và bỏ quyền fullscreen riêng của iframe. Build 34 tệp. Chrome và Edge đều đạt 182/182. Bản `dist` thử với player YouTube thật trong hồ sơ riêng: phụ đề Anh và Việt hiện ở `00:20.000` trong fullscreen, sidebar Tự dịch ở bên phải tại `1366×768`, xuống dưới tại `360×768`, không tràn ngang. Thoát giữ đúng iframe và nháp. Ca giả lập phủ thoát qua sự kiện trình duyệt và yêu cầu bị từ chối. Chờ review độc lập.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

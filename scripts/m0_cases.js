@@ -1416,7 +1416,8 @@ function withPlayer(callback) {
 test('Bridge: embeds locally controlled frames and sends ordered, origin-scoped commands', () => {
   return withPlayer(({ player, frame, outbound, receive, load }) => {
     player.open(VIDEO_ID, { privacyEnhanced: true });
-    equal(frame.src, `${PRIVACY_ORIGIN}/embed/${VIDEO_ID}?enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0`);
+    equal(frame.src, `${PRIVACY_ORIGIN}/embed/${VIDEO_ID}?enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0&fs=0`);
+    equal(Boolean(frame.allowFullscreen), false);
     equal(frame.referrerPolicy, 'strict-origin-when-cross-origin');
     equal(frame.allow, 'autoplay; encrypted-media; picture-in-picture');
     load();

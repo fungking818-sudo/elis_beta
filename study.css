@@ -109,6 +109,33 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   .workspace[data-learning-mode="translate"] { grid-template: "video tools" auto / minmax(0, 1.5fr) minmax(0, 1.05fr); }
   #learning-sidebar { grid-area: tools; }
 }
+
+.workspace:fullscreen {
+  grid-template: "video" minmax(0, 1fr) / minmax(0, 1fr);
+  max-width: none;
+  align-items: stretch;
+  padding: clamp(8px, 2vw, 24px);
+  overflow: auto;
+  background: var(--background-primary);
+}
+.workspace:fullscreen > :not(.video-card, #learning-sidebar) { display: none; }
+.workspace:fullscreen .video-card {
+  grid-area: video;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-height: 0;
+}
+.workspace:fullscreen .player { flex: 1; min-height: 0; aspect-ratio: auto; }
+.workspace:fullscreen #learning-sidebar { grid-area: sidebar; min-height: 0; overflow: auto; align-content: start; }
+.workspace:fullscreen[data-learning-mode="translate"] {
+  grid-template: "video" minmax(280px, 1fr) "sidebar" minmax(195px, 42dvh) / minmax(0, 1fr);
+}
+@media (min-width: 960px) {
+  .workspace:fullscreen[data-learning-mode="translate"] {
+    grid-template: "video sidebar" minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 32%);
+  }
+}
 .telemetry { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-secondary); font-size: .92rem; }
 #player-status { margin-top: 10px; font-weight: 600; }
 .captions { margin-top: 8px; }

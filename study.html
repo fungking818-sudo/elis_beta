@@ -27,7 +27,7 @@
       </form>
       <p id="library-error" class="error" role="alert" hidden></p>
     </section>
-    <div class="workspace">
+    <div id="study-workspace" class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
         <div id="learning-modes" class="learning-modes" hidden>
           <div class="row" role="group" aria-label="Chế độ trang học">
@@ -46,8 +46,10 @@
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
         <div class="row captions">
           <button id="hide-captions" type="button" disabled>Tắt CC</button>
+          <button id="toggle-fullscreen" type="button" disabled>Toàn màn hình Elis</button>
           <p id="captions-status" role="status"></p>
         </div>
+        <p id="fullscreen-status" class="warning" role="status" hidden></p>
         <div id="player-error-box" class="error-box" role="alert" hidden>
           <p id="player-error" class="error"></p>
           <div class="row">

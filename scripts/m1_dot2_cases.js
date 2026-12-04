@@ -125,6 +125,50 @@ function withStudy(callback, transcriptOptions) {
   });
 }
 
+test('M01 Đợt 3 fullscreen: requests the workspace and preserves the embedded player and editor', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await loadTwoEpisodes(library);
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      const button = byId('toggle-fullscreen');
+      expect(button, 'Missing the Elis fullscreen control');
+      const workspace = byId('study-workspace');
+      let active = null;
+      let panel = null;
+      Object.defineProperties(doc, {
+        fullscreenElement: { get: () => active },
+        fullscreenEnabled: { value: true },
+      });
+      function fullscreen(element) {
+        active = element;
+        doc.dispatchEvent(new page.Event('fullscreenchange'));
+      }
+      workspace.requestFullscreen = async () => { panel = workspace; fullscreen(workspace); };
+      doc.exitFullscreen = async () => fullscreen(null);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-translate').click();
+      const frame = byId('player-embed').firstElementChild;
+      byId('learning-draft').value = 'Đang nhập';
+      button.click();
+      equal(panel?.id, 'study-workspace');
+      expect(panel.contains(byId('learning-caption')) && panel.contains(byId('learning-sidebar')), 'The workspace must own caption and sidebar');
+      equal(button.textContent, 'Thoát toàn màn hình');
+      button.click();
+      equal(active, null);
+      button.click();
+      fullscreen(null);
+      equal(button.textContent, 'Toàn màn hình Elis');
+      expect(byId('player-embed').firstElementChild === frame, 'Exiting fullscreen reloaded the player');
+      equal([byId('learning-sidebar').hidden, byId('learning-draft').value], [false, 'Đang nhập']);
+      workspace.requestFullscreen = async () => { throw new Error('denied'); };
+      button.click();
+      await waitFor(doc, () => !byId('fullscreen-status').hidden);
+      equal(button.textContent, 'Toàn màn hình Elis');
+    });
+  }));
+
 test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pause in the selected episode', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
     const { episodeB } = await loadTwoEpisodes(library);
