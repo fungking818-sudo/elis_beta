@@ -29,14 +29,23 @@
     </section>
     <div id="study-workspace" class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
-        <div id="learning-modes" class="learning-modes" hidden>
-          <div class="row" role="group" aria-label="Chế độ trang học">
-            <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị</button>
-            <button id="mode-understand" type="button" aria-pressed="false">Xem hiểu</button>
-            <button id="mode-translate" type="button" aria-pressed="false">Tự dịch</button>
+        <div id="video-controls">
+          <div id="learning-modes" class="learning-modes" hidden>
+            <div class="row" role="group" aria-label="Chế độ trang học">
+              <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị</button>
+              <button id="mode-understand" type="button" aria-pressed="false">Xem hiểu</button>
+              <button id="mode-translate" type="button" aria-pressed="false">Tự dịch</button>
+            </div>
+            <label>Tập đang học <select id="learning-episode"></select></label>
           </div>
-          <label>Tập đang học <select id="learning-episode"></select></label>
+          <div class="row captions">
+            <button id="hide-captions" type="button" disabled>Tắt CC</button>
+            <button id="toggle-fullscreen" type="button" disabled>Toàn màn hình Elis</button>
+            <button id="toggle-fullscreen-sidebar" type="button" aria-controls="learning-sidebar" aria-expanded="true" hidden>Thu gọn bài tự dịch</button>
+            <p id="captions-status" role="status"></p>
+          </div>
         </div>
+        <button id="reveal-fullscreen-controls" type="button" aria-controls="video-controls" hidden>Điều khiển</button>
         <div id="player" class="player">
           <p id="empty-guide">Mở popup Elis để nạp video</p>
           <div id="player-embed" hidden></div>
@@ -44,11 +53,6 @@
         </div>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
-        <div class="row captions">
-          <button id="hide-captions" type="button" disabled>Tắt CC</button>
-          <button id="toggle-fullscreen" type="button" disabled>Toàn màn hình Elis</button>
-          <p id="captions-status" role="status"></p>
-        </div>
         <p id="fullscreen-status" class="warning" role="status" hidden></p>
         <div id="player-error-box" class="error-box" role="alert" hidden>
           <p id="player-error" class="error"></p>

@@ -410,6 +410,15 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Kết quả.** `study.html` và `study.css` dùng cả vùng học làm phần tử fullscreen. `src/study.js` đồng bộ nút khi mở, thoát và khi trình duyệt từ chối. `src/video/player.js` đặt `fs=0` và bỏ quyền fullscreen riêng của iframe. Build 34 tệp. Chrome và Edge đều đạt 182/182. Bản `dist` thử với player YouTube thật trong hồ sơ riêng: phụ đề Anh và Việt hiện ở `00:20.000` trong fullscreen, sidebar Tự dịch ở bên phải tại `1366×768`, xuống dưới tại `360×768`, không tràn ngang. Thoát giữ đúng iframe và nháp. Ca giả lập phủ thoát qua sự kiện trình duyệt và yêu cầu bị từ chối. Chờ review độc lập.
 
+### Phương án đã chốt · Toàn màn hình ưu tiên video
+
+- Nền `79cb4d9`. Tiếp tục dùng nút **Toàn màn hình Elis** và `#study-workspace`. Trong **Xem hiểu**, khung video chiếm toàn bộ vùng hiển thị, giữ tỷ lệ gốc và Vietsub phủ ở mép dưới. Các nút của Elis nổi trên khung, tự ẩn khi không thao tác và hiện lại khi rê tới vùng điều khiển, điều hướng bằng bàn phím hoặc chạm vùng nút. Giữ lối thoát bằng nút và Escape.
+- Trong **Tự dịch**, mở sidebar mặc định và cho **Thu gọn** hoặc **Mở bài tự dịch**. Khi mở, sidebar nằm bên phải ở desktop và dưới video ở khung hẹp. Khi thu gọn, video chiếm toàn màn hình và vẫn hiện Engsub. Giữ câu đang chọn, nội dung đang gõ và kết quả lưu nháp qua thao tác mở, gập và thoát. Trạng thái gập chỉ dùng trong phiên fullscreen. Không cần nạp lại iframe hoặc thêm trường lưu trữ.
+- Triển khai bằng markup, CSS và điều khiển fullscreen hiện có trong `study.html`, `study.css` và `src/study.js`. Giữ bộ đồng bộ phụ đề, IndexedDB, luồng Chuẩn bị và các hành vi ngoài fullscreen. Dùng lại ca hồi quy fullscreen và mở rộng kiểm tra bố cục, gập mở, thao tác bàn phím và hiển thị nút.
+- Nghiệm thu Chrome và Edge với video thật ở `1366×768` và `360×768`. Xem hiểu lấp đầy vùng hiển thị và Vietsub vẫn bám thời gian khi tua. Tự dịch giữ Engsub, sidebar khi gập không lấy chỗ và khi mở lại khôi phục đúng câu đang làm, nháp và khả năng nhập. Nút hiện lại khi thao tác, Escape thoát đúng, player không nạp lại, khung hẹp không tràn ngang. Chạy build và hồi quy trước khi bàn giao.
+
+**Kết quả.** Build 34 tệp, Chrome và Edge đều 182/182. Thử bản `dist` với player YouTube thật trong hồ sơ riêng. Xem hiểu và Tự dịch khi gập sidebar đều lấp đầy khung; phụ đề hiện ở mốc `00:20.000`. Sidebar mở lại giữ câu và nháp ở cả `1366×768` và `360×768`. Thanh nút tự ẩn, rê góc trên bên phải khung video hiện lại. Escape từ ô nhập thoát toàn màn hình và giữ nháp vừa lưu. Đã thử lại Chrome khi lần đầu iframe YouTube trễ tín hiệu sẵn sàng. Chưa thử trên thiết bị cảm ứng thật. Chờ review độc lập.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

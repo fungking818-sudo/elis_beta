@@ -57,6 +57,9 @@ const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'
 const fullscreenButton = button('toggle-fullscreen');
 const studyWorkspace = element('study-workspace');
 const fullscreenStatus = element('fullscreen-status');
+const fullscreenSidebarToggle = button('toggle-fullscreen-sidebar');
+const fullscreenReveal = button('reveal-fullscreen-controls');
+const videoControls = element('video-controls');
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
@@ -111,6 +114,7 @@ let openedAt = 0;
 let reportedVideoId = '';
 let reportedAnotherVideo = false;
 let embeddedVideoTitle = '';
+let fullscreenControlsTimer = 0;
 /** @typedef {import('./storage/library.js').Video} Video */
 /** @typedef {import('./storage/library.js').Episode} Episode */
 /** @typedef {import('./subtitles/srt.js').Cue} Cue */
@@ -196,7 +200,51 @@ function syncFullscreenButton() {
   if (fullscreenButton.textContent !== label) fullscreenButton.textContent = label;
 }
 
-document.addEventListener('fullscreenchange', syncFullscreenButton);
+function showFullscreenControls() {
+  if (document.fullscreenElement !== studyWorkspace) return;
+  studyWorkspace.setAttribute('data-fullscreen-controls', '');
+  window.clearTimeout(fullscreenControlsTimer);
+  fullscreenControlsTimer = window.setTimeout(() => studyWorkspace.removeAttribute('data-fullscreen-controls'), 2500);
+}
+
+/** @param {boolean} collapsed */
+function setFullscreenSidebarCollapsed(collapsed) {
+  studyWorkspace.toggleAttribute('data-sidebar-collapsed', collapsed);
+  fullscreenSidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+  fullscreenSidebarToggle.textContent = collapsed ? 'Mở bài tự dịch' : 'Thu gọn bài tự dịch';
+}
+
+document.addEventListener('fullscreenchange', () => {
+  syncFullscreenButton();
+  const active = document.fullscreenElement === studyWorkspace;
+  fullscreenSidebarToggle.hidden = !active;
+  fullscreenReveal.hidden = !active;
+  setFullscreenSidebarCollapsed(false);
+  if (active) showFullscreenControls();
+  else {
+    window.clearTimeout(fullscreenControlsTimer);
+    studyWorkspace.removeAttribute('data-fullscreen-controls');
+  }
+});
+videoControls.addEventListener('pointermove', showFullscreenControls);
+videoControls.addEventListener('focusin', showFullscreenControls);
+fullscreenReveal.addEventListener('pointerenter', showFullscreenControls);
+fullscreenReveal.addEventListener('pointermove', showFullscreenControls);
+fullscreenReveal.addEventListener('click', () => {
+  showFullscreenControls();
+  fullscreenButton.focus({ preventScroll: true });
+});
+fullscreenSidebarToggle.addEventListener('click', () => {
+  setFullscreenSidebarCollapsed(!studyWorkspace.hasAttribute('data-sidebar-collapsed'));
+  showFullscreenControls();
+});
+studyWorkspace.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing
+    && document.fullscreenElement === studyWorkspace) {
+    event.preventDefault();
+    fullscreenButton.click();
+  }
+});
 fullscreenButton.addEventListener('click', async () => {
   fullscreenStatus.hidden = true;
   try {
