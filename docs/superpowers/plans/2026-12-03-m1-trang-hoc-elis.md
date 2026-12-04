@@ -293,6 +293,12 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Mẫu Gemini người dùng gửi.** Hàm đọc JSON của Elis đọc được `exp-01`, `ep-1`, phần 1, gồm 73 ID liên tiếp từ `cue-1` đến `cue-73`, không có ID trùng hay bản Việt trống. Chưa có bản ghi xuất tương ứng để đối chiếu phạm vi trong IndexedDB và chưa chấm bản dịch theo từng câu nguồn.
 
+**Phạm vi review tiếp theo.** Kiểm thử lần sao chép đầu và sao chép lại ngay sau khi tab khác lưu, trước khi bấm Kiểm tra. Nếu mã lượt xuất chưa có trong dữ liệu của tab, đọc lại thư viện một lần để kiểm tra JSON tạo ở tab khác cùng video và tập. Mã lạ vẫn phải báo lỗi.
+
+**Kết quả review tiếp theo.** Trên `d1098d6`, ca sao chép đầu và sao chép lại đều lấy đúng bản Việt vừa lưu ở tab khác. Lần đầu đọc dữ liệu trong giao dịch tạo lượt xuất. Lần sao chép lại kiểm tra phần đang chờ và dùng lượt xuất mới khi câu đã đổi. Trong lúc lưu, `syncTranslationControls` khóa cả nút **Sao chép** và **Kiểm tra**. Ca dán JSON của lượt xuất do tab khác tạo thất bại trên mã cũ. Bản vá trong `src/study.js` và `src/translation/import.js` đọc lại thư viện một lần khi chưa tìm thấy mã. Nếu mã vẫn lạ hoặc sai phạm vi, bước kiểm tra tiếp tục báo lỗi.
+
+**Kiểm chứng.** Build 22 tệp, Chrome qua Chrome DevTools MCP và Edge đều đạt 151/151. Hai ca mới trong `scripts/m1_dot2_cases.js` khóa hành vi sao chép và dán JSON giữa các tab, gồm cả trường hợp mã lạ. Gói diff chờ Claude xem lại.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

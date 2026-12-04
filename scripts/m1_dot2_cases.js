@@ -1371,6 +1371,67 @@ test('M1 revision study: reads current translations before validation and refres
     });
   }));
 
+test('M1 revision study: copies current lines on first export and recopy without a prior validation', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
+    const replace = (vi) => library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: JSON.stringify(payload(base, 1, [line('cue-3', vi)])), allowOverwrite: true,
+    });
+    await replace('Bản lúc mở trang');
+    await open(async ({ document: doc }) => {
+      const copy = doc.getElementById('copy-translation-prompt');
+      const choice = () => doc.querySelector('#cue-list [data-cue-id="cue-3"] input[type="checkbox"]');
+      await waitFor(doc, () => choice() && !copy.disabled);
+      const copyRevision = async (expectedVi) => {
+        const index = clipboard.writes.length;
+        copy.click();
+        await waitFor(doc, () => clipboard.writes.length > index);
+        const prompt = clipboard.writes[index];
+        const record = (await library.getVideo(VIDEO)).translationExports.at(-1);
+        equal(record.revisionLines['cue-3'].vi, expectedVi);
+        expect(prompt.includes(`Việt đang lưu: "${expectedVi}"`), 'Prompt uses an old Vietnamese snapshot');
+        return record.exportId;
+      };
+      await replace('Bản mới trước lần sao chép đầu');
+      choice().click();
+      const firstId = await copyRevision('Bản mới trước lần sao chép đầu');
+      await replace('Bản mới trước lần sao chép lại');
+      const nextId = await copyRevision('Bản mới trước lần sao chép lại');
+      expect(firstId !== nextId, 'Recopying a stale request must use a new export ID');
+    });
+  }));
+
+test('M1 revision study: recognizes an export from another tab and still rejects an unknown ID', () =>
+  withStudy(async ({ library, open }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
+    await library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: JSON.stringify(payload(base, 1, [line('cue-3', 'Bản đã lưu')])),
+    });
+    await open(async (page) => {
+      const { document: doc } = page;
+      const validate = doc.getElementById('validate-translation');
+      const error = doc.getElementById('translation-error');
+      await waitFor(doc, () => !validate.disabled);
+      const video = await library.createTranslationExport(VIDEO, {
+        episodeId: episodeB, revisionCueIds: ['cue-3'],
+      });
+      const record = video.translationExports.at(-1);
+      const changed = 'Bản hiệu đính từ tab kia';
+      const raw = (exportId) => JSON.stringify({ ...payload(record, 1, [line('cue-3', changed)]), exportId });
+      const preview = validateInStudy(page, raw(record.exportId));
+      await waitFor(doc, () => !validate.disabled);
+      equal([preview.hidden, error.hidden], [false, true]);
+      doc.getElementById('confirm-overwrite').click();
+      await saveInStudy(doc, 'cue-3', changed);
+      validateInStudy(page, raw('exp-missing'));
+      await waitFor(doc, () => !validate.disabled);
+      equal([preview.hidden, error.hidden], [true, false]);
+      expect(error.textContent.includes('exp-missing'), error.textContent);
+    });
+  }));
+
 test('M1 revision study: changes selection and continues a multipart revision after saving its first part', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const { episodeB } = await loadTwoEpisodes(library);

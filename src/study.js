@@ -1024,7 +1024,7 @@ element('translation-import-form').addEventListener('submit', async (event) => {
   clearTranslationStatus(translationSaveStatus);
   const rawText = translationJson.value;
   let result = inspectTranslationImport({ rawText, video: savedVideo, episodeId: episode.id });
-  if (result.ok && result.exportRecord.revisionLines) {
+  if (result.ok ? result.exportRecord.revisionLines : result.missingExport) {
     const context = translationContext;
     const latest = await updateStudyVideo('translation-error', (id) => getVideo(id));
     if (!latest || context !== translationContext || rawText !== translationJson.value) return;

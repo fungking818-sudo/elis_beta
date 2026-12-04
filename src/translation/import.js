@@ -13,7 +13,7 @@ import { buildSampleTranslationJson } from './prompt.js';
  *   previewLines: TranslationPreviewLine[], added: TranslationPreviewLine[], unchanged: TranslationPreviewLine[],
  *   conflicts: TranslationConflict[], missingCues: Cue[], hasChanges: boolean, requiresOverwrite: boolean,
  *   sampleJson: string}} SuccessfulImport
- * @typedef {SuccessfulImport | {ok: false, message: string, sampleJson: string}} TranslationInspection
+ * @typedef {SuccessfulImport | {ok: false, message: string, sampleJson: string, missingExport?: true}} TranslationInspection
  */
 
 export const MAX_TRANSLATION_JSON_BYTES = 2 * 1024 * 1024;
@@ -116,7 +116,12 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   if (!isPlainObject(payload)) return invalid('JSON bản dịch phải là một đối tượng có exportId, episodeId, part và lines.');
   if (typeof payload.exportId !== 'string') return invalid('exportId phải là mã dạng chuỗi từ prompt dịch.');
   const exportRecord = exports.find(({ exportId }) => exportId === payload.exportId);
-  if (!exportRecord) return invalid(`Không tìm thấy exportId “${payload.exportId}” trong video này. Hãy kiểm tra mã trong prompt dịch.`);
+  if (!exportRecord) {
+    return {
+      ...invalid(`Không tìm thấy exportId “${payload.exportId}” trong video này. Hãy kiểm tra mã trong prompt dịch.`),
+      missingExport: true,
+    };
+  }
   if (exportRecord.episodeId !== episode.id) return invalid('exportId thuộc một tập khác. Hãy chọn đúng tập trước khi nhập bản dịch.');
   if (exportRecord.srtVersion !== srt.version) {
     if (!latest) sampleJson = '';
