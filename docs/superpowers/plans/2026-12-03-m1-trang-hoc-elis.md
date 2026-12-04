@@ -363,6 +363,18 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Kiểm chứng.** Ba ca Chrome tái hiện yêu cầu chưa có trên `41122ee` và đạt sau sửa, gồm 31 cue trong một prompt, chờ xác nhận rồi tiếp tục Part 2 cùng lượt, và tăng giới hạn để thử lại nguyên tập. Ca hồi quy Final Fix vẫn kiểm tra registry lớn và giữ lượt cũ qua hộp quá giới hạn. Chrome và Edge đều 172/172, build 32 tệp, tất cả exit 0. Chạy bộ tạo prompt trên transcript đã thu ở Final Fix cho The Joy (64 cue) và The Bros (85 cue) lần lượt dùng 17.561 và 18.665 ký tự khi chưa có hồ sơ, vừa một phần ở mức mặc định.
 
+### Khảo sát nguồn phụ đề và tiêu đề · The Downer
+
+- Nền `29daf70`. Chrome DevTools xác nhận tiêu đề đầy đủ từ player, kênh Cartoon Network UK, 711 giây, đúng một track `English` (`.en`), không có ASR được liệt kê. Bản chép lời qua `src/subtitles/youtube.js` cho 98 cue khớp SHA-256 với các cue đã lưu trong IndexedDB Edge. Cả 5 lỗi mẫu đã có ở nguồn (cue 45, 48, 54, 62, 76). Timedtext gốc và JSON3 đều trả HTTP 200 với nội dung rỗng ở lần thử.
+- IndexedDB của `ml1V0P3VOyM` có `title` bằng ID từ bản ghi có phụ đề sớm nhất còn đọc được tới lúc tạo `exp-05` (v1.2.1). `src/study.js` bỏ qua tự nạp khi có phụ đề, còn `src/translation/prompt-v121.js` bỏ dòng tên nếu tiêu đề bằng ID. Chưa có bằng chứng về lý do lần lưu phụ đề ban đầu thiếu tên. Phạm vi sửa đề xuất là bổ sung tiêu đề riêng cho bản ghi dùng ID; giữ tên tự đặt, phụ đề, bản dịch và JSON. Lượt này chỉ khảo sát, chưa build hay chạy hồi quy.
+
+### Bổ sung tiêu đề từ trình phát nhúng
+
+- Ưu tiên metadata nhận qua kênh của iframe hiện tại. Khi iframe chưa cung cấp tên, thử một yêu cầu oEmbed từ cùng host YouTube đã cấp quyền, xác nhận ID trong URL nhúng trả về. `src/video/player.js`, `src/video/metadata.js` và `src/study.js` chỉ chuyển tiêu đề hợp lệ của video hiện tại. `src/storage/library.js` kiểm tra lại `title === videoId` trong transaction và cập nhật tên trên bản ghi gốc, giữ tên tự đặt và dữ liệu học. Người dùng vẫn có thể sao chép prompt khi chưa lấy được metadata.
+- Nghiệm thu video mới hoặc đã có phụ đề, tên tự đặt, đổi tên từ tab khác, phản hồi cũ/sai ID và giá trị không hợp lệ. Kiểm tra cùng dữ liệu 98 cue của The Downer, prompt v1.2.1 đủ tên và nằm trong giới hạn Toàn tập 24.000 ký tự. Không đổi quyền, giao diện, bộ nạp phụ đề hay schema.
+- Kiểm tra bản `dist` trên Edge headless với bản sao bản ghi The Downer từ hồ sơ thực tế, giữ nguyên dữ liệu học khi bổ sung tên. Nút sao chép tạo `exp-05`, một phần, 98 cue, 22.441 ký tự, đủ tiêu đề. Không gửi prompt mẫu sang AI.
+- Build đóng gói 33 tệp. Chrome `158.0.8127.91` và Edge `158.0.4370.45` đều đạt 177/177 ca. Đã rà tình huống metadata đến muộn, sai ID, lỗi và tên người dùng thay đổi bên tab khác. Đang chờ review độc lập qua Claude.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

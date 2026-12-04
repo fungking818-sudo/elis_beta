@@ -404,10 +404,15 @@ function withStudyLibrary(callback, transcriptOptions) {
     const transcript = createTranscriptFixture(transcriptOptions);
     let widget;
     window.setupM0Study = (study) => {
-      Object.defineProperty(study, 'indexedDB', { value: { open: (_name, version) => indexedDB.open(dbName, version) } });
+      const frameIndexedDB = study.indexedDB;
+      Object.defineProperty(study, 'indexedDB', { value: { open: (_name, version) => frameIndexedDB.open(dbName, version) } });
       study.chrome = { ...transcript.chrome, runtime: { sendMessage: async (message) => {
         if (message.type === 'elis:register-study-tab') sent.push([message.videoId, study.location.href, message.pageUrl]);
       } } };
+      if (transcriptOptions?.metadataFetch) {
+        study.chrome.runtime.id = 'elis-fixture';
+        study.fetch = transcriptOptions.metadataFetch;
+      }
       const { document } = study;
       const createElement = document.createElement;
       document.createElement = (tag, options) => {
@@ -419,10 +424,10 @@ function withStudyLibrary(callback, transcriptOptions) {
       };
     };
     const open = (path, action, options = { width: 1100 }) => withFixturePage(`/study-fixture.html${path}`, action, options);
-    const playerEvent = (page, payload) => {
+    const playerEvent = (page, payload, source = widget) => {
       const event = new page.Event('message');
       Object.defineProperties(event, {
-        origin: { value: 'https://www.youtube.com' }, source: { value: widget }, data: { value: JSON.stringify(payload) },
+        origin: { value: 'https://www.youtube.com' }, source: { value: source }, data: { value: JSON.stringify(payload) },
       });
       page.dispatchEvent(event);
     };
@@ -725,6 +730,140 @@ test('M1 Study: opens saved subtitles without exposing manual inputs or querying
   });
   equal(transcript.queries, []);
 }, { granted: true }));
+
+function deliverPlayerTitle(playerEvent, page, videoId, title, source) {
+  playerEvent(page, { event: 'infoDelivery', info: { videoData: { video_id: videoId, title } } }, source);
+}
+
+test('M1 Study metadata: includes the embedded title in v1.2.1 and preserves saved learning data', () =>
+  withStudyLibrary(async ({ library, open, playerEvent, transcript }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, FIRST);
+    const savedExport = await library.createTranslationExport(VIDEO_A, { episodeId, schemaVersion: 2, promptVersion: '1.2.1' });
+    const { exportId } = savedExport.translationExports.at(-1);
+    const before = await library.saveEpisodeTranslations(VIDEO_A, {
+      episodeId,
+      rawText: JSON.stringify({
+        exportId, episodeId, part: 1,
+        characters: { Lan: { role: 'Bạn cùng lớp', pronouns: 'tớ', color: '#446688' } },
+        lines: [{ id: 'cue-1', vi: 'Lan: Chào.' }, { id: 'cue-2', vi: 'Lan: Hẹn gặp lại.' }],
+      }),
+    });
+    const title = 'The Downer | FULL EPISODE | The Amazing World of Gumball | Cartoon Network UK';
+    await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+      const doc = page.document;
+      const input = doc.querySelector('#video-title');
+      const copy = doc.querySelector('#copy-translation-prompt');
+      await waitFor(doc, () => !copy.disabled && doc.querySelector('#player-embed').firstElementChild);
+      deliverPlayerTitle(playerEvent, page, VIDEO_A, `  ${title}  `);
+      await waitFor(doc, () => input.value === title);
+      const after = await library.getVideo(VIDEO_A);
+      equal(after.title, title);
+      equal([after.srt, after.episodes, after.translations, after.translationExports],
+        [before.srt, before.episodes, before.translations, before.translationExports]);
+      copy.click();
+      const preview = doc.querySelector('#translation-prompt-preview');
+      await waitFor(doc, () => !doc.querySelector('#translation-prompt-box').hidden);
+      equal(preview.value.includes(`- Tên video: ${JSON.stringify(title)}`), true);
+      equal([preview.value.length <= 24000, (await library.getVideo(VIDEO_A)).translationExports.at(-1).parts.length], [true, 1]);
+    });
+    equal([transcript.permissions, transcript.queries, transcript.opened, transcript.injections], [[], [], [], []]);
+  }));
+
+test('M1 Study metadata: protects a name saved from another tab and ignores late or invalid titles', () =>
+  withStudyLibrary(async ({ library, dbName, open, playerEvent, transcript }) => {
+    await library.upsertVideo(VIDEO_B, { title: 'Tên đặt sẵn' });
+    await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+      const doc = page.document;
+      const input = doc.querySelector('#video-title');
+      const frame = () => doc.querySelector('#player-embed').firstElementChild;
+      const selectVideo = (id) => {
+        if (doc.querySelector('#library-panel').hidden) doc.querySelector('#library-toggle').click();
+        doc.querySelector(`#video-library [data-video-id="${id}"]`).click();
+      };
+      await waitFor(doc, () => frame() && !input.closest('form').hidden);
+      const oldFrame = frame().contentWindow;
+      equal(input.value, VIDEO_A);
+      const otherTab = createLibrary({ dbName });
+      await otherTab.renameVideo(VIDEO_A, 'Tên từ tab khác');
+      deliverPlayerTitle(playerEvent, page, VIDEO_A, 'Tên do YouTube gửi');
+      await otherTab.getVideo(VIDEO_A);
+      equal((await otherTab.getVideo(VIDEO_A)).title, 'Tên từ tab khác');
+      selectVideo(VIDEO_B);
+      await waitFor(doc, () => frame() && frame().contentWindow !== oldFrame && input.value === 'Tên đặt sẵn');
+      deliverPlayerTitle(playerEvent, page, VIDEO_B, 'Không được ghi đè');
+      equal((await otherTab.getVideo(VIDEO_B)).title, 'Tên đặt sẵn');
+
+      await otherTab.renameVideo(VIDEO_A, VIDEO_A);
+      const previousFrame = frame().contentWindow;
+      selectVideo(VIDEO_A);
+      await waitFor(doc, () => frame() && frame().contentWindow !== previousFrame && input.value === VIDEO_A);
+      deliverPlayerTitle(playerEvent, page, VIDEO_A, 'Phản hồi từ iframe cũ', oldFrame);
+      deliverPlayerTitle(playerEvent, page, VIDEO_B, 'Sai video');
+      for (const title of ['', '  ', ` ${VIDEO_A} `, '  YouTube ']) deliverPlayerTitle(playerEvent, page, VIDEO_A, title);
+      equal((await otherTab.getVideo(VIDEO_A)).title, VIDEO_A);
+      deliverPlayerTitle(playerEvent, page, VIDEO_A, 'Tiêu đề video mới');
+      await waitFor(doc, () => input.value === 'Tiêu đề video mới');
+      const saved = await otherTab.getVideo(VIDEO_A);
+      equal([saved.title, saved.srt], ['Tiêu đề video mới', null]);
+    });
+    equal([transcript.permissions, transcript.queries, transcript.opened, transcript.injections], [[], [], [], []]);
+  }));
+
+test('M1 Study metadata: allows translation when the embedded player cannot provide a title', () =>
+  withStudyLibrary(async ({ library, open, playerEvent }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
+    await library.saveEpisode(VIDEO_A, FIRST);
+    await open(`?v=${VIDEO_A}&source=popup`, async (page) => {
+      const doc = page.document;
+      const copy = doc.querySelector('#copy-translation-prompt');
+      await waitFor(doc, () => !copy.disabled && doc.querySelector('#player-embed').firstElementChild);
+      playerEvent(page, { event: 'onError', info: 153 });
+      copy.click();
+      await waitFor(doc, () => !doc.querySelector('#translation-prompt-box').hidden);
+      equal(doc.querySelector('#translation-prompt-preview').value.includes('- Tên video:'), false);
+      equal((await library.getVideo(VIDEO_A)).title, VIDEO_A);
+    });
+  }));
+
+test('M1 Study metadata: verifies the oEmbed video and discards a late response after switching', () => {
+  const requests = [];
+  return withStudyLibrary(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.upsertVideo(VIDEO_B);
+    for (const id of [VIDEO_A, VIDEO_B]) await library.saveVideoSrt(id, parseSrt(SAMPLE));
+    await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
+      const input = doc.querySelector('#video-title');
+      await waitFor(doc, () => input.value === VIDEO_A);
+      for (let attempt = 0; !requests.length && attempt < 100; attempt++) await nextTask(20);
+      equal(requests[0]?.id, VIDEO_A);
+      if (doc.querySelector('#library-panel').hidden) doc.querySelector('#library-toggle').click();
+      doc.querySelector(`#video-library [data-video-id="${VIDEO_B}"]`).click();
+      await waitFor(doc, () => input.value === VIDEO_B);
+      requests[0].respond(VIDEO_A, 'Phản hồi đến muộn');
+      for (let attempt = 0; requests.length < 2 && attempt < 100; attempt++) await nextTask(20);
+      equal(requests[1]?.id, VIDEO_B);
+      requests[1].respond(VIDEO_A, 'Phản hồi sai ID');
+      await nextTask(30);
+      equal([(await library.getVideo(VIDEO_A)).title, (await library.getVideo(VIDEO_B)).title], [VIDEO_A, VIDEO_B]);
+      await open(`?v=${VIDEO_B}&source=popup`, async ({ document: nextDoc }) => {
+        for (let attempt = 0; requests.length < 3 && attempt < 100; attempt++) await nextTask(20);
+        equal(requests[2]?.id, VIDEO_B);
+        requests[2].respond(VIDEO_B, 'Tiêu đề từ YouTube');
+        await waitFor(nextDoc, () => nextDoc.querySelector('#video-title').value === 'Tiêu đề từ YouTube');
+        equal((await library.getVideo(VIDEO_B)).title, 'Tiêu đề từ YouTube');
+      });
+    });
+  }, { metadataFetch: (url) => new Promise((resolve) => {
+    equal(url.origin + url.pathname, 'https://www.youtube.com/oembed');
+    const id = new URL(url.searchParams.get('url')).searchParams.get('v');
+    requests.push({ id, respond: (embedId, title) => resolve({ ok: true, json: async () => ({
+      title, html: `<iframe src="https://www.youtube.com/embed/${embedId}?feature=oembed"></iframe>`,
+    }) }) });
+  }) });
+});
 
 test('M1 Study: clicking the active library video retries a failed player and leaves a healthy player alone', () => withStudyLibrary(async ({ open, playerEvent }) => {
   await open(`?v=${VIDEO_A}&source=popup`, async (page) => {

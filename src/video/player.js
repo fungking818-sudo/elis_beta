@@ -1,6 +1,6 @@
 // @ts-check
 
-import { isVideoId } from './url.js';
+import { isVideoId, normalizeYouTubeTitle } from './url.js';
 
 const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 const PRIVACY_ORIGIN = 'https://www.youtube-nocookie.com';
@@ -15,7 +15,7 @@ let nextWidgetId = 0;
  *  | {type: 'state', playerState: number, currentTime: number | null, isAd: boolean | null}
  *  | {type: 'error', code: number | null, reason: 'youtube' | 'handshake-timeout' | 'playability', detail?: string}
  *  | {type: 'telemetry', currentTime: number | null, duration: number | null,
- *     playerState: number | null, videoId: string | null, isAd: boolean | null}} PlayerEvent
+ *     playerState: number | null, videoId: string | null, videoTitle?: string, isAd: boolean | null}} PlayerEvent
  */
 
 /** @param {unknown} value @returns {Record<string, unknown> | null} */
@@ -247,8 +247,13 @@ export class YouTubePlayer {
       if (this.#isAd && !reportedAd) this.#playerState = null;
       this.#isAd = reportedAd;
     }
-    const videoId = asRecord(info.videoData)?.video_id;
-    if (!this.#isAd && typeof videoId === 'string' && isVideoId(videoId)) this.#videoId = videoId;
+    const videoData = asRecord(info.videoData);
+    const videoId = videoData?.video_id;
+    let videoTitle = '';
+    if (!this.#isAd && typeof videoId === 'string' && isVideoId(videoId)) {
+      this.#videoId = videoId;
+      videoTitle = normalizeYouTubeTitle(videoData?.title, videoId);
+    }
 
     const playerState = asState(info.playerState);
     if (playerState !== null) this.#playerState = playerState;
@@ -259,7 +264,7 @@ export class YouTubePlayer {
 
     this.onEvent({
       type: 'telemetry', currentTime, duration: this.#duration, playerState: this.#playerState,
-      videoId: this.#videoId, isAd: this.#isAd,
+      videoId: this.#videoId, isAd: this.#isAd, ...(videoTitle ? { videoTitle } : {}),
     });
   }
 

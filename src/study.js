@@ -2,7 +2,7 @@
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
-  acceptCharacterProposal, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
+  acceptCharacterProposal, backfillVideoTitle, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
   renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
   saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
@@ -24,6 +24,7 @@ import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
 } from './translation/prompt.js';
 import { classifyPlayerError } from './video/errors.js';
+import { fetchYouTubeVideoTitle } from './video/metadata.js';
 import { YouTubePlayer } from './video/player.js';
 import { formatTime } from './video/time.js';
 import { parseVideoInput } from './video/url.js';
@@ -102,6 +103,7 @@ let privacyEnhanced = false;
 let openedAt = 0;
 let reportedVideoId = '';
 let reportedAnotherVideo = false;
+let embeddedVideoTitle = '';
 /** @typedef {import('./storage/library.js').Video} Video */
 /** @typedef {import('./storage/library.js').Episode} Episode */
 /** @typedef {import('./subtitles/srt.js').Cue} Cue */
@@ -1076,6 +1078,10 @@ async function loadLibrary(request, id) {
       element('video-title-form').hidden = false;
       videoTitle.value = video.title;
       renderSavedVideo();
+      if (video.title === video.videoId) {
+        if (embeddedVideoTitle) void savePlayerTitle(video.videoId, embeddedVideoTitle);
+        else if (globalThis.chrome?.runtime?.id) void tryMetadataFallback(video.videoId, request);
+      }
       if (!video.srt && requestedVideoId === video.videoId) void autoImportYouTubeSubtitles(video.videoId);
     }
     if (openError) {
@@ -1087,6 +1093,35 @@ async function loadLibrary(request, id) {
     if (id) write('srt-status', 'Chưa thể đọc dữ liệu đã lưu.');
     showInlineError('library-error', 'Không thể tải thư viện video. Hãy mở lại video để thử lại.');
   }
+}
+
+/** @param {string} id @param {string} title */
+async function savePlayerTitle(id, title) {
+  if (savedVideo?.videoId !== id || savedVideo.title !== id) return;
+  const request = openRequest;
+  const isCurrent = () => request === openRequest && requestedVideoId === id;
+  try {
+    const savedTitle = await backfillVideoTitle(id, title, isCurrent);
+    if (!isCurrent() || savedVideo?.title !== id || !savedTitle || savedTitle === id) return;
+    // Keep any draft or study data changed while the title was in flight.
+    savedVideo = { ...savedVideo, title: savedTitle };
+    if (videoTitle.value === id) videoTitle.value = savedTitle;
+    libraryVideos = libraryVideos.map((entry) => entry.videoId === id ? { ...entry, title: savedTitle } : entry);
+    renderLibrary();
+  } catch {
+    // A metadata failure must not interrupt the current study session.
+  }
+}
+
+/** @param {string} id @param {number} request */
+async function tryMetadataFallback(id, request) {
+  const needsTitle = () => request === openRequest && savedVideo?.videoId === id
+    && savedVideo.title === id && !embeddedVideoTitle;
+  // Give the existing iframe a chance to provide the title before making a request.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if (!needsTitle()) return;
+  const title = await fetchYouTubeVideoTitle(id).catch(() => '');
+  if (title && needsTitle()) await savePlayerTitle(id, title);
 }
 
 /** @param {Video} video @param {() => boolean} isCurrent */
@@ -1245,6 +1280,7 @@ export async function openVideo(id, source, privacy = false) {
   const request = ++openRequest;
   player.destroy();
   requestedVideoId = id;
+  embeddedVideoTitle = '';
   launchSource = source;
   markIfVisible(false);
   const nextUrl = new URL(location.href);
@@ -1314,6 +1350,10 @@ function onPlayerEvent(event) {
     record({ type: 'autoplay-blocked' });
   } else if (event.type === 'telemetry' && !event.isAd) {
     validatePlaybackVideo(event);
+    if (event.videoId === requestedVideoId && event.videoTitle && event.videoTitle !== embeddedVideoTitle) {
+      embeddedVideoTitle = event.videoTitle;
+      void savePlayerTitle(event.videoId, event.videoTitle);
+    }
   }
   renderTransport();
 }

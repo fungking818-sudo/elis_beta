@@ -7,7 +7,7 @@ import { buildV121Prompt, MAX_V121_PROMPT_CHARS, protectedPromptProfile } from '
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
 } from '../translation/prompt.js';
-import { isVideoId, parseVideoInput } from '../video/url.js';
+import { isVideoId, normalizeYouTubeTitle, parseVideoInput } from '../video/url.js';
 import { applyCharacterProposal, editCharacterProfile, editCueLine, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
 import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js';
 
@@ -300,6 +300,17 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return changeSavedVideo(videoId, () => ({ title: title.trim() || videoId }));
   }
 
+  /** @param {string} videoId @param {string} title @param {() => boolean} isCurrent */
+  function backfillVideoTitle(videoId, title, isCurrent) {
+    const cleaned = normalizeYouTubeTitle(title, videoId);
+    return transaction('readwrite', (store) => store.get(videoId), (video, store) => {
+      if (!isCurrent() || !isStoredVideo(video)) return '';
+      if (!cleaned || video.title !== videoId) return video.title;
+      store.put({ ...video, title: cleaned, updatedAt: Date.now() });
+      return cleaned;
+    });
+  }
+
   /** @param {string} videoId @param {string} notes */
   function saveVideoTranslationNotes(videoId, notes) {
     const translationNotes = notes.trim();
@@ -347,8 +358,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         if (range.cues[0].text !== startText || range.cues.at(-1)?.text !== endText) return episode;
         return { ...episode, startText, endText, startMs: range.startMs, endMs: range.endMs, srtVersion: version, updatedAt: now };
       });
-      const title = video.title === video.videoId && typeof importedTitle === 'string'
-        ? importedTitle.trim() || video.title : video.title;
+      const title = video.title === video.videoId ? normalizeYouTubeTitle(importedTitle, videoId) || video.title : video.title;
       if (!previousSrt || !video.translations) return { srt, episodes, title };
 
       const previousById = new Map(previousSrt.cues.map((cue) => [cue.id, cue]));
@@ -675,14 +685,14 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   }
 
   return {
-    upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
+    upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
     createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
     saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
   };
 }
 
 export const {
-  upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
+  upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
   createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
   saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
 } = createLibrary();

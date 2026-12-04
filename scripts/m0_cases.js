@@ -1452,6 +1452,18 @@ test('Bridge: rejects wrong origin, source, channel and widget identity', () => 
   });
 });
 
+test('Bridge: accepts titles only from content telemetry carrying a video ID', () => withPlayer(({ player, receive, events }) => {
+  player.open(VIDEO_ID);
+  receive({ event: 'initialDelivery', info: { videoData: { video_id: VIDEO_ID, title: ' The Downer ' } } });
+  equal(events.at(-1).videoTitle, 'The Downer');
+  receive({ event: 'infoDelivery', info: { videoData: { title: 'Unpaired title' } } });
+  equal(events.at(-1).videoTitle, undefined);
+  receive({ event: 'infoDelivery', info: { isAd: true, videoData: { video_id: VIDEO_ID, title: 'Ad title' } } });
+  equal(events.at(-1).videoTitle, undefined);
+  receive({ event: 'infoDelivery', info: { isAd: false, videoData: { video_id: VIDEO_ID, title: ' YouTube ' } } });
+  equal(events.at(-1).videoTitle, undefined);
+}));
+
 test('Bridge: distinguishes fresh telemetry from cached state time and preserves raw error codes', () => {
   return withPlayer(({ player, receive, events }) => {
     player.open(VIDEO_ID);

@@ -11,6 +11,12 @@ export function isVideoId(value) {
   return typeof value === 'string' && VIDEO_ID.test(value);
 }
 
+/** @param {unknown} value @param {string} videoId */
+export function normalizeYouTubeTitle(value, videoId) {
+  const title = typeof value === 'string' ? value.trim() : '';
+  return title && title !== videoId && !/^youtube(?: video)?$/i.test(title) ? title : '';
+}
+
 /**
  * @param {string} input
  * @returns {{ok: true, videoId: string} | {ok: false, message: string}}
