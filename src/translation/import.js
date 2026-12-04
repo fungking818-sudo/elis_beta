@@ -64,6 +64,20 @@ function isPlainObject(value) {
 }
 
 /**
+ * @param {NonNullable<TranslationExport['revisionLines']>} revisionLines
+ * @param {string[]} cueIds
+ * @param {TranslationExport['revisionLines']} currentLines
+ */
+export function revisionPartMatches(revisionLines, cueIds, currentLines) {
+  return cueIds.every((id) => {
+    const before = revisionLines[id];
+    const current = currentLines?.[id];
+    return Boolean(before && current && before.vi === current.vi && before.updatedAt === current.updatedAt
+      && before.exportId === current.exportId && before.part === current.part);
+  });
+}
+
+/**
  * @param {{rawText: string, video?: Video | null, episodeId: string}} input
  * @returns {TranslationInspection}
  */
@@ -152,12 +166,9 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   const currentLines = stored?.lines;
   if (revisionLines) {
     if (missingCues.length) return invalid('JSON hiệu đính phải có bản dịch cho mọi câu đã chọn trong phần này.');
-    if (partRecord.cueIds.some((id) => {
-      const before = revisionLines[id];
-      const current = currentLines?.[id];
-      return !before || !current || before.vi !== current.vi || before.updatedAt !== current.updatedAt
-        || before.exportId !== current.exportId || before.part !== current.part;
-    })) return invalid('Bản dịch đã thay đổi sau khi tạo yêu cầu. Hãy tạo prompt hiệu đính mới.');
+    if (!revisionPartMatches(revisionLines, partRecord.cueIds, currentLines)) {
+      return invalid('Bản dịch đã thay đổi sau khi tạo yêu cầu. Hãy tạo prompt hiệu đính mới.');
+    }
   }
   /** @type {TranslationPreviewLine[]} */
   const added = [];

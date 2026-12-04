@@ -10,7 +10,7 @@ import {
   fetchYouTubeEnglishTranscript, hasYouTubeTranscriptPermission, requestYouTubeTranscriptPermission,
   YOUTUBE_TRANSCRIPT_LABEL, YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE,
 } from './subtitles/youtube.js';
-import { inspectTranslationImport } from './translation/import.js';
+import { inspectTranslationImport, revisionPartMatches } from './translation/import.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
 } from './translation/prompt.js';
@@ -568,6 +568,19 @@ async function exportTranslationPrompt() {
   if (cueIds && notes === (episode.translationNotes ?? '')) {
     next = findPendingTranslationPart(savedVideo.translationExports ?? [], episode, notes, cueIds, videoNotes) ?? null;
   }
+  if (next?.record.revisionLines) {
+    const context = translationContext;
+    const copyGeneration = copyRequest;
+    const { record, part } = next;
+    const target = record.parts.find((entry) => entry.part === part);
+    const latest = await updateStudyVideo('translation-error', (id) => getVideo(id));
+    if (!latest || context !== translationContext || copyGeneration !== copyRequest) return;
+    if (!target || (latest.translationNotes ?? '') !== videoNotes
+      || !revisionPartMatches(record.revisionLines, target.cueIds, currentTranslationLines(activeEpisode()))) {
+      translationRedo = null;
+      next = null;
+    }
+  }
   if (next) {
     const { record, part } = next;
     const targetCount = record.parts.reduce((count, entry) => count + entry.cueIds.length, 0);
@@ -1003,14 +1016,20 @@ translationJson.addEventListener('input', () => {
   clearTranslationStatus(translationSaveStatus);
   syncTranslationControls();
 });
-element('translation-import-form').addEventListener('submit', (event) => {
+element('translation-import-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const episode = activeEpisode();
   if (!episode || validateTranslation.disabled) return;
   clearTranslationPreview();
   clearTranslationStatus(translationSaveStatus);
   const rawText = translationJson.value;
-  const result = inspectTranslationImport({ rawText, video: savedVideo, episodeId: episode.id });
+  let result = inspectTranslationImport({ rawText, video: savedVideo, episodeId: episode.id });
+  if (result.ok && result.exportRecord.revisionLines) {
+    const context = translationContext;
+    const latest = await updateStudyVideo('translation-error', (id) => getVideo(id));
+    if (!latest || context !== translationContext || rawText !== translationJson.value) return;
+    result = inspectTranslationImport({ rawText, video: latest, episodeId: episode.id });
+  }
   if (result.ok) {
     showTranslationError('');
     renderTranslationPreview(result, rawText);
@@ -1038,11 +1057,7 @@ saveTranslation.addEventListener('click', async () => {
     rawText, episodeId: exportRecord.episodeId, allowOverwrite, expectedSrtVersion: exportRecord.srtVersion,
     reviewedConflicts: conflicts,
   }));
-  if (request !== openRequest || context !== translationContext) return;
-  if (!video) {
-    if (exportRecord.revisionLines && translationRedo?.record.exportId === exportRecord.exportId) translationRedo = null;
-    return;
-  }
+  if (!video || request !== openRequest || context !== translationContext) return;
   advanceTranslationRedo(inspection);
   clearTranslationPreview();
   syncTranslationControls();

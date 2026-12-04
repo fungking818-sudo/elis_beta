@@ -1251,9 +1251,11 @@ test('M1 revision storage: accepts only the chosen cues and rejects changes afte
     expect(revision.exportId !== base.exportId, 'Revision must use a separate export');
     equal(revision.parts[0].cueIds, ['cue-3', 'cue-5']);
     const edited = [line('cue-3', 'Bản hiệu đính đầu'), line('cue-5', 'Bản hiệu đính cuối')];
-    const inspect = (lines) => inspectTranslationImport({ rawText: raw(revision, lines), episodeId: episodeB, video });
+    const inspect = (lines, currentVideo = video) =>
+      inspectTranslationImport({ rawText: raw(revision, lines), episodeId: episodeB, video: currentVideo });
     equal(inspect([...edited, line('cue-4')]).ok, false);
     equal(inspect(edited.slice(0, 1)).ok, false);
+    equal(inspect([edited[0], line('cue-5', ' ')]).ok, false);
     const preview = inspect(edited);
     equal(preview.conflicts.map(({ id, startMs, endMs }) => ({ id, startMs, endMs })),
       [video.srt.cues[2], video.srt.cues[4]].map(({ id, startMs, endMs }) => ({ id, startMs, endMs })));
@@ -1265,6 +1267,7 @@ test('M1 revision storage: accepts only the chosen cues and rejects changes afte
     const applied = await library.saveEpisodeTranslations(VIDEO, { ...save, allowOverwrite: true });
     equal(applied.translations[episodeB].lines['cue-4'], outside.translations[episodeB].lines['cue-4']);
     equal(applied.translations[episodeB].lines['cue-5'].vi, edited[1].vi);
+    equal(inspect(edited, applied).ok, false);
     await rejects(() => library.saveEpisodeTranslations(VIDEO, { ...save, allowOverwrite: true }), /thay đổi.*tạo prompt/i);
   }));
 
@@ -1297,7 +1300,8 @@ test('M1 revision study: copies a targeted prompt, previews and saves revisions,
         expect(combined.includes(word), `Missing revision content: ${word}`);
       }
       const edited = [line('cue-3', revisedVi), line('cue-5')];
-      validateInStudy(page, JSON.stringify(payload(record, 1, edited)));
+      const preview = validateInStudy(page, JSON.stringify(payload(record, 1, edited)));
+      await waitFor(doc, () => !preview.hidden);
       const save = doc.getElementById('save-translation');
       equal(save.disabled, true);
       doc.getElementById('confirm-overwrite').click();
@@ -1317,6 +1321,103 @@ test('M1 revision study: copies a targeted prompt, previews and saves revisions,
     await open(async ({ document: doc }) => {
       await waitFor(doc, () => cueTranslation(doc, 'cue-3') === revisedVi);
       equal(cueTranslation(doc, 'cue-4'), undefined);
+    });
+  }));
+
+test('M1 revision study: reads current translations before validation and refreshes a stale prompt after either check or save', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
+    const replace = (vi) => library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: JSON.stringify(payload(base, 1, [line('cue-3', vi)])), allowOverwrite: true,
+    });
+    await replace('Bản ban đầu');
+    await open(async (page) => {
+      const { document: doc } = page;
+      const copy = doc.getElementById('copy-translation-prompt');
+      const choice = () => doc.querySelector('#cue-list [data-cue-id="cue-3"] input[type="checkbox"]');
+      const error = doc.getElementById('translation-error');
+      const preview = doc.getElementById('translation-preview');
+      await waitFor(doc, () => choice() && !copy.disabled);
+      choice().click();
+      const copyRevision = async (expectedVi) => {
+        const index = clipboard.writes.length;
+        copy.click();
+        await waitFor(doc, () => clipboard.writes.length > index);
+        const prompt = clipboard.writes[index];
+        expect(prompt.includes(`Việt đang lưu: "${expectedVi}"`), 'Prompt uses an old Vietnamese snapshot');
+        const video = await library.getVideo(VIDEO);
+        return video.translationExports.at(-1);
+      };
+      const resultFor = (record) => JSON.stringify(payload(record, 1, [line('cue-3', 'Đề xuất hiệu đính')]));
+      const stale = await copyRevision('Bản ban đầu');
+      await replace('Đổi trước khi kiểm tra');
+      validateInStudy(page, resultFor(stale));
+      await waitFor(doc, () => !copy.disabled);
+      equal([preview.hidden, error.hidden], [true, false]);
+      expect(error.textContent.includes('đã thay đổi'), error.textContent);
+      const current = await copyRevision('Đổi trước khi kiểm tra');
+      expect(current.exportId !== stale.exportId, 'The stale request must be replaced');
+
+      validateInStudy(page, resultFor(current));
+      await waitFor(doc, () => !preview.hidden);
+      await replace('Đổi sau khi xem trước');
+      doc.getElementById('confirm-overwrite').click();
+      doc.getElementById('save-translation').click();
+      await waitFor(doc, () => !error.hidden && !copy.disabled);
+      const latest = await copyRevision('Đổi sau khi xem trước');
+      expect(latest.exportId !== current.exportId, 'Saving a stale request must preserve the newer translation');
+      equal((await library.getVideo(VIDEO)).translations[episodeB].lines['cue-3'].vi, 'Đổi sau khi xem trước');
+    });
+  }));
+
+test('M1 revision study: changes selection and continues a multipart revision after saving its first part', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const base = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
+    const original = base.parts[0].cueIds.map((id) => line(id, `${id} nguyên bản ${'a'.repeat(4000)}`));
+    await library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: JSON.stringify(payload(base, 1, original)),
+    });
+    await open(async (page) => {
+      const { document: doc } = page;
+      const copy = doc.getElementById('copy-translation-prompt');
+      const preview = doc.getElementById('translation-preview');
+      const choice = (id) => doc.querySelector(`#cue-list [data-cue-id="${id}"] input[type="checkbox"]`);
+      await waitFor(doc, () => choice('cue-3') && !copy.disabled);
+      const copyPart = async () => {
+        const index = clipboard.writes.length;
+        copy.click();
+        await waitFor(doc, () => clipboard.writes.length > index);
+        const prompt = clipboard.writes[index];
+        expect(prompt.length <= DEFAULT_PROMPT_CHAR_LIMIT, 'Revision prompt exceeds its character budget');
+        return prompt;
+      };
+      choice('cue-3').click();
+      choice('cue-5').click();
+      await copyPart();
+      choice('cue-5').click();
+      choice('cue-4').click();
+      const switched = await copyPart();
+      expect(!/^cue-5$/m.test(switched), 'Deselected cue remains a translation target');
+      choice('cue-5').click();
+      const first = await copyPart();
+      const current = await library.getVideo(VIDEO);
+      const record = current.translationExports.at(-1);
+      equal(record.parts.length, 2);
+      equal(record.parts.flatMap(({ cueIds }) => cueIds), base.parts[0].cueIds);
+      checkPrompt(first, record, record.parts[0], current.srt);
+      const edits = record.parts[0].cueIds.map((id) => line(id, `Đã sửa ${id}`));
+      validateInStudy(page, JSON.stringify(payload(record, 1, edits)));
+      await waitFor(doc, () => !preview.hidden);
+      doc.getElementById('confirm-overwrite').click();
+      await saveInStudy(doc, edits[0].id, edits[0].vi);
+      const second = await copyPart();
+      checkPrompt(second, record, record.parts[1], current.srt);
+      const unchanged = original.filter(({ id }) => record.parts[1].cueIds.includes(id));
+      validateInStudy(page, JSON.stringify(payload(record, 2, unchanged)));
+      await waitFor(doc, () => !preview.hidden);
+      equal([doc.getElementById('save-translation').disabled, copy.textContent], [true, 'Sao chép prompt']);
     });
   }));
 

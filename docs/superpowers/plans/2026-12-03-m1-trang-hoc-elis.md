@@ -285,6 +285,14 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Kiểm chứng.** Build kiểm tra đủ 22 tệp. Chrome qua Chrome DevTools MCP và Edge đều đạt 147/147 trên bộ kiểm thử Elis, dùng trang học phục vụ tại máy và IndexedDB. Hai ca mới bao phủ hai câu không liền nhau, từ chối ID ngoài phần hoặc JSON thiếu, giữ mốc, bảo vệ thay đổi sau khi xuất, giữ câu ngoài lựa chọn, và lưu rồi mở lại. Phép thử dùng JSON mẫu. Cần chạy riêng với kết quả do Gemini trả về để chấm độ đúng của bản dịch. Chờ Claude review.
 
+**Phạm vi sau review Claude.** Kiểm tra JSON hiệu đính trên bản mới nhất trong thư viện. Trước khi sao chép lại một phần hiệu đính, đối chiếu bản Việt của riêng phần đó với bản lưu. Khi đã đổi, tạo prompt mới. Khi lỗi lưu tạm thời, giữ nguyên phần đang làm. Kiểm thử thêm thao tác đổi lựa chọn, nhập đủ hai phần, xác thực sau thay đổi từ tab khác và sao chép lại sau khi lưu bị từ chối.
+
+**Đối chiếu review và bản sửa.** Trên `cc75aaa`, đổi ô chọn đã gọi `clearCopiedTranslationPrompt` và xóa `translationRedo`. Ca hồi quy xác nhận prompt dùng danh sách mới. Ca hai tab tái hiện lỗi khác: nút **Kiểm tra** vẫn mở xem trước theo dữ liệu cũ. `src/study.js` đọc lại IndexedDB trước khi xem trước bản hiệu đính và trước khi sao chép lại phần đang chờ. `src/translation/import.js` dùng chung phép đối chiếu bản lưu theo từng phần. Lần lưu tiếp tục kiểm tra trong giao dịch. Lỗi lưu tạm thời giữ phần đang làm, còn phần đã lỗi thời được thay khi bấm sao chép. Lịch sử yêu cầu hiện tích lũy theo video và chưa có chính sách dọn.
+
+**Kiểm chứng sau review.** Build 22 tệp. Chrome qua Chrome DevTools MCP và Edge đều đạt 149/149. Các ca trong `scripts/m1_dot2_cases.js` kiểm tra thay đổi trước lúc xem trước, thay đổi sau lúc xem trước, sao chép lại ở cả hai tình huống, chuyển lựa chọn, lưu phần đầu và xác thực phần sau giữ nguyên. Nhánh kiểm tra ID trùng, ngoài tập và sai mã đã có trong bộ nhập hiện hành. Chờ review lại bản vá.
+
+**Mẫu Gemini người dùng gửi.** Hàm đọc JSON của Elis đọc được `exp-01`, `ep-1`, phần 1, gồm 73 ID liên tiếp từ `cue-1` đến `cue-73`, không có ID trùng hay bản Việt trống. Chưa có bản ghi xuất tương ứng để đối chiếu phạm vi trong IndexedDB và chưa chấm bản dịch theo từng câu nguồn.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.
