@@ -317,6 +317,17 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Điều kiện trước khi bật v2 ở Job 2.** Xem trước phải hiển thị cảnh báo và từng xung đột hồ sơ, gồm tên, trường, giá trị đang lưu, đề xuất AI, trạng thái khóa và giá trị sẽ được giữ. Dữ liệu xung đột backend chuyển sang lần lưu hiện chỉ là ảnh chụp của lần kiểm tra để phát hiện cập nhật đồng thời. Hồ sơ cũ được giữ dù trường chưa khóa. Job 4 bổ sung thao tác chấp nhận hoặc từ chối từng thay đổi. Job 1 chỉ hỗ trợ cập nhật registry do thêm hồ sơ mới, kể cả khi lời dịch giữ nguyên.
 
+### Triển khai liên tục Job 2–6
+
+- Nền `14c23c9`, baseline Chrome 158/158. Sau mỗi Job chạy kiểm thử và build, cập nhật mục này, commit riêng rồi mới chuyển tiếp.
+- **Job 2 · Prompt và nhập.** Gắn mẫu v1.2.1 đã chốt vào lựa chọn mới ở Bước 3. Chỉ lượt tạo bằng mẫu này mang schema v2. Chia theo preset hoặc giới hạn ký tự, gửi tối đa năm cue trước và sau, cùng bảng nhân vật hiện có. Xem trước hiển thị số liệu, cảnh báo, giá trị hiện tại và đề xuất trước khi lưu. Kiểm tra tái sử dụng lượt xuất và JSON hợp lệ duy nhất.
+- **Job 3 · Hiển thị.** Một parser cho lượt thoại, SFX và dòng nối. Tên và bí danh đã xác nhận dùng màu hồ sơ ở danh sách và xem trước. Kiểm tra reset qua cue, giữ người nói qua SFX, và nhập nội dung HTML như văn bản.
+- **Job 4 · Hồ sơ nhân vật.** Thêm/sửa/khóa/xác nhận theo tập, xử lý đề xuất, hợp nhất theo nhãn và hoàn tác có bảo vệ khi tab khác đã cập nhật. Kiểm tra Hex, khoảng cách OKLab và tương phản nền.
+- **Job 5 · Chất lượng và chỉnh nhanh.** Gắn cảnh báo vào đúng cue, tách lỗi chặn với dấu hiệu cần rà. Sửa lượt và nhân vật, tách/gộp lượt, đổi SFX, hoàn tác/khôi phục và dùng lại lựa chọn Patch. Kiểm tra ID, mốc và tiếng Anh gốc giữ nguyên.
+- **Job 6 · Xuất và khôi phục.** SRT sạch hoặc tô tên, ASS thoát ký tự và chỉ dựng màu đã xác thực, JSON sao lưu bản dịch/hồ sơ/khóa. Kiểm tra vòng xuất–khôi phục, an toàn dữ liệu, Chrome/Edge, build và giao diện khung hẹp.
+
+**Job 2.** Tích hợp nguyên văn mẫu v1.2.1 với lựa chọn dịch theo nhân vật ở Bước 3. Preset chỉ định số câu tối đa, giới hạn ký tự có thể tạo thêm phần. Mỗi phần dùng registry của tập, có tối đa năm cue mỗi phía. Bước xem trước v2 hiển thị số liệu nhập và giá trị nhân vật được giữ hoặc đề xuất. Chrome 159/159, build 24 tệp. Ca UI kiểm tra chia phần, dùng tiếp registry, cùng lượt xuất và chuyển lại Legacy.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

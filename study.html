@@ -110,6 +110,33 @@
               <div class="tool-form">
                 <label for="translation-notes">Ghi chú cho tập này (tùy chọn)</label>
                 <textarea id="translation-notes" rows="2" placeholder="Ví dụ: ai đang nói, cách họ gọi nhau hoặc bối cảnh của đoạn này." disabled></textarea>
+                <label for="translation-mode">Mẫu prompt</label>
+                <select id="translation-mode">
+                  <option value="">Dịch thường</option>
+                  <option value="1.2.1">Dịch theo nhân vật · v1.2.1</option>
+                </select>
+                <div id="translation-presets" class="tool-form" hidden>
+                  <label for="translation-preset">Số câu mỗi phần</label>
+                  <select id="translation-preset">
+                    <option value="20">Chính xác · 20 câu</option>
+                    <option value="25" selected>Cân bằng · 25 câu</option>
+                    <option value="40">Nhanh · 40 câu</option>
+                    <option value="all">Toàn tập</option>
+                    <option value="custom">Tùy chỉnh</option>
+                  </select>
+                  <label id="translation-custom-label" for="translation-custom-count" hidden>Số câu tối đa</label>
+                  <input id="translation-custom-count" type="number" min="1" step="1" value="25" hidden>
+                  <p class="secondary">Elis tự chia thêm nếu prompt vượt 12.000 ký tự.</p>
+                  <details>
+                    <summary>Gợi ý chọn AI</summary>
+                    <ul>
+                      <li>Claude Sonnet 5.5 Medium và Gemini Nhiệm vụ/Công việc · 25–40 câu</li>
+                      <li>ChatGPT Thinking · 20–25 câu</li>
+                      <li>ChatGPT không Thinking · 15–20 câu, ưu tiên cảnh đã có hồ sơ</li>
+                      <li>Gemini Auto/Cuộc trò chuyện · dùng cho dịch thường</li>
+                    </ul>
+                  </details>
+                </div>
                 <div class="row">
                   <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt</button>
                 </div>
@@ -131,6 +158,12 @@
               </form>
               <div id="translation-preview" hidden>
                 <p id="translation-preview-summary" role="status"></p>
+                <section id="translation-quality-box" hidden>
+                  <h3>Chất lượng dữ liệu nhập</h3>
+                  <p id="translation-quality"></p>
+                  <ul id="translation-character-warnings" class="translation-lines" aria-label="Cảnh báo nhân vật"></ul>
+                  <ul id="translation-character-conflicts" class="translation-lines" aria-label="Xung đột hồ sơ"></ul>
+                </section>
                 <div id="translation-missing-box" class="missing-box" hidden>
                   <h3>Câu còn thiếu</h3>
                   <ul id="translation-missing-cues" class="translation-lines" tabindex="0" aria-label="Danh sách câu còn thiếu"></ul>

@@ -113,6 +113,8 @@ function collectUnfencedPayloads(text, payloads) {
       if (!depth && text[start] === '{') appendStrictPayload(text.slice(start, index + 1), payloads);
     }
   }
+  // A fence may close off prose, but must not recover an object from an unfinished JSON wrapper.
+  return depth > 0 && /^(?:\{\s*"|\[\s*(?:[\[{"\d-]|true\b|false\b|null\b))/u.test(text.slice(start));
 }
 
 /** @param {string} rawText */
@@ -127,7 +129,9 @@ function collectStrictPayloads(rawText) {
     const [line, marker, info] = match;
     const end = match.index + line.length;
     if (!open) {
-      collectUnfencedPayloads(text.slice(outsideStart, match.index), payloads);
+      if (collectUnfencedPayloads(text.slice(outsideStart, match.index), payloads)) {
+        throw new Error('Khối JSON bên ngoài chưa hoàn chỉnh. Hãy dán riêng JSON bản dịch.');
+      }
       open = { marker, language: info.trim().toLowerCase(), bodyStart: end };
     } else if (marker.startsWith(open.marker) && !info.trim()) {
       if (!open.language || open.language === 'json') {

@@ -55,16 +55,17 @@ export function splitCuesIntoParts(cues, { maxChars = DEFAULT_PROMPT_CHAR_LIMIT,
  * @param {Cue[]} episodeCues
  * @param {Cue[]} targets
  * @param {Record<string, {vi: string, sourceChanged?: boolean}>} [translations]
+ * @param {number} [radius]
  * @returns {ContextLine[]}
  */
-export function collectTranslationContext(episodeCues, targets, translations) {
+export function collectTranslationContext(episodeCues, targets, translations, radius = CONTEXT_RADIUS) {
   if (!episodeCues.length || !targets.length) return [];
   const firstIndex = episodeCues[0].index;
   const targetIndices = new Set(targets.map(({ index }) => index));
   /** @type {Map<number, number>} */
   const neighbors = new Map();
   for (const { index } of targets) {
-    for (let offset = -CONTEXT_RADIUS; offset <= CONTEXT_RADIUS; offset++) {
+    for (let offset = -radius; offset <= radius; offset++) {
       const neighbor = index + offset;
       if (!episodeCues[neighbor - firstIndex] || targetIndices.has(neighbor)) continue;
       const previous = neighbors.get(neighbor);
@@ -161,13 +162,17 @@ export function buildTranslationPrompt({
  * @param {string} notes
  * @param {string[]} pendingCueIds
  * @param {string} [videoNotes]
+ * @param {{promptVersion?: '1.2.1', maxCues?: number}} [settings]
  */
-export function findPendingTranslationPart(records, episode, notes, pendingCueIds, videoNotes = '') {
+export function findPendingTranslationPart(records, episode, notes, pendingCueIds, videoNotes = '', settings = {}) {
   if (!pendingCueIds.length) return;
   const pending = new Set(pendingCueIds);
   for (let index = records.length - 1; index >= 0; index--) {
     const record = records[index];
-    if ((record.schemaVersion !== undefined && record.schemaVersion !== 1) || record.revisionLines
+    const legacy = !settings.promptVersion && (record.schemaVersion === undefined || record.schemaVersion === 1);
+    const strict = settings.promptVersion === '1.2.1' && record.schemaVersion === 2
+      && record.promptVersion === settings.promptVersion && record.maxCues === settings.maxCues;
+    if ((!legacy && !strict) || record.revisionLines
       || record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
       || record.startCueId !== episode.startCueId || record.endCueId !== episode.endCueId
       || record.notes !== notes || (record.videoNotes ?? '') !== videoNotes) continue;

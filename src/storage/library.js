@@ -3,6 +3,7 @@
 import { validateEpisodeSelection } from '../subtitles/episodes.js';
 import { readCharacterRegistry } from '../translation/characters.js';
 import { inspectTranslationImport } from '../translation/import.js';
+import { buildV121Prompt } from '../translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
 } from '../translation/prompt.js';
@@ -21,7 +22,8 @@ import { isVideoId, parseVideoInput } from '../video/url.js';
  *   translationNotes?: string}} Episode
  * @typedef {{exportId: string, episodeId: string, srtVersion: number, startCueId: string, endCueId: string,
  *   notes: string, videoNotes?: string, parts: {part: number, cueIds: string[]}[], createdAt: number,
- *   revisionLines?: Record<string, StoredTranslationLine>, schemaVersion?: number}} TranslationExport
+ *   revisionLines?: Record<string, StoredTranslationLine>, schemaVersion?: number, promptVersion?: '1.2.1',
+ *   maxCues?: number, maxChars?: number}} TranslationExport
  * @typedef {{vi: string, exportId: string, part: number, updatedAt: number,
  *   en?: string, sourceChanged?: boolean}} StoredTranslationLine
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>,
@@ -407,11 +409,18 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
   /** @param {string} videoId
    * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[],
-   *   schemaVersion?: number}} options */
-  function createTranslationExport(videoId, { episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion }) {
+   *   schemaVersion?: number, promptVersion?: '1.2.1', maxCues?: number}} options */
+  function createTranslationExport(videoId, {
+    episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion, promptVersion, maxCues,
+  }) {
     return changeSavedVideo(videoId, (video) => {
       if (schemaVersion !== undefined && schemaVersion !== 1 && schemaVersion !== 2) {
         throw new Error('Phiên bản schema của lượt xuất này chưa được hỗ trợ.');
+      }
+      const v121 = promptVersion === '1.2.1' && schemaVersion === 2;
+      if (promptVersion !== undefined && !v121) throw new Error('Prompt v1.2.1 cần lượt xuất schema v2.');
+      if (maxCues !== undefined && (!Number.isSafeInteger(maxCues) || maxCues < 1)) {
+        throw new Error('Số câu mỗi phần phải là số nguyên dương.');
       }
       const { srt } = video;
       if (!srt) throw new Error('Nạp phụ đề SRT tiếng Anh trước khi tạo prompt dịch.');
@@ -459,6 +468,24 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
             exportId, episodeId, episodeTitle: episode.title, videoTitle: video.title,
             notes: translationNotes, videoNotes, isSupplement, revisionLines,
           };
+          if (v121) {
+            parts = [];
+            let batch = [];
+            const fits = (candidate) => buildV121Prompt({
+              ...metadata, videoId, part: parts.length + 1, totalParts: cues.length, cues: candidate,
+            }).length <= maxPromptChars;
+            for (const cue of cues) {
+              if (batch.length && (batch.length >= (maxCues ?? Infinity) || !fits([...batch, cue]))) {
+                parts.push({ part: parts.length + 1, cueIds: batch.map(({ id }) => id) });
+                batch = [];
+              }
+              if (!batch.length && !fits([cue])) throw new Error(`Câu ${cue.id} và ghi chú vượt giới hạn ký tự prompt.`);
+              batch.push(cue);
+            }
+            if (batch.length) parts.push({ part: parts.length + 1, cueIds: batch.map(({ id }) => id) });
+            partsByIdLength.set(idLength, parts);
+            return parts;
+          }
           // The number of parts cannot have more digits than the number of target cues.
           const overheadChars = (part, partCues) => buildTranslationPrompt({
             ...metadata, part, totalParts: cues.length, cues: [], cueCount: partCues.length,
@@ -477,6 +504,8 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       };
       const reusedIndex = records.findLastIndex((record) => record.episodeId === episodeId
         && record.schemaVersion === schemaVersion
+        && record.promptVersion === promptVersion && record.maxCues === maxCues
+        && (!v121 || record.maxChars === maxPromptChars)
         && record.srtVersion === srt.version && record.startCueId === episode.startCueId
         && record.endCueId === episode.endCueId && record.notes === translationNotes
         && (record.videoNotes ?? '') === videoNotes
@@ -497,6 +526,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           notes: translationNotes, ...(videoNotes ? { videoNotes } : {}),
           parts: partsFor(exportId), createdAt: Date.now(), ...(revisionLines ? { revisionLines } : {}),
           ...(schemaVersion === undefined ? {} : { schemaVersion }),
+          ...(v121 ? { promptVersion, maxCues, maxChars: maxPromptChars } : {}),
         }];
       }
       return changes;

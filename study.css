@@ -159,7 +159,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   margin: 4px 0 0;
   padding: 0;
 }
-.cue-list, #translation-preview-lines, #translation-missing-cues, #translation-conflicts {
+.cue-list, #translation-preview-lines, #translation-missing-cues, #translation-conflicts,
+#translation-character-warnings, #translation-character-conflicts {
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block: 8px;
@@ -168,6 +169,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .cue-list { max-height: min(48vh, 420px); }
 #translation-preview-lines { max-height: min(36vh, 320px); }
 #translation-missing-cues, #translation-conflicts { max-height: min(36vh, 280px); }
+#translation-character-warnings, #translation-character-conflicts { max-height: 180px; }
+.translation-lines:empty { display: none; }
 .cue-list:focus-visible, .translation-lines:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;

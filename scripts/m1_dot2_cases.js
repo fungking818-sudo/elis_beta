@@ -1707,6 +1707,51 @@ test('M1 job 1 fix: an independent JSON fence survives unbalanced prose and ambi
     const ambiguous = inspect(`${fence(raw)}\nMột kết quả khác\n${raw}`);
     expect(!ambiguous.ok && ambiguous.message.includes('nhiều khối JSON'), 'Multiple payloads must be rejected');
     equal(inspect(`${fence(raw)}\n${fence(raw)}`).ok, false);
+    equal(inspect(`{"wrapper":\n${fence(raw)}`).ok, false);
+  }));
+
+test('Elis job 2 study: creates Strict parts from the v1.2.1 preset and preserves the Legacy option', () =>
+  withStudy(async ({ library, open, clipboard }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = (id) => doc.getElementById(id);
+      const copy = byId('copy-translation-prompt');
+      await waitFor(doc, () => !copy.disabled);
+      const choose = (id, value) => {
+        const field = byId(id);
+        field.value = value;
+        field.dispatchEvent(new page.Event('change', { bubbles: true }));
+      };
+      choose('translation-mode', '1.2.1');
+      choose('translation-preset', 'custom');
+      byId('translation-custom-count').value = '2';
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 1);
+      const record = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      equal([record.schemaVersion, record.promptVersion, record.parts.map(({ cueIds }) => cueIds)],
+        [2, '1.2.1', [['cue-3', 'cue-4'], ['cue-5']]]);
+      const first = clipboard.writes[0];
+      for (const value of ['# VAI TRÒ', `https://www.youtube.com/watch?v=${VIDEO}`, 'cue-3, cue-4',
+        '# NGỮ CẢNH PHẦN SAU', 'characters']) expect(first.includes(value), `Missing prompt value: ${value}`);
+      expect(first.length <= DEFAULT_PROMPT_CHAR_LIMIT, 'Prompt exceeded the character limit');
+      const lines = [line('cue-3', 'Minh: Chào.'), line('cue-4', 'Tiếp nhé.')];
+      const characters = { Minh: { role: 'Bạn học', pronouns: 'xưng tớ', color: '#38BDF8' } };
+      const raw = JSON.stringify({ ...payload(record, 1, lines), characters });
+      const preview = validateInStudy(page, raw);
+      await waitFor(doc, () => !preview.hidden);
+      expect(byId('translation-quality').textContent.includes('2/2'), 'Quality summary is missing');
+      await saveInStudy(doc, 'cue-3', lines[0].vi);
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 2);
+      expect(clipboard.writes[1].includes(record.exportId) && clipboard.writes[1].includes('Bạn học'),
+        'Following part must use the same export and current characters');
+      choose('translation-mode', '');
+      copy.click();
+      await waitFor(doc, () => clipboard.writes.length === 3);
+      const legacy = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      equal([legacy.schemaVersion, legacy.episodeId], [undefined, episodeB]);
+    });
   }));
 
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
