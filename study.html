@@ -29,11 +29,21 @@
     </section>
     <div class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
+        <div id="learning-modes" class="learning-modes" hidden>
+          <div class="row" role="group" aria-label="Chế độ trang học">
+            <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị</button>
+            <button id="mode-understand" type="button" aria-pressed="false">Xem hiểu</button>
+            <button id="mode-translate" type="button" aria-pressed="false">Tự dịch</button>
+          </div>
+          <label>Tập đang học <select id="learning-episode"></select></label>
+        </div>
         <div id="player" class="player">
           <p id="empty-guide">Mở popup Elis để nạp video</p>
           <div id="player-embed" hidden></div>
+          <p id="learning-caption" hidden></p>
         </div>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
+        <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
         <div class="row captions">
           <button id="hide-captions" type="button" disabled>Tắt CC</button>
           <p id="captions-status" role="status"></p>
@@ -210,6 +220,19 @@
           </div>
         </details>
       </div>
+      <section id="learning-sidebar" class="card tool-card" aria-labelledby="learning-heading" hidden>
+        <h2 id="learning-heading">Tự dịch</h2>
+        <div class="tool-form">
+          <p id="learning-source" class="cue-text"></p>
+          <label for="learning-draft">Bản dịch của bạn</label>
+          <textarea id="learning-draft" rows="3" aria-describedby="learning-source"></textarea>
+          <div class="row">
+            <button id="learning-replay" type="button" aria-keyshortcuts="Control+Enter" title="Ctrl+Enter">Nghe lại</button>
+            <span id="learning-save-status" class="secondary" role="status"></span>
+          </div>
+        </div>
+        <ol id="learning-cues" aria-label="Chọn câu để tự dịch"></ol>
+      </section>
       <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
         <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>
         <p id="revision-help" class="secondary" hidden>Chọn các câu cần sửa, rồi sao chép prompt hiệu đính ở Bước 3.</p>

@@ -31,9 +31,14 @@ import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js'
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>,
  *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
  *   manualUndo?: import('./episode-edits.js').ManualUndo}} EpisodeTranslations
+ * @typedef {'prepare' | 'understand' | 'translate'} StudyMode
+ * @typedef {{srtVersion: number, cueId?: string, drafts: Record<string, string>}} StudyEpisodeProgress
+ * @typedef {{mode: StudyMode, episodes: Record<string, StudyEpisodeProgress>}} StudyProgress
+ * @typedef {{mode?: StudyMode, episodeId?: string, srtVersion?: number, cueId?: string, draft?: string}} StudyProgressChange
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
- *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>}} Video
+ *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>,
+ *   studyProgress?: StudyProgress}} Video
  */
 const STORE = 'videos';
 
@@ -436,6 +441,44 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     });
   }
 
+  /** @param {string} videoId @param {StudyProgressChange} change @param {{isCurrent?: () => boolean}} [options] */
+  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft }, { isCurrent } = {}) {
+    return changeSavedVideo(videoId, (video) => {
+      if (isCurrent?.() === false) return;
+      if (mode !== undefined && !['prepare', 'understand', 'translate'].includes(mode)) {
+        throw new Error('Chế độ học không hợp lệ.');
+      }
+      /** @type {StudyProgress} */
+      const previous = video.studyProgress ?? { mode: 'prepare', episodes: {} };
+      const nextMode = mode ?? previous.mode;
+      if (episodeId === undefined && cueId === undefined && draft === undefined && srtVersion === undefined) {
+        return nextMode === previous.mode ? undefined : { studyProgress: { ...previous, mode: nextMode } };
+      }
+
+      const { srt, episodes } = video;
+      const episode = episodes.find(({ id }) => id === episodeId);
+      if (!episode || !srt || srt.version !== srtVersion || episode.srtVersion !== srtVersion) {
+        throw new Error('Phụ đề hoặc tập đã thay đổi. Hãy mở lại tập để lưu bản nháp.');
+      }
+      const range = validateEpisodeSelection(srt, episode);
+      if (!range.ok || typeof cueId !== 'string' || !range.cues.some(({ id }) => id === cueId)) {
+        throw new Error('Câu đã chọn nằm ngoài phạm vi tập.');
+      }
+      if (draft !== undefined && typeof draft !== 'string') throw new Error('Bản nháp phải là văn bản.');
+
+      const previousEpisode = previous.episodes[episode.id];
+      const current = previousEpisode?.srtVersion === srt.version ? previousEpisode : undefined;
+      const drafts = { ...current?.drafts };
+      if (draft !== undefined) {
+        if (draft === '') delete drafts[cueId];
+        else drafts[cueId] = draft;
+      }
+      return { studyProgress: { mode: nextMode, episodes: {
+        ...previous.episodes, [episode.id]: { srtVersion: srt.version, cueId, drafts },
+      } } };
+    });
+  }
+
   /** @param {string} videoId
    * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[],
    *   schemaVersion?: number, promptVersion?: '1.2.1', maxCues?: number, forceNew?: boolean, allowSplit?: boolean}} options */
@@ -686,13 +729,13 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
   return {
     upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
-    createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
+    createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes, saveStudyProgress,
     saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
   };
 }
 
 export const {
   upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
-  createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
+  createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes, saveStudyProgress,
   saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
 } = createLibrary();

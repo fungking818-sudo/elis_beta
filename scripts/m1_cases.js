@@ -239,6 +239,60 @@ test('M1 IndexedDB: rejects an episode save against an older SRT version', () =>
   equal(saved.episodes[0].srtVersion, current.srt.version);
 }));
 
+test('M1 Đợt 3 storage: reloads mode and selected cue, merging scoped drafts from concurrent tabs', () => withLibrary(async (library, options) => {
+  await library.upsertVideo(VIDEO_A);
+  await library.upsertVideo(VIDEO_B);
+  const srt = parseSrt(SAMPLE);
+  await library.saveVideoSrt(VIDEO_A, srt);
+  await library.saveEpisode(VIDEO_A, FIRST);
+  const episodeId = 'ep-1';
+  const seeded = await library.createTranslationExport(VIDEO_A, { episodeId, schemaVersion: 2 });
+  await library.saveEpisodeTranslations(VIDEO_A, { episodeId, rawText: JSON.stringify({
+    exportId: seeded.translationExports.at(-1).exportId, episodeId, part: 1,
+    characters: { Lan: { role: 'Bạn học', pronouns: 'tớ', color: '#446688' } },
+    lines: [{ id: 'cue-1', vi: 'Lan: Câu đã dịch.' }, { id: 'cue-2', vi: 'Câu thứ hai.' }],
+  }) });
+  const before = await library.saveEpisode(VIDEO_A, SECOND);
+  const scope = { episodeId: 'ep-1', srtVersion: before.srt.version };
+  const otherTab = createLibrary(options);
+  await Promise.all([
+    library.saveStudyProgress(VIDEO_A, { ...scope, cueId: 'cue-1', draft: '  Bản nháp đầu' }),
+    otherTab.saveStudyProgress(VIDEO_A, { ...scope, cueId: 'cue-2', draft: 'Bản nháp hai\nDòng tiếp' }),
+    otherTab.saveStudyProgress(VIDEO_A, { mode: 'translate' }),
+  ]);
+  await otherTab.saveStudyProgress(VIDEO_A, { ...scope, cueId: 'cue-2' });
+  const saved = await createLibrary(options).getVideo(VIDEO_A);
+  equal(saved.studyProgress.mode, 'translate');
+  const firstEpisode = saved.studyProgress.episodes['ep-1'];
+  equal(firstEpisode.cueId, 'cue-2');
+  equal(firstEpisode.drafts['cue-1'], '  Bản nháp đầu');
+  equal(firstEpisode.drafts['cue-2'], 'Bản nháp hai\nDòng tiếp');
+  equal(saved.studyProgress.episodes['ep-2'], undefined);
+  equal((await otherTab.getVideo(VIDEO_B)).studyProgress, undefined);
+  const { studyProgress, updatedAt, ...originalFields } = saved;
+  const { updatedAt: previousUpdate, ...previousFields } = before;
+  equal(originalFields, previousFields);
+  const erased = await library.saveStudyProgress(VIDEO_A, { ...scope, cueId: 'cue-1', draft: '' });
+  equal(erased.studyProgress.episodes['ep-1'], { srtVersion: scope.srtVersion, cueId: 'cue-1', drafts: { 'cue-2': 'Bản nháp hai\nDòng tiếp' } });
+}));
+
+test('M1 Đợt 3 storage: rejects stale and invalid draft scopes, and isolates a replacement SRT', () => withLibrary(async (library) => {
+  const valid = { episodeId: 'ep-1', srtVersion: 1, cueId: 'cue-1', draft: 'Nháp cũ' };
+  await rejects(library.saveStudyProgress(VIDEO_A, valid), 'Chưa có video');
+  await library.upsertVideo(VIDEO_A);
+  await rejects(library.saveStudyProgress(VIDEO_A, valid), 'đã thay đổi');
+  await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
+  await library.saveEpisode(VIDEO_A, FIRST);
+  await library.saveStudyProgress(VIDEO_A, valid);
+  await rejects(library.saveStudyProgress(VIDEO_A, { ...valid, cueId: 'cue-3' }), 'ngoài phạm vi');
+  const replacement = await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
+  equal(replacement.srt.version, 2);
+  await rejects(library.saveStudyProgress(VIDEO_A, valid), 'đã thay đổi');
+  equal(await library.saveStudyProgress(VIDEO_A, { mode: 'understand' }, { isCurrent: () => false }), replacement);
+  const fresh = await library.saveStudyProgress(VIDEO_A, { ...valid, srtVersion: 2, cueId: 'cue-2', draft: 'Nháp mới' });
+  equal(fresh.studyProgress.episodes['ep-1'], { srtVersion: 2, cueId: 'cue-2', drafts: { 'cue-2': 'Nháp mới' } });
+}));
+
 async function putFixtureVideo(dbName, video) {
   const db = await new Promise((resolve, reject) => {
     const connection = indexedDB.open(dbName);

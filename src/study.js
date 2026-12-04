@@ -4,7 +4,7 @@ import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
   acceptCharacterProposal, backfillVideoTitle, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
   renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
-  saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo, WholePromptTooLongError,
+  saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
 import {
@@ -15,6 +15,7 @@ import { inspectTranslationImport, revisionPartMatches } from './translation/imp
 import { isCharacterColor } from './translation/characters.js';
 import { parseSubtitleTurns } from './translation/subtitle-turns.js';
 import { renderCharacterManager } from './study/character-manager.js';
+import { createLearningView } from './study/learning.js';
 import { createQuickEditor } from './study/quick-edit.js';
 import { inspectEpisodeQuality } from './translation/quality.js';
 import { buildEpisodeBackup, MAX_BACKUP_BYTES, parseEpisodeBackup } from './storage/episode-backup.js';
@@ -58,6 +59,9 @@ const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
 const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
+const learning = createLearningView({ document, player, saveProgress: saveStudyProgress,
+  selectEpisode: (episodeId) => updateStudyVideo('episode-error', (id) => selectEpisode(id, episodeId)),
+});
 const emptyGuide = element('empty-guide');
 const grantYouTubeSubtitles = button('grant-youtube-subtitles');
 const fetchYouTubeSubtitles = button('fetch-youtube-subtitles');
@@ -1054,6 +1058,7 @@ function renderSavedVideo(preserveEpisodeEditor = false, focusedBeforeSave = nul
   const cues = getEpisodeCues(srt, active);
   renderTranslationCard(active, cues);
   renderCueList(active, cues);
+  learning.setContext(savedVideo, active, cues);
   renderEpisodeCharacters();
   renderEpisodeQuality(active, cues);
   renderStudySteps(active, cues.length, focusedBeforeSave);
@@ -1279,6 +1284,7 @@ export async function openVideo(id, source, privacy = false) {
     && !reportedAnotherVideo && element('player-error-box').hidden) return;
   const request = ++openRequest;
   player.destroy();
+  learning.resetPlayback();
   requestedVideoId = id;
   embeddedVideoTitle = '';
   launchSource = source;
@@ -1355,6 +1361,7 @@ function onPlayerEvent(event) {
       void savePlayerTitle(event.videoId, event.videoTitle);
     }
   }
+  learning.observe(event, !reportedAnotherVideo && (event.type !== 'telemetry' || event.videoId === requestedVideoId));
   renderTransport();
 }
 

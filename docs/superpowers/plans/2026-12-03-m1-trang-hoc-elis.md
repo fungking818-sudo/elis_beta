@@ -374,6 +374,12 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 - Nghiệm thu video mới hoặc đã có phụ đề, tên tự đặt, đổi tên từ tab khác, phản hồi cũ/sai ID và giá trị không hợp lệ. Kiểm tra cùng dữ liệu 98 cue của The Downer, prompt v1.2.1 đủ tên và nằm trong giới hạn Toàn tập 24.000 ký tự. Không đổi quyền, giao diện, bộ nạp phụ đề hay schema.
 - Kiểm tra bản `dist` trên Edge headless với bản sao bản ghi The Downer từ hồ sơ thực tế, giữ nguyên dữ liệu học khi bổ sung tên. Nút sao chép tạo `exp-05`, một phần, 98 cue, 22.441 ký tự, đủ tiêu đề. Không gửi prompt mẫu sang AI.
 - Build đóng gói 33 tệp. Chrome `158.0.8127.91` và Edge `158.0.4370.45` đều đạt 177/177 ca. Đã rà tình huống metadata đến muộn, sai ID, lỗi và tên người dùng thay đổi bên tab khác. Đang chờ review độc lập qua Claude.
+- Anti rà `dd4dfbe..6c82231`, tập trung `41122ee..6c82231`, và báo 0 lỗi chặn. Đối chiếu `src/study.js`: sao chép trước khi nhận tên có thể tạo prompt thiếu tiêu đề. Một giây là thời gian chờ trước yêu cầu oEmbed, chưa gồm thời gian mạng và lưu. Sau khi tên đã lưu, sao chép lại sẽ tính tên vào ngân sách. Giữ hành vi dịch khi thiếu metadata. Dùng lại bằng chứng 177/177 ở cùng commit. Edge đã kiểm tra xuất prompt trên extension thật trong hồ sơ riêng. Chất lượng JSON từ AI thật và phát video chưa được nghiệm thu trong lượt này.
+
+### Rà bố cục trang chuẩn bị bản dịch
+
+- Đo bản `6c82231` trên Edge headless bằng 98 cue mô phỏng. Ở `1366×768`, video `718×404`, danh sách bắt đầu tại `y=651`, nút Lưu sau khi kiểm tra nằm tại `y=1145`. Ở `360×768`, Sao chép bắt đầu tại `y=788`, Lưu tại `y=1461`, không tràn ngang. Hồ sơ, Rà chất lượng, Xuất và Nhật ký đã gập mặc định. Đo khung hẹp cả hai chế độ màu, dùng lại bằng chứng hồi quy ở commit hiện tại, chưa đo phát video hay làm nghiên cứu người dùng.
+- Đề xuất P0 trước Đợt 3: đưa tiêu đề video, tập và tiến độ lên vùng dễ thấy; giữ luồng Sao chép → Dán → Kiểm tra → Lưu; đặt tóm tắt và thao tác Lưu cạnh nhau, giữ xác nhận ghi đè; gom lối vào công cụ phụ. Giữ bảng màu hiện tại khi chưa có bằng chứng cần thay. Nghiệm thu ở `1366×768` và `360×768` với tập 98 cue, bàn phím và hai chế độ màu. P1 mới xét tìm/lọc và theo câu đang phát. Chưa chốt bố cục hay giao code.
 
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
@@ -386,6 +392,16 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
    - Sidebar **Tự dịch** đặt ô nhập gọn theo từng câu ngay cạnh video (Spatial Contiguity), báo trạng thái lưu theo thời gian thực (**Đã lưu nháp** / **Đã lưu** chỉ sau khi ghi thành công), tô sáng câu đang phát (Signaling) nhưng tạm dừng tự cuộn khi người học đang gõ, và giữ focus trong ô nhập khi bấm **Nghe lại** (kèm phím tắt nghe lại).
 
 **Điểm dừng 3.** Dùng video YouTube thật có hai tập. Đi hết luồng chọn B → lấy JSON từ AI → dán → xem Vietsub đúng câu → tự dịch → mở lại đúng nháp. Đối chiếu Chrome và Edge. Kiểm tra tab M0, **Tắt CC** và phát liền mạch vẫn dùng được.
+
+### Kế hoạch triển khai Đợt 3 · nền `6c82231`
+
+- 3A. Thêm chuyển chế độ **Chuẩn bị**, **Xem hiểu**, **Tự dịch** vào Trang học. `src/study/learning.js` và `study.html`/`study.css` dựng phụ đề bên trong khung video từ thời gian nội dung mà player đã báo. Xem hiểu chỉ hiện bản Việt của tập hiện tại; gặp đoạn trống thì video phát tiếp, câu thiếu bản dịch có thông báo riêng. Nghiệm thu tua tới/lùi, tạm dừng, phát tiếp, các đoạn trống và video không khớp ID.
+- 3B. Dùng cùng bộ đồng bộ cho tiếng Anh và đánh dấu câu đang phát. Sidebar có danh sách mốc, ô dịch cho câu đang chọn và **Nghe lại** theo phạm vi câu. Tạm ngừng tự cuộn khi đang nhập hoặc đã chọn câu khác. `src/storage/library.js` lưu tiến độ riêng theo video, tập và phiên bản phụ đề trong transaction hiện có. Nghiệm thu đổi câu/tập, tải lại đúng chế độ và bản nháp, không ghép nháp vào nguồn đã đổi, giữ nguyên bản dịch mẫu, dùng bàn phím và khung hẹp.
+- Phạm vi lượt này giữ lại luồng chuẩn bị và JSON v1.2.1. Cải tổ P0, chỉnh vị trí phụ đề, nộp/chấm bài, nghe chép và shadowing dùng đợt riêng. Ca tích hợp ở Điểm dừng 3 ghi rõ bằng chứng player thật và bằng chứng JSON từ AI thật.
+
+**Bàn giao Đợt 3.** Ba chế độ dùng cùng player. Xem hiểu và Tự dịch hiển thị phụ đề theo thời gian nội dung trong khung Trang học. Danh sách Tự dịch đánh dấu câu đang phát, tạm dừng tự cuộn khi đang nhập hoặc duyệt danh sách. Nút Nghe lại và `Ctrl+Enter` trong ô nhập phát theo phạm vi câu, rồi giữ focus. Nháp và câu đang làm tách theo tập, không dùng lại khi phiên bản SRT đã đổi. Chờ review độc lập.
+
+**Kiểm chứng.** `scripts/build.py` đóng gói 34 tệp. Chrome và Edge đạt 181/181 ca. Bốn ca mới phủ mốc và khoảng trống, tạm dừng, quảng cáo, sai video, lỗi phạm vi lưu, hai tab, đổi tập và khôi phục nháp. Trên `dist` thật trong hồ sơ riêng của cả hai trình duyệt, chọn Tập B của *The Web*, sao chép prompt, nhập lại nguyên văn ba bản dịch Claude đã cung cấp trước đó với thông tin lượt xuất mới, kiểm tra và lưu. Player YouTube thật hiện đúng Engsub và Vietsub ở `00:20.000`. Mở lại đúng Tập B, cue-4 và nháp. Nút Tắt CC vẫn dùng được. Không gửi một yêu cầu mới sang Claude. Phụ đề Elis nằm trong khung trang học, toàn màn hình riêng của iframe YouTube nằm ngoài phép thử. [Video thử](https://www.youtube.com/watch?v=VsMwXrE0KbA).
 
 ## Điều phối và bàn giao M01
 

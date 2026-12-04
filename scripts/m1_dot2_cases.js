@@ -84,6 +84,7 @@ function withStudy(callback, transcriptOptions) {
   return withLibrary(async (library, dbName) => {
     const clipboard = { writes: [], blocked: false };
     const transcript = createTranscriptFixture(transcriptOptions);
+    const commands = [];
     window.setupM0Study = (study) => {
       const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
       Object.defineProperty(study, 'indexedDB', {
@@ -99,19 +100,123 @@ function withStudy(callback, transcriptOptions) {
       const createElement = document.createElement.bind(document);
       document.createElement = (tag, options) => {
         const element = createElement(tag === 'iframe' ? 'div' : tag, options);
-        if (tag === 'iframe') Object.defineProperty(element, 'contentWindow', { value: { postMessage() {} } });
+        if (tag === 'iframe') Object.defineProperty(element, 'contentWindow', {
+          value: { postMessage(data) { commands.push(JSON.parse(data)); } },
+        });
         return element;
       };
     };
     const open = (action, options = { width: 1100 }) =>
       withFixturePage(`/study-fixture.html?v=${VIDEO}&source=popup`, action, options);
+    function emitPlayer(page, data) {
+      const event = new page.Event('message');
+      Object.defineProperties(event, {
+        origin: { value: 'https://www.youtube.com' },
+        source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+        data: { value: JSON.stringify(data) },
+      });
+      page.dispatchEvent(event);
+    }
     try {
-      await callback({ library, dbName, open, clipboard, transcript });
+      await callback({ library, dbName, open, clipboard, transcript, commands, emitPlayer });
     } finally {
       delete window.setupM0Study;
     }
   });
 }
+
+test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pause in the selected episode', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
+    const { exportId } = video.translationExports.at(-1);
+    await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify({
+      exportId, episodeId: episodeB, part: 1, lines: [{ id: 'cue-3', vi: 'Câu đầu tập B.' }],
+    }) });
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      expect(byId('learning-modes'), 'Missing study modes');
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      const time = (currentTime, extra = {}) => emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime, playerState: 1, ...extra,
+      } });
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-understand').click();
+      const overlay = byId('learning-caption');
+      expect(overlay.closest('#player'), 'Caption must be inside the player');
+      time(6.2);
+      equal([overlay.hidden, overlay.textContent], [false, 'Câu đầu tập B.']);
+      time(6.3, { playerState: 2 });
+      equal(overlay.textContent, 'Câu đầu tập B.');
+      time(7.8);
+      equal(overlay.hidden, true);
+      time(8.2);
+      equal([overlay.hidden, byId('learning-caption-status').hidden], [true, false]);
+      time(6.2, { isAd: true });
+      equal(overlay.hidden, true);
+      time(6.2, { isAd: false });
+      equal([overlay.hidden, overlay.textContent], [false, 'Câu đầu tập B.']);
+      time(6.3, { videoData: { video_id: OTHER_VIDEO } });
+      equal(overlay.hidden, true);
+    });
+  }));
+
+test('M01 Đợt 3B: English captions, focused draft editor, replay and restored episode/cue', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    const { episodeA, episodeB } = await loadTwoEpisodes(library);
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      expect(byId('learning-modes'), 'Missing study modes');
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-translate').click();
+      const input = byId('learning-draft');
+      byId('learning-cues').querySelector('[data-cue-id="cue-4"]').click();
+      input.focus();
+      input.value = 'Bản nháp riêng.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime: 8.25, playerState: 1,
+      } });
+      equal(byId('learning-caption').textContent, ENGLISH[3]);
+      equal(doc.activeElement, input);
+      equal(page.getComputedStyle(byId('cue-card')).display, 'none');
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 8.125), 'Replay did not seek to the selected cue');
+      const timestamp = currentTime => emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime, playerState: 1,
+      } });
+      timestamp(8.3);
+      timestamp(9.7);
+      expect(commands.some(command => command.func === 'pauseVideo'), 'Replay did not stop at the cue boundary');
+      expect(doc.documentElement.scrollWidth <= page.innerWidth, 'Study view overflows the narrow layout');
+      equal(doc.activeElement, input);
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
+    }, { width: 360, height: 768 });
+    const saved = await library.getVideo(VIDEO);
+    equal(saved.activeEpisodeId, episodeB);
+    equal(saved.studyProgress.episodes[episodeB].drafts['cue-4'], 'Bản nháp riêng.');
+    await open(async (page) => {
+      const { document: doc } = page;
+      const input = doc.getElementById('learning-draft');
+      await waitFor(doc, () => input.value === 'Bản nháp riêng.');
+      equal(doc.getElementById('mode-translate').getAttribute('aria-pressed'), 'true');
+      equal(doc.getElementById('learning-cues').querySelector('[aria-current="true"]').dataset.cueId, 'cue-4');
+      const select = doc.getElementById('learning-episode');
+      const switchTo = (id) => {
+        select.value = id;
+        select.dispatchEvent(new page.Event('change', { bubbles: true }));
+      };
+      switchTo(episodeA);
+      await waitFor(doc, () => !select.disabled && doc.getElementById('learning-source').textContent === ENGLISH[0]);
+      equal(input.value, '');
+      switchTo(episodeB);
+      await waitFor(doc, () => !select.disabled && input.value === 'Bản nháp riêng.');
+      equal(doc.getElementById('learning-source').textContent, ENGLISH[3]);
+    });
+  }));
 
 function withLegacyStudy(callback, transcriptOptions) {
   return withStudy(({ open, ...fixture }) => callback({
