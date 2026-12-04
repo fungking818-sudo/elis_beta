@@ -1,6 +1,7 @@
 // @ts-check
 
 import { validateEpisodeSelection } from '../subtitles/episodes.js';
+import { readCharacterRegistry } from '../translation/characters.js';
 import { inspectTranslationImport } from '../translation/import.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
@@ -12,16 +13,19 @@ import { isVideoId, parseVideoInput } from '../video/url.js';
 /** @typedef {{version: number, fileName: string, importedAt: number, cueCount: number, durationMs: number, cues: Cue[]}} StoredSrt */
 /** @typedef {import('../subtitles/episodes.js').EpisodeSelection} EpisodeInput */
 /** @typedef {Pick<import('../translation/import.js').TranslationConflict, 'id' | 'currentVi' | 'nextVi'>} ReviewedConflict */
+/** @typedef {import('../translation/characters.js').CharacterConflict} CharacterConflict */
+/** @typedef {import('../translation/characters.js').CharacterRegistry} CharacterRegistry */
 /**
  * @typedef {{id: string, title: string, startCueId: string, endCueId: string, startMs: number, endMs: number,
  *   startText?: string, endText?: string, srtVersion: number, createdAt: number, updatedAt: number,
  *   translationNotes?: string}} Episode
  * @typedef {{exportId: string, episodeId: string, srtVersion: number, startCueId: string, endCueId: string,
  *   notes: string, videoNotes?: string, parts: {part: number, cueIds: string[]}[], createdAt: number,
- *   revisionLines?: Record<string, StoredTranslationLine>}} TranslationExport
+ *   revisionLines?: Record<string, StoredTranslationLine>, schemaVersion?: number}} TranslationExport
  * @typedef {{vi: string, exportId: string, part: number, updatedAt: number,
  *   en?: string, sourceChanged?: boolean}} StoredTranslationLine
- * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>}} EpisodeTranslations
+ * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>,
+ *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean}} EpisodeTranslations
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>}} Video
@@ -109,6 +113,7 @@ function sanitizeVideo(video) {
     clean.translations = Object.fromEntries(entries.map(([episodeId, translation]) => [episodeId, {
       ...translation,
       lines: Object.fromEntries(Object.entries(translation.lines).filter(([, line]) => isStoredTranslationLine(line))),
+      ...(translation.characterRegistry !== undefined ? { characterRegistry: readCharacterRegistry(translation.characterRegistry) } : {}),
     }]));
   } else delete clean.translations;
   return clean;
@@ -139,7 +144,9 @@ function migrateEpisodeTranslations(translation, srtVersion, currentById, previo
     else line.sourceChanged = true;
     lines[cueId] = line;
   }
-  return { ...translation, srtVersion, lines };
+  const characterReview = translation.characterRegistry && Object.keys(translation.characterRegistry).length
+    ? { characterSourceChanged: true } : {};
+  return { ...translation, srtVersion, lines, ...characterReview };
 }
 
 /** @param {TranslationExport[]} records */
@@ -379,6 +386,12 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           ...video.translations,
           [episode.id]: migrateEpisodeTranslations(translation, srt.version, currentById),
         };
+      } else if (previous && translation?.characterRegistry && Object.keys(translation.characterRegistry).length
+        && (previous.startCueId !== episode.startCueId || previous.endCueId !== episode.endCueId)) {
+        changes.translations = {
+          ...video.translations,
+          [episode.id]: { ...translation, characterSourceChanged: true },
+        };
       }
       return changes;
     });
@@ -393,9 +406,13 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   }
 
   /** @param {string} videoId
-   * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[]}} options */
-  function createTranslationExport(videoId, { episodeId, notes, cueIds, maxChars, revisionCueIds }) {
+   * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[],
+   *   schemaVersion?: number}} options */
+  function createTranslationExport(videoId, { episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion }) {
     return changeSavedVideo(videoId, (video) => {
+      if (schemaVersion !== undefined && schemaVersion !== 1 && schemaVersion !== 2) {
+        throw new Error('Phiên bản schema của lượt xuất này chưa được hỗ trợ.');
+      }
       const { srt } = video;
       if (!srt) throw new Error('Nạp phụ đề SRT tiếng Anh trước khi tạo prompt dịch.');
       const episode = video.episodes.find(({ id }) => id === episodeId);
@@ -459,6 +476,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         return parts;
       };
       const reusedIndex = records.findLastIndex((record) => record.episodeId === episodeId
+        && record.schemaVersion === schemaVersion
         && record.srtVersion === srt.version && record.startCueId === episode.startCueId
         && record.endCueId === episode.endCueId && record.notes === translationNotes
         && (record.videoNotes ?? '') === videoNotes
@@ -478,6 +496,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           exportId, episodeId, srtVersion: srt.version, startCueId: episode.startCueId, endCueId: episode.endCueId,
           notes: translationNotes, ...(videoNotes ? { videoNotes } : {}),
           parts: partsFor(exportId), createdAt: Date.now(), ...(revisionLines ? { revisionLines } : {}),
+          ...(schemaVersion === undefined ? {} : { schemaVersion }),
         }];
       }
       return changes;
@@ -487,10 +506,10 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   /**
    * @param {string} videoId
    * @param {{rawText: string, episodeId: string, allowOverwrite?: boolean, expectedSrtVersion?: number,
-   *   reviewedConflicts?: ReviewedConflict[]}} options
+   *   reviewedConflicts?: ReviewedConflict[], reviewedCharacterConflicts?: CharacterConflict[]}} options
    */
   function saveEpisodeTranslations(videoId, {
-    rawText, episodeId, allowOverwrite = false, expectedSrtVersion, reviewedConflicts,
+    rawText, episodeId, allowOverwrite = false, expectedSrtVersion, reviewedConflicts, reviewedCharacterConflicts = [],
   }) {
     return changeSavedVideo(videoId, (video) => {
       if (expectedSrtVersion !== undefined && video.srt?.version !== expectedSrtVersion) {
@@ -501,12 +520,18 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       if (result.requiresOverwrite && allowOverwrite !== true) throw new Error('Hãy xác nhận ghi đè bản dịch đã lưu.');
       if (!result.hasChanges) return undefined;
 
-      const { exportRecord, part, added, conflicts } = result;
+      const { exportRecord, part, added, conflicts, characterConflicts, characterRegistry, characterChanges } = result;
       if (reviewedConflicts && conflicts.length) {
         const reviewed = new Map(reviewedConflicts.map((line) => [line.id, line]));
         if (conflicts.some(({ id, currentVi, nextVi }) =>
           reviewed.get(id)?.currentVi !== currentVi || reviewed.get(id)?.nextVi !== nextVi)) {
           throw new Error('Bản dịch đã thay đổi sau khi xem trước. Hãy kiểm tra JSON và xác nhận lại.');
+        }
+      }
+      if (characterConflicts?.length) {
+        const reviewed = new Set(reviewedCharacterConflicts.map((conflict) => JSON.stringify(conflict)));
+        if (characterConflicts.some((conflict) => !reviewed.has(JSON.stringify(conflict)))) {
+          throw new Error('Hồ sơ nhân vật có xung đột mới. Hãy kiểm tra lại JSON trước khi lưu.');
         }
       }
       const { exportId, srtVersion } = exportRecord;
@@ -515,7 +540,8 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const updatedAt = Math.max(Date.now(), (current?.updatedAt ?? 0) + 1);
       for (const { id, en, vi } of added) lines[id] = { vi, exportId, part, updatedAt, en };
       for (const { id, en, nextVi } of conflicts) lines[id] = { vi: nextVi, exportId, part, updatedAt, en };
-      return { translations: { ...video.translations, [episodeId]: { srtVersion, updatedAt, lines } } };
+      const translation = { ...current, srtVersion, updatedAt, lines, ...(characterChanges ? { characterRegistry } : {}) };
+      return { translations: { ...video.translations, [episodeId]: translation } };
     });
   }
 

@@ -1,6 +1,7 @@
 // @ts-check
 
 import { getEpisodeCues } from '../subtitles/episodes.js';
+import { hasDangerousJsonKey, inspectCharacters, isCharacterTable } from './characters.js';
 import { buildSampleTranslationJson } from './prompt.js';
 
 /** @typedef {import('../storage/library.js').Video} Video */
@@ -12,7 +13,7 @@ import { buildSampleTranslationJson } from './prompt.js';
  * @typedef {{ok: true, exportRecord: TranslationExport, part: number, totalParts: number, expectedCount: number,
  *   previewLines: TranslationPreviewLine[], added: TranslationPreviewLine[], unchanged: TranslationPreviewLine[],
  *   conflicts: TranslationConflict[], missingCues: Cue[], hasChanges: boolean, requiresOverwrite: boolean,
- *   sampleJson: string}} SuccessfulImport
+ *   sampleJson: string} & Partial<ReturnType<typeof inspectCharacters>>} SuccessfulImport
  * @typedef {SuccessfulImport | {ok: false, message: string, sampleJson: string, missingExport?: true}} TranslationInspection
  */
 
@@ -22,14 +23,20 @@ const JSON_FENCE = /^(```|~~~)(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\1$/i
 const JSON_HEADING = /^json[ \t]*\r?\n[ \t]*(?=\{)/i;
 const DESCRIBED_SPEAKER = /^([ \t]*(?:[-–—][ \t]+)?\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*){0,3})[ \t]+\([^()\r\n]+\)[ \t]*:/gmu;
 
-/** @param {string} rawText @returns {unknown} */
-export function parseTranslationJsonText(rawText) {
+/** @param {string} rawText */
+function boundedText(rawText) {
   const text = typeof rawText === 'string' ? rawText : '';
   if (text.length > MAX_TRANSLATION_JSON_BYTES || new TextEncoder().encode(text).byteLength > MAX_TRANSLATION_JSON_BYTES) {
     throw new Error('JSON bản dịch vượt quá giới hạn 2 MB. Hãy nhập bản dịch theo từng phần nhỏ hơn.');
   }
   const trimmed = text.trim();
   if (!trimmed) throw new Error('Dán JSON bản dịch vào ô nhập trước khi kiểm tra.');
+  return trimmed;
+}
+
+/** @param {string} rawText @returns {unknown} */
+export function parseTranslationJsonText(rawText) {
+  const trimmed = boundedText(rawText);
   const fence = JSON_FENCE.exec(trimmed);
   if (!fence && /^[ \t]*(?:```|~~~)/m.test(trimmed)) {
     throw new Error('JSON không hợp lệ. Chỉ dán JSON hoặc một khối Markdown chứa JSON, bỏ lời giải thích bên ngoài.');
@@ -61,6 +68,47 @@ export function parseTranslationJsonText(rawText) {
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+/** @param {string} rawText */
+function collectStrictPayloads(rawText) {
+  const text = boundedText(rawText);
+  /** @type {Record<string, unknown>[]} */
+  const payloads = [];
+  let start = -1;
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < text.length; index++) {
+    const ch = text[index];
+    if (depth === 0) {
+      if (ch === '{' || ch === '[') {
+        start = index;
+        depth = 1;
+      }
+      continue;
+    }
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"') quoted = true;
+    else if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') {
+      depth--;
+      if (depth || text[start] !== '{') continue;
+      try {
+        const value = JSON.parse(text.slice(start, index + 1));
+        if (isPlainObject(value) && typeof value.exportId === 'string' && typeof value.episodeId === 'string'
+          && Object.hasOwn(value, 'part') && Array.isArray(value.lines)) payloads.push(value);
+      } catch {
+        // Prose may also contain brackets that do not enclose JSON.
+      }
+    }
+  }
+  return payloads;
 }
 
 /**
@@ -108,10 +156,23 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   sampleJson = sampleFor(latest);
 
   let payload;
+  let legacyError = '';
   try {
     payload = parseTranslationJsonText(rawText);
   } catch (error) {
-    return invalid(error instanceof Error ? error.message : 'Không thể đọc JSON bản dịch.');
+    legacyError = error instanceof Error ? error.message : 'Không thể đọc JSON bản dịch.';
+    let candidates;
+    try {
+      candidates = collectStrictPayloads(rawText);
+    } catch {
+      return invalid(legacyError);
+    }
+    if (candidates.length > 1 && candidates.some((value) =>
+      exports.some((entry) => entry.exportId === value.exportId && entry.schemaVersion === 2))) {
+      return invalid('Văn bản chứa nhiều khối JSON bản dịch. Chỉ dán một kết quả.');
+    }
+    if (candidates.length !== 1) return invalid(legacyError);
+    payload = candidates[0];
   }
   if (!isPlainObject(payload)) return invalid('JSON bản dịch phải là một đối tượng có exportId, episodeId, part và lines.');
   if (typeof payload.exportId !== 'string') return invalid('exportId phải là mã dạng chuỗi từ prompt dịch.');
@@ -121,6 +182,19 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
       ...invalid(`Không tìm thấy exportId “${payload.exportId}” trong video này. Hãy kiểm tra mã trong prompt dịch.`),
       missingExport: true,
     };
+  }
+  const { schemaVersion } = exportRecord;
+  if (schemaVersion !== undefined && schemaVersion !== 1 && schemaVersion !== 2) {
+    return invalid('Phiên bản schema của lượt xuất này chưa được hỗ trợ.');
+  }
+  const strict = schemaVersion === 2;
+  if (!strict && legacyError) return invalid(legacyError);
+  /** @type {Record<string, import('./characters.js').CharacterProposal> | undefined} */
+  let proposals;
+  if (strict) {
+    if (hasDangerousJsonKey(payload)) return invalid('JSON chứa khóa không an toàn.');
+    if (!isCharacterTable(payload.characters)) return invalid('characters phải là bảng tên nhân vật có role, pronouns và color dạng chuỗi.');
+    proposals = payload.characters;
   }
   if (exportRecord.episodeId !== episode.id) return invalid('exportId thuộc một tập khác. Hãy chọn đúng tập trước khi nhập bản dịch.');
   if (exportRecord.srtVersion !== srt.version) {
@@ -134,8 +208,9 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   sampleJson = sampleFor(exportRecord, partRecord.part);
   if (!Array.isArray(payload.lines)) return invalid('lines phải là một mảng gồm các mục có id và vi.');
   const { revisionLines } = exportRecord;
-  if (revisionLines && (exportRecord.startCueId !== episode.startCueId || exportRecord.endCueId !== episode.endCueId)) {
-    return invalid('Phạm vi tập đã thay đổi. Hãy tạo prompt hiệu đính mới.');
+  if ((strict || revisionLines) && (exportRecord.startCueId !== episode.startCueId || exportRecord.endCueId !== episode.endCueId)) {
+    return invalid(revisionLines ? 'Phạm vi tập đã thay đổi. Hãy tạo prompt hiệu đính mới.'
+      : 'Phạm vi tập đã thay đổi. Hãy tạo prompt dịch mới.');
   }
 
   const partCueIds = new Set(partRecord.cueIds);
@@ -150,9 +225,12 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
       return invalid(`Mã id “${line.id}” nằm ngoài phần ${partRecord.part} hoặc ngoài phạm vi tập đã chọn.`);
     }
     if (typeof line.vi !== 'string') return invalid(`Bản dịch vi của “${line.id}” phải là chuỗi văn bản.`);
-    // Strip parenthetical text only from a name label at the start of a turn.
-    nextLines.set(line.id, line.vi.trim().normalize('NFC').replace(DESCRIBED_SPEAKER, '$1:'));
+    if (strict && (!line.vi.trim() || line.id !== partRecord.cueIds[index])) {
+      return invalid(`Hãy trả bản dịch có chữ và đúng thứ tự ID ở mục ${index + 1}.`);
+    }
+    nextLines.set(line.id, strict ? line.vi : line.vi.trim().normalize('NFC').replace(DESCRIBED_SPEAKER, '$1:'));
   }
+  if (strict && nextLines.size !== partCueIds.size) return invalid('JSON chưa đủ các ID của phần này.');
 
   /** @type {TranslationPreviewLine[]} */
   const previewLines = [];
@@ -185,11 +263,15 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
     const { id, startMs, endMs, en, vi } = line;
     const currentVi = currentLines?.[id]?.vi;
     if (currentVi === undefined) added.push(line);
-    else if (currentVi.normalize('NFC') === vi) unchanged.push(line);
+    else if (currentVi.normalize('NFC') === vi.normalize('NFC')) unchanged.push(line);
     else conflicts.push({ id, startMs, endMs, en, currentVi, nextVi: vi });
   }
+  const characters = proposals
+    ? inspectCharacters(proposals, previewLines, stored?.characterRegistry ?? {}, stored?.characterSourceChanged === true)
+    : undefined;
   const requiresOverwrite = conflicts.length > 0;
   return { ok: true, exportRecord, part: partRecord.part, totalParts: exportRecord.parts.length,
     expectedCount: previewLines.length + missingCues.length, previewLines, added, unchanged, conflicts, missingCues,
-    hasChanges: added.length > 0 || requiresOverwrite, requiresOverwrite, sampleJson };
+    hasChanges: added.length > 0 || requiresOverwrite || characters?.characterChanges === true,
+    requiresOverwrite, sampleJson, ...characters };
 }

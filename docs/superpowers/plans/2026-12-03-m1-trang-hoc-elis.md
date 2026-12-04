@@ -299,6 +299,16 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Kiểm chứng.** Build 22 tệp, Chrome qua Chrome DevTools MCP và Edge đều đạt 151/151. Hai ca mới trong `scripts/m1_dot2_cases.js` khóa hành vi sao chép và dán JSON giữa các tab, gồm cả trường hợp mã lạ. Gói diff chờ Claude xem lại.
 
+### Job 1 · Bộ kiểm tra v2 và hồ sơ nhân vật
+
+- Nền `f0bb55a`, baseline Chrome và Edge 151/151. Dùng mẫu JSON đã chốt cho Prompt v1.2.1 với `characters` là bảng theo tên, mỗi mục gồm `role`, `pronouns`, `color`. Phiên bản schema nằm trong lượt xuất lưu nội bộ. Luồng tạo prompt hiện hành vẫn dùng Legacy, gồm cả dịch bổ sung và hiệu đính nhiều phần.
+- Strict Part và Strict Patch kiểm đúng ID và thứ tự từ phần trong lượt xuất. Cleaner v2 nhận đúng một đối tượng payload hợp lệ trong văn bản, giữ nguyên Cleaner Legacy. Bộ kiểm tra trả cảnh báo riêng với lỗi chặn.
+- Hồ sơ nhân vật thuộc từng tập, ghi cùng bản dịch trong transaction hiện có của IndexedDB v1. Giữ hồ sơ đã lưu và trường khóa, chỉ thêm hồ sơ đề xuất mới khi có nhãn khớp. Khi nguồn thay đổi, giữ dữ liệu đã xác nhận và đánh dấu hồ sơ cần rà. Giữ nguyên prompt đang dùng, màu hiển thị và phạm vi giao diện.
+
+**Kết quả Job 1.** `src/translation/characters.js` xác thực bảng nhân vật, đọc nhãn đầu lượt và tính phần cập nhật registry. `src/translation/import.js` phân chế độ bằng schema của lượt xuất đã lưu, kiểm ID của từng phần và báo lỗi khi có nhiều payload. `src/storage/library.js` kiểm tra lại bản dịch và xung đột registry trước khi ghi cả hai trong cùng giao dịch. Khi đổi SRT hoặc biên tập, registry vẫn giữ theo tập và phát cảnh báo cần rà ở lần nhập v2 sau. `src/translation/prompt.js` tránh tái sử dụng lượt v2 cho prompt Legacy. `src/study.js` chuyển dữ liệu xung đột đã xem trước vào lần lưu. Các đề xuất mới có trạng thái chưa xác nhận. Giá trị đã lưu được giữ nếu AI đề xuất khác.
+
+**Kiểm chứng Job 1.** Bốn ca trong `scripts/m1_dot2_cases.js` bao phủ Legacy và phiên bản lạ, Cleaner/Strict Part với JSON lồng và dữ liệu sai, Strict Patch nhiều phần, cùng các ca registry-only, hai lượt lưu đồng thời, khóa sau xem trước, nhập lại và migration. Baseline 151/151. Bản cuối Chrome 155/155 và Edge 155/155, đều exit 0. Build xác minh 23 tệp. Luồng v2 được kích hoạt trong kiểm thử bằng metadata lượt xuất. Prompt v1.2.1 và giao diện màu chờ Job 2 trở đi. Chờ nghiệm thu bằng gói review.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

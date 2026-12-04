@@ -1482,6 +1482,150 @@ test('M1 revision study: changes selection and continues a multipart revision af
     });
   }));
 
+test('M1 job 1 schema: preserves legacy exports and rejects unknown stored versions', () =>
+  withLibrary(async (library, dbName) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const old = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
+    const record = old.translationExports.at(-1);
+    equal(record.schemaVersion, undefined);
+    const rawText = JSON.stringify(payload(record, 1, [line('cue-3', 'Minh (nhân vật): Chào nhé.')]));
+    const inspect = (video) => inspectTranslationImport({ rawText, video, episodeId: episodeB });
+    const legacy = inspect(old);
+    equal([legacy.ok, legacy.previewLines[0].vi, legacy.missingCues.length], [true, 'Minh: Chào nhé.', 2]);
+    const strict = (await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 }))
+      .translationExports.at(-1);
+    const normal = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
+    equal(normal.translationExports.at(-1).exportId, record.exportId);
+    equal(findPendingTranslationPart([strict], normal.episodes.find(({ id }) => id === episodeB), '', strict.parts[0].cueIds), undefined);
+    equal(inspectTranslationImport({ rawText: JSON.stringify(payload(strict, 1, [line('cue-3')])), video: normal,
+      episodeId: episodeB }).ok, false);
+    await accessStoredVideo(dbName, (video) => { video.translationExports.at(-1).schemaVersion = 99; });
+    expect(/schema/i.test(inspect(await library.getVideo(VIDEO)).message), 'Unsupported schema was accepted');
+  }));
+
+test('M1 job 1 strict part: extracts one complete payload, preserves labels, and validates ID order and keys', () =>
+  withLibrary(async (library) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = video.translationExports.at(-1);
+    equal(record.schemaVersion, 2);
+    const lines = [
+      line('cue-3', '[Nhạc: mở đầu]\nBé (nhỏ): Nó bảo \\"{ok}\\" đấy.'),
+      line('cue-4', '[Tiếng hô: chạy đi!]\nNgười lạ: Ừ.'),
+      line('cue-5', 'Anh Ba: Cảm ơn.'),
+    ];
+    const profile = (color) => ({ role: 'Bạn bè', pronouns: 'xưng tớ', color });
+    const data = {
+      ...payload(record, 1, lines),
+      characters: { 'Bé (nhỏ)': profile('#446688'), 'Anh Ba': profile('#446688'), 'Chưa gặp': profile('url(test)') },
+    };
+    const raw = JSON.stringify(data);
+    const inspect = (rawText) => inspectTranslationImport({ rawText, video, episodeId: episodeB });
+    const parsed = inspect(`Một ví dụ {"demo":{"nested":true}}.\n\`\`\`json\n${raw}\n\`\`\`\nHết.`);
+    expect(parsed.ok, parsed.message);
+    equal(parsed.previewLines.map(({ vi }) => vi), lines.map(({ vi }) => vi));
+    const codes = parsed.characterWarnings.map(({ code }) => code);
+    for (const code of ['undeclared-speaker', 'unused-character', 'duplicate-color', 'invalid-color', 'unconfirmed-character']) {
+      expect(codes.includes(code), `Missing warning: ${code}`);
+    }
+    equal(parsed.characterWarnings.filter(({ code }) => code === 'undeclared-speaker').map(({ name }) => name), ['Người lạ']);
+    equal(inspect(`${raw}\n${raw}`).ok, false);
+    equal(inspect(JSON.stringify({ nested: data })).ok, false);
+    equal(inspect(JSON.stringify({ ...data, characters: [] })).ok, false);
+    for (const field of ['__proto__', 'constructor', 'prototype']) {
+      equal(inspect(raw.replace('"characters":{', `"characters":{"${field}":{},`)).ok, false);
+    }
+    for (const next of [[lines[1], lines[0], lines[2]], lines.slice(0, 2), [...lines, line('cue-1')],
+      [lines[0], lines[0], lines[2]], [line('cue-3', ' '), ...lines.slice(1)], [line('cue-3', 4), ...lines.slice(1)]]) {
+      equal(inspect(JSON.stringify({ ...data, lines: next })).ok, false);
+    }
+    const saved = await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: raw });
+    const repeated = inspectTranslationImport({ rawText: raw, video: saved, episodeId: episodeB });
+    equal([repeated.hasChanges, repeated.characterWarnings.filter(({ code }) => code === 'duplicate-color').length],
+      [false, 2]);
+  }));
+
+test('M1 job 1 strict patch: validates each part and preserves the other part', () =>
+  withLibrary(async (library) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const old = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
+    const original = ['cue-3', 'cue-4', 'cue-5'].map((id) => line(id, `${id} ${'a'.repeat(1400)}`));
+    await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify(payload(old, 1, original)) });
+    const options = { episodeId: episodeB, schemaVersion: 2, revisionCueIds: ['cue-5', 'cue-3'], maxChars: 3300 };
+    const before = await library.createTranslationExport(VIDEO, options);
+    const record = before.translationExports.at(-1);
+    equal(record.parts.map(({ cueIds }) => cueIds), [['cue-3'], ['cue-5']]);
+    const raw = (part, lines) => JSON.stringify({ ...payload(record, part, lines), characters: {} });
+    const all = [line('cue-3', 'Bản đầu'), line('cue-5', 'Bản cuối')];
+    const inspect = (rawText, video) => inspectTranslationImport({ rawText, video, episodeId: episodeB });
+    equal(inspect(raw(1, all), before).ok, false);
+    const first = await library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: raw(1, all.slice(0, 1)), allowOverwrite: true,
+    });
+    equal(inspect(raw(1, all.slice(0, 1)), first).ok, false);
+    equal(inspect(raw(2, all.slice(1)), first).ok, true);
+    const saved = await library.saveEpisodeTranslations(VIDEO, {
+      episodeId: episodeB, rawText: raw(2, all.slice(1)), allowOverwrite: true,
+    });
+    equal(saved.translations[episodeB].lines['cue-4'], before.translations[episodeB].lines['cue-4']);
+    equal(saved.srt, before.srt);
+  }));
+
+test('M1 job 1 registry: merges concurrent additions, rejects a new locked conflict, and keeps source history', () =>
+  withLibrary(async (library, dbName) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = seeded.translationExports.at(-1);
+    const lines = [line('cue-3', 'Minh: Chào.\nLan: Chào.'), line('cue-4', 'Tiếp tục nhé.'), line('cue-5', 'Được.')];
+    const profile = (role, color = '#446688') => ({ role, pronouns: 'xưng tớ', color });
+    const raw = (characters, selected = lines) => JSON.stringify({ ...payload(record, 1, selected), characters });
+    const save = (rawText, options = {}) => library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText, ...options });
+    await save(raw({}));
+    const untouchedLines = (await library.getVideo(VIDEO)).translations[episodeB].lines;
+    const minh = raw({ Minh: profile('Bạn cùng lớp', 'url(test)') });
+    const lan = raw({ Lan: profile('Bạn cùng lớp', '#667788') });
+    await Promise.all([save(minh), save(lan)]);
+    const current = await library.getVideo(VIDEO);
+    const registry = current.translations[episodeB].characterRegistry;
+    equal(Object.keys(registry).sort(), ['Lan', 'Minh']);
+    equal([registry.Minh.color, registry.Minh.confirmed], ['#D1D5DB', false]);
+    equal(current.translations[episodeB].lines, untouchedLines);
+    equal(await save(minh), current);
+
+    const changed = raw({ Minh: profile('Anh trai') }, [line('cue-3', 'Minh: Câu sửa.'), ...lines.slice(1)]);
+    const preview = inspectTranslationImport({ rawText: changed, video: current, episodeId: episodeB });
+    expect(preview.ok, preview.message);
+    await accessStoredVideo(dbName, (video) => {
+      const minh = video.translations[episodeB].characterRegistry.Minh;
+      minh.locks.role = true;
+      minh.confirmed = true;
+    });
+    const locked = await library.getVideo(VIDEO);
+    await rejects(() => save(changed, {
+      allowOverwrite: true, reviewedConflicts: preview.conflicts, reviewedCharacterConflicts: preview.characterConflicts,
+    }), /hồ sơ nhân vật.*kiểm tra lại/i);
+    equal(await library.getVideo(VIDEO), locked);
+    const reviewed = inspectTranslationImport({ rawText: changed, video: locked, episodeId: episodeB });
+    const saved = await save(changed, {
+      allowOverwrite: true, reviewedConflicts: reviewed.conflicts, reviewedCharacterConflicts: reviewed.characterConflicts,
+    });
+    equal(saved.translations[episodeB].characterRegistry.Minh.role, 'Bạn cùng lớp');
+    equal(saved.translations[episodeB].characterRegistry.Lan, registry.Lan);
+    const source = makeSrt(ENGLISH.map((text, index) => index === 3 ? `Đổi nguồn: ${text}` : text));
+    const migrated = await library.saveVideoSrt(VIDEO, parseSrt(source));
+    equal(migrated.translations[episodeB].characterRegistry, saved.translations[episodeB].characterRegistry);
+    equal(migrated.translations[episodeB].characterSourceChanged, true);
+    const afterMigration = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const newRecord = afterMigration.translationExports.at(-1);
+    const newJson = JSON.stringify({ ...payload(newRecord, 1, lines), characters: {} });
+    const newPreview = inspectTranslationImport({ rawText: newJson, video: afterMigration, episodeId: episodeB });
+    expect(newPreview.characterWarnings.some(({ code }) => code === 'character-source-changed'), 'Missing source review warning');
+    const narrowed = await library.saveEpisode(VIDEO, { id: episodeB, ...B, endCueId: 'cue-4' });
+    equal(narrowed.translations[episodeB].characterRegistry, saved.translations[episodeB].characterRegistry);
+    const rejected = inspectTranslationImport({ rawText: newJson, video: narrowed, episodeId: episodeB });
+    expect(!rejected.ok && /phạm vi tập đã thay đổi/i.test(rejected.message), 'Old strict export used after changing range');
+  }));
+
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);

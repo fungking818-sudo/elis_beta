@@ -167,7 +167,8 @@ export function findPendingTranslationPart(records, episode, notes, pendingCueId
   const pending = new Set(pendingCueIds);
   for (let index = records.length - 1; index >= 0; index--) {
     const record = records[index];
-    if (record.revisionLines || record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
+    if ((record.schemaVersion !== undefined && record.schemaVersion !== 1) || record.revisionLines
+      || record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
       || record.startCueId !== episode.startCueId || record.endCueId !== episode.endCueId
       || record.notes !== notes || (record.videoNotes ?? '') !== videoNotes) continue;
     const part = record.parts.find(({ cueIds }) =>

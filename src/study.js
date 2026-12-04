@@ -1024,7 +1024,7 @@ element('translation-import-form').addEventListener('submit', async (event) => {
   clearTranslationStatus(translationSaveStatus);
   const rawText = translationJson.value;
   let result = inspectTranslationImport({ rawText, video: savedVideo, episodeId: episode.id });
-  if (result.ok ? result.exportRecord.revisionLines : result.missingExport) {
+  if (result.ok ? result.exportRecord.revisionLines || result.exportRecord.schemaVersion === 2 : result.missingExport) {
     const context = translationContext;
     const latest = await updateStudyVideo('translation-error', (id) => getVideo(id));
     if (!latest || context !== translationContext || rawText !== translationJson.value) return;
@@ -1055,7 +1055,7 @@ saveTranslation.addEventListener('click', async () => {
   clearTranslationStatus(translationSaveStatus);
   const video = await updateStudyVideo('translation-error', (id) => saveEpisodeTranslations(id, {
     rawText, episodeId: exportRecord.episodeId, allowOverwrite, expectedSrtVersion: exportRecord.srtVersion,
-    reviewedConflicts: conflicts,
+    reviewedConflicts: conflicts, reviewedCharacterConflicts: inspection.characterConflicts,
   }));
   if (!video || request !== openRequest || context !== translationContext) return;
   advanceTranslationRedo(inspection);
