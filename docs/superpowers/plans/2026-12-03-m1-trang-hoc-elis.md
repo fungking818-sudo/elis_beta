@@ -443,6 +443,18 @@ Nghiệm thu Chrome và Edge, gồm quay lại trước/sau, Play trong player, 
 
 **Player thật.** Trong hồ sơ riêng của Chrome và Edge, nút ▶ của Elis dừng ở `18.063`/`18.267` giây (mốc cuối `18.000`); Play gốc dừng ở `27.124`/`27.113` (mốc cuối `27.000`). Phím `F` mở fullscreen của iframe gốc. Đã xác nhận bảng kéo rộng mà khung video giữ nguyên, gập/mở giữ nháp, khung `360 px` không tràn, Engsub hiện tên màu khi có căn cứ, chỉnh cỡ/vị trí áp dụng ngay, Nghe chép giữ phụ đề ẩn. Mốc kết thúc bản chép lời YouTube có thể là mốc ước tính. Chờ review độc lập.
 
+### Sửa toàn màn hình học, dấu câu và đoạn thoại nhiều người · nền `06d8c89`
+
+- Giữ fullscreen gốc YouTube và thêm **Toàn màn hình học** cho vùng Trang học. Xem hiểu giữ Vietsub, Tự dịch giữ Engsub cùng bảng trượt, Nghe chép giữ ô nhập nhưng vẫn ẩn lời. Vào/thoát không tạo lại iframe hay xóa bài đang làm. Kiểm tra nút thoát, Escape và khung hẹp.
+- Nghe chép chấp nhận thiếu dấu nháy ở dạng rút gọn thông dụng rõ nghĩa như `im` và `dont`. Giữ phân biệt các cặp dễ nhầm như `were` và `we're`. Dấu chấm kết câu trong nguồn phải được gõ và được đối chiếu đúng vị trí. Các dấu câu thông thường khác tiếp tục được bỏ qua.
+- Ca mục tiêu là cue-4 của *The Downer* (`00:35–00:44`), tiếng Anh gộp lời Anais và Darwin. Hiện màu/tên theo từng lượt khi ASR và bản Việt có căn cứ ghép lượt, giữ nguyên chữ và mốc của nguồn. Bỏ giới hạn thừa làm mất phần sau của cue dài. Không sửa prompt dịch và không tác động bộ chấm tiếng Anh từ việc thêm nhãn hiển thị.
+
+**Đã thực hiện.** `study.html`, `study.css`, `src/study.js` và `src/study/learning.js` thêm toàn màn hình của vùng học, giữ cùng iframe và cho cuộn phụ đề khi dài hơn vùng hiển thị. `src/translation/characters.js` nhận nhãn `**Tên**:` để dùng đúng hồ sơ khi nhập JSON. `src/study/captions.js` dùng lại màu đã lưu, có màu mặc định cho nhãn được đánh dấu rõ trong bản cũ và chỉ ghép nhiều lượt tiếng Anh khi có dấu hiệu phân lượt khớp bản dịch. `src/study/dictation.js` xử lý dấu nháy và dấu chấm. Chờ review độc lập.
+
+**Player thật.** Đã dùng bản `dist` với video `ml1V0P3VOyM` và nạp mẫu đúng lời, bản dịch và mốc `00:35–00:44` vào hồ sơ Chrome/Edge riêng. Cả hai hiện tên màu Anais và Darwin trong Xem hiểu và Tự dịch, giữ đủ lượt cuối, giữ bảng học ở khung `360 px` và giữ nháp cùng iframe sau Escape. Nghe chép ẩn phụ đề, nhận `im here. dont wait.`, báo đúng một chỗ thiếu với `im here dont wait.`. Luồng lấy transcript và bản dịch AI mới nằm ngoài ca kiểm tra này.
+
+**Hồi quy.** Build 37 tệp, Chrome và Edge đều đạt `197/197`. `scripts/m1_cases.js` phủ dấu câu, dạng rút gọn và trường hợp thiếu căn cứ phân vai. `scripts/m1_dot2_cases.js` phủ vào/thoát toàn màn hình, câu dài ở `360 px` với cỡ chữ `150%` và phân vai Anais/Darwin. Lượt chạy cuối chỉ nới thời gian thu kết quả fixture từ 30 lên 90 giây tại máy này; các ca và khẳng định giữ nguyên. Kiểm tra cú pháp và `git diff --check` đạt.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

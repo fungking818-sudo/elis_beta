@@ -71,7 +71,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let navigationPausePending = false;
   let watchdog;
   let renderedCaption;
-  const captionSettings = setupCaptionSettings({ controls: byId('caption-settings'), caption, onChange: showCaption });
+  const captionSettings = setupCaptionSettings({ controls: byId('caption-settings'), caption, onChange: () => {
+    showCaption();
+    renderSource();
+    updateCaptionOverflow();
+  } });
+  new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
 
   const practicesCue = () => mode === 'translate' || mode === 'dictation';
 
@@ -81,7 +86,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       playing = currentMs === null ? null : cueAt(cues, currentMs);
     }
     const translation = episode && video?.translations?.[episode.id];
-    const vi = playing && translation?.lines?.[playing.id]?.vi;
+    const vi = playing ? translation?.lines?.[playing.id]?.vi : undefined;
     const language = mode === 'understand' ? 'vi' : 'en';
     const text = (mode === 'understand' ? vi : mode === 'translate' ? playing?.text : '') ?? '';
     const registry = translation?.characterRegistry;
@@ -90,9 +95,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       || renderedCaption.registry !== registry || renderedCaption.colorNames !== colorNames) {
       renderedCaption = { text, language, vi, registry, colorNames };
       renderLearningCaption(caption, renderedCaption);
+      caption.hidden = !text.trim();
+      caption.scrollTop = 0;
+      updateCaptionOverflow();
     }
-    caption.hidden = !text.trim();
     captionStatus.hidden = !(mode === 'understand' && playing && !vi);
+  }
+
+  function updateCaptionOverflow() {
+    const scrollable = !caption.hidden && caption.scrollHeight > caption.clientHeight + 1;
+    caption.classList.toggle('caption-scrollable', scrollable);
+    caption.tabIndex = scrollable ? 0 : -1;
   }
 
   function renderTasks() {
@@ -138,7 +151,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function renderEditor() {
     const dictating = mode === 'dictation';
     const value = (dictating ? currentAttempt()?.value : drafts[selected?.id]) ?? '';
-    source.textContent = dictating ? '' : selected?.text ?? '';
+    renderSource();
     if (input.value !== value) input.value = value;
     renderSaveStatus();
     renderDictationResult();
@@ -146,6 +159,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     previousButton.disabled = index <= 0;
     nextButton.disabled = index < 0 || index >= cues.length - 1;
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
+  }
+
+  function renderSource() {
+    const translation = episode && video?.translations?.[episode.id];
+    renderLearningCaption(source, {
+      language: 'en',
+      text: mode === 'translate' ? selected?.text ?? '' : '',
+      vi: selected ? translation?.lines?.[selected.id]?.vi : undefined,
+      registry: translation?.characterRegistry,
+      colorNames: captionSettings.colorNames,
+    });
   }
 
   function renderSaveStatus() {

@@ -228,6 +228,83 @@ test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pau
     });
   }));
 
+test('Study corrections: fullscreen keeps the player, captions and practice drawer in the same page', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await loadTwoEpisodes(library);
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      const button = byId('learning-fullscreen');
+      expect(button, 'Missing learning fullscreen control');
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      const frame = byId('player-embed').firstElementChild;
+      const workspace = byId('study-workspace');
+      let active;
+      Object.defineProperties(doc, {
+        fullscreenElement: { get: () => active ?? null }, fullscreenEnabled: { value: true },
+      });
+      const fullscreen = element => {
+        active = element;
+        doc.dispatchEvent(new page.Event('fullscreenchange'));
+      };
+      workspace.requestFullscreen = async () => fullscreen(workspace);
+      doc.exitFullscreen = async () => fullscreen(null);
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-translate').click();
+      byId('learning-drawer-toggle').click();
+      byId('learning-draft').value = 'Câu đang làm';
+      button.click();
+      expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')), 'Fullscreen must contain the whole study area');
+      equal([button.textContent, byId('learning-sidebar').hidden], ['Thoát toàn màn hình', false]);
+      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
+      expect(byId('player-embed').firstElementChild === frame, 'Fullscreen recreated the YouTube iframe');
+    });
+  }));
+
+test('Study corrections: The Downer shows both named turns without truncating the caption', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    const english = "He said he'd teach me the finger touch heart disintegrating move so I could use it on that kid who pushed me off the seesaw. Hey, I asked first and he said we'd practice wheelbarrow racing for the county fair.";
+    const vietnamese = '**Anais**: Anh ấy bảo sẽ dạy em tuyệt chiêu điểm huyệt phá tim để em xử đứa đã đẩy em khỏi cầu bập bênh.\n**Darwin**: Này, em nhờ trước mà! Anh ấy hứa sẽ tập đua xe cút kít với em để thi ở hội chợ quận!';
+    const { episodeB, video } = await loadTwoEpisodes(library, makeSrt([...ENGLISH.slice(0, 2), english, ...ENGLISH.slice(3)]));
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify({
+      ...payload(seeded.translationExports.at(-1), 1, [line('cue-3', vietnamese), line('cue-4'), line('cue-5')]),
+      characters: {
+        Anais: { role: '', pronouns: '', color: '#EEA7CB' },
+        Darwin: { role: '', pronouns: '', color: '#FDA267' },
+      },
+    }) });
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-understand').click();
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 6.3, playerState: 1, videoData: { video_id: VIDEO } } });
+      const overlay = byId('learning-caption');
+      const names = node => [...node.querySelectorAll('.subtitle-speaker')].map(span => span.textContent);
+      equal([overlay.hidden, names(overlay), overlay.textContent], [false, ['Anais', 'Darwin'], vietnamese.replaceAll('**', '')]);
+      equal([...overlay.querySelectorAll('.subtitle-speaker')].map(span => span.style.color), ['rgb(238, 167, 203)', 'rgb(253, 162, 103)']);
+      equal(page.getComputedStyle(overlay).webkitLineClamp, 'none');
+      equal(page.getComputedStyle(overlay).overflowY, 'auto');
+      const savedSize = byId('caption-size').value;
+      try {
+        setText(page, 'caption-size', '150');
+        expect(overlay.scrollHeight > overlay.clientHeight && overlay.tabIndex === 0, 'A long caption at 150% must be keyboard-scrollable');
+      } finally {
+        setText(page, 'caption-size', savedSize);
+      }
+      byId('mode-translate').click();
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 6.35, playerState: 2, videoData: { video_id: VIDEO } } });
+      const expected = `Anais: ${english.replace(' Hey,', '\nDarwin: Hey,')}`;
+      equal([names(overlay), overlay.textContent, byId('learning-source').textContent], [['Anais', 'Darwin'], expected, expected]);
+      byId('mode-dictation').click();
+      equal([overlay.hidden, byId('learning-source').textContent], [true, '']);
+    }, { width: 360 });
+    equal((await library.getVideo(VIDEO)).srt, video.srt);
+  }));
+
 test('M02 Nghe chép: step controls select only episode cues and Enter checks without persisting the answer', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     const { episodeB } = await loadTwoEpisodes(library);
@@ -260,10 +337,10 @@ test('M02 Nghe chép: step controls select only episode cues and Enter checks wi
       };
       enter('only B opens HERE');
       const results = () => [...byId('dictation-words').children].map(word => word.textContent);
-      equal(results(), ['Only', '**', 'B', 'opens', 'here']);
+      equal(results(), ['Only', '**', 'B', 'opens', 'here', '**']);
       equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 4);
-      enter('only episode B opens here');
-      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 5);
+      enter('only episode B opens here.');
+      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 6);
       next.click();
       equal(input.value, '');
       enter(ENGLISH[3]);
@@ -273,8 +350,8 @@ test('M02 Nghe chép: step controls select only episode cues and Enter checks wi
       equal(mode.dataset.taskState, 'done');
       previous.click();
       previous.click();
-      equal(input.value, 'only episode B opens here');
-      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 5);
+      equal(input.value, 'only episode B opens here.');
+      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 6);
       byId('dictation-show-answer').click();
       equal(byId('dictation-answer').textContent, ENGLISH[2]);
     }, { width: 360, height: 768 });

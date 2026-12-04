@@ -66,6 +66,12 @@ test('Learning captions: color only speaker labels and reuse an unambiguous tran
   equal(speakers(), [['Gumball', 'rgb(69, 171, 255)']]);
   renderLearningCaption(target, { language: 'en', text: english, vi: 'Gumball: Chào cậu.\nDarwin: Chào!', registry });
   equal([target.textContent, speakers()], [english, []]);
+  const ambiguous = 'First sentence. Another sentence.';
+  renderLearningCaption(target, { language: 'en', text: ambiguous, vi: '**Anais**: Một câu.\n**Darwin:** Một câu khác.' });
+  equal([target.textContent, speakers()], [ambiguous, []]);
+  renderLearningCaption(target, { language: 'en', text: 'First sentence. Hey, wait!', vi: '**Anais**: Một câu.\n**Darwin:** Khoan đã!' });
+  equal(target.textContent, 'Anais: First sentence.\nDarwin: Hey, wait!');
+  equal(speakers().map(([name]) => name), ['Anais', 'Darwin']);
   renderLearningCaption(target, { language: 'en', text: '>> Hello. >> Goodbye.', vi: 'Gumball: Chào cậu.', registry });
   equal([target.textContent, speakers()], ['>> Hello. >> Goodbye.', []]);
   renderLearningCaption(target, { language: 'en', text: 'Darwin: Hello.\nGum: Goodbye.', vi: '', registry });
@@ -126,6 +132,29 @@ test('Dictation words: ignores case, punctuation and apostrophe variants without
   equal(checkDictation('I can’t wait', 'I cant wait').tokens.map(({ text }) => text), ['I', '**', 'wait']);
 });
 
+test('Dictation words: accepts unambiguous missing apostrophes only for expected contractions', () => {
+  const result = checkDictation('I’m here. Don’t panic.', 'im here. dont panic.');
+  equal(result, {
+    tokens: ['I’m', 'here', '.', 'Don’t', 'panic', '.'].map((text) => ({ text, matched: true })),
+    expectedCount: 4,
+    complete: true,
+  });
+  for (const [expected, answer] of [['we’re', 'were'], ['I’ll', 'ill'], ['it’s', 'its'], ['were', 'we’re']]) {
+    equal(checkDictation(expected, answer).complete, false);
+  }
+  equal(checkDictation('Wait, I’m not going', 'Wait im going').tokens.map(({ text }) => text),
+    ['Wait', 'I’m', '**', 'going']);
+});
+
+test('Dictation words: requires source sentence periods without masking subsequent correct words', () => {
+  const tokens = (expected, answer) => checkDictation(expected, answer).tokens.map(({ text }) => text);
+  equal(tokens('I am fine. You are right.', 'i am fine you are right.'),
+    ['I', 'am', 'fine', '**', 'You', 'are', 'right', '.']);
+  equal(tokens('I paid 3.14.', 'I paid 3.14'), ['I', 'paid', '3.14', '**']);
+  equal(checkDictation('i am fine', 'I am fine.').complete, true);
+  equal(checkDictation('Dr. Lee said wait... then go.', 'Dr Lee said wait then go.').complete, true);
+});
+
 test('Dictation words: masks skipped, inserted and substituted words without shifting later matches', () => {
   const reference = 'Can you open the door?';
   const check = (answer) => {
@@ -143,7 +172,7 @@ test('Dictation words: masks skipped, inserted and substituted words without shi
 test('Dictation words: handles blank answers and source segments without spoken words', () => {
   equal(checkDictation('[Applause] ♪', 'hello'), { tokens: [], expectedCount: 0, complete: false });
   equal(checkDictation('A word.', ' … '), {
-    tokens: [{ text: '**', matched: false }, { text: '**', matched: false }], expectedCount: 2, complete: false,
+    tokens: Array.from({ length: 3 }, () => ({ text: '**', matched: false })), expectedCount: 2, complete: false,
   });
 });
 

@@ -10,6 +10,7 @@
 const FALLBACK_COLOR = '#D1D5DB';
 const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const BOLD_SPEAKER_LABEL = /^([ \t]*(?:[-–—][ \t]+)?(?:\[[^\]\r\n]*\][ \t]*)*)\*\*([\p{L}][\p{L}\p{M}\p{N} .’'()&-]{0,79})(?::\*\*|\*\*:)(?=[ \t]*[^\s])/gmu;
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 function isObject(value) {
@@ -77,6 +78,11 @@ export function subtitleSpeechText(line) {
   return line.trimStart().replace(/^[-–—]\s+/u, '').replace(/^(?:\[[^\]\r\n]*\]\s*)+/u, '');
 }
 
+/** @param {string} text */
+export function normalizeSubtitleSpeakerLabels(text) {
+  return text.replace(BOLD_SPEAKER_LABEL, (_, prefix, name) => `${prefix}${name.trim()}:`);
+}
+
 /** @param {unknown} color @returns {color is string} */
 export function isCharacterColor(color) {
   return typeof color === 'string' && HEX_COLOR.test(color);
@@ -102,7 +108,7 @@ export function inspectCharacters(proposals, lines, registry, sourceChanged) {
   const known = new Set([...names.keys(), ...Object.keys(proposals)]);
   const used = new Set();
   for (const { id, vi } of lines) {
-    const speakers = new Set(vi.split(/\r?\n/u).map((line) => readSpeakerLabel(line, known)));
+    const speakers = new Set(normalizeSubtitleSpeakerLabels(vi).split(/\r?\n/u).map((line) => readSpeakerLabel(line, known)));
     for (const name of speakers) {
       if (!name) continue;
       used.add(name);
