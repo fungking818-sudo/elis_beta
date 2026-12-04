@@ -205,6 +205,29 @@
         <p class="secondary">Cảnh báo gợi ý chỗ cần nghe lại. Lỗi chặn nhập xuất hiện ở Bước 3.</p>
         <ul id="episode-quality-warnings" class="translation-lines" aria-label="Câu cần rà"></ul>
       </details>
+      <details id="episode-export" class="card tool-card" hidden>
+        <summary>Xuất phụ đề và sao lưu</summary>
+        <div class="tool-form">
+          <div class="row">
+            <button id="export-srt" type="button" disabled>Tải SRT</button>
+            <button id="export-ass" type="button" disabled>Tải ASS</button>
+            <button id="export-backup" type="button" disabled>Sao lưu tập</button>
+          </div>
+          <label class="overwrite-label"><input id="export-srt-colored" type="checkbox"> Tô màu tên trong SRT</label>
+          <p class="secondary">Màu SRT tùy trình phát. ASS giữ màu và làm tròn mốc đến 1/100 giây.</p>
+          <form id="restore-backup-form" class="tool-form">
+            <label for="restore-backup-file">Chọn tệp sao lưu JSON</label>
+            <input id="restore-backup-file" type="file" accept=".json,application/json">
+            <label for="restore-backup-text">Hoặc dán nội dung JSON sao lưu</label>
+            <textarea id="restore-backup-text" rows="3" spellcheck="false"></textarea>
+            <label class="overwrite-label"><input id="restore-backup-overwrite" type="checkbox"> Thay bản dịch trùng và trường hồ sơ chưa khóa</label>
+            <p class="secondary">Mặc định khôi phục phần còn thiếu. Elis kiểm tra đúng video và nguồn phụ đề.</p>
+            <button id="restore-backup" type="submit">Khôi phục tập</button>
+          </form>
+          <p id="backup-error" class="error" role="alert" hidden></p>
+          <p id="backup-status" role="status" hidden></p>
+        </div>
+      </details>
     </div>
     <dialog id="quick-edit-dialog" class="card quick-edit" aria-labelledby="quick-edit-title">
       <form id="quick-edit-form" class="tool-form">

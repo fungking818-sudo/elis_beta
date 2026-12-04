@@ -9,6 +9,7 @@ import {
 } from '../translation/prompt.js';
 import { isVideoId, parseVideoInput } from '../video/url.js';
 import { applyCharacterProposal, editCharacterProfile, editCueLine, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
+import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../subtitles/srt.js').ParsedSrt | import('../subtitles/srt.js').SrtError} SrtResult */
@@ -372,7 +373,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const offset = video.episodes.findIndex(({ id }) => id === input.id);
       if (input.id !== undefined && offset < 0) throw new Error('Không tìm thấy tập trong video này.');
       const previous = video.episodes[offset];
-      const number = offset < 0 ? video.episodes.length + 1 : offset + 1;
+      let number = video.episodes.length + 1;
+      const usedIds = new Set(video.episodes.map(({ id }) => id));
+      while (usedIds.has(`ep-${number}`)) number++;
       const now = Date.now();
       const episode = {
         id: previous?.id ?? `ep-${number}`, title: input.title?.trim() || `Tập ${number}`,
@@ -628,16 +631,21 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     if (!cue) throw new Error('Câu đã chọn nằm ngoài phạm vi tập.');
     return editCueLine(current, cue, change, stamp);
   });
+  /** @param {string} videoId @param {string} rawText @param {import('./episode-backup.js').RestoreOptions} [options] */
+  async function restoreEpisodeBackup(videoId, rawText, options) {
+    const backup = parseEpisodeBackup(rawText);
+    return changeSavedVideo(videoId, (video) => restoreBackupIntoVideo(video, backup, options));
+  }
 
   return {
     upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
     createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
-    saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation,
+    saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
   };
 }
 
 export const {
   upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
   createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
-  saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation,
+  saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
 } = createLibrary();

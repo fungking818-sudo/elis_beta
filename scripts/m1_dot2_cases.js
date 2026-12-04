@@ -1886,6 +1886,92 @@ test('Elis job 5: edits a turn, restores its original, and keeps the source and 
     });
   }));
 
+test('Elis job 6: exports subtitles and restores a backup without replacing mismatched source or locked fields', () =>
+  withLibrary(async (library) => {
+    const { buildEpisodeBackup } = await import('../src/storage/episode-backup.js');
+    const { buildVietnameseSrt, buildVietnameseAss } = await import('../src/subtitles/export.js');
+    const { episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = seeded.translationExports.at(-1);
+    const profile = { role: 'Bạn', pronouns: 'tớ', color: '#38BDF8' };
+    const lines = [line('cue-3', 'Minh: <img> {\\pos(0,0)}\n[Nhạc: mở đầu]'), line('cue-4', 'Chào.'), line('cue-5', 'Được.')];
+    const translated = await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify({
+      ...payload(record, 1, lines), characters: { Minh: profile },
+    }) });
+    const ep = translated.episodes.find(({ id }) => id === episodeB);
+    const current = translated.translations[episodeB];
+    const cues = translated.srt.cues.slice(2);
+    const plain = buildVietnameseSrt(cues, current.lines, current.characterRegistry);
+    const colored = buildVietnameseSrt(cues, current.lines, current.characterRegistry, { colored: true });
+    const ass = buildVietnameseAss(cues, current.lines, current.characterRegistry);
+    expect(plain.includes(formatTime(cues[0].startMs).replace('.', ',')) && plain.includes('[Nhạc: mở đầu]'),
+      'SRT must keep timing and sound effects');
+    expect(!plain.includes('<font') && colored.includes('<font') && !colored.includes('<img>'), 'Invalid SRT markup');
+    expect(ass.includes('F8BD38') && !ass.includes('{\\pos') && ass.includes('\\N'), 'Unsafe ASS markup or color');
+
+    const rawText = buildEpisodeBackup(translated, episodeB);
+    const scope = { episodeId: episodeB, srtVersion: ep.srtVersion, startCueId: ep.startCueId, endCueId: ep.endCueId,
+      expectedUpdatedAt: current.updatedAt };
+    const changed = await library.saveCharacterProfile(VIDEO, scope, {
+      name: 'Minh', previousName: 'Minh',
+      profile: { ...current.characterRegistry.Minh, color: '#224466', locks: { color: true } },
+    });
+    const restored = await library.restoreEpisodeBackup(VIDEO, rawText, {
+      overwrite: true, expectedUpdatedAt: changed.translations[episodeB].updatedAt,
+    });
+    equal(restored.translations[episodeB].characterRegistry.Minh.color, '#224466');
+    equal(restored.translations[episodeB].characterRegistry.Minh.locks.color, true);
+    const tampered = JSON.parse(rawText);
+    tampered.srt.cues[2].text = 'Nguồn khác';
+    await rejects(() => library.restoreEpisodeBackup(VIDEO, JSON.stringify(tampered)), /nguồn|phụ đề/i);
+    equal(await library.getVideo(VIDEO), restored);
+    await withLibrary(async (freshLibrary) => {
+      await freshLibrary.upsertVideo(VIDEO);
+      const fresh = await freshLibrary.restoreEpisodeBackup(VIDEO, rawText);
+      equal(fresh.srt, translated.srt);
+      equal(fresh.translations[episodeB].lines['cue-3'].vi, lines[0].vi);
+      equal(fresh.translations[episodeB].characterRegistry, current.characterRegistry);
+      const legacy = await freshLibrary.restoreEpisodeBackup(VIDEO, JSON.stringify({ ...translated,
+        translations: { [episodeB]: { ...current, characterRegistry: undefined } },
+      }));
+      equal(legacy.translations[episodeB].characterRegistry, fresh.translations[episodeB].characterRegistry);
+    });
+  }));
+
+test('Elis job 6 study: downloads backup and restores pasted JSON in a narrow layout', () =>
+  withStudy(async ({ library, dbName, open }) => {
+    const { buildEpisodeBackup } = await import('../src/storage/episode-backup.js');
+    const { episodeB } = await loadTwoEpisodes(library);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
+    const record = video.translationExports.at(-1);
+    const saved = await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB,
+      rawText: JSON.stringify(payload(record, 1, [line('cue-3', 'Câu khôi phục.'), line('cue-4')])) });
+    const backupText = buildEpisodeBackup(saved, episodeB);
+    await accessStoredVideo(dbName, (stored) => { delete stored.translations[episodeB].lines['cue-3']; });
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = (id) => doc.getElementById(id);
+      await waitFor(doc, () => !byId('export-backup').disabled);
+      byId('episode-export').open = true;
+      const downloads = [];
+      const objects = new Map();
+      page.URL.createObjectURL = (blob) => {
+        const url = `blob:fixture/${objects.size + 1}`;
+        objects.set(url, blob);
+        return url;
+      };
+      page.HTMLAnchorElement.prototype.click = function () { downloads.push({ filename: this.download, blob: objects.get(this.href) }); };
+      byId('export-backup').click();
+      equal(downloads[0].filename, `Elis-${VIDEO}-${episodeB}.json`);
+      const downloaded = JSON.parse(await downloads[0].blob.text());
+      equal(downloaded.episode.id, episodeB);
+      setText(page, 'restore-backup-text', backupText);
+      byId('restore-backup').click();
+      await waitFor(doc, () => cueTranslation(doc, 'cue-3') === 'Câu khôi phục.' && !byId('backup-status').hidden);
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'Backup controls overflow the page');
+    }, { width: 360, scheme: 'light' });
+  }));
+
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);

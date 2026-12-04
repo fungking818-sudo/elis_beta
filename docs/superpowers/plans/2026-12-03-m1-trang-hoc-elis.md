@@ -334,6 +334,12 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Job 5.** Bảng rà phân biệt lỗi nhập chặn ở Bước 3 và dấu hiệu cần xem lại. Cảnh báo cho nhãn thiếu/không rõ, nhãn lặp ngay hoặc qua SFX, đoạn nghi rút gọn, lời hát, SFX và xưng hô có căn cứ. Nút cảnh báo dẫn đến câu tương ứng. Hộp chỉnh nhanh sửa bản Việt, gán người nói, tách/gộp lượt, đổi thoại/SFX, thêm nhân vật, hoàn tác và khôi phục bản trước khi chỉnh. ID, mốc và nguồn Anh giữ nguyên. Chrome 163/163, build 30 tệp.
 
+**Job 6.** Mục Xuất phụ đề và sao lưu có SRT thường, SRT tùy chọn tô tên, ASS tô tên và JSON backup tập. SRT giữ mốc mili giây, ASS làm tròn ra ngoài đến 1/100 giây để giữ vùng hiển thị và dùng thứ tự màu BGR. Hai định dạng chỉ xuất cue có bản dịch. ASS bảo vệ dấu gạch chéo và dùng ngoặc nhọn toàn chiều rộng để văn bản không thành lệnh định dạng. Màu SRT tùy mức hỗ trợ của trình phát. [libass](https://github.com/libass/libass/wiki/Libass%27-ASS-Extensions) · [mpv](https://github.com/mpv-player/mpv/blob/master/sub/sd_ass.c).
+
+JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. Có thể khôi phục trên cùng video khi thư viện chưa có nguồn, hoặc gộp khi nội dung nguồn và mốc trùng. Mặc định bổ sung phần thiếu. Chọn ghi đè chỉ thay bản dịch trùng và trường chưa khóa, có kiểm tra lại dữ liệu trong giao dịch. Lượt xuất AI đang chờ và lịch sử hoàn tác cấp tập nằm ngoài bản sao lưu. Có hỗ trợ bản ghi video Legacy qua tập đang chọn.
+
+**Nghiệm thu cuối.** Chrome 165/165, Edge 165/165, cả hai exit 0. Build xác minh 32 tệp, exit 0. Ca giao diện 360px đã tải backup thử và khôi phục bằng JSON dán. Ca lưu trữ kiểm tra phục hồi trên thư viện mới, giữ màu đã khóa, từ chối nguồn khác và đọc dữ liệu Legacy. Các ca trình duyệt dùng dữ liệu thử trên máy. Kiểm chứng chất lượng dịch AI và phát video YouTube thực tế của bản này còn để người dùng nghiệm thu.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

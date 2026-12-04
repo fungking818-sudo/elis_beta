@@ -3,7 +3,7 @@
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
   acceptCharacterProposal, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
-  renameVideo, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
+  renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
   saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
@@ -17,6 +17,8 @@ import { parseSubtitleTurns } from './translation/subtitle-turns.js';
 import { renderCharacterManager } from './study/character-manager.js';
 import { createQuickEditor } from './study/quick-edit.js';
 import { inspectEpisodeQuality } from './translation/quality.js';
+import { buildEpisodeBackup, MAX_BACKUP_BYTES, parseEpisodeBackup } from './storage/episode-backup.js';
+import { buildVietnameseAss, buildVietnameseSrt } from './subtitles/export.js';
 import { buildV121Prompt } from './translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
@@ -713,6 +715,52 @@ function renderEpisodeQuality(episode, cues) {
   }));
 }
 
+function syncEpisodeExport() {
+  element('episode-export').hidden = !savedVideo;
+  const valid = Boolean(currentEditScope());
+  const stored = savedVideo?.translations?.[savedVideo.activeEpisodeId ?? ''];
+  const translated = valid && translationCues.some(({ id }) => stored?.lines[id]?.vi.trim());
+  button('export-srt').disabled = !translated || saving;
+  button('export-ass').disabled = !translated || saving;
+  button('export-backup').disabled = !valid || saving;
+  button('restore-backup').disabled = !savedVideo || saving;
+}
+
+/** @param {string} filename @param {string} contents @param {string} type */
+function downloadText(filename, contents, type) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const anchor = document.createElement('a');
+  anchor.download = filename;
+  anchor.href = url;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** @param {'srt' | 'ass' | 'json'} format */
+function exportEpisode(format) {
+  const scope = currentEditScope();
+  if (!scope || !savedVideo || saving) return;
+  showInlineError('backup-error', '');
+  const status = element('backup-status');
+  status.hidden = true;
+  const stored = savedVideo.translations?.[scope.episodeId];
+  try {
+    const colored = /** @type {HTMLInputElement} */ (element('export-srt-colored')).checked;
+    const contents = format === 'json' ? buildEpisodeBackup(savedVideo, scope.episodeId)
+      : format === 'srt' ? buildVietnameseSrt(translationCues, stored?.lines ?? {}, stored?.characterRegistry ?? {}, { colored })
+        : buildVietnameseAss(translationCues, stored?.lines ?? {}, stored?.characterRegistry ?? {});
+    if (!contents) throw new Error('Tập này chưa có bản dịch để xuất.');
+    downloadText(`Elis-${savedVideo.videoId}-${scope.episodeId}.${format}`, contents,
+      format === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
+    status.hidden = false;
+    showStatus(status, 'Đã tạo tệp tải xuống.', 'success');
+  } catch (error) {
+    showInlineError('backup-error', error instanceof Error ? error.message : 'Chưa thể xuất dữ liệu.');
+  }
+}
+
 /**
  * @param {TranslationExport} record
  * @param {number} part
@@ -856,6 +904,7 @@ function syncStudyControls() {
   /** @type {HTMLButtonElement} */ (element('video-title-form').querySelector('button')).disabled = saving;
   for (const button of element('episode-list').querySelectorAll('button')) button.disabled = saving;
   syncTranslationControls();
+  syncEpisodeExport();
 }
 
 /** @param {NonNullable<Video['srt']>} srt */
@@ -1074,7 +1123,7 @@ async function updateStudyVideo(errorId, writeVideo) {
     const message = error instanceof Error ? error.message : 'Không thể lưu. Hãy thử lại.';
     if (!isCurrent()) {
       console.error('Lỗi lưu thư viện sau khi đổi video:', error);
-    } else if (['translation-error', 'character-error'].includes(errorId)) {
+    } else if (['translation-error', 'character-error', 'backup-error'].includes(errorId)) {
       const latest = await getVideo(id).catch(() => null);
       if (isCurrent()) {
         if (latest) applySavedVideoUpdate(latest, errorId, focusedBeforeSave);
@@ -1252,6 +1301,37 @@ for (const field of [translationMode, translationPreset, translationCustomCount]
     syncTranslationControls();
   });
 }
+for (const format of /** @type {const} */ (['srt', 'ass', 'json'])) {
+  button(format === 'json' ? 'export-backup' : `export-${format}`).addEventListener('click', () => exportEpisode(format));
+}
+element('restore-backup-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!savedVideo || saving) return;
+  const request = openRequest;
+  const file = /** @type {HTMLInputElement} */ (element('restore-backup-file'));
+  const text = textarea('restore-backup-text');
+  const selected = file.files?.[0];
+  const status = element('backup-status');
+  status.hidden = true;
+  showInlineError('backup-error', '');
+  try {
+    if (selected && selected.size > MAX_BACKUP_BYTES) throw new Error('Tệp sao lưu vượt quá 20 MB.');
+    const raw = text.value.trim() || (selected ? await selected.text() : '');
+    if (request !== openRequest || !savedVideo || saving) return;
+    const backup = parseEpisodeBackup(raw);
+    const overwrite = /** @type {HTMLInputElement} */ (element('restore-backup-overwrite')).checked;
+    const expectedUpdatedAt = savedVideo.translations?.[backup.episode.id]?.updatedAt ?? 0;
+    const video = await updateStudyVideo('backup-error', (id) => restoreEpisodeBackup(id, raw, { overwrite, expectedUpdatedAt }));
+    if (!video || request !== openRequest) return;
+    text.value = '';
+    file.value = '';
+    /** @type {HTMLInputElement} */ (element('restore-backup-overwrite')).checked = false;
+    status.hidden = false;
+    showStatus(status, 'Đã khôi phục tập.', 'success');
+  } catch (error) {
+    if (request === openRequest) showInlineError('backup-error', error instanceof Error ? error.message : 'Chưa thể khôi phục.');
+  }
+});
 copyTranslationPrompt.addEventListener('click', () => { void exportTranslationPrompt(); });
 translationJson.addEventListener('input', () => {
   clearTranslationPreview();
