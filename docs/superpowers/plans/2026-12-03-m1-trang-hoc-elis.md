@@ -309,6 +309,14 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Kiểm chứng Job 1.** Bốn ca trong `scripts/m1_dot2_cases.js` bao phủ Legacy và phiên bản lạ, Cleaner/Strict Part với JSON lồng và dữ liệu sai, Strict Patch nhiều phần, cùng các ca registry-only, hai lượt lưu đồng thời, khóa sau xem trước, nhập lại và migration. Baseline 151/151. Bản cuối Chrome 155/155 và Edge 155/155, đều exit 0. Build xác minh 23 tệp. Luồng v2 được kích hoạt trong kiểm thử bằng metadata lượt xuất. Prompt v1.2.1 và giao diện màu chờ Job 2 trở đi. Chờ nghiệm thu bằng gói review.
 
+**Job 1 Fix sau review `93e4f1f`.** Chấp nhận `part` dạng chuỗi số nguyên dương an toàn trong Strict, giữ quy tắc Legacy. Tách cảnh báo thiếu key ở payload khỏi cảnh báo nhân vật chưa biết, và trả thống kê theo phần. Cleaner ưu tiên đọc code fence độc lập và từ chối nhiều payload hoặc khối lồng.
+
+**Kết quả Job 1 Fix.** Đã xử lý finding 01, 02, 05 và 06 trong `src/translation/import.js` và `src/translation/characters.js`. `qualitySummary` đếm câu có bản dịch hợp lệ, câu thiếu, hồ sơ được khai báo hoặc thêm mới, màu và cảnh báo. Số thiếu key đếm theo cặp câu–nhãn người nói. Nhãn chưa biết có thể đồng thời thiếu key. Khi phần giải thích hở ngoặc và JSON nằm trong code fence độc lập, Cleaner vẫn đọc được. Nếu đầu vào thiếu ranh giới rõ, người dùng có thể dán lại một JSON thuần.
+
+**Kiểm chứng Job 1 Fix.** Ba nhóm hồi quy mới trong `scripts/m1_dot2_cases.js` tái hiện lỗi trên `93e4f1f` và đều đạt sau vá. Các nhóm cũng kiểm tra Legacy nhập một phần khi có lượt v2, giữ hồ sơ cũ khi vai vế/xưng hô chưa khóa, bảo vệ màu và xưng hô đã khóa, giữ dữ liệu khi lỗi cứng và từ chối JSON lồng hoặc nhiều payload. Chrome và Edge đều 158/158, exit 0. Build xác minh 23 tệp, exit 0. Chờ review lại.
+
+**Điều kiện trước khi bật v2 ở Job 2.** Xem trước phải hiển thị cảnh báo và từng xung đột hồ sơ, gồm tên, trường, giá trị đang lưu, đề xuất AI, trạng thái khóa và giá trị sẽ được giữ. Dữ liệu xung đột backend chuyển sang lần lưu hiện chỉ là ảnh chụp của lần kiểm tra để phát hiện cập nhật đồng thời. Hồ sơ cũ được giữ dù trường chưa khóa. Job 4 bổ sung thao tác chấp nhận hoặc từ chối từng thay đổi. Job 1 chỉ hỗ trợ cập nhật registry do thêm hồ sơ mới, kể cả khi lời dịch giữ nguyên.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

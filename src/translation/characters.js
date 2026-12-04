@@ -96,7 +96,8 @@ export function inspectCharacters(proposals, lines, registry, sourceChanged) {
     for (const name of speakers) {
       if (!name) continue;
       used.add(name);
-      if (!known.has(name)) characterWarnings.push({ code: 'undeclared-speaker', name, cueId: id });
+      if (!Object.hasOwn(proposals, name)) characterWarnings.push({ code: 'missing-character-in-payload', name, cueId: id });
+      if (!known.has(name)) characterWarnings.push({ code: 'unknown-character', name, cueId: id });
     }
   }
   const referenced = new Set([...used].map((name) => names.get(name) ?? name));

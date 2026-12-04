@@ -1525,10 +1525,11 @@ test('M1 job 1 strict part: extracts one complete payload, preserves labels, and
     expect(parsed.ok, parsed.message);
     equal(parsed.previewLines.map(({ vi }) => vi), lines.map(({ vi }) => vi));
     const codes = parsed.characterWarnings.map(({ code }) => code);
-    for (const code of ['undeclared-speaker', 'unused-character', 'duplicate-color', 'invalid-color', 'unconfirmed-character']) {
+    for (const code of ['missing-character-in-payload', 'unknown-character', 'unused-character', 'duplicate-color',
+      'invalid-color', 'unconfirmed-character']) {
       expect(codes.includes(code), `Missing warning: ${code}`);
     }
-    equal(parsed.characterWarnings.filter(({ code }) => code === 'undeclared-speaker').map(({ name }) => name), ['Người lạ']);
+    equal(parsed.characterWarnings.filter(({ code }) => code === 'unknown-character').map(({ name }) => name), ['Người lạ']);
     equal(inspect(`${raw}\n${raw}`).ok, false);
     equal(inspect(JSON.stringify({ nested: data })).ok, false);
     equal(inspect(JSON.stringify({ ...data, characters: [] })).ok, false);
@@ -1624,6 +1625,88 @@ test('M1 job 1 registry: merges concurrent additions, rejects a new locked confl
     equal(narrowed.translations[episodeB].characterRegistry, saved.translations[episodeB].characterRegistry);
     const rejected = inspectTranslationImport({ rawText: newJson, video: narrowed, episodeId: episodeB });
     expect(!rejected.ok && /phạm vi tập đã thay đổi/i.test(rejected.message), 'Old strict export used after changing range');
+  }));
+
+test('M1 job 1 fix: normalizes safe part strings only for Strict and keeps Legacy partial import', () =>
+  withLibrary(async (library) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const old = (await library.createTranslationExport(VIDEO, { episodeId: episodeB })).translationExports.at(-1);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const strict = video.translationExports.at(-1);
+    const lines = ['cue-3', 'cue-4', 'cue-5'].map((id) => line(id));
+    const inspect = (data) => inspectTranslationImport({ rawText: JSON.stringify(data), video, episodeId: episodeB });
+    const strictResult = inspect({ ...payload(strict, '1', lines), characters: {} });
+    equal([strictResult.ok, strictResult.part], [true, 1]);
+    for (const part of [true, '', ' ', '1\n', '-1', '1.0', '1e0', '0', '2', '9007199254740992', -1, 1.5]) {
+      equal(inspect({ ...payload(strict, part, lines), characters: {} }).ok, false);
+    }
+    equal(inspect(payload(old, '1', lines.slice(0, 1))).ok, false);
+    const rawText = JSON.stringify(payload(old, 1, lines.slice(0, 1)));
+    const partial = inspect(JSON.parse(rawText));
+    equal([partial.ok, partial.qualitySummary.receivedCount, partial.qualitySummary.missingCount], [true, 1, 2]);
+    const saved = await library.saveEpisodeTranslations(VIDEO, { rawText, episodeId: episodeB });
+    equal(Object.keys(saved.translations[episodeB].lines), ['cue-3']);
+  }));
+
+test('M1 job 1 fix: reports payload keys and quality counts while preserving existing character profiles', () =>
+  withLibrary(async (library, dbName) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = seeded.translationExports.at(-1);
+    const lines = [line('cue-3', 'Minh: Chào.\nNgười lạ: Ừ.'), line('cue-4', 'Lan: Chào.'), line('cue-5', 'Được.')];
+    const profile = (role, pronouns, color) => ({ role, pronouns, color });
+    const old = profile('Bạn học', 'xưng tớ', '#D1D5DB');
+    const data = (characters, rows = lines) => JSON.stringify({ ...payload(record, 1, rows), characters });
+    const save = (rawText) => library.saveEpisodeTranslations(VIDEO, { rawText, episodeId: episodeB });
+    const seed = await save(data({ Minh: old }));
+    const inspect = (rawText, video = seed) => inspectTranslationImport({ rawText, video, episodeId: episodeB });
+    const proposed = profile('Anh trai', 'xưng anh', '#112233');
+    const update = data({ Minh: proposed });
+    const conservative = inspect(update);
+    equal([conservative.ok, conservative.hasChanges, conservative.characterRegistry.Minh.role,
+      conservative.characterRegistry.Minh.pronouns], [true, false, old.role, old.pronouns]);
+    equal(conservative.characterConflicts.map(({ field }) => field), ['role', 'pronouns']);
+    equal(await save(update), seed);
+
+    const next = data({ Lan: profile('Bạn', 'xưng tớ', 'bad'), Dư: old });
+    const result = inspect(next);
+    equal(result.characterWarnings.filter(({ code }) => code === 'missing-character-in-payload').map(({ name }) => name),
+      ['Minh', 'Người lạ']);
+    equal(result.characterWarnings.filter(({ code }) => code === 'unknown-character').map(({ name }) => name), ['Người lạ']);
+    equal(result.characterRegistry.Minh, seed.translations[episodeB].characterRegistry.Minh);
+    equal(result.qualitySummary, { expectedCount: 3, receivedCount: 3, missingCount: 0, characterCount: 2,
+      newCharacterCount: 1, missingCharacterKeyCount: 2, unusedCharacterCount: 1, duplicateColorCount: 2,
+      invalidColorCount: 1, characterConflictCount: 0, warningCount: 8 });
+
+    await accessStoredVideo(dbName, (video) => {
+      video.translations[episodeB].characterRegistry.Minh.locks = { color: true, pronouns: true };
+    });
+    const locked = await library.getVideo(VIDEO);
+    const reviewed = inspect(update, locked);
+    equal(reviewed.characterConflicts.filter(({ code }) => code === 'locked-field').map(({ field }) => field),
+      ['pronouns', 'color']);
+    equal(reviewed.qualitySummary.characterConflictCount, 3);
+    equal(await save(update), locked);
+    await rejects(() => save(data({ Minh: proposed }, [line('cue-3', 'Minh: Đã sửa.')])), /chưa đủ/i);
+    equal(await library.getVideo(VIDEO), locked);
+  }));
+
+test('M1 job 1 fix: an independent JSON fence survives unbalanced prose and ambiguous input is rejected', () =>
+  withLibrary(async (library) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = video.translationExports.at(-1);
+    const lines = ['cue-3', 'cue-4', 'cue-5'].map((id) => line(id, 'Nội dung có dấu ngoặc [và ngoặc {kép}]'));
+    const raw = JSON.stringify({ ...payload(record, 1, lines), characters: {} });
+    const fence = (body) => `~~~json\n${body}\n~~~`;
+    const inspect = (rawText) => inspectTranslationImport({ rawText, video, episodeId: episodeB });
+    expect(inspect(`Kết quả (ghi chú [chưa hoàn tất\n${fence(raw)}`).ok, 'Independent JSON fence was lost');
+    equal(inspect(`Ghi chú [chưa đóng\n${raw}`).ok, false);
+    equal(inspect(`Ghi chú\n${fence(`{"wrapper":${raw}}`)}`).ok, false);
+    equal(inspect(`Ghi chú\n${fence(`{"wrapper":${raw}`)}`).ok, false);
+    const ambiguous = inspect(`${fence(raw)}\nMột kết quả khác\n${raw}`);
+    expect(!ambiguous.ok && ambiguous.message.includes('nhiều khối JSON'), 'Multiple payloads must be rejected');
+    equal(inspect(`${fence(raw)}\n${fence(raw)}`).ok, false);
   }));
 
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>

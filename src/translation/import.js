@@ -10,16 +10,20 @@ import { buildSampleTranslationJson } from './prompt.js';
 /** @typedef {{id: string, startMs: number, endMs: number, en: string, vi: string}} TranslationPreviewLine */
 /** @typedef {Omit<TranslationPreviewLine, 'vi'> & {currentVi: string, nextVi: string}} TranslationConflict */
 /**
+ * @typedef {{expectedCount: number, receivedCount: number, missingCount: number, characterCount: number,
+ *   newCharacterCount: number, missingCharacterKeyCount: number, unusedCharacterCount: number,
+ *   duplicateColorCount: number, invalidColorCount: number, characterConflictCount: number, warningCount: number}} QualitySummary
  * @typedef {{ok: true, exportRecord: TranslationExport, part: number, totalParts: number, expectedCount: number,
  *   previewLines: TranslationPreviewLine[], added: TranslationPreviewLine[], unchanged: TranslationPreviewLine[],
  *   conflicts: TranslationConflict[], missingCues: Cue[], hasChanges: boolean, requiresOverwrite: boolean,
- *   sampleJson: string} & Partial<ReturnType<typeof inspectCharacters>>} SuccessfulImport
+ *   sampleJson: string, qualitySummary: QualitySummary} & Partial<ReturnType<typeof inspectCharacters>>} SuccessfulImport
  * @typedef {SuccessfulImport | {ok: false, message: string, sampleJson: string, missingExport?: true}} TranslationInspection
  */
 
 export const MAX_TRANSLATION_JSON_BYTES = 2 * 1024 * 1024;
 
 const JSON_FENCE = /^(```|~~~)(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\1$/i;
+const MARKDOWN_FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/gmu;
 const JSON_HEADING = /^json[ \t]*\r?\n[ \t]*(?=\{)/i;
 const DESCRIBED_SPEAKER = /^([ \t]*(?:[-–—][ \t]+)?\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*){0,3})[ \t]+\([^()\r\n]+\)[ \t]*:/gmu;
 
@@ -70,11 +74,19 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
 }
 
-/** @param {string} rawText */
-function collectStrictPayloads(rawText) {
-  const text = boundedText(rawText);
-  /** @type {Record<string, unknown>[]} */
-  const payloads = [];
+/** @param {string} source @param {Record<string, unknown>[]} payloads */
+function appendStrictPayload(source, payloads) {
+  try {
+    const value = JSON.parse(source);
+    if (isPlainObject(value) && typeof value.exportId === 'string' && typeof value.episodeId === 'string'
+      && Object.hasOwn(value, 'part') && Array.isArray(value.lines)) payloads.push(value);
+  } catch {
+    // An entire candidate must parse; nested objects are never tried on their own.
+  }
+}
+
+/** @param {string} text @param {Record<string, unknown>[]} payloads */
+function collectUnfencedPayloads(text, payloads) {
   let start = -1;
   let depth = 0;
   let quoted = false;
@@ -98,16 +110,34 @@ function collectStrictPayloads(rawText) {
     else if (ch === '{' || ch === '[') depth++;
     else if (ch === '}' || ch === ']') {
       depth--;
-      if (depth || text[start] !== '{') continue;
-      try {
-        const value = JSON.parse(text.slice(start, index + 1));
-        if (isPlainObject(value) && typeof value.exportId === 'string' && typeof value.episodeId === 'string'
-          && Object.hasOwn(value, 'part') && Array.isArray(value.lines)) payloads.push(value);
-      } catch {
-        // Prose may also contain brackets that do not enclose JSON.
-      }
+      if (!depth && text[start] === '{') appendStrictPayload(text.slice(start, index + 1), payloads);
     }
   }
+}
+
+/** @param {string} rawText */
+function collectStrictPayloads(rawText) {
+  const text = boundedText(rawText);
+  /** @type {Record<string, unknown>[]} */
+  const payloads = [];
+  /** @type {{marker: string, language: string, bodyStart: number} | undefined} */
+  let open;
+  let outsideStart = 0;
+  for (const match of text.matchAll(MARKDOWN_FENCE_LINE)) {
+    const [line, marker, info] = match;
+    const end = match.index + line.length;
+    if (!open) {
+      collectUnfencedPayloads(text.slice(outsideStart, match.index), payloads);
+      open = { marker, language: info.trim().toLowerCase(), bodyStart: end };
+    } else if (marker.startsWith(open.marker) && !info.trim()) {
+      if (!open.language || open.language === 'json') {
+        appendStrictPayload(text.slice(open.bodyStart, match.index), payloads);
+      }
+      open = undefined;
+      outsideStart = end;
+    }
+  }
+  if (!open) collectUnfencedPayloads(text.slice(outsideStart), payloads);
   return payloads;
 }
 
@@ -203,7 +233,11 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   }
   sampleJson = sampleFor(exportRecord);
   if (payload.episodeId !== episode.id) return invalid(`episodeId phải khớp với tập đang chọn (${episode.id}).`);
-  const partRecord = Number.isInteger(payload.part) && exportRecord.parts.find(({ part }) => part === payload.part);
+  const partInput = payload.part;
+  const partNumber = strict && typeof partInput === 'string' && partInput.length > 0 && !/[^0-9]/u.test(partInput)
+    ? Number(partInput) : partInput;
+  const partRecord = typeof partNumber === 'number' && Number.isSafeInteger(partNumber) && partNumber > 0
+    && exportRecord.parts.find(({ part }) => part === partNumber);
   if (!partRecord) return invalid('part phải là số nguyên chỉ một phần có trong prompt dịch này.');
   sampleJson = sampleFor(exportRecord, partRecord.part);
   if (!Array.isArray(payload.lines)) return invalid('lines phải là một mảng gồm các mục có id và vi.');
@@ -269,9 +303,25 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
   const characters = proposals
     ? inspectCharacters(proposals, previewLines, stored?.characterRegistry ?? {}, stored?.characterSourceChanged === true)
     : undefined;
+  const warningCounts = new Map();
+  for (const { code } of characters?.characterWarnings ?? []) {
+    warningCounts.set(code, (warningCounts.get(code) ?? 0) + 1);
+  }
+  const expectedCount = previewLines.length + missingCues.length;
+  const qualitySummary = {
+    expectedCount, receivedCount: previewLines.length, missingCount: missingCues.length,
+    characterCount: proposals ? Object.keys(proposals).length : 0,
+    newCharacterCount: warningCounts.get('unconfirmed-character') ?? 0,
+    missingCharacterKeyCount: warningCounts.get('missing-character-in-payload') ?? 0,
+    unusedCharacterCount: warningCounts.get('unused-character') ?? 0,
+    duplicateColorCount: warningCounts.get('duplicate-color') ?? 0,
+    invalidColorCount: warningCounts.get('invalid-color') ?? 0,
+    characterConflictCount: characters?.characterConflicts.length ?? 0,
+    warningCount: characters?.characterWarnings.length ?? 0,
+  };
   const requiresOverwrite = conflicts.length > 0;
   return { ok: true, exportRecord, part: partRecord.part, totalParts: exportRecord.parts.length,
-    expectedCount: previewLines.length + missingCues.length, previewLines, added, unchanged, conflicts, missingCues,
+    expectedCount, previewLines, added, unchanged, conflicts, missingCues, qualitySummary,
     hasChanges: added.length > 0 || requiresOverwrite || characters?.characterChanges === true,
     requiresOverwrite, sampleJson, ...characters };
 }
