@@ -19,7 +19,7 @@ import { createQuickEditor } from './study/quick-edit.js';
 import { inspectEpisodeQuality } from './translation/quality.js';
 import { buildEpisodeBackup, MAX_BACKUP_BYTES, parseEpisodeBackup } from './storage/episode-backup.js';
 import { buildVietnameseAss, buildVietnameseSrt } from './subtitles/export.js';
-import { buildV121Prompt } from './translation/prompt-v121.js';
+import { planV121Prompt } from './translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
 } from './translation/prompt.js';
@@ -75,10 +75,12 @@ const translationJson = textarea('translation-json-input');
 const translationPromptPreview = textarea('translation-prompt-preview');
 const translationSample = textarea('translation-sample-json');
 const translationPromptStatus = element('translation-prompt-status');
+const translationBudgetStatus = element('translation-budget-status');
 const translationSaveStatus = element('translation-save-status');
 const copyTranslationPrompt = button('copy-translation-prompt');
 const translationMode = /** @type {HTMLSelectElement} */ (element('translation-mode'));
 const translationPreset = /** @type {HTMLSelectElement} */ (element('translation-preset'));
+const translationCharLimit = /** @type {HTMLSelectElement} */ (element('translation-char-limit'));
 const translationCustomCount = /** @type {HTMLInputElement} */ (element('translation-custom-count'));
 const validateTranslation = button('validate-translation');
 const saveTranslation = button('save-translation');
@@ -374,6 +376,8 @@ function syncTranslationControls() {
   const custom = v121 && translationPreset.value === 'custom';
   translationMode.disabled = !enabled;
   translationPreset.disabled = !enabled || !v121;
+  translationCharLimit.disabled = !enabled || !v121;
+  button('rebuild-translation-prompt').disabled = !enabled || !v121;
   translationCustomCount.disabled = !enabled || !custom;
   element('translation-presets').hidden = !v121;
   element('translation-custom-label').hidden = !custom;
@@ -412,14 +416,15 @@ function clearTranslationPreview() {
   renderEpisodeCharacters();
 }
 
-function clearCopiedTranslationPrompt() {
+function clearCopiedTranslationPrompt(keepRedo = false) {
   ++copyRequest;
-  translationRedo = null;
+  if (!keepRedo) translationRedo = null;
   translationPromptPreview.value = '';
   const promptBox = details('translation-prompt-box');
   promptBox.open = false;
   promptBox.hidden = true;
   clearTranslationStatus(translationPromptStatus);
+  clearTranslationStatus(translationBudgetStatus);
 }
 
 /** @param {Episode | undefined} episode @param {Cue[]} cues */
@@ -513,7 +518,7 @@ function appendSubtitle(target, text, registry = {}) {
   const turns = parseSubtitleTurns(text, registry);
   const separators = text.match(/\r\n|\n|\r/gu) ?? [];
   turns.forEach(({ original, label, labelStart, speaker }, index) => {
-    const color = speaker && Object.hasOwn(registry, speaker) ? registry[speaker].color : undefined;
+    const color = speaker && speaker !== 'Chưa rõ' && Object.hasOwn(registry, speaker) ? registry[speaker].color : undefined;
     if (label && labelStart !== undefined && isCharacterColor(color)) {
       const name = document.createElement('span');
       name.className = 'subtitle-speaker';
@@ -779,15 +784,35 @@ async function copyPromptPart(record, part, episodeTitle, videoTitle, isSuppleme
   const context = v121 || isSupplement || revisionLines || part > 1
     ? collectTranslationContext(translationCues, cues, currentTranslationLines(activeEpisode()), v121 ? 5 : 2) : [];
   let prompt;
+  clearTranslationStatus(translationBudgetStatus);
   try {
     const data = {
       exportId, episodeId, episodeTitle, videoTitle, notes, videoNotes, part, totalParts, isSupplement,
       cues, context, revisionLines, maxChars: record.maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT,
     };
     const scoped = savedVideo?.translations?.[episodeId];
-    prompt = v121 ? buildV121Prompt({
-      ...data, videoId: savedVideo?.videoId, characterRegistry: scoped?.characterRegistry,
-    }) : buildTranslationPrompt(data);
+    if (v121) {
+      const plan = planV121Prompt({
+        ...data, videoId: savedVideo?.videoId, characterRegistry: scoped?.characterRegistry,
+        characterSourceChanged: scoped?.characterSourceChanged,
+      });
+      prompt = plan.text;
+      const notices = [];
+      if (record.maxCues === undefined && totalParts > 1) {
+        notices.push(`Elis chia Toàn tập thành ${totalParts} phần do giới hạn ký tự.`);
+      }
+      if (plan.profilesIncluded < plan.profilesAvailable) {
+        notices.push(`Đã lược ${plan.profilesAvailable - plan.profilesIncluded} hồ sơ chưa xác nhận hoặc chưa khóa.`);
+      }
+      if (plan.contextIncluded < plan.contextAvailable || plan.referencesIncluded < plan.referencesAvailable) {
+        notices.push(`Đã giữ ${plan.contextIncluded}/${plan.contextAvailable} câu ngữ cảnh và ${plan.referencesIncluded}/${plan.referencesAvailable} bản Việt tham khảo.`);
+      }
+      if (notices.length) {
+        notices.push('Có thể tăng giới hạn rồi tạo lượt mới.');
+        translationBudgetStatus.hidden = false;
+        showStatus(translationBudgetStatus, notices.join(' '), 'warning');
+      }
+    } else prompt = buildTranslationPrompt(data);
   } catch (error) {
     showTranslationError(error instanceof Error ? error.message : 'Chưa thể tạo prompt dịch.');
     return false;
@@ -826,7 +851,7 @@ function advanceTranslationRedo({ exportRecord, part, missingCues }) {
   }
 }
 
-async function exportTranslationPrompt() {
+async function exportTranslationPrompt(forceNew = false) {
   const episode = activeEpisode();
   if (!episode || !savedVideo || !translationCues.length || saving) return;
   const v121 = translationMode.value === '1.2.1';
@@ -834,22 +859,26 @@ async function exportTranslationPrompt() {
   const preset = translationPreset.value;
   const maxCues = !v121 || preset === 'all' ? undefined
     : Number(preset === 'custom' ? translationCustomCount.value : preset);
+  const maxChars = v121 ? Number(translationCharLimit.value) : undefined;
   const pending = missingTranslationCues();
-  const revisionIds = revisionCueIds.size ? [...revisionCueIds] : undefined;
+  const queued = forceNew && v121 && translationRedo?.record.promptVersion === '1.2.1' ? translationRedo : undefined;
+  const queuedIds = queued?.record.parts.slice(queued.part - 1).flatMap((part) => part.cueIds);
+  const revisionIds = revisionCueIds.size ? queuedIds ?? [...revisionCueIds] : undefined;
   const isSupplement = !revisionIds && pending.length > 0 && pending.length < translationCues.length;
-  const cueIds = isSupplement ? pending.map(({ id }) => id) : undefined;
+  const cueIds = revisionIds ? undefined : queuedIds ?? (isSupplement ? pending.map(({ id }) => id) : undefined);
   const notes = translationNotes.value.trim();
   const videoNotes = savedVideo.translationNotes ?? '';
   const isRedo = Boolean(revisionIds) || pending.length === 0;
   if (translationRedo && (translationRedo.record.notes !== notes
     || (translationRedo.record.videoNotes ?? '') !== videoNotes
-    || translationRedo.record.promptVersion !== promptVersion || translationRedo.record.maxCues !== maxCues)) translationRedo = null;
-  let next = isRedo ? translationRedo : null;
-  if (cueIds && notes === (episode.translationNotes ?? '')) {
+    || translationRedo.record.promptVersion !== promptVersion || translationRedo.record.maxCues !== maxCues
+    || translationRedo.record.maxChars !== maxChars)) translationRedo = null;
+  let next = isRedo && !forceNew ? translationRedo : null;
+  if (!forceNew && cueIds && notes === (episode.translationNotes ?? '')) {
     next = findPendingTranslationPart(savedVideo.translationExports ?? [], episode, notes, cueIds, videoNotes,
-      { promptVersion, maxCues }) ?? null;
+      { promptVersion, maxCues, maxChars }) ?? null;
   }
-  if (next?.record.revisionLines) {
+  if (next && (next.record.revisionLines || next.record.promptVersion)) {
     const context = translationContext;
     const copyGeneration = copyRequest;
     const { record, part } = next;
@@ -857,7 +886,7 @@ async function exportTranslationPrompt() {
     const latest = await updateStudyVideo('translation-error', (id) => getVideo(id));
     if (!latest || context !== translationContext || copyGeneration !== copyRequest) return;
     if (!target || (latest.translationNotes ?? '') !== videoNotes
-      || !revisionPartMatches(record.revisionLines, target.cueIds, currentTranslationLines(activeEpisode()))) {
+      || (record.revisionLines && !revisionPartMatches(record.revisionLines, target.cueIds, currentTranslationLines(activeEpisode())))) {
       translationRedo = null;
       next = null;
     }
@@ -868,14 +897,14 @@ async function exportTranslationPrompt() {
     showTranslationError('');
     const copied = await copyPromptPart(record, part, episode.title, savedVideo.title,
       !record.revisionLines && targetCount < translationCues.length);
-    if (copied !== false || isRedo) return;
+    if (copied !== false || isRedo || v121) return;
   }
   const request = openRequest;
   const context = translationContext;
   const copyGeneration = copyRequest;
   const video = await updateStudyVideo('translation-error', (id) =>
     createTranslationExport(id, { episodeId: episode.id, notes, cueIds, revisionCueIds: revisionIds,
-      schemaVersion: v121 ? 2 : undefined, promptVersion, maxCues }));
+      schemaVersion: v121 ? 2 : undefined, promptVersion, maxCues, maxChars, forceNew }));
   if (!video || request !== openRequest) return;
   if (context !== translationContext) {
     showTranslationError('Tập hoặc phụ đề đã thay đổi. Hãy kiểm tra phạm vi rồi tạo prompt mới.');
@@ -1295,9 +1324,9 @@ element('video-translation-notes-form').addEventListener('submit', async (event)
   showStatus(videoTranslationNotesStatus, video.translationNotes ? 'Đã lưu ghi chú chung.' : 'Đã xóa ghi chú chung.', 'success');
   syncTranslationControls();
 });
-for (const field of [translationMode, translationPreset, translationCustomCount]) {
+for (const field of [translationMode, translationPreset, translationCustomCount, translationCharLimit]) {
   field.addEventListener('change', () => {
-    clearCopiedTranslationPrompt();
+    clearCopiedTranslationPrompt(field !== translationMode);
     syncTranslationControls();
   });
 }
@@ -1333,6 +1362,7 @@ element('restore-backup-form').addEventListener('submit', async (event) => {
   }
 });
 copyTranslationPrompt.addEventListener('click', () => { void exportTranslationPrompt(); });
+button('rebuild-translation-prompt').addEventListener('click', () => { void exportTranslationPrompt(true); });
 translationJson.addEventListener('input', () => {
   clearTranslationPreview();
   showTranslationError('');

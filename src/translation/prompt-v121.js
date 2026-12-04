@@ -174,6 +174,8 @@ Không trả lại timestamp, không giải thích, không tạo file, không th
 
 /** @type {OptionalSlot[]} */
 const OPTIONAL_SLOTS = ['PREVIOUS_CHARACTERS', 'PREVIOUS_TRANSLATIONS', 'PREVIOUS_CONTEXT', 'NEXT_CONTEXT'];
+export const MAX_V121_PROMPT_CHARS = 24000;
+const PROFILE_FIELDS = /** @type {const} */ (['name', 'role', 'pronouns', 'color']);
 const optionalHeadings = new Map();
 const TEMPLATE = FROZEN_TEMPLATE.replace(
   /\n\n(#[^\n]+)\n\n\[(PREVIOUS_CHARACTERS|PREVIOUS_TRANSLATIONS|PREVIOUS_CONTEXT|NEXT_CONTEXT)\](?=\n\n)/gu,
@@ -201,15 +203,42 @@ function formatTarget(cue, revisionLines) {
   return cue.id + '\n' + formatTime(cue.startMs) + ' --> ' + formatTime(cue.endMs) + '\n' + cue.text + reference;
 }
 
+/** @param {import('./characters.js').CharacterProfile} profile */
+export function protectedPromptProfile(profile) {
+  return profile.confirmed === true || PROFILE_FIELDS.some((field) => profile.locks?.[field] === true);
+}
+
+/** @param {[string, import('./characters.js').CharacterProfile][]} entries */
+function formatRegistry(entries) {
+  const characters = Object.fromEntries(entries.map(([name, profile]) =>
+    [name, { role: profile.role, pronouns: profile.pronouns, color: profile.color }]));
+  const trusted = [];
+  for (const [name, profile] of entries) {
+    if (!protectedPromptProfile(profile)) continue;
+    trusted.push({
+      tenChuan: name, daXacNhan: profile.confirmed === true,
+      biDanhDaXacNhan: profile.confirmed ? (profile.aliases ?? []) : [],
+      truongDaKhoa: PROFILE_FIELDS.filter((field) => profile.locks?.[field] === true),
+    });
+  }
+  const publicData = JSON.stringify(characters, null, 2);
+  if (!trusted.length) return publicData;
+  return publicData + '\n\nThông tin tham chiếu người dùng — không xuất vào JSON trả về. Dùng tên chuẩn cho bí danh đã xác nhận. ' +
+    'Trường người dùng đã khóa có ưu tiên cao hơn suy luận của AI. Giữ nguyên các trường đã khóa trong bảng characters. ' +
+    'Xưng hô đã khóa là bắt buộc trong lời thoại vi theo quan hệ đã ghi. Không trả thêm khóa, bí danh hoặc trạng thái xác nhận.\n' +
+    trusted.map((entry) => JSON.stringify(entry)).join('\n');
+}
+
 /**
  * Build the frozen v1.2.1 prompt using the exact saved part context.
  * @param {{exportId: string, episodeId: string, part: number, totalParts: number, episodeTitle: string, cues: Cue[],
  *   videoTitle?: string, videoId?: string, notes?: string, videoNotes?: string, context?: ContextLine[],
- *   revisionLines?: Record<string, {vi: string}>, characterRegistry?: CharacterRegistry, maxChars?: number}} input
+ *   revisionLines?: Record<string, {vi: string}>, characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
+ *   maxChars?: number}} input
  */
-export function buildV121Prompt({
+export function planV121Prompt({
   exportId, episodeId, part, totalParts, episodeTitle, videoTitle, videoId, cues, notes, videoNotes,
-  context = [], revisionLines, characterRegistry = {}, maxChars = Infinity,
+  context = [], revisionLines, characterRegistry = {}, characterSourceChanged = false, maxChars = Infinity,
 }) {
   let template = TEMPLATE;
   const videoLink = isVideoId(videoId) ? 'https://www.youtube.com/watch?v=' + videoId : '';
@@ -221,6 +250,7 @@ export function buildV121Prompt({
   const notesRows = [];
   if (videoNotes?.trim()) notesRows.push('- Ghi chú chung: ' + quotedLine(videoNotes.trim()));
   if (notes?.trim()) notesRows.push('- Ghi chú tập (ưu tiên theo cảnh): ' + quotedLine(notes.trim()));
+  if (characterSourceChanged) notesRows.push('- Hồ sơ nhân vật cần rà soát theo nguồn mới. Vẫn tuân thủ các trường người dùng đã khóa.');
   const patch = revisionLines
     ? 'Hiệu đính các cue được chọn bên dưới. Giữ nguyên bản Việt nếu đã đúng; chỉ trả đúng danh sách ID của phần này.\n\n'
     : '';
@@ -258,38 +288,33 @@ export function buildV121Prompt({
     return true;
   }
 
-  const profiles = Object.entries(characterRegistry).map(([name, profile]) => ({
-    name, protected: profile.confirmed || Object.values(profile.locks ?? {}).includes(true),
-    value: { role: profile.role, pronouns: profile.pronouns, color: profile.color },
-  }));
-  profiles.sort((left, right) => Number(right.protected) - Number(left.protected));
-  const publicEntries = [];
-  for (const { name, value, protected: isProtected } of profiles) {
-    const entry = /** @type {const} */ ([name, value]);
-    const next = [...publicEntries, entry];
-    if (fit('PREVIOUS_CHARACTERS', JSON.stringify(Object.fromEntries(next), null, 2))) {
-      publicEntries.push(entry);
-    } else if (isProtected) {
-      throw new Error('Hồ sơ đã xác nhận hoặc đã khóa vượt giới hạn prompt. Hãy giảm số câu trong phần hoặc rút gọn hồ sơ.');
-    }
+  const profiles = Object.entries(characterRegistry);
+  const publicEntries = profiles.filter(([, profile]) => protectedPromptProfile(profile));
+  if (publicEntries.length && !fit('PREVIOUS_CHARACTERS', formatRegistry(publicEntries))) {
+    throw new Error('Hồ sơ đã xác nhận hoặc đã khóa vượt giới hạn prompt. Hãy tăng giới hạn, giảm số câu hoặc rút gọn hồ sơ.');
   }
 
   const sides = {
     trước: { slot: /** @type {const} */ ('PREVIOUS_CONTEXT'), rows: context.filter(({ side }) => side === 'trước').slice(-5) },
     sau: { slot: /** @type {const} */ ('NEXT_CONTEXT'), rows: context.filter(({ side }) => side === 'sau').slice(0, 5) },
   };
-  const included = [];
-  for (const side of /** @type {const} */ (['trước', 'sau'])) {
-    const { slot, rows } = sides[side];
-    const nearFirst = side === 'trước' ? [...rows].reverse() : rows;
-    let accepted = [];
-    for (const row of nearFirst) {
-      const next = side === 'trước' ? [row, ...accepted] : [...accepted, row];
+  /** @type {Record<'trước' | 'sau', ContextLine[]>} */
+  const accepted = { trước: [], sau: [] };
+  for (let distance = 1; distance <= 5; distance++) {
+    for (const side of /** @type {const} */ (['trước', 'sau'])) {
+      const { slot, rows } = sides[side];
+      const row = side === 'trước' ? rows.at(-distance) : rows[distance - 1];
+      if (!row) continue;
+      const next = side === 'trước' ? [row, ...accepted[side]] : [...accepted[side], row];
       if (fit(slot, next.map(({ text }, index) => '[' + side + ' ' + (index + 1) + '] ' + quotedLine(text)).join('\n'))) {
-        accepted = next;
+        accepted[side] = next;
       }
     }
-    included.push(...accepted);
+  }
+  const included = [...accepted.trước, ...accepted.sau];
+  for (const entry of profiles) {
+    if (protectedPromptProfile(entry[1])) continue;
+    if (fit('PREVIOUS_CHARACTERS', formatRegistry([...publicEntries, entry]))) publicEntries.push(entry);
   }
   const references = [];
   for (const { vi } of included) {
@@ -297,5 +322,13 @@ export function buildV121Prompt({
     const row = '- ' + quotedLine(vi);
     if (fit('PREVIOUS_TRANSLATIONS', [...references, row].join('\n'))) references.push(row);
   }
-  return render();
+  return { text: render(), profilesAvailable: profiles.length, profilesIncluded: publicEntries.length,
+    contextAvailable: sides.trước.rows.length + sides.sau.rows.length, contextIncluded: included.length,
+    referencesAvailable: [...sides.trước.rows, ...sides.sau.rows].filter(({ vi }) => vi?.trim()).length,
+    referencesIncluded: references.length };
+}
+
+/** @param {Parameters<typeof planV121Prompt>[0]} input */
+export function buildV121Prompt(input) {
+  return planV121Prompt(input).text;
 }

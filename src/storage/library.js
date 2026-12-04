@@ -3,7 +3,7 @@
 import { validateEpisodeSelection } from '../subtitles/episodes.js';
 import { readCharacterRegistry } from '../translation/characters.js';
 import { inspectTranslationImport } from '../translation/import.js';
-import { buildV121Prompt } from '../translation/prompt-v121.js';
+import { buildV121Prompt, MAX_V121_PROMPT_CHARS, protectedPromptProfile } from '../translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
 } from '../translation/prompt.js';
@@ -418,9 +418,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
 
   /** @param {string} videoId
    * @param {{episodeId: string, notes?: string, cueIds?: string[], maxChars?: number, revisionCueIds?: string[],
-   *   schemaVersion?: number, promptVersion?: '1.2.1', maxCues?: number}} options */
+   *   schemaVersion?: number, promptVersion?: '1.2.1', maxCues?: number, forceNew?: boolean}} options */
   function createTranslationExport(videoId, {
-    episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion, promptVersion, maxCues,
+    episodeId, notes, cueIds, maxChars, revisionCueIds, schemaVersion, promptVersion, maxCues, forceNew = false,
   }) {
     return changeSavedVideo(videoId, (video) => {
       if (schemaVersion !== undefined && schemaVersion !== 1 && schemaVersion !== 2) {
@@ -452,9 +452,13 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const translationNotes = notes?.trim() || '';
       const videoNotes = video.translationNotes ?? '';
       const isSupplement = cueIds !== undefined && !isRevision;
-      const maxPromptChars = Math.min(maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT, DEFAULT_PROMPT_CHAR_LIMIT);
+      const maxPromptChars = Math.min(maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT,
+        v121 ? MAX_V121_PROMPT_CHARS : DEFAULT_PROMPT_CHAR_LIMIT);
       const saved = getEpisodeTranslations(video, episodeId);
       const translations = saved?.srtVersion === srt.version ? saved.lines : undefined;
+      const characterRegistry = saved?.characterRegistry ?? {};
+      const protectedRegistry = Object.fromEntries(Object.entries(characterRegistry).filter(([, profile]) => protectedPromptProfile(profile)));
+      const characterSourceChanged = saved?.characterSourceChanged === true;
       /** @type {TranslationExport['revisionLines']} */
       let revisionLines;
       if (isRevision) {
@@ -479,16 +483,27 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           };
           if (v121) {
             parts = [];
+            const budgetInput = { ...metadata, videoId, totalParts: cues.length, characterSourceChanged };
+            const withRegistry = (registry, candidate, part) => buildV121Prompt({
+              ...budgetInput, part, cues: candidate, characterRegistry: registry,
+            }).length;
+            const extraRegistry = withRegistry(characterRegistry, [], 1) - withRegistry(protectedRegistry, [], 1);
+            const optionalRegistryBudget = Math.min(1200, extraRegistry);
             let batch = [];
-            const fits = (candidate) => buildV121Prompt({
-              ...metadata, videoId, part: parts.length + 1, totalParts: cues.length, cues: candidate,
-            }).length <= maxPromptChars;
+            const required = (candidate) => withRegistry(protectedRegistry, candidate, parts.length + 1);
+            const fits = (candidate) => {
+              const context = collectTranslationContext(range.cues, candidate, translations, 5);
+              const reservedContext = Math.min(1100, context.reduce((sum, row) => sum + JSON.stringify(row.text).length + 18, 0));
+              return required(candidate) + optionalRegistryBudget + reservedContext <= maxPromptChars;
+            };
             for (const cue of cues) {
               if (batch.length && (batch.length >= (maxCues ?? Infinity) || !fits([...batch, cue]))) {
                 parts.push({ part: parts.length + 1, cueIds: batch.map(({ id }) => id) });
                 batch = [];
               }
-              if (!batch.length && !fits([cue])) throw new Error(`Câu ${cue.id} và ghi chú vượt giới hạn ký tự prompt.`);
+              if (!batch.length && required([cue]) > maxPromptChars) {
+                throw new Error(`Câu ${cue.id}, ghi chú và hồ sơ cần giữ vượt ${maxPromptChars.toLocaleString('vi-VN')} ký tự. Hãy tăng giới hạn hoặc rút gọn ghi chú/hồ sơ.`);
+              }
               batch.push(cue);
             }
             if (batch.length) parts.push({ part: parts.length + 1, cueIds: batch.map(({ id }) => id) });
@@ -511,7 +526,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         }
         return parts;
       };
-      const reusedIndex = records.findLastIndex((record) => record.episodeId === episodeId
+      const reusedIndex = forceNew ? -1 : records.findLastIndex((record) => record.episodeId === episodeId
         && record.schemaVersion === schemaVersion
         && record.promptVersion === promptVersion && record.maxCues === maxCues
         && (!v121 || record.maxChars === maxPromptChars)

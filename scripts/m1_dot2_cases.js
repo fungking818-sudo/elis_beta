@@ -1972,6 +1972,169 @@ test('Elis job 6 study: downloads backup and restores pasted JSON in a narrow la
     }, { width: 360, scheme: 'light' });
   }));
 
+test('Elis release prompt: preserves locked registry data in Part and Patch and measures omitted context', async () => {
+  const { planV121Prompt } = await import('../src/translation/prompt-v121.js');
+  const cues = parseSrt(SRT).cues.slice(2);
+  const base = { exportId: 'exp-01', episodeId: 'ep-2', episodeTitle: 'Tập', part: 2, totalParts: 3, cues };
+  const minh = { role: 'Anh trai của Lan', pronouns: 'Với Lan, xưng anh, gọi em.', color: '#38BDF8',
+    confirmed: true, aliases: ['Anh Minh'], locks: { pronouns: true } };
+  const registry = { Minh: minh, 'Người thử': { ...minh, confirmed: false, aliases: ['Tên chưa xác nhận'], locks: {} } };
+  const context = Array.from({ length: 10 }, (_, i) => ({
+    side: i < 5 ? 'trước' : 'sau',
+    text: `${i} ${'c'.repeat(1000)}`,
+    vi: 'b'.repeat(300),
+  }));
+  for (const revisionLines of [undefined, { 'cue-3': { vi: 'Minh: Câu đã lưu.' } }]) {
+    const result = planV121Prompt({ ...base, context, revisionLines, characterRegistry: registry, characterSourceChanged: true,
+      maxChars: DEFAULT_PROMPT_CHAR_LIMIT });
+    for (const fragment of ['Với Lan, xưng anh, gọi em.', 'Anh Minh', 'đã khóa', 'xưng hô', 'nguồn mới']) {
+      expect(result.text.includes(fragment), `Missing reference detail: ${fragment}`);
+    }
+    expect(!result.text.includes('Tên chưa xác nhận'), 'Unconfirmed alias must not become a reference');
+    expect(result.text.length <= DEFAULT_PROMPT_CHAR_LIMIT && result.contextIncluded < result.contextAvailable,
+      'Context must be bounded and measured');
+    expect(result.text.includes(cues.at(-1).text), 'Target cues must not be truncated');
+  }
+  for (const count of [5, 15, 30]) {
+    const entries = Object.fromEntries(Array.from({ length: count }, (_, i) => [`Người ${i + 1}`, {
+      ...minh, role: minh.role + 'a'.repeat(140), aliases: [],
+    }]));
+    const plan = planV121Prompt({ ...base, characterRegistry: entries, maxChars: 24000 });
+    equal([plan.profilesAvailable, plan.profilesIncluded], [count, count]);
+    expect(plan.text.length <= 24000, 'Large registry exceeds the limit');
+  }
+  const optional = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`Người ${i + 1}`, {
+    ...minh, confirmed: false, locks: {}, aliases: [], role: 'd'.repeat(150),
+  }]));
+  const limited = planV121Prompt({ ...base, context, characterRegistry: { Minh: minh, ...optional }, maxChars: 12000 });
+  expect(limited.profilesIncluded < limited.profilesAvailable && limited.text.includes('Anh Minh'),
+    'Optional entries may be omitted, but locked or confirmed entries must remain');
+});
+
+test('Elis release study: rebuilds a budget-limited export after registry growth without changing the old export', () =>
+  withStudy(async ({ library, dbName, open, clipboard }) => {
+    const source = makeSrt(ENGLISH.map((text, i) => i < 2 ? text : `${text} ${'x'.repeat(1400)}`));
+    const { episodeB } = await loadTwoEpisodes(library, source);
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = (id) => doc.getElementById(id);
+      await waitFor(doc, () => !byId('copy-translation-prompt').disabled);
+      const choose = (id, value) => {
+        const input = byId(id);
+        input.value = value;
+        input.dispatchEvent(new page.Event('change', { bubbles: true }));
+      };
+      choose('translation-mode', '1.2.1');
+      choose('translation-preset', 'all');
+      byId('copy-translation-prompt').click();
+      await waitFor(doc, () => clipboard.writes.length === 1);
+      expect(/chia.*phần/i.test(byId('translation-budget-status').textContent), 'Whole-episode split must explain its reason');
+      const initial = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      const first = initial.parts[0];
+      expect(initial.parts.length > 1, 'Long cues should require more than one part');
+      const raw = JSON.stringify({ ...payload(initial, 1, first.cueIds.map((id) => line(id))), characters: {} });
+      const preview = validateInStudy(page, raw);
+      await waitFor(doc, () => !preview.hidden);
+      await saveInStudy(doc, first.cueIds[0], line(first.cueIds[0]).vi);
+      await accessStoredVideo(dbName, (stored) => {
+        stored.translations[episodeB].characterRegistry = {
+          Minh: { role: 'r'.repeat(3800), pronouns: 'Với Lan, xưng anh, gọi em.', color: '#38BDF8',
+            confirmed: true, aliases: [], locks: { role: true, pronouns: true } },
+        };
+      });
+      byId('copy-translation-prompt').click();
+      await waitFor(doc, () => !byId('translation-error').hidden);
+      equal(clipboard.writes.length, 1);
+      expect(byId('translation-error').textContent.includes('hồ sơ'), 'Oversized protected data must require reconfiguration');
+      choose('translation-char-limit', '24000');
+      byId('rebuild-translation-prompt').click();
+      await waitFor(doc, () => clipboard.writes.length === 2);
+      const latest = await library.getVideo(VIDEO);
+      const rebuilt = latest.translationExports.at(-1);
+      expect(rebuilt.exportId !== initial.exportId && rebuilt.maxChars === 24000, 'Rebuild must create a new bounded export');
+      equal(rebuilt.parts.flatMap(({ cueIds }) => cueIds), initial.parts.slice(1).flatMap(({ cueIds }) => cueIds));
+      equal(latest.translationExports.find(({ exportId }) => exportId === initial.exportId), initial);
+      expect(clipboard.writes[1].includes('Với Lan, xưng anh, gọi em.'), 'New registry should be copied');
+      equal(inspectTranslationImport({ rawText: raw, video: latest, episodeId: episodeB }).ok, true);
+      choose('translation-preset', 'custom');
+      choose('translation-custom-count', '1');
+      byId('rebuild-translation-prompt').click();
+      await waitFor(doc, () => clipboard.writes.length === 3);
+      const preset = (await library.getVideo(VIDEO)).translationExports.at(-1);
+      expect(preset.exportId !== rebuilt.exportId && preset.maxCues === 1, 'Preset changes must produce a new export');
+      expect(preset.parts.every(({ cueIds }) => cueIds.length === 1), 'Custom preset was not applied');
+    });
+  }));
+
+test('Elis release cleaner: rejects a second payload hidden in unbalanced prose after a fence', () =>
+  withLibrary(async (library) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = video.translationExports.at(-1);
+    const raw = JSON.stringify({ ...payload(record, 1, ['cue-3', 'cue-4', 'cue-5'].map((id) => line(id))),
+      characters: {} });
+    const inspect = (rawText) => inspectTranslationImport({ rawText, video, episodeId: episodeB });
+    equal(inspect(`~~~json\n${raw}\n~~~\nGhi chú [đang mở\n${raw}`).ok, false);
+    equal(inspect(`Ghi chú [đang mở\n~~~json\n${raw}\n~~~`).ok, true);
+    equal(inspect(`~~~json\n${raw}\n~~~\nGhi chú [đang mở`).ok, true);
+  }));
+
+test('Elis release history: keeps original speaker labels through rename, merge, undo and backup recovery', () =>
+  withLibrary(async (library) => {
+    const { buildEpisodeBackup } = await import('../src/storage/episode-backup.js');
+    const { episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = seeded.translationExports.at(-1);
+    const profile = { role: 'Bạn', pronouns: 'tớ', color: '#38BDF8' };
+    const original = 'Minh: Chào Minh.\n[Nhạc: Minh]';
+    const edited = 'Minh: Đợi Minh nhé.';
+    let video = await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB,
+      rawText: JSON.stringify({ ...payload(record, 1, [line('cue-3', original), line('cue-4', 'Lan: Ừ.'), line('cue-5')]),
+        characters: { Minh: profile, Lan: profile } }) });
+    const scope = (source) => {
+      const ep = source.episodes.find(({ id }) => id === episodeB);
+      return { episodeId: episodeB, srtVersion: ep.srtVersion, startCueId: ep.startCueId, endCueId: ep.endCueId,
+        expectedUpdatedAt: source.translations[episodeB].updatedAt };
+    };
+    const entry = (source) => source.translations[episodeB].lines['cue-3'];
+    const edit = (source, options) => library.editCueTranslation(VIDEO, scope(source), {
+      cueId: 'cue-3', expectedLineAt: entry(source).updatedAt, ...options,
+    });
+    video = await edit(video, { vi: edited });
+    const rename = (source) => library.saveCharacterProfile(VIDEO, scope(source), {
+      name: 'Anh Minh', previousName: 'Minh', profile: source.translations[episodeB].characterRegistry.Minh,
+    });
+    let renamed = await rename(video);
+    equal(entry(renamed).manualOriginal.vi, 'Anh Minh: Chào Minh.\n[Nhạc: Minh]');
+    const undone = await library.undoEpisodeEdit(VIDEO, scope(renamed));
+    equal([entry(undone).vi, entry(undone).manualOriginal.vi], [edited, original]);
+    renamed = await rename(undone);
+    await withLibrary(async (fresh) => {
+      await fresh.upsertVideo(VIDEO);
+      const back = await fresh.restoreEpisodeBackup(VIDEO, buildEpisodeBackup(renamed, episodeB));
+      const restored = await fresh.editCueTranslation(VIDEO, scope(back), {
+        cueId: 'cue-3', restore: true, expectedLineAt: entry(back).updatedAt,
+      });
+      equal(entry(restored).vi, 'Anh Minh: Chào Minh.\n[Nhạc: Minh]');
+    });
+    const renamedRestore = await edit(renamed, { restore: true });
+    equal(entry(renamedRestore).vi, 'Anh Minh: Chào Minh.\n[Nhạc: Minh]');
+    const changed = await edit(renamedRestore, { vi: 'Anh Minh: Đợi Minh nhé.' });
+    const merge = (source) => library.mergeCharacterProfiles(VIDEO, scope(source), { from: 'Anh Minh', to: 'Lan' });
+    const merged = await merge(changed);
+    const undoMerge = await library.undoEpisodeEdit(VIDEO, scope(merged));
+    equal(entry(undoMerge).manualOriginal.vi, 'Anh Minh: Chào Minh.\n[Nhạc: Minh]');
+    const restored = await edit(await merge(undoMerge), { restore: true });
+    equal(entry(restored).vi, 'Lan: Chào Minh.\n[Nhạc: Minh]');
+    equal(restored.srt, seeded.srt);
+    const editedAgain = await edit(restored, { vi: 'Lan: Bản chỉnh trên nguồn cũ.' });
+    const replacedSource = await library.saveVideoSrt(VIDEO,
+      parseSrt(makeSrt(ENGLISH.map((text, index) => index === 3 ? `Nguồn mới. ${text}` : text))));
+    expect(Boolean(entry(editedAgain).manualOriginal) && entry(replacedSource).manualOriginal === undefined,
+      'Source migration must drop a stale manual restore snapshot');
+    await rejects(() => edit(replacedSource, { restore: true }), /chưa có bản dịch trước khi chỉnh/i);
+  }));
+
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);

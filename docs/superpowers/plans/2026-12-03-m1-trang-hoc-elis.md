@@ -340,6 +340,19 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Nghiệm thu cuối.** Chrome 165/165, Edge 165/165, cả hai exit 0. Build xác minh 32 tệp, exit 0. Ca giao diện 360px đã tải backup thử và khôi phục bằng JSON dán. Ca lưu trữ kiểm tra phục hồi trên thư viện mới, giữ màu đã khóa, từ chối nguồn khác và đọc dữ liệu Legacy. Các ca trình duyệt dùng dữ liệu thử trên máy. Kiểm chứng chất lượng dịch AI và phát video YouTube thực tế của bản này còn để người dùng nghiệm thu.
 
+### Final Fix · Gia cố trước phát hành
+
+- Nền `3a906eb`, baseline Chrome 165/165. Giữ nguyên quy tắc dịch v1.2.1 và khuyến nghị AI. Bổ sung thông tin tên chuẩn, hồ sơ và bí danh đã xác nhận, khóa và yêu cầu xưng hô vào dữ liệu tham khảo của prompt. Cảnh báo khi nguồn đã đổi.
+- Tính ngân sách hồ sơ và ngữ cảnh khi chia phần. Giữ mặc định 12.000 ký tự của Elis và cho chọn mức cao hơn. Hiển thị phần bị lược, số phần thực tế khi chọn Toàn tập và cho phép tạo lượt mới. Lượt cũ còn dùng để nhập JSON đang chờ.
+- Đổi tên/hợp nhất cập nhật cả nhãn hiện tại và snapshot bản Việt trước chỉnh. Kiểm tra hoàn tác, khôi phục từ backup và bảo toàn nội dung ngoài nhãn. Cleaner từ chối nhiều payload khi đoạn thừa che ranh giới.
+- Rà xác nhận hoàn tác cấp tập, thông báo xuất cue đã dịch, phạm vi JSON backup, cùng các ca khóa, mốc, ASS và cạnh tranh giữa tab. Phân biệt kết quả fixture với smoke test YouTube và AI thật.
+
+**Kết quả Final Fix.** Cả bốn finding đã được xử lý. Prompt Part và Patch mang metadata khóa trong dữ liệu tham khảo; JSON AI vẫn giữ schema v2 đã chốt. Khi chia phần Elis tính đủ hồ sơ đã xác nhận/khóa, dành ngân sách cho ngữ cảnh và hồ sơ còn lại, và báo phần bị lược. Giới hạn nội bộ mặc định 12.000 ký tự; có thêm mức 18.000 và 24.000. Khi chọn Toàn tập mà vẫn chia, giao diện báo số phần. Lượt mới giữ nguyên lượt cũ và JSON cũ vẫn kiểm tra được.
+
+Đổi tên/hợp nhất sửa nhãn trong bản Việt hiện tại và snapshot trước khi chỉnh. Hoàn tác khôi phục cùng registry. Không suy diễn tên cho snapshot cũ nếu thiếu ánh xạ. Undo được ghi rõ là lần sửa gần nhất của cả tập. Bản sao lưu lấy đúng tập và không chứa lượt xuất đang chờ hoặc lịch sử hoàn tác cấp tập. SRT/ASS có thông báo chỉ xuất câu đã dịch. Nhãn Chưa rõ dùng chữ mặc định nhất quán giữa trang học và các định dạng xuất màu.
+
+**Kiểm chứng.** Chrome và Edge đều đạt 169/169; build 32 tệp; các lệnh exit 0. Bốn nhóm hồi quy kiểm tra khóa, hồ sơ 5/15/30 mục, thiếu ngân sách/đổi preset, Cleaner, đổi tên/hợp nhất, backup/undo và thay nguồn. Hai smoke test bằng Chrome DevTools đọc 68 và 99 dòng transcript tiếng Anh công khai rồi chuẩn hóa thành 64 và 85 cue. Trên fixture Elis, cả hai qua tạo Part 1 và Part 2, nhập JSON mẫu, khóa xưng hô, tô tên, Quick Edit, tạo Patch, SRT/ASS và backup/restore. Chrome mở được trang nhưng video không bắt đầu phát trong phiên thử. Chất lượng bản dịch từ AI thật và phát video nhúng trong extension cài đặt còn cần nghiệm thu. [The Joy](https://www.youtube.com/watch?v=FJKEt9DgFTk) · [The Bros](https://www.youtube.com/watch?v=bUGudiyGMl4).
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

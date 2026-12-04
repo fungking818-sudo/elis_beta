@@ -112,9 +112,9 @@ export function renderCharacterManager(container, options) {
 
   const panel = doc.createElement('div');
   panel.className = 'tool-form';
-  const undo = actionButton(doc, 'Hoàn tác thay đổi nhân vật', 'character-undo');
+  const undo = actionButton(doc, 'Hoàn tác lần sửa gần nhất của tập', 'character-undo');
   undo.disabled = !canUndo;
-  undo.addEventListener('click', () => { void run(onUndo, 'Đã hoàn tác thay đổi nhân vật.'); });
+  undo.addEventListener('click', () => { void run(onUndo, 'Đã hoàn tác lần sửa gần nhất của tập.'); });
   panel.append(undo, status);
 
   const form = doc.createElement('form');

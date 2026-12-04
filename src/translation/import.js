@@ -24,6 +24,7 @@ export const MAX_TRANSLATION_JSON_BYTES = 2 * 1024 * 1024;
 
 const JSON_FENCE = /^(```|~~~)(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\1$/i;
 const MARKDOWN_FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/gmu;
+const UNFINISHED_JSON_START = /^\s*(?:\{\s*"|\[\s*(?:[\[{"\d-]|true\b|false\b|null\b))/u;
 const JSON_HEADING = /^json[ \t]*\r?\n[ \t]*(?=\{)/i;
 const DESCRIBED_SPEAKER = /^([ \t]*(?:[-–—][ \t]+)?\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*(?:[ \t]+\p{Lu}[\p{L}\p{M}\p{N}.'’\-]*){0,3})[ \t]+\([^()\r\n]+\)[ \t]*:/gmu;
 
@@ -113,8 +114,7 @@ function collectUnfencedPayloads(text, payloads) {
       if (!depth && text[start] === '{') appendStrictPayload(text.slice(start, index + 1), payloads);
     }
   }
-  // A fence may close off prose, but must not recover an object from an unfinished JSON wrapper.
-  return depth > 0 && /^(?:\{\s*"|\[\s*(?:[\[{"\d-]|true\b|false\b|null\b))/u.test(text.slice(start));
+  return depth > 0 ? text.slice(start) : '';
 }
 
 /** @param {string} rawText */
@@ -125,13 +125,17 @@ function collectStrictPayloads(rawText) {
   /** @type {{marker: string, language: string, bodyStart: number} | undefined} */
   let open;
   let outsideStart = 0;
+  let unsafeRemainder = false;
   for (const match of text.matchAll(MARKDOWN_FENCE_LINE)) {
     const [line, marker, info] = match;
     const end = match.index + line.length;
     if (!open) {
-      if (collectUnfencedPayloads(text.slice(outsideStart, match.index), payloads)) {
+      const unfinished = collectUnfencedPayloads(text.slice(outsideStart, match.index), payloads);
+      // A fence may follow prose, but must not recover an object from an unfinished JSON wrapper.
+      if (UNFINISHED_JSON_START.test(unfinished)) {
         throw new Error('Khối JSON bên ngoài chưa hoàn chỉnh. Hãy dán riêng JSON bản dịch.');
       }
+      if (payloads.length && unfinished.includes('{', 1)) unsafeRemainder = true;
       open = { marker, language: info.trim().toLowerCase(), bodyStart: end };
     } else if (marker.startsWith(open.marker) && !info.trim()) {
       if (!open.language || open.language === 'json') {
@@ -141,8 +145,11 @@ function collectStrictPayloads(rawText) {
       outsideStart = end;
     }
   }
-  if (!open) collectUnfencedPayloads(text.slice(outsideStart), payloads);
-  return payloads;
+  const tail = !open ? collectUnfencedPayloads(text.slice(outsideStart), payloads)
+    : !open.language || open.language === 'json' ? text.slice(open.bodyStart).trimStart() : '';
+  // An unclosed note can hide a second object. Never treat that object as an independent payload.
+  unsafeRemainder ||= UNFINISHED_JSON_START.test(tail) || tail.includes('{', 1);
+  return { payloads, unsafeRemainder };
 }
 
 /**
@@ -195,15 +202,18 @@ export function inspectTranslationImport({ rawText, video, episodeId }) {
     payload = parseTranslationJsonText(rawText);
   } catch (error) {
     legacyError = error instanceof Error ? error.message : 'Không thể đọc JSON bản dịch.';
-    let candidates;
+    let collection;
     try {
-      candidates = collectStrictPayloads(rawText);
+      collection = collectStrictPayloads(rawText);
     } catch {
       return invalid(legacyError);
     }
-    if (candidates.length > 1 && candidates.some((value) =>
+    const { payloads: candidates, unsafeRemainder } = collection;
+    if ((candidates.length > 1 || unsafeRemainder) && candidates.some((value) =>
       exports.some((entry) => entry.exportId === value.exportId && entry.schemaVersion === 2))) {
-      return invalid('Văn bản chứa nhiều khối JSON bản dịch. Chỉ dán một kết quả.');
+      return invalid(unsafeRemainder
+        ? 'Không xác định được ranh giới JSON. Hãy dán đúng một JSON bản dịch.'
+        : 'Văn bản chứa nhiều khối JSON bản dịch. Chỉ dán một kết quả.');
     }
     if (candidates.length !== 1) return invalid(legacyError);
     payload = candidates[0];

@@ -35,7 +35,14 @@ function checkNames(registry, excluded, names) {
 function relabel(current, registry, from, to, stamp) {
   return Object.fromEntries(Object.entries(current.lines).map(([id, entry]) => {
     const vi = renameSubtitleLabels(entry.vi, registry, from, to);
-    return [id, vi === entry.vi ? entry : { ...entry, vi, updatedAt: stamp }];
+    const original = entry.manualOriginal;
+    const originalVi = original ? renameSubtitleLabels(original.vi, registry, from, to) : undefined;
+    if (vi === entry.vi && originalVi === original?.vi) return [id, entry];
+    const updated = { ...entry, vi, updatedAt: stamp };
+    if (original && originalVi !== undefined && originalVi !== original.vi) {
+      updated.manualOriginal = { ...original, vi: originalVi };
+    }
+    return [id, updated];
   }));
 }
 

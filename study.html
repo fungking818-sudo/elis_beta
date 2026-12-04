@@ -126,7 +126,13 @@
                   </select>
                   <label id="translation-custom-label" for="translation-custom-count" hidden>Số câu tối đa</label>
                   <input id="translation-custom-count" type="number" min="1" step="1" value="25" hidden>
-                  <p class="secondary">Elis tự chia thêm nếu prompt vượt 12.000 ký tự.</p>
+                  <label for="translation-char-limit">Giới hạn mỗi prompt của Elis</label>
+                  <select id="translation-char-limit">
+                    <option value="12000" selected>12.000 ký tự (mặc định)</option>
+                    <option value="18000">18.000 ký tự</option>
+                    <option value="24000">24.000 ký tự</option>
+                  </select>
+                  <button id="rebuild-translation-prompt" type="button" disabled>Tạo lượt mới và sao chép</button>
                   <details>
                     <summary>Gợi ý chọn AI</summary>
                     <ul>
@@ -142,6 +148,7 @@
                 </div>
               </div>
               <p id="translation-prompt-status" role="status" hidden></p>
+              <p id="translation-budget-status" class="secondary" role="status" hidden></p>
               <details id="translation-prompt-box" class="prompt-details" hidden>
                 <summary>Xem prompt vừa tạo</summary>
                 <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>
@@ -214,7 +221,8 @@
             <button id="export-backup" type="button" disabled>Sao lưu tập</button>
           </div>
           <label class="overwrite-label"><input id="export-srt-colored" type="checkbox"> Tô màu tên trong SRT</label>
-          <p class="secondary">Màu SRT tùy trình phát. ASS giữ màu và làm tròn mốc đến 1/100 giây.</p>
+          <p class="secondary">SRT và ASS chỉ xuất các câu đã dịch. Màu SRT tùy trình phát. ASS làm tròn mốc đến 1/100 giây.</p>
+          <p class="secondary">JSON sao lưu tập đang chọn cùng nguồn, bản dịch và hồ sơ. Thư viện, lượt xuất AI đang chờ và lịch sử hoàn tác cấp tập nằm ngoài bản sao lưu.</p>
           <form id="restore-backup-form" class="tool-form">
             <label for="restore-backup-file">Chọn tệp sao lưu JSON</label>
             <input id="restore-backup-file" type="file" accept=".json,application/json">

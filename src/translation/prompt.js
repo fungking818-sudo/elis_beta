@@ -162,7 +162,7 @@ export function buildTranslationPrompt({
  * @param {string} notes
  * @param {string[]} pendingCueIds
  * @param {string} [videoNotes]
- * @param {{promptVersion?: '1.2.1', maxCues?: number}} [settings]
+ * @param {{promptVersion?: '1.2.1', maxCues?: number, maxChars?: number}} [settings]
  */
 export function findPendingTranslationPart(records, episode, notes, pendingCueIds, videoNotes = '', settings = {}) {
   if (!pendingCueIds.length) return;
@@ -171,7 +171,8 @@ export function findPendingTranslationPart(records, episode, notes, pendingCueId
     const record = records[index];
     const legacy = !settings.promptVersion && (record.schemaVersion === undefined || record.schemaVersion === 1);
     const strict = settings.promptVersion === '1.2.1' && record.schemaVersion === 2
-      && record.promptVersion === settings.promptVersion && record.maxCues === settings.maxCues;
+      && record.promptVersion === settings.promptVersion && record.maxCues === settings.maxCues
+      && (record.maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT) === (settings.maxChars ?? DEFAULT_PROMPT_CHAR_LIMIT);
     if ((!legacy && !strict) || record.revisionLines
       || record.episodeId !== episode.id || record.srtVersion !== episode.srtVersion
       || record.startCueId !== episode.startCueId || record.endCueId !== episode.endCueId
