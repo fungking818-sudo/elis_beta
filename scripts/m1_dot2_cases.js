@@ -125,63 +125,69 @@ function withStudy(callback, transcriptOptions) {
   });
 }
 
-test('M01 Đợt 3 fullscreen: requests the workspace and preserves the embedded player and editor', () =>
-  withStudy(async ({ library, open, emitPlayer }) => {
+test('Study upgrade: compact drawer, task states and caption settings', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
     await loadTwoEpisodes(library);
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
-      const button = byId('toggle-fullscreen');
-      expect(button, 'Missing the Elis fullscreen control');
-      const workspace = byId('study-workspace');
-      let active = null;
-      let panel = null;
-      Object.defineProperties(doc, {
-        fullscreenElement: { get: () => active },
-        fullscreenEnabled: { value: true },
-      });
-      function fullscreen(element) {
-        active = element;
-        doc.dispatchEvent(new page.Event('fullscreenchange'));
-      }
-      workspace.requestFullscreen = async () => { panel = workspace; fullscreen(workspace); };
-      doc.exitFullscreen = async () => fullscreen(null);
+      const toggle = byId('learning-drawer-toggle');
+      expect(toggle, 'Missing the learning drawer');
       await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
       emitPlayer(page, { event: 'onReady' });
+      expect(!byId('toggle-fullscreen'), 'Elis fullscreen button should be removed');
+      equal(byId('mode-understand').dataset.taskState, 'missing');
+      equal(byId('mode-shadowing').disabled, true);
       byId('mode-translate').click();
+      equal(byId('mode-translate').dataset.taskState, 'active');
       const frame = byId('player-embed').firstElementChild;
-      byId('learning-draft').value = 'Đang nhập';
-      button.click();
-      equal(panel?.id, 'study-workspace');
-      expect(panel.contains(byId('learning-caption')) && panel.contains(byId('learning-sidebar')), 'The workspace must own caption and sidebar');
-      equal(button.textContent, 'Thoát toàn màn hình');
-      const sidebarToggle = byId('toggle-fullscreen-sidebar');
-      expect(sidebarToggle, 'Missing fullscreen sidebar toggle');
-      equal(sidebarToggle.getAttribute('aria-expanded'), 'true');
-      sidebarToggle.click();
-      equal([sidebarToggle.getAttribute('aria-expanded'), panel.hasAttribute('data-sidebar-collapsed')], ['false', true]);
-      sidebarToggle.click();
-      equal([sidebarToggle.getAttribute('aria-expanded'), byId('learning-draft').value], ['true', 'Đang nhập']);
-      const reveal = byId('reveal-fullscreen-controls');
-      panel.removeAttribute('data-fullscreen-controls');
-      reveal.dispatchEvent(new page.Event('pointerenter'));
-      expect(panel.hasAttribute('data-fullscreen-controls'), 'Moving to the edge did not reveal fullscreen controls');
-      sidebarToggle.click();
-      button.click();
-      equal(active, null);
-      button.click();
-      equal(sidebarToggle.getAttribute('aria-expanded'), 'true');
-      fullscreen(null);
-      equal(button.textContent, 'Toàn màn hình Elis');
-      expect(byId('player-embed').firstElementChild === frame, 'Exiting fullscreen reloaded the player');
-      equal([byId('learning-sidebar').hidden, byId('learning-draft').value], [false, 'Đang nhập']);
-      button.click();
-      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-      equal(active, null);
-      workspace.requestFullscreen = async () => { throw new Error('denied'); };
-      button.click();
-      await waitFor(doc, () => !byId('fullscreen-status').hidden);
-      equal(button.textContent, 'Toàn màn hình Elis');
+      const width = byId('player').getBoundingClientRect().width;
+      equal(toggle.getAttribute('aria-expanded'), 'false');
+      toggle.click();
+      expect(byId('player').contains(byId('learning-sidebar')), 'The drawer must overlay the player');
+      equal([toggle.getAttribute('aria-expanded'), byId('player').getBoundingClientRect().width], ['true', width]);
+      const input = byId('learning-draft');
+      input.value = 'Một câu Việt';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
+      toggle.click();
+      toggle.click();
+      equal([input.value, byId('learning-sidebar').hidden], ['Một câu Việt', false]);
+      expect(byId('player-embed').firstElementChild === frame, 'Toggling reloaded the player');
+      expect(!byId('learning-position') && !byId('learning-cue-picker'), 'Drawer must not show a count or timestamp list');
+      const resize = byId('learning-drawer-resize');
+      expect(resize, 'Missing resize handle');
+      const before = resize.getAttribute('aria-valuenow');
+      resize.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+      expect(Number(resize.getAttribute('aria-valuenow')) > Number(before), 'Resize should enlarge the drawer');
+      for (const text of ['Hai', 'Ba']) {
+        byId('learning-next').click();
+        input.value = text;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      }
+      equal(byId('mode-translate').dataset.taskState, 'done');
+      byId('learning-previous').click();
+      byId('learning-previous').click();
+      const commandCount = name => commands.filter(command => command.func === name).length;
+      const time = currentTime => emitPlayer(page, { event: 'infoDelivery', info: {
+        currentTime, playerState: 1, videoData: { video_id: VIDEO },
+      } });
+      const beforePlay = commandCount('pauseVideo');
+      time(6.2);
+      equal(commandCount('pauseVideo'), beforePlay + 1);
+      emitPlayer(page, { event: 'onStateChange', info: 2 });
+      expect(commands.some(command => command.func === 'playVideo'), 'Native Play did not restart the selected cue');
+      time(7.8);
+      equal(commandCount('pauseVideo'), beforePlay + 2);
+      emitPlayer(page, { event: 'onStateChange', info: 2 });
+      byId('mode-understand').click();
+      const beforeWatch = commandCount('pauseVideo');
+      time(11.5);
+      time(11.7);
+      equal([commandCount('pauseVideo'), byId('mode-understand').dataset.taskState], [beforeWatch, 'done']);
+      byId('mode-prepare').click();
+      equal(byId('learning-drawer').hidden, true);
+      equal(byId('log-heading').textContent, 'Kỹ thuật');
     });
   }));
 
@@ -234,6 +240,7 @@ test('M02 Nghe chép: step controls select only episode cues and Enter checks wi
       await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
       emitPlayer(page, { event: 'onReady' });
       mode.click();
+      byId('learning-drawer-toggle').click();
       const input = byId('learning-draft');
       const next = byId('learning-next');
       const previous = byId('learning-previous');
@@ -245,7 +252,7 @@ test('M02 Nghe chép: step controls select only episode cues and Enter checks wi
       emitPlayer(page, { event: 'infoDelivery', info: {
         videoData: { video_id: VIDEO }, currentTime: 6.25, playerState: 1,
       } });
-      equal([byId('learning-caption').hidden, byId('learning-source').textContent, byId('learning-cue-picker').hidden], [true, '', true]);
+      equal([byId('learning-caption').hidden, byId('learning-source').textContent], [true, '']);
       const enter = text => {
         input.value = text;
         input.dispatchEvent(new page.Event('input', { bubbles: true }));
@@ -259,8 +266,11 @@ test('M02 Nghe chép: step controls select only episode cues and Enter checks wi
       equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 5);
       next.click();
       equal(input.value, '');
+      enter(ENGLISH[3]);
       next.click();
       equal(next.disabled, true);
+      enter(ENGLISH[4]);
+      equal(mode.dataset.taskState, 'done');
       previous.click();
       previous.click();
       equal(input.value, 'only episode B opens here');
@@ -289,6 +299,7 @@ test('M01 Đợt 3B: English captions, focused draft editor, replay and restored
       await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
       emitPlayer(page, { event: 'onReady' });
       byId('mode-translate').click();
+      byId('learning-drawer-toggle').click();
       const input = byId('learning-draft');
       equal(byId('learning-previous').disabled, true);
       byId('learning-next').click();
@@ -326,7 +337,7 @@ test('M01 Đợt 3B: English captions, focused draft editor, replay and restored
       const input = doc.getElementById('learning-draft');
       await waitFor(doc, () => input.value === 'Bản nháp riêng.');
       equal(doc.getElementById('mode-translate').getAttribute('aria-pressed'), 'true');
-      equal(doc.getElementById('learning-cues').querySelector('[aria-current="true"]').dataset.cueId, 'cue-4');
+      equal(doc.getElementById('learning-source').textContent, ENGLISH[3]);
       const select = doc.getElementById('learning-episode');
       const switchTo = (id) => {
         select.value = id;

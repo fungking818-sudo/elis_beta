@@ -1336,6 +1336,51 @@ test('Playback: switching segments invalidates the old token and distant seek sa
   equal(run.observe(second.playbackToken, { currentMs: 15100, state: 1 }, 12902)[0].type, 'stop-requested');
 });
 
+test('Playback: a late first sample inside the cue can establish a bounded run', () => {
+  const run = new SegmentPlayback();
+  const { playbackToken } = run.begin('sentence', { startMs: 2000, endMs: 6200 }, 0, 0);
+  equal(run.observe(playbackToken, { currentMs: 4100, state: 1 }, 500)[0]?.type, 'started');
+  equal(run.observe(playbackToken, { currentMs: 6200, state: 1 }, 2600)[0]?.type, 'stop-requested');
+});
+
+test('Playback: a fresh first sample past the cue requests a stop without starting the next cue', () => {
+  const run = new SegmentPlayback();
+  const { playbackToken } = run.begin('sentence', { startMs: 2000, endMs: 2600 }, 7200, 0);
+  equal(run.observe(playbackToken, { currentMs: 7190, state: 1 }, 200).length, 0);
+  const events = run.observe(playbackToken, { currentMs: 3800, state: 1 }, 1800);
+  sequence(events.map(({ type }) => type), ['stop-requested']);
+  equal(events[0].currentMs, 3800);
+  equal(run.observe(playbackToken, { currentMs: null, state: 2 }, 1850)[0]?.type, 'stopped');
+});
+
+test('Playback: a missing seek confirmation issues a fail-closed stop', () => {
+  const run = new SegmentPlayback();
+  const range = { startMs: 2000, endMs: 3000 };
+  const { playbackToken } = run.begin('sentence', range, 18000, 100);
+  equal(run.checkTimeout(playbackToken, 1000).length, 0);
+  equal(run.observe(playbackToken, { currentMs: 18000, state: 1 }, 1100).length, 0);
+  const [stop] = run.checkTimeout(playbackToken, 4000);
+  equal(stop.type, 'stop-requested');
+  equal(stop.reason, 'seek-timeout');
+  equal(run.checkTimeout(playbackToken, 4100).length, 0);
+  equal(run.observe(playbackToken, { currentMs: null, state: 2 }, 4200)[0]?.type, 'stopped');
+  equal(run.range, null);
+});
+
+test('Playback: missing running telemetry stops safely and retries an unacknowledged pause', () => {
+  const run = new SegmentPlayback();
+  const { playbackToken } = run.begin('sentence', { startMs: 2000, endMs: 6200 }, null, 0);
+  const observe = (currentMs, state, now) => run.observe(playbackToken, { currentMs, state }, now);
+  equal(observe(2100, 1, 100)[0]?.type, 'started');
+  observe(null, 2, 500);
+  equal(run.checkTimeout(playbackToken, 4500).length, 0);
+  observe(2500, 1, 4600);
+  equal(run.checkTimeout(playbackToken, 7600)[0]?.reason, 'telemetry-timeout');
+  equal(observe(7800, 1, 7700).length, 0);
+  equal(observe(7900, 1, 8350)[0]?.reason, 'pause-not-acknowledged');
+  equal(observe(null, 2, 8500)[0]?.currentMs, 7900);
+});
+
 test('Playback: switching while playing waits for pause before accepting a nearby seek', () => {
   const run = new SegmentPlayback();
   const first = run.begin('episode', { startMs: 10000, endMs: 20000 }, null, 0);
@@ -1416,8 +1461,8 @@ function withPlayer(callback) {
 test('Bridge: embeds locally controlled frames and sends ordered, origin-scoped commands', () => {
   return withPlayer(({ player, frame, outbound, receive, load }) => {
     player.open(VIDEO_ID, { privacyEnhanced: true });
-    equal(frame.src, `${PRIVACY_ORIGIN}/embed/${VIDEO_ID}?enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0&fs=0`);
-    equal(Boolean(frame.allowFullscreen), false);
+    equal(frame.src, `${PRIVACY_ORIGIN}/embed/${VIDEO_ID}?enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0`);
+    equal(frame.allowFullscreen, true);
     equal(frame.referrerPolicy, 'strict-origin-when-cross-origin');
     equal(frame.allow, 'autoplay; encrypted-media; picture-in-picture');
     load();

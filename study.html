@@ -29,39 +29,78 @@
     </section>
     <div id="study-workspace" class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
-        <div id="video-controls">
-          <div id="learning-modes" class="learning-modes" hidden>
-            <div class="row" role="group" aria-label="Chế độ trang học">
-              <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị</button>
-              <button id="mode-understand" type="button" aria-pressed="false">Xem hiểu</button>
-              <button id="mode-translate" type="button" aria-pressed="false">Tự dịch</button>
-              <button id="mode-dictation" type="button" aria-pressed="false">Nghe chép</button>
-            </div>
-            <label>Tập đang học <select id="learning-episode"></select></label>
-          </div>
-          <div class="row captions">
-            <button id="hide-captions" type="button" disabled>Tắt CC</button>
-            <button id="toggle-fullscreen" type="button" disabled>Toàn màn hình Elis</button>
-            <button id="toggle-fullscreen-sidebar" type="button" aria-controls="learning-sidebar" aria-expanded="true" hidden>Thu gọn bài tập</button>
-            <p id="captions-status" role="status"></p>
-          </div>
-        </div>
-        <button id="reveal-fullscreen-controls" type="button" aria-controls="video-controls" hidden>Điều khiển</button>
         <div id="player" class="player">
           <p id="empty-guide">Mở popup Elis để nạp video</p>
           <div id="player-embed" hidden></div>
           <p id="learning-caption" hidden></p>
+          <div id="learning-drawer" hidden>
+            <button id="learning-drawer-toggle" type="button" aria-label="Mở bảng bài tập" aria-expanded="false"
+              aria-controls="learning-sidebar" title="Mở bảng bài tập">«</button>
+            <section id="learning-sidebar" class="card tool-card" aria-labelledby="learning-heading" hidden>
+              <div id="learning-drawer-resize" role="separator" aria-label="Chỉnh độ rộng bảng bài tập"
+                aria-orientation="vertical" aria-controls="learning-sidebar" tabindex="0"
+                aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
+              <h2 id="learning-heading">Tự dịch</h2>
+              <div class="tool-form">
+                <p id="learning-source" class="cue-text"></p>
+                <label id="learning-input-label" for="learning-draft">Bản dịch của bạn</label>
+                <textarea id="learning-draft" rows="1" aria-describedby="learning-source"></textarea>
+                <div class="row" role="group" aria-label="Điều khiển câu luyện tập">
+                  <button id="learning-previous" class="learning-icon-button" type="button" aria-label="Câu trước" title="Câu trước"><span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span></button>
+                  <button id="learning-replay" class="learning-icon-button" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
+                  <button id="learning-next" class="learning-icon-button" type="button" aria-label="Câu sau" title="Câu sau"><span class="learning-icon learning-icon--step" aria-hidden="true"></span></button>
+                </div>
+                <span id="learning-save-status" class="secondary" role="status" hidden></span>
+                <section id="dictation-feedback" hidden>
+                  <p id="dictation-status" role="status"></p>
+                  <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
+                  <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
+                  <p id="dictation-answer" class="cue-text" hidden></p>
+                </section>
+              </div>
+            </section>
+          </div>
         </div>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
-        <p id="fullscreen-status" class="warning" role="status" hidden></p>
+        <div id="video-controls">
+          <div id="learning-modes" class="learning-modes" hidden>
+            <div class="row" role="group" aria-label="Nhiệm vụ học">
+              <button id="mode-understand" class="task-button" type="button" aria-pressed="false">Task 1 · Xem hiểu <span class="task-state"></span></button>
+              <button id="mode-translate" class="task-button" type="button" aria-pressed="false">Task 2 · Tự dịch <span class="task-state"></span></button>
+              <button id="mode-dictation" class="task-button" type="button" aria-pressed="false">Task 3 · Nghe chép <span class="task-state"></span></button>
+              <button id="mode-shadowing" class="task-button" type="button" disabled>Task 4 · Shadowing <span class="task-state">Chưa có</span></button>
+            </div>
+            <label>Tập đang học <select id="learning-episode"></select></label>
+          </div>
+          <div class="row captions">
+            <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị nội dung</button>
+            <button id="hide-captions" type="button" disabled>Tắt CC</button>
+            <p id="captions-status" role="status"></p>
+            <details id="caption-settings">
+              <summary>Phụ đề Elis</summary>
+              <div class="tool-form">
+                <label for="caption-size">Cỡ chữ</label>
+                <select id="caption-size">
+                  <option value="85">85%</option><option value="100" selected>100%</option>
+                  <option value="125">125%</option><option value="150">150%</option>
+                </select>
+                <label for="caption-opacity">Độ đậm nền</label>
+                <input id="caption-opacity" type="range" min="0" max="100" value="78">
+                <label for="caption-placement">Vị trí</label>
+                <select id="caption-placement"><option value="low">Thấp</option><option value="high">Cao</option></select>
+                <label><input id="caption-color-names" type="checkbox" checked> Tô màu tên nhân vật</label>
+              </div>
+            </details>
+          </div>
+        </div>
         <div id="player-error-box" class="error-box" role="alert" hidden>
           <p id="player-error" class="error"></p>
           <div class="row">
             <a id="open-original" class="button" target="_blank" rel="noopener" hidden>Mở bản gốc trên YouTube</a>
             <button id="retry-privacy" type="button" hidden>Thử trình phát youtube-nocookie.com</button>
           </div>
-          <p class="secondary">Mở mục “Nhật ký đo” ở cuối trang nếu cần sao chép log kỹ thuật.</p>
+          <p class="secondary">Mở mục Kỹ thuật ở cuối trang nếu cần sao chép nhật ký đo.</p>
         </div>
       </section>
       <div class="study-tools">
@@ -227,31 +266,6 @@
           </div>
         </details>
       </div>
-      <section id="learning-sidebar" class="card tool-card" aria-labelledby="learning-heading" hidden>
-        <h2 id="learning-heading">Tự dịch</h2>
-        <div class="tool-form">
-          <p id="learning-source" class="cue-text"></p>
-          <label id="learning-input-label" for="learning-draft">Bản dịch của bạn</label>
-          <textarea id="learning-draft" rows="1" aria-describedby="learning-source"></textarea>
-          <div class="row" role="group" aria-label="Điều khiển câu luyện tập">
-            <button id="learning-previous" class="learning-icon-button" type="button" aria-label="Câu trước" title="Câu trước"><span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span></button>
-            <button id="learning-replay" class="learning-icon-button" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
-            <button id="learning-next" class="learning-icon-button" type="button" aria-label="Câu sau" title="Câu sau"><span class="learning-icon learning-icon--step" aria-hidden="true"></span></button>
-            <span id="learning-position" class="secondary"></span>
-          </div>
-          <span id="learning-save-status" class="secondary" role="status" hidden></span>
-          <section id="dictation-feedback" hidden>
-            <p id="dictation-status" role="status"></p>
-            <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
-            <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
-            <p id="dictation-answer" class="cue-text" hidden></p>
-          </section>
-        </div>
-        <details id="learning-cue-picker">
-          <summary>Chọn câu</summary>
-          <ol id="learning-cues" aria-label="Chọn câu để tự dịch"></ol>
-        </details>
-      </section>
       <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
         <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>
         <p id="revision-help" class="secondary" hidden>Chọn các câu cần sửa, rồi sao chép prompt hiệu đính ở Bước 3.</p>
@@ -324,7 +338,7 @@
       </form>
     </dialog>
     <details id="log-details" class="card log">
-      <summary id="log-heading">Nhật ký đo</summary>
+      <summary id="log-heading">Kỹ thuật</summary>
       <div class="telemetry" aria-label="Thông tin đang phát">
         <span>Video <output id="video-id">—</output></span>
         <span>Vị trí <output id="position">—</output></span>

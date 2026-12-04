@@ -4,7 +4,7 @@ import { isVideoId, normalizeYouTubeTitle } from './url.js';
 
 const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 const PRIVACY_ORIGIN = 'https://www.youtube-nocookie.com';
-const EMBED_OPTIONS = 'enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0&fs=0';
+const EMBED_OPTIONS = 'enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0';
 const HANDSHAKE_INTERVAL_MS = 250;
 const HANDSHAKE_DEADLINE_MS = 15000;
 const PLAYER_STATES = new Set([-1, 0, 1, 2, 3, 5]);
@@ -95,6 +95,7 @@ export class YouTubePlayer {
     frame.title = 'Trình phát video YouTube';
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
     frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+    frame.allowFullscreen = true;
     frame.src = `${this.#origin}/embed/${videoId}?${EMBED_OPTIONS}`;
 
     this.#frame = frame;

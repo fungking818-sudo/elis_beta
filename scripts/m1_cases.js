@@ -51,6 +51,71 @@ async function withLibrary(callback) {
   }
 }
 
+test('Learning captions: color only speaker labels and reuse an unambiguous translation label', async () => {
+  const { appendSubtitle, renderLearningCaption } = await import('../src/study/captions.js');
+  const target = document.createElement('p');
+  const registry = {
+    Gumball: { color: '#45ABFF', confirmed: true, aliases: ['Gum'] },
+    Darwin: { color: '#E38237', confirmed: true },
+  };
+  const speakers = () => Array.from(target.querySelectorAll('.subtitle-speaker'), (name) => [name.textContent, name.style.color]);
+  const english = 'So <b>literal markup</b>.';
+  renderLearningCaption(target, { language: 'en', text: english, vi: 'Gum: Chào cậu.', registry });
+  equal(target.textContent, `Gumball: ${english}`);
+  equal(target.querySelector('b'), null);
+  equal(speakers(), [['Gumball', 'rgb(69, 171, 255)']]);
+  renderLearningCaption(target, { language: 'en', text: english, vi: 'Gumball: Chào cậu.\nDarwin: Chào!', registry });
+  equal([target.textContent, speakers()], [english, []]);
+  renderLearningCaption(target, { language: 'en', text: '>> Hello. >> Goodbye.', vi: 'Gumball: Chào cậu.', registry });
+  equal([target.textContent, speakers()], ['>> Hello. >> Goodbye.', []]);
+  renderLearningCaption(target, { language: 'en', text: 'Darwin: Hello.\nGum: Goodbye.', vi: '', registry });
+  equal(speakers(), [['Darwin', 'rgb(227, 130, 55)'], ['Gum', 'rgb(69, 171, 255)']]);
+  renderLearningCaption(target, { language: 'vi', text: 'Gumball: Đi nào!', registry, colorNames: false });
+  equal([target.textContent, speakers()], ['Gumball: Đi nào!', []]);
+  target.replaceChildren();
+  appendSubtitle(target, 'Gum: Đi!\r\n[footsteps]', registry);
+  equal([target.textContent, speakers()], ['Gum: Đi!\r\n[footsteps]', [['Gum', 'rgb(69, 171, 255)']]]);
+});
+
+test('Learning caption settings: restore validated preferences and apply edits without reloading', async () => {
+  const { setupCaptionSettings } = await import('../src/study/captions.js');
+  const controls = document.createElement('div');
+  const size = document.createElement('select');
+  size.id = 'caption-size';
+  for (const value of ['85', '100', '125', '150']) size.append(new Option(value, value));
+  const opacity = document.createElement('input');
+  opacity.type = 'range';
+  opacity.id = 'caption-opacity';
+  const placement = document.createElement('select');
+  placement.id = 'caption-placement';
+  for (const value of ['low', 'high']) placement.append(new Option(value, value));
+  const colorNames = document.createElement('input');
+  colorNames.type = 'checkbox';
+  colorNames.id = 'caption-color-names';
+  controls.append(size, opacity, placement, colorNames);
+  const caption = document.createElement('p');
+  let value = JSON.stringify({ size: 500, opacity: 30, placement: 'high', colorNames: 'false' });
+  let writes = 0;
+  let changed;
+  const settings = setupCaptionSettings({ controls, caption, storage: {
+    getItem: () => value,
+    setItem: (_key, stored) => { value = stored; writes++; },
+  }, onChange: (next) => { changed = { ...next }; } });
+  equal([size.value, opacity.value, placement.value, colorNames.checked], ['100', '30', 'high', true]);
+  equal([caption.style.getPropertyValue('--caption-scale'), caption.style.getPropertyValue('--caption-opacity'), caption.dataset.placement], ['1', '0.3', 'high']);
+  equal(writes, 0);
+  size.value = '125';
+  opacity.value = '0';
+  placement.value = 'low';
+  colorNames.checked = false;
+  opacity.dispatchEvent(new Event('input', { bubbles: true }));
+  equal([settings.size, settings.opacity, settings.placement, settings.colorNames], [125, 0, 'low', false]);
+  equal(changed, JSON.parse(value));
+  equal([caption.style.getPropertyValue('--caption-scale'), caption.style.getPropertyValue('--caption-opacity'), caption.dataset.placement], ['1.25', '0', 'low']);
+  opacity.dispatchEvent(new Event('change', { bubbles: true }));
+  equal(writes, 1);
+});
+
 test('Dictation words: ignores case, punctuation and apostrophe variants without relaxing spelling', () => {
   const reference = '“I can’t wait, José!” [music]';
   equal(checkDictation(reference, "i\tCAN'T wait Jose\u0301!"), {

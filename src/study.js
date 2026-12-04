@@ -12,8 +12,7 @@ import {
   YOUTUBE_TRANSCRIPT_LABEL, YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE,
 } from './subtitles/youtube.js';
 import { inspectTranslationImport, revisionPartMatches } from './translation/import.js';
-import { isCharacterColor } from './translation/characters.js';
-import { parseSubtitleTurns } from './translation/subtitle-turns.js';
+import { appendSubtitle } from './study/captions.js';
 import { renderCharacterManager } from './study/character-manager.js';
 import { createLearningView } from './study/learning.js';
 import { createQuickEditor } from './study/quick-edit.js';
@@ -54,12 +53,6 @@ const stepEpisode = details('step-episode');
 const stepTranslate = details('step-translate');
 const original = /** @type {HTMLAnchorElement} */ (element('open-original'));
 const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'));
-const fullscreenButton = button('toggle-fullscreen');
-const studyWorkspace = element('study-workspace');
-const fullscreenStatus = element('fullscreen-status');
-const fullscreenSidebarToggle = button('toggle-fullscreen-sidebar');
-const fullscreenReveal = button('reveal-fullscreen-controls');
-const videoControls = element('video-controls');
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
@@ -114,7 +107,6 @@ let openedAt = 0;
 let reportedVideoId = '';
 let reportedAnotherVideo = false;
 let embeddedVideoTitle = '';
-let fullscreenControlsTimer = 0;
 /** @typedef {import('./storage/library.js').Video} Video */
 /** @typedef {import('./storage/library.js').Episode} Episode */
 /** @typedef {import('./subtitles/srt.js').Cue} Cue */
@@ -182,7 +174,6 @@ function record(event) {
 
 function renderTransport() {
   captionsButton.disabled = !player.ready;
-  syncFullscreenButton();
   const canReplay = player.ready && !reportedAnotherVideo;
   if (canReplayCue !== canReplay) {
     canReplayCue = canReplay;
@@ -192,69 +183,6 @@ function renderTransport() {
   write('duration', displayTime(toMilliseconds(player.duration)));
   write('transport-state', stateLabels.get(player.playerState ?? NaN) ?? '—');
 }
-
-function syncFullscreenButton() {
-  const active = document.fullscreenElement === studyWorkspace;
-  fullscreenButton.disabled = !active && (!document.fullscreenEnabled || !player.ready);
-  const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình Elis';
-  if (fullscreenButton.textContent !== label) fullscreenButton.textContent = label;
-}
-
-function showFullscreenControls() {
-  if (document.fullscreenElement !== studyWorkspace) return;
-  studyWorkspace.setAttribute('data-fullscreen-controls', '');
-  window.clearTimeout(fullscreenControlsTimer);
-  fullscreenControlsTimer = window.setTimeout(() => studyWorkspace.removeAttribute('data-fullscreen-controls'), 2500);
-}
-
-/** @param {boolean} collapsed */
-function setFullscreenSidebarCollapsed(collapsed) {
-  studyWorkspace.toggleAttribute('data-sidebar-collapsed', collapsed);
-  fullscreenSidebarToggle.setAttribute('aria-expanded', String(!collapsed));
-  fullscreenSidebarToggle.textContent = collapsed ? 'Mở bài tập' : 'Thu gọn bài tập';
-}
-
-document.addEventListener('fullscreenchange', () => {
-  syncFullscreenButton();
-  const active = document.fullscreenElement === studyWorkspace;
-  fullscreenSidebarToggle.hidden = !active;
-  fullscreenReveal.hidden = !active;
-  setFullscreenSidebarCollapsed(false);
-  if (active) showFullscreenControls();
-  else {
-    window.clearTimeout(fullscreenControlsTimer);
-    studyWorkspace.removeAttribute('data-fullscreen-controls');
-  }
-});
-videoControls.addEventListener('pointermove', showFullscreenControls);
-videoControls.addEventListener('focusin', showFullscreenControls);
-fullscreenReveal.addEventListener('pointerenter', showFullscreenControls);
-fullscreenReveal.addEventListener('pointermove', showFullscreenControls);
-fullscreenReveal.addEventListener('click', () => {
-  showFullscreenControls();
-  fullscreenButton.focus({ preventScroll: true });
-});
-fullscreenSidebarToggle.addEventListener('click', () => {
-  setFullscreenSidebarCollapsed(!studyWorkspace.hasAttribute('data-sidebar-collapsed'));
-  showFullscreenControls();
-});
-studyWorkspace.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing
-    && document.fullscreenElement === studyWorkspace) {
-    event.preventDefault();
-    fullscreenButton.click();
-  }
-});
-fullscreenButton.addEventListener('click', async () => {
-  fullscreenStatus.hidden = true;
-  try {
-    if (document.fullscreenElement === studyWorkspace) await document.exitFullscreen();
-    else await studyWorkspace.requestFullscreen();
-  } catch {
-    fullscreenStatus.textContent = 'Trình duyệt chưa cho mở hoặc thoát toàn màn hình. Bạn vẫn có thể tiếp tục học.';
-    fullscreenStatus.hidden = false;
-  }
-});
 
 /** @param {string} id @param {string} message */
 function showInlineError(id, message) {
@@ -615,23 +543,6 @@ function translationRow(cue, texts) {
     item.append(paragraph);
   }
   return item;
-}
-
-/** @param {HTMLElement} target @param {string} text @param {import('./translation/characters.js').CharacterRegistry} [registry] */
-function appendSubtitle(target, text, registry = {}) {
-  const turns = parseSubtitleTurns(text, registry);
-  const separators = text.match(/\r\n|\n|\r/gu) ?? [];
-  turns.forEach(({ original, label, labelStart, speaker }, index) => {
-    const color = speaker && speaker !== 'Chưa rõ' && Object.hasOwn(registry, speaker) ? registry[speaker].color : undefined;
-    if (label && labelStart !== undefined && isCharacterColor(color)) {
-      const name = document.createElement('span');
-      name.className = 'subtitle-speaker';
-      name.style.color = color;
-      name.textContent = label;
-      target.append(original.slice(0, labelStart), name, original.slice(labelStart + label.length));
-    } else target.append(original);
-    if (separators[index]) target.append(separators[index]);
-  });
 }
 
 /** @param {HTMLElement} row @param {string} vi @param {import('./translation/characters.js').CharacterRegistry} [registry]

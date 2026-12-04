@@ -427,6 +427,22 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Kết quả.** Tự dịch và Nghe chép dùng chung ba nút biểu tượng và bộ phát lại theo mốc. Bộ đối chiếu trong `src/study/dictation.js` canh theo từ để câu thiếu/thừa vẫn nhận được các từ đúng phía sau. Bài Nghe chép giữ câu trả lời trong bộ nhớ của tab, không dùng giao dịch IndexedDB. Build 35 tệp, Chrome và Edge đều đạt 187/187. Thử bản `dist` với YouTube thật ở `00:20.000`: nút câu trước/sau giữ nháp Tự dịch, Enter che đúng từ thiếu, nhận chữ hoa/thường và dấu câu, fullscreen `360×768` không tràn ngang, tải lại không khôi phục bài Nghe chép. Dùng phụ đề Anh hiện có làm chuẩn, nên độ chính xác phụ thuộc nguồn. Chờ review độc lập.
 
+### Bảy nâng cấp Trang học · nền `8f395ad`
+
+1. Tự dịch và Nghe chép phát câu đang chọn và tự dừng theo mốc. Áp dụng cho nút ▶ của Elis và thao tác Play trong iframe khi học từng câu; đổi câu hoặc chọn chế độ không để lượt cũ chạy tiếp. Xem hiểu vẫn phát liền mạch. Kiểm tra cả mẫu thời gian đến muộn và transcript có mốc cuối ước tính.
+2. Bảng `«`/`»` trượt từ mép phải, đè trên video và không co khung video. Kéo chỉnh độ rộng hoặc dùng bàn phím. Một câu, một ô và ba nút ⏮ ▶ ⏭; bỏ trình chọn câu, mốc, số đếm và tốc độ khỏi bảng. Phần trống dưới bảng dành cho phụ đề và điều khiển.
+3. Dãy Task 1–4 ở dưới video. Task 1 đạt khi phát tới cuối tập trong Xem hiểu; Task 2 đạt khi điền đủ câu Việt; Task 3 đạt khi tất cả câu có lời đã đối chiếu đúng trong phiên. Xanh lá **Đã xong**, đỏ **Đang làm**, vàng **Còn thiếu**. Task 4 báo **Chưa có**. Không dùng điểm AI ở lượt này.
+4. Khôi phục fullscreen gốc của YouTube, bỏ nút fullscreen Elis. Bảng và lớp phụ đề Elis dùng ở Trang học bình thường.
+5. Đưa **Chuẩn bị nội dung** ra ngoài Task và chuyển **Nhật ký đo** vào mục kỹ thuật. Giữ quy trình chọn tập, chuẩn bị JSON và công cụ hỗ trợ khi player lỗi.
+6. Hiện màu tên nhân vật ở Vietsub và Engsub khi có căn cứ. Dùng nhãn có sẵn hoặc một người nói duy nhất xác định được qua bản Việt cùng câu. Câu nhiều lượt chưa có ánh xạ giữ nguyên Engsub. Không đổi transcript hay prompt.
+7. Thêm **Phụ đề Elis** để chỉnh cỡ chữ, độ đậm nền, vị trí cao/thấp và bật/tắt tên màu theo trình duyệt. Đổi có hiệu lực ngay, Nghe chép luôn ẩn phụ đề.
+
+Nghiệm thu Chrome và Edge, gồm quay lại trước/sau, Play trong player, dừng ở mốc, trạng thái Task, gập/mở/kéo bảng, fullscreen gốc, tùy chọn phụ đề, nguồn nhiều lượt và bố cục 360 px. Nộp bài và chấm lại dưới 70% để sau.
+
+**Kết quả.** Build 37 tệp, Chrome và Edge đều đạt 193/193 ca, Node kiểm tra cú pháp đạt. Bốn ca mới cho bộ phát phủ mẫu đến muộn, lần tua ngược, thiếu xác nhận tua, mất mẫu thời gian khi đang chạy và gửi lại lệnh dừng. Qua bộ kiểm thử Trang học, đổi Task/hướng phát xử lý đúng mốc, trạng thái màu và nháp theo tập. Hai ca phụ đề phủ màu tên, không ghép tên Engsub khi nhiều lượt thiếu ánh xạ, và khôi phục tùy chọn hợp lệ sau tải lại.
+
+**Player thật.** Trong hồ sơ riêng của Chrome và Edge, nút ▶ của Elis dừng ở `18.063`/`18.267` giây (mốc cuối `18.000`); Play gốc dừng ở `27.124`/`27.113` (mốc cuối `27.000`). Phím `F` mở fullscreen của iframe gốc. Đã xác nhận bảng kéo rộng mà khung video giữ nguyên, gập/mở giữ nháp, khung `360 px` không tràn, Engsub hiện tên màu khi có căn cứ, chỉnh cỡ/vị trí áp dụng ngay, Nghe chép giữ phụ đề ẩn. Mốc kết thúc bản chép lời YouTube có thể là mốc ước tính. Chờ review độc lập.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

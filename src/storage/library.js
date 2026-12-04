@@ -32,9 +32,9 @@ import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js'
  *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
  *   manualUndo?: import('./episode-edits.js').ManualUndo}} EpisodeTranslations
  * @typedef {'prepare' | 'understand' | 'translate'} StudyMode
- * @typedef {{srtVersion: number, cueId?: string, drafts: Record<string, string>}} StudyEpisodeProgress
+ * @typedef {{srtVersion: number, cueId?: string, drafts: Record<string, string>, watchedRange?: string}} StudyEpisodeProgress
  * @typedef {{mode: StudyMode, episodes: Record<string, StudyEpisodeProgress>}} StudyProgress
- * @typedef {{mode?: StudyMode, episodeId?: string, srtVersion?: number, cueId?: string, draft?: string}} StudyProgressChange
+ * @typedef {{mode?: StudyMode, episodeId?: string, srtVersion?: number, cueId?: string, draft?: string, watched?: true}} StudyProgressChange
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>,
@@ -442,7 +442,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   }
 
   /** @param {string} videoId @param {StudyProgressChange} change @param {{isCurrent?: () => boolean}} [options] */
-  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft }, { isCurrent } = {}) {
+  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft, watched }, { isCurrent } = {}) {
     return changeSavedVideo(videoId, (video) => {
       if (isCurrent?.() === false) return;
       if (mode !== undefined && !['prepare', 'understand', 'translate'].includes(mode)) {
@@ -451,7 +451,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       /** @type {StudyProgress} */
       const previous = video.studyProgress ?? { mode: 'prepare', episodes: {} };
       const nextMode = mode ?? previous.mode;
-      if (episodeId === undefined && cueId === undefined && draft === undefined && srtVersion === undefined) {
+      if (episodeId === undefined && cueId === undefined && draft === undefined && srtVersion === undefined && !watched) {
         return nextMode === previous.mode ? undefined : { studyProgress: { ...previous, mode: nextMode } };
       }
 
@@ -461,7 +461,8 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         throw new Error('Phụ đề hoặc tập đã thay đổi. Hãy mở lại tập để lưu bản nháp.');
       }
       const range = validateEpisodeSelection(srt, episode);
-      if (!range.ok || typeof cueId !== 'string' || !range.cues.some(({ id }) => id === cueId)) {
+      if (!range.ok || (!watched || cueId !== undefined || draft !== undefined)
+        && (typeof cueId !== 'string' || !range.cues.some(({ id }) => id === cueId))) {
         throw new Error('Câu đã chọn nằm ngoài phạm vi tập.');
       }
       if (draft !== undefined && typeof draft !== 'string') throw new Error('Bản nháp phải là văn bản.');
@@ -474,7 +475,10 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         else drafts[cueId] = draft;
       }
       return { studyProgress: { mode: nextMode, episodes: {
-        ...previous.episodes, [episode.id]: { srtVersion: srt.version, cueId, drafts },
+        ...previous.episodes, [episode.id]: {
+          ...current, srtVersion: srt.version, cueId: cueId ?? current?.cueId, drafts,
+          ...(watched ? { watchedRange: `${episode.startCueId}:${episode.endCueId}` } : {}),
+        },
       } } };
     });
   }
