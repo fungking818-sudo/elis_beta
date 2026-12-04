@@ -63,13 +63,23 @@ export function readCharacterRegistry(value) {
  * @param {Iterable<string>} knownNames
  */
 export function readSpeakerLabel(line, knownNames) {
-  const turn = line.trimStart().replace(/^[-–—]\s+/u, '').replace(/^(?:\[[^\]\r\n]*\]\s*)+/u, '');
+  const turn = subtitleSpeechText(line);
   let exact;
   for (const name of knownNames) {
     if (turn.startsWith(`${name}:`) && (!exact || name.length > exact.length)) exact = name;
   }
   if (exact) return exact;
   return /^([\p{L}][\p{L}\p{M}\p{N} .’'()&-]{0,79}):[ \t]+\S/u.exec(turn)?.[1].trim();
+}
+
+/** @param {string} line */
+export function subtitleSpeechText(line) {
+  return line.trimStart().replace(/^[-–—]\s+/u, '').replace(/^(?:\[[^\]\r\n]*\]\s*)+/u, '');
+}
+
+/** @param {unknown} color @returns {color is string} */
+export function isCharacterColor(color) {
+  return typeof color === 'string' && HEX_COLOR.test(color);
 }
 
 /**

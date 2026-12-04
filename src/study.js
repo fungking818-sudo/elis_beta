@@ -11,6 +11,8 @@ import {
   YOUTUBE_TRANSCRIPT_LABEL, YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE,
 } from './subtitles/youtube.js';
 import { inspectTranslationImport, revisionPartMatches } from './translation/import.js';
+import { isCharacterColor } from './translation/characters.js';
+import { parseSubtitleTurns } from './translation/subtitle-turns.js';
 import { buildV121Prompt } from './translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
@@ -320,8 +322,8 @@ function renderCueList(episode, cues) {
       row.append(choice);
       const translation = document.createElement('p');
       translation.className = 'cue-translation';
-      translation.textContent = entry.sourceChanged
-        ? `(Lời gốc đã đổi — nên kiểm tra lại) ${entry.vi}` : entry.vi;
+      if (entry.sourceChanged) translation.append('(Lời gốc đã đổi — nên kiểm tra lại) ');
+      appendSubtitle(translation, entry.vi, savedVideo?.translations?.[episode?.id ?? '']?.characterRegistry);
       item.append(translation);
     }
     return item;
@@ -488,6 +490,33 @@ function translationRow(cue, texts) {
   return item;
 }
 
+/** @param {HTMLElement} target @param {string} text @param {import('./translation/characters.js').CharacterRegistry} [registry] */
+function appendSubtitle(target, text, registry = {}) {
+  const turns = parseSubtitleTurns(text, registry);
+  const separators = text.match(/\r\n|\n|\r/gu) ?? [];
+  turns.forEach(({ original, label, labelStart, speaker }, index) => {
+    const color = speaker && Object.hasOwn(registry, speaker) ? registry[speaker].color : undefined;
+    if (label && labelStart !== undefined && isCharacterColor(color)) {
+      const name = document.createElement('span');
+      name.className = 'subtitle-speaker';
+      name.style.color = color;
+      name.textContent = label;
+      target.append(original.slice(0, labelStart), name, original.slice(labelStart + label.length));
+    } else target.append(original);
+    if (separators[index]) target.append(separators[index]);
+  });
+}
+
+/** @param {HTMLElement} row @param {string} vi @param {import('./translation/characters.js').CharacterRegistry} [registry]
+ * @param {string} [prefix] */
+function appendPreviewSubtitle(row, vi, registry, prefix = '') {
+  const paragraph = document.createElement('p');
+  paragraph.className = 'cue-text';
+  if (prefix) paragraph.append(prefix);
+  appendSubtitle(paragraph, vi, registry);
+  row.append(paragraph);
+}
+
 /** @param {TranslationInspection} inspection @param {string} rawText */
 function renderTranslationPreview(inspection, rawText) {
   const { added, unchanged, conflicts, missingCues, previewLines } = inspection;
@@ -497,9 +526,19 @@ function renderTranslationPreview(inspection, rawText) {
   element('translation-missing-cues').replaceChildren(...missingCues.map((cue) => translationRow(cue, [cue.text])));
   element('translation-conflict-box').hidden = !conflicts.length;
   element('overwrite-confirm-row').hidden = !conflicts.length;
-  element('translation-conflicts').replaceChildren(...conflicts.map((line) =>
-    translationRow(line, [line.en, `Đã lưu: ${line.currentVi}`, `Bản mới: ${line.nextVi}`])));
-  element('translation-preview-lines').replaceChildren(...previewLines.map((line) => translationRow(line, [line.en, line.vi])));
+  const registry = savedVideo?.translations?.[inspection.exportRecord.episodeId]?.characterRegistry;
+  const previewRegistry = inspection.characterRegistry ?? registry;
+  element('translation-conflicts').replaceChildren(...conflicts.map((line) => {
+    const row = translationRow(line, [line.en]);
+    appendPreviewSubtitle(row, line.currentVi, registry, 'Đã lưu: ');
+    appendPreviewSubtitle(row, line.nextVi, previewRegistry, 'Bản mới: ');
+    return row;
+  }));
+  element('translation-preview-lines').replaceChildren(...previewLines.map((line) => {
+    const row = translationRow(line, [line.en]);
+    appendPreviewSubtitle(row, line.vi, previewRegistry);
+    return row;
+  }));
   renderImportQuality(inspection);
   translationInspection = { ...inspection, rawText };
   element('translation-preview').hidden = false;

@@ -1754,6 +1754,39 @@ test('Elis job 2 study: creates Strict parts from the v1.2.1 preset and preserve
     });
   }));
 
+test('Elis job 3 study: colors only canonical names and confirmed aliases while preserving subtitle text', () =>
+  withStudy(async ({ library, dbName, open }) => {
+    const { parseSubtitleTurns } = await import('../src/translation/subtitle-turns.js');
+    const { episodeB } = await loadTwoEpisodes(library);
+    const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = video.translationExports.at(-1);
+    const dangerous = 'Minh: <em>Giữ nguyên chữ</em>\n[Nhạc: đoạn mở đầu]\nNối tiếp.\nBạn M: Ừ.';
+    const lines = [line('cue-3', dangerous), line('cue-4', 'Cue mới'), line('cue-5', 'Được.')];
+    const chars = { Minh: { role: 'Bạn', pronouns: 'tớ', color: '#38BDF8' } };
+    const rawText = JSON.stringify({ ...payload(record, 1, lines), characters: chars });
+    await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText });
+    await accessStoredVideo(dbName, (stored) => {
+      Object.assign(stored.translations[episodeB].characterRegistry.Minh, { confirmed: true, aliases: ['Bạn M'] });
+    });
+    const registry = (await library.getVideo(VIDEO)).translations[episodeB].characterRegistry;
+    equal(parseSubtitleTurns(dangerous, registry).map(({ kind, speaker }) => [kind, speaker ?? null]),
+      [['speech', 'Minh'], ['sfx', null], ['continuation', 'Minh'], ['speech', 'Minh']]);
+    equal(parseSubtitleTurns('Cue mới', registry)[0].speaker, undefined);
+    await open(async (page) => {
+      const doc = page.document;
+      const subtitle = () => doc.querySelector('#cue-list [data-cue-id="cue-3"] .cue-translation');
+      await waitFor(doc, subtitle);
+      const value = subtitle();
+      equal(value.textContent, dangerous);
+      equal([...value.querySelectorAll('.subtitle-speaker')].map((node) => node.textContent), ['Minh', 'Bạn M']);
+      equal(value.querySelector('em'), null);
+      const preview = validateInStudy(page, rawText);
+      await waitFor(doc, () => !preview.hidden);
+      equal([...preview.querySelectorAll('#translation-preview-lines .subtitle-speaker')].map((node) => node.textContent),
+        ['Minh', 'Bạn M']);
+    });
+  }));
+
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);

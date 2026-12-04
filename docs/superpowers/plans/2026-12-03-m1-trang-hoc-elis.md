@@ -328,6 +328,8 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Job 2.** Tích hợp nguyên văn mẫu v1.2.1 với lựa chọn dịch theo nhân vật ở Bước 3. Preset chỉ định số câu tối đa, giới hạn ký tự có thể tạo thêm phần. Mỗi phần dùng registry của tập, có tối đa năm cue mỗi phía. Bước xem trước v2 hiển thị số liệu nhập và giá trị nhân vật được giữ hoặc đề xuất. Chrome 159/159, build 24 tệp. Ca UI kiểm tra chia phần, dùng tiếp registry, cùng lượt xuất và chuyển lại Legacy.
 
+**Job 3.** Parser chung giữ người nói qua SFX trong một cue, nhận bí danh của hồ sơ đã xác nhận và reset khi sang cue khác. Danh sách câu, xem trước và so sánh ghi đè chỉ tô vùng tên. Nội dung gốc của bản dịch được dựng bằng text node. Chrome 160/160, build 25 tệp.
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.
