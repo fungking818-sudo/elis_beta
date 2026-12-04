@@ -2,7 +2,8 @@
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
-  createTranslationExport, getVideo, listVideos, nextExportId, renameVideo, saveEpisode, saveEpisodeTranslations,
+  acceptCharacterProposal, createTranslationExport, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
+  renameVideo, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
   saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
@@ -13,6 +14,7 @@ import {
 import { inspectTranslationImport, revisionPartMatches } from './translation/import.js';
 import { isCharacterColor } from './translation/characters.js';
 import { parseSubtitleTurns } from './translation/subtitle-turns.js';
+import { renderCharacterManager } from './study/character-manager.js';
 import { buildV121Prompt } from './translation/prompt-v121.js';
 import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
@@ -120,6 +122,8 @@ let translationCues = [];
 let untranslatedCues = [];
 /** @type {(TranslationInspection & {rawText: string}) | null} */
 let translationInspection = null;
+/** @type {Set<string>} */
+const dismissedCharacterProposals = new Set();
 /** @param {number | null} seconds */
 function toMilliseconds(seconds) {
   if (seconds === null) return null;
@@ -389,9 +393,11 @@ function clearTranslationStatus(output) {
 
 function clearTranslationPreview() {
   translationInspection = null;
+  dismissedCharacterProposals.clear();
   confirmOverwrite.checked = false;
   element('overwrite-confirm-row').hidden = true;
   element('translation-preview').hidden = true;
+  renderEpisodeCharacters();
 }
 
 function clearCopiedTranslationPrompt() {
@@ -541,6 +547,7 @@ function renderTranslationPreview(inspection, rawText) {
   }));
   renderImportQuality(inspection);
   translationInspection = { ...inspection, rawText };
+  renderEpisodeCharacters();
   element('translation-preview').hidden = false;
 }
 
@@ -574,6 +581,48 @@ function renderImportQuality(inspection) {
   element('translation-character-conflicts').replaceChildren(...(inspection.characterConflicts ?? [])
     .map(({ code, name, field, current, proposed }) => item(`${name} · ${CHARACTER_FIELD_TEXT[field]}${code === 'locked-field' ? ' (đã khóa)' : ''} · ` +
       `Giữ giá trị đang lưu “${current}” · AI đề xuất “${proposed}”`)));
+}
+
+function currentEditScope() {
+  const episode = activeEpisode();
+  if (!episode || episode.srtVersion !== savedVideo?.srt?.version) return;
+  const { id, srtVersion, startCueId, endCueId } = episode;
+  return { episodeId: id, srtVersion, startCueId, endCueId,
+    expectedUpdatedAt: savedVideo?.translations?.[id]?.updatedAt ?? 0 };
+}
+
+/** @param {(id: string, scope: import('./storage/episode-edits.js').EpisodeEditScope) => Promise<Video>} work
+ * @param {string} [errorId] */
+async function updateEpisodeEdit(work, errorId = 'character-error') {
+  const scope = currentEditScope();
+  if (!scope || saving) throw new Error('Chờ thao tác đang lưu hoặc chọn lại tập.');
+  const updated = await updateStudyVideo(errorId, (id) => work(id, scope));
+  if (!updated) throw new Error(element(errorId).textContent || 'Chưa thể lưu. Hãy kiểm tra lại dữ liệu.');
+  return updated;
+}
+
+function renderEpisodeCharacters() {
+  const scope = currentEditScope();
+  const card = element('character-card');
+  card.hidden = !scope;
+  if (!scope) return;
+  const stored = savedVideo?.translations?.[scope.episodeId];
+  const conflicts = (translationInspection?.characterConflicts ?? [])
+    .filter((conflict) => !dismissedCharacterProposals.has(JSON.stringify(conflict)));
+  renderCharacterManager(element('character-manager'), {
+    episodeId: `${savedVideo?.videoId}/${scope.episodeId}`,
+    registry: stored?.characterRegistry ?? {},
+    conflicts, canUndo: Boolean(stored?.manualUndo && stored.manualUndo.expectedUpdatedAt === stored.updatedAt),
+    background: getComputedStyle(card).getPropertyValue('--background-primary').trim(),
+    onSave: (change) => updateEpisodeEdit((id, current) => saveCharacterProfile(id, current, change)),
+    onMerge: (selection) => updateEpisodeEdit((id, current) => mergeCharacterProfiles(id, current, selection)),
+    onUndo: () => updateEpisodeEdit((id, current) => undoEpisodeEdit(id, current)),
+    onDecide: async (conflict, accept) => {
+      if (accept) await updateEpisodeEdit((id, current) => acceptCharacterProposal(id, current, conflict));
+      dismissedCharacterProposals.add(JSON.stringify(conflict));
+      renderEpisodeCharacters();
+    },
+  });
 }
 
 /**
@@ -784,6 +833,7 @@ function renderSavedVideo(preserveEpisodeEditor = false, focusedBeforeSave = nul
   const cues = getEpisodeCues(srt, active);
   renderTranslationCard(active, cues);
   renderCueList(active, cues);
+  renderEpisodeCharacters();
   renderStudySteps(active, cues.length, focusedBeforeSave);
   syncStudyControls();
 }
@@ -935,11 +985,12 @@ async function updateStudyVideo(errorId, writeVideo) {
     const message = error instanceof Error ? error.message : 'Không thể lưu. Hãy thử lại.';
     if (!isCurrent()) {
       console.error('Lỗi lưu thư viện sau khi đổi video:', error);
-    } else if (errorId === 'translation-error') {
+    } else if (['translation-error', 'character-error'].includes(errorId)) {
       const latest = await getVideo(id).catch(() => null);
       if (isCurrent()) {
         if (latest) applySavedVideoUpdate(latest, errorId, focusedBeforeSave);
-        showTranslationError(message);
+        if (errorId === 'translation-error') showTranslationError(message);
+        else showInlineError(errorId, message);
       }
     } else {
       showInlineError(errorId, message);

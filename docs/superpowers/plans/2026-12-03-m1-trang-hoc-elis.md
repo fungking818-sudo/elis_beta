@@ -330,6 +330,8 @@ Lượt này đã khảo sát và đo kích thước mẫu prompt. Chưa chạy 
 
 **Job 3.** Parser chung giữ người nói qua SFX trong một cue, nhận bí danh của hồ sơ đã xác nhận và reset khi sang cue khác. Danh sách câu, xem trước và so sánh ghi đè chỉ tô vùng tên. Nội dung gốc của bản dịch được dựng bằng text node. Chrome 160/160, build 25 tệp.
 
+**Job 4.** Hồ sơ theo tập có thêm, sửa, xác nhận, bí danh, bốn khóa, hợp nhất và hoàn tác gần nhất. Chấp nhận hoặc bỏ đề xuất khi xem trước; trường bị khóa được giữ. Hợp nhất thay nhãn tại đầu lượt và giữ nguyên chữ trong lời thoại/SFX. Cảnh báo dùng ngưỡng khoảng cách OKLab 0,08 do dự án chọn và tỷ lệ tương phản 4,5:1 với nền đang dùng. Chrome 162/162, build 28 tệp, gồm ca hẹp 360px và tránh hoàn tác lên dữ liệu nguồn đã đổi. [W3C OKLab](https://www.w3.org/TR/css-color-4/) · [W3C WCAG](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+
 ## Đợt 3 · Xem hiểu, tự dịch và học tiếp
 
 1. **Xem hiểu** hiện Vietsub sát mép dưới bên trong khung video theo mốc SRT. Đồng bộ khi người học tua, tạm dừng và phát lại. Câu chưa dịch có trạng thái rõ ràng.

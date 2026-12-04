@@ -1787,6 +1787,64 @@ test('Elis job 3 study: colors only canonical names and confirmed aliases while 
     });
   }));
 
+test('Elis job 4 storage: protects locks, rewrites only speaker labels on merge, and undoes on the same source', () =>
+  withLibrary(async (library) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB, schemaVersion: 2 });
+    const record = seeded.translationExports.at(-1);
+    const lines = [line('cue-3', 'Lan: Nhắc Lan và Minh.\n[Nhạc: Lan]\nMinh: Ừ.'), line('cue-4'), line('cue-5')];
+    const profile = { role: 'Bạn', pronouns: 'xưng tớ', color: '#38BDF8' };
+    const initial = await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB,
+      rawText: JSON.stringify({ ...payload(record, 1, lines), characters: { Lan: profile, Minh: profile } }) });
+    const scope = (video) => {
+      const ep = video.episodes.find(({ id }) => id === episodeB);
+      return { episodeId: episodeB, srtVersion: ep.srtVersion, startCueId: ep.startCueId, endCueId: ep.endCueId,
+        expectedUpdatedAt: video.translations[episodeB].updatedAt };
+    };
+    const registry = (video) => video.translations[episodeB].characterRegistry;
+    const locked = await library.saveCharacterProfile(VIDEO, scope(initial), {
+      name: 'Lan', previousName: 'Lan', profile: { ...registry(initial).Lan, confirmed: true, aliases: ['Bạn L'], locks: { role: true } },
+    });
+    await rejects(() => library.acceptCharacterProposal(VIDEO, scope(locked),
+      { name: 'Lan', field: 'role', current: 'Bạn', proposed: 'Chị', code: 'locked-field' }), /khóa/i);
+    await rejects(() => library.mergeCharacterProfiles(VIDEO, scope(initial), { from: 'Lan', to: 'Minh' }), /đã thay đổi/i);
+    const merged = await library.mergeCharacterProfiles(VIDEO, scope(locked), { from: 'Lan', to: 'Minh' });
+    equal(Object.keys(registry(merged)), ['Minh']);
+    equal(registry(merged).Minh.aliases, ['Lan', 'Bạn L']);
+    equal(registry(merged).Minh.locks.role, true);
+    equal(merged.translations[episodeB].lines['cue-3'].vi, 'Minh: Nhắc Lan và Minh.\n[Nhạc: Lan]\nMinh: Ừ.');
+    const undone = await library.undoEpisodeEdit(VIDEO, scope(merged));
+    equal(registry(undone), registry(locked));
+    equal(undone.translations[episodeB].lines['cue-3'].vi, lines[0].vi);
+    equal(undone.srt, initial.srt);
+  }));
+
+test('Elis job 4 study: saves a new character and exposes contrast and undo in a narrow layout', () =>
+  withStudy(async ({ library, open }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const { characterContrast, inspectCharacterColor } = await import('../src/translation/character-colors.js');
+    equal(characterContrast('#000000', '#FFFFFF'), 21);
+    const color = inspectCharacterColor('#111111', { Minh: { color: '#121212' } }, { background: '#000000' });
+    expect(color.valid && color.nearby.length === 1 && color.contrast < 4.5, 'Expected color warnings');
+    await open(async (page) => {
+      const doc = page.document;
+      const choose = () => doc.getElementById('character-select');
+      await waitFor(doc, choose);
+      doc.getElementById('character-card').open = true;
+      setText(page, 'character-name', 'Linh');
+      setText(page, 'character-role', 'Bạn học');
+      setText(page, 'character-color', '#2878A8');
+      doc.getElementById('character-save').click();
+      await waitFor(doc, () => [...choose().options].some(({ value }) => value === 'Linh'));
+      const stored = (await library.getVideo(VIDEO)).translations[episodeB];
+      equal(stored.characterRegistry.Linh.role, 'Bạn học');
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
+        'Character manager overflows the narrow page');
+      doc.getElementById('character-undo').click();
+      await waitFor(doc, () => ![...choose().options].some(({ value }) => value === 'Linh'));
+    }, { width: 360, scheme: 'dark' });
+  }));
+
 test('M1 Đợt 2 responsive: prompt and import preview fit narrow and wide layouts', () =>
   withStudy(async ({ library, open, clipboard }) => {
     const longWord = 'a'.repeat(700);

@@ -8,6 +8,7 @@ import {
   buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, splitCuesIntoParts,
 } from '../translation/prompt.js';
 import { isVideoId, parseVideoInput } from '../video/url.js';
+import { applyCharacterProposal, editCharacterProfile, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../subtitles/srt.js').ParsedSrt | import('../subtitles/srt.js').SrtError} SrtResult */
@@ -27,7 +28,8 @@ import { isVideoId, parseVideoInput } from '../video/url.js';
  * @typedef {{vi: string, exportId: string, part: number, updatedAt: number,
  *   en?: string, sourceChanged?: boolean}} StoredTranslationLine
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>,
- *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean}} EpisodeTranslations
+ *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
+ *   manualUndo?: import('./episode-edits.js').ManualUndo}} EpisodeTranslations
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>}} Video
@@ -148,7 +150,8 @@ function migrateEpisodeTranslations(translation, srtVersion, currentById, previo
   }
   const characterReview = translation.characterRegistry && Object.keys(translation.characterRegistry).length
     ? { characterSourceChanged: true } : {};
-  return { ...translation, srtVersion, lines, ...characterReview };
+  const { manualUndo, ...retained } = translation;
+  return { ...retained, srtVersion, lines, ...characterReview };
 }
 
 /** @param {TranslationExport[]} records */
@@ -388,11 +391,13 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           ...video.translations,
           [episode.id]: migrateEpisodeTranslations(translation, srt.version, currentById),
         };
-      } else if (previous && translation?.characterRegistry && Object.keys(translation.characterRegistry).length
-        && (previous.startCueId !== episode.startCueId || previous.endCueId !== episode.endCueId)) {
+      } else if (previous && translation && (previous.startCueId !== episode.startCueId || previous.endCueId !== episode.endCueId)) {
+        const { manualUndo, ...retained } = translation;
+        const characterReview = translation.characterRegistry && Object.keys(translation.characterRegistry).length
+          ? { characterSourceChanged: true } : {};
         changes.translations = {
           ...video.translations,
-          [episode.id]: { ...translation, characterSourceChanged: true },
+          [episode.id]: { ...retained, ...characterReview },
         };
       }
       return changes;
@@ -575,13 +580,56 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     });
   }
 
+  /**
+   * @param {string} videoId
+   * @param {import('./episode-edits.js').EpisodeEditScope} scope
+   * @param {(current: EpisodeTranslations, stamp: number, cues: Cue[]) => Partial<EpisodeTranslations> | undefined} edit
+   * @param {boolean} [undo]
+   */
+  function editEpisodeData(videoId, scope, edit, undo = false) {
+    return changeSavedVideo(videoId, (video) => {
+      const { episodeId, srtVersion, startCueId, endCueId, expectedUpdatedAt } = scope;
+      const episode = video.episodes.find(({ id }) => id === episodeId);
+      const srt = video.srt;
+      if (!episode || srt?.version !== srtVersion || episode.srtVersion !== srtVersion
+        || episode.startCueId !== startCueId || episode.endCueId !== endCueId) {
+        throw new Error('Nguồn hoặc phạm vi tập đã đổi. Hãy mở lại tập để chỉnh sửa.');
+      }
+      const range = validateEpisodeSelection(srt, episode);
+      if (!range.ok) throw new Error(range.message);
+      const current = getEpisodeTranslations(video, episodeId) ?? { srtVersion, updatedAt: 0, lines: {} };
+      if (current.updatedAt !== expectedUpdatedAt) throw new Error('Dữ liệu đã thay đổi ở tab khác. Hãy kiểm tra lại.');
+      const stamp = Math.max(Date.now(), current.updatedAt + 1);
+      const action = edit(current, stamp, range.cues);
+      if (!action) return;
+      const translation = undo ? { ...action } : writeManualEdit(current, action, stamp);
+      return { translations: { ...video.translations, [episodeId]: /** @type {EpisodeTranslations} */ (translation) } };
+    });
+  }
+
+  /** @param {string} videoId @param {import('./episode-edits.js').EpisodeEditScope} scope
+   * @param {Parameters<typeof editCharacterProfile>[1]} change */
+  const saveCharacterProfile = (videoId, scope, change) =>
+    editEpisodeData(videoId, scope, (current, stamp) => editCharacterProfile(current, change, stamp));
+  /** @param {string} videoId @param {import('./episode-edits.js').EpisodeEditScope} scope
+   * @param {Parameters<typeof mergeProfiles>[1]} selection */
+  const mergeCharacterProfiles = (videoId, scope, selection) =>
+    editEpisodeData(videoId, scope, (current, stamp) => mergeProfiles(current, selection, stamp));
+  /** @param {string} videoId @param {import('./episode-edits.js').EpisodeEditScope} scope @param {CharacterConflict} conflict */
+  const acceptCharacterProposal = (videoId, scope, conflict) =>
+    editEpisodeData(videoId, scope, (current) => applyCharacterProposal(current, conflict));
+  /** @param {string} videoId @param {import('./episode-edits.js').EpisodeEditScope} scope */
+  const undoEpisodeEdit = (videoId, scope) => editEpisodeData(videoId, scope, undoManualEdit, true);
+
   return {
     upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
     createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
+    saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit,
   };
 }
 
 export const {
   upsertVideo, listVideos, getVideo, renameVideo, saveVideoSrt, saveEpisode, selectEpisode,
   createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes,
+  saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit,
 } = createLibrary();
