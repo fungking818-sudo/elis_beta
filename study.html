@@ -35,13 +35,14 @@
               <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị</button>
               <button id="mode-understand" type="button" aria-pressed="false">Xem hiểu</button>
               <button id="mode-translate" type="button" aria-pressed="false">Tự dịch</button>
+              <button id="mode-dictation" type="button" aria-pressed="false">Nghe chép</button>
             </div>
             <label>Tập đang học <select id="learning-episode"></select></label>
           </div>
           <div class="row captions">
             <button id="hide-captions" type="button" disabled>Tắt CC</button>
             <button id="toggle-fullscreen" type="button" disabled>Toàn màn hình Elis</button>
-            <button id="toggle-fullscreen-sidebar" type="button" aria-controls="learning-sidebar" aria-expanded="true" hidden>Thu gọn bài tự dịch</button>
+            <button id="toggle-fullscreen-sidebar" type="button" aria-controls="learning-sidebar" aria-expanded="true" hidden>Thu gọn bài tập</button>
             <p id="captions-status" role="status"></p>
           </div>
         </div>
@@ -230,14 +231,26 @@
         <h2 id="learning-heading">Tự dịch</h2>
         <div class="tool-form">
           <p id="learning-source" class="cue-text"></p>
-          <label for="learning-draft">Bản dịch của bạn</label>
-          <textarea id="learning-draft" rows="3" aria-describedby="learning-source"></textarea>
-          <div class="row">
-            <button id="learning-replay" type="button" aria-keyshortcuts="Control+Enter" title="Ctrl+Enter">Nghe lại</button>
-            <span id="learning-save-status" class="secondary" role="status"></span>
+          <label id="learning-input-label" for="learning-draft">Bản dịch của bạn</label>
+          <textarea id="learning-draft" rows="1" aria-describedby="learning-source"></textarea>
+          <div class="row" role="group" aria-label="Điều khiển câu luyện tập">
+            <button id="learning-previous" class="learning-icon-button" type="button" aria-label="Câu trước" title="Câu trước"><span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span></button>
+            <button id="learning-replay" class="learning-icon-button" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
+            <button id="learning-next" class="learning-icon-button" type="button" aria-label="Câu sau" title="Câu sau"><span class="learning-icon learning-icon--step" aria-hidden="true"></span></button>
+            <span id="learning-position" class="secondary"></span>
           </div>
+          <span id="learning-save-status" class="secondary" role="status" hidden></span>
+          <section id="dictation-feedback" hidden>
+            <p id="dictation-status" role="status"></p>
+            <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
+            <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
+            <p id="dictation-answer" class="cue-text" hidden></p>
+          </section>
         </div>
-        <ol id="learning-cues" aria-label="Chọn câu để tự dịch"></ol>
+        <details id="learning-cue-picker">
+          <summary>Chọn câu</summary>
+          <ol id="learning-cues" aria-label="Chọn câu để tự dịch"></ol>
+        </details>
       </section>
       <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
         <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>

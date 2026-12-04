@@ -1,10 +1,11 @@
 import { SegmentPlayback } from '../video/playback.js';
+import { checkDictation } from './dictation.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../storage/library.js').Video} Video */
 /** @typedef {import('../storage/library.js').Episode} Episode */
 /** @typedef {import('../video/player.js').PlayerEvent} PlayerEvent */
-/** @typedef {'prepare' | 'understand' | 'translate'} Mode */
+/** @typedef {'prepare' | 'understand' | 'translate' | 'dictation'} Mode */
 
 /** The most recently started active cue wins if source cues overlap. */
 export function cueAt(cues, currentMs) {
@@ -34,15 +35,28 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const caption = byId('learning-caption');
   const captionStatus = byId('learning-caption-status');
   const sidebar = byId('learning-sidebar');
+  const sidebarHeading = byId('learning-heading');
+  const cuePicker = byId('learning-cue-picker');
   const list = byId('learning-cues');
   const input = byId('learning-draft');
+  const inputLabel = byId('learning-input-label');
   const source = byId('learning-source');
   const saveStatus = byId('learning-save-status');
+  const previousButton = byId('learning-previous');
   const replayButton = byId('learning-replay');
+  const nextButton = byId('learning-next');
+  const position = byId('learning-position');
+  const feedback = byId('dictation-feedback');
+  const feedbackStatus = byId('dictation-status');
+  const words = byId('dictation-words');
+  const showAnswer = byId('dictation-show-answer');
+  const answer = byId('dictation-answer');
   const playback = new SegmentPlayback();
   const buttons = new Map();
   const draftWrites = new Map();
-  const modeButtons = new Map(['prepare', 'understand', 'translate'].map(mode => [mode, byId(`mode-${mode}`)]));
+  const dictationAttempts = new Map();
+  const dictationPositions = new Map();
+  const modeButtons = new Map(['prepare', 'understand', 'translate', 'dictation'].map(mode => [mode, byId(`mode-${mode}`)]));
   /** @type {Mode} */
   let mode = 'prepare';
   /** @type {Video | null} */
@@ -53,6 +67,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let cues = [];
   let scope = '';
   let selected = null;
+  let translationCue;
   let playing = null;
   let renderedTime;
   let currentMs = null;
@@ -83,10 +98,18 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function renderMode() {
+    const dictating = mode === 'dictation';
     workspace.dataset.learningMode = cues.length ? mode : 'prepare';
     modes.hidden = !cues.length;
-    sidebar.hidden = mode !== 'translate' || !cues.length;
+    sidebar.hidden = (mode !== 'translate' && !dictating) || !cues.length;
+    sidebarHeading.textContent = dictating ? 'Nghe chép' : 'Tự dịch';
+    cuePicker.hidden = dictating;
+    source.hidden = dictating;
+    inputLabel.textContent = dictating ? 'Gõ tiếng Anh, rồi bấm Enter' : 'Bản dịch của bạn';
+    input.setAttribute('aria-describedby', dictating ? 'dictation-status' : 'learning-source');
+    input.enterKeyHint = dictating ? 'done' : 'enter';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
+    renderEditor();
     showCaption();
   }
 
@@ -94,14 +117,60 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     buttons.get(selected?.id)?.removeAttribute('aria-current');
     selected = cue;
     buttons.get(selected?.id)?.setAttribute('aria-current', 'true');
-    source.textContent = cue?.text ?? '';
-    input.value = drafts[cue?.id] ?? '';
+    if (mode === 'dictation') dictationPositions.set(scope, cue?.id);
+    else translationCue = cue?.id;
+    renderEditor();
+  }
+
+  function renderEditor() {
+    const dictating = mode === 'dictation';
+    const value = (dictating ? currentAttempt()?.value : drafts[selected?.id]) ?? '';
+    source.textContent = dictating ? '' : selected?.text ?? '';
+    if (input.value !== value) input.value = value;
     renderSaveStatus();
-    replayButton.disabled = !player.ready || player.isAd === true || !cue;
+    renderDictationResult();
+    const index = cues.indexOf(selected);
+    previousButton.disabled = index <= 0;
+    nextButton.disabled = index < 0 || index >= cues.length - 1;
+    replayButton.disabled = !player.ready || player.isAd === true || !selected;
+    position.textContent = index < 0 ? '' : `${index + 1}/${cues.length}`;
   }
 
   function renderSaveStatus() {
-    saveStatus.textContent = draftWrites.get(selected?.id)?.status ?? (input.value ? 'Đã lưu nháp' : '');
+    const status = mode === 'translate'
+      ? draftWrites.get(selected?.id)?.status ?? (input.value ? 'Đã lưu nháp' : '') : '';
+    saveStatus.hidden = !status;
+    saveStatus.textContent = status;
+  }
+
+  function currentAttempt() {
+    return dictationAttempts.get(scope)?.get(selected?.id);
+  }
+
+  function updateAttempt(change) {
+    if (!dictationAttempts.has(scope)) dictationAttempts.set(scope, new Map());
+    dictationAttempts.get(scope).set(selected.id, { ...currentAttempt(), ...change });
+  }
+
+  function renderDictationResult() {
+    const attempt = mode === 'dictation' ? currentAttempt() : undefined;
+    const result = attempt?.result;
+    feedback.hidden = !result;
+    words.replaceChildren(...(result?.tokens ?? []).map(({ text, matched }) => {
+      const token = document.createElement('li');
+      token.textContent = text;
+      token.classList.toggle('dictation-match', matched);
+      token.setAttribute('aria-label', matched ? `Đúng: ${text}` : 'Từ sai, thiếu hoặc thừa');
+      return token;
+    }));
+    feedbackStatus.textContent = !result ? '' : !result.expectedCount ? 'Đoạn này chưa có lời thoại để đối chiếu.'
+      : result.complete ? 'Khớp câu tiếng Anh.' : 'Nghe lại và sửa các chỗ có dấu **.';
+    showAnswer.hidden = !result?.expectedCount;
+    const revealed = !showAnswer.hidden && attempt?.revealed;
+    showAnswer.setAttribute('aria-expanded', String(Boolean(revealed)));
+    showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
+    answer.hidden = !revealed;
+    answer.textContent = revealed ? selected.text : '';
   }
 
   function setContext(nextVideo, nextEpisode, nextCues) {
@@ -121,23 +190,20 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       drafts = { ...resume?.drafts };
       draftWrites.clear();
       buttons.clear();
-      list.replaceChildren(...cues.map(cue => {
+      list.replaceChildren(...cues.map((cue, index) => {
         const row = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.cueId = cue.id;
-        const firstLine = cue.text.split('\n')[0];
-        button.textContent = `${shortTime(cue.startMs)} · ${firstLine.slice(0, 68)}${firstLine.length > 68 ? '…' : ''}`;
-        button.addEventListener('click', () => {
-          renderSelected(cue);
-          if (player.ready && !player.isAd && player.seekTo(cue.startMs / 1000)) playback.cancel('manual-seek');
-          persist({ cueId: cue.id });
-        });
+        button.textContent = `Câu ${index + 1} · ${shortTime(cue.startMs)}`;
+        button.addEventListener('click', () => selectCue(cue));
         buttons.set(cue.id, button);
         row.append(button);
         return row;
       }));
-      renderSelected(cues.find(cue => cue.id === resume?.cueId) ?? cues[0]);
+      translationCue = resume?.cueId;
+      const cueId = mode === 'dictation' ? dictationPositions.get(scope) : translationCue;
+      renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
     }
     if (video?.srt) {
       episodeSelect.replaceChildren(...video.episodes.filter(item => item.srtVersion === video.srt.version)
@@ -164,6 +230,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (attempt && draftWrites.get(change.cueId) === attempt && selected?.id === change.cueId) renderSaveStatus();
   }
 
+  function selectCue(cue) {
+    if (!cue) return;
+    if (playback.cancel('manual-seek') && player.ready && !player.isAd) player.pause();
+    renderSelected(cue);
+    if (player.ready && !player.isAd) player.seekTo(cue.startMs / 1000);
+    if (mode === 'translate') void persist({ cueId: cue.id });
+  }
+
   function replay() {
     if (replayButton.disabled || !selected || !player.playSegment(selected.startMs / 1000)) return;
     playback.begin('sentence', selected, currentMs, performance.now());
@@ -172,11 +246,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     if (mode === value) return;
+    const switchingExercise = mode === 'dictation' || value === 'dictation';
     mode = value;
     playback.cancel('mode-change');
     if (mode !== 'prepare') player.hideCaptions();
+    if (switchingExercise) {
+      const cueId = mode === 'dictation' ? dictationPositions.get(scope) ?? translationCue : translationCue;
+      renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
+    }
     renderMode();
-    void persist({ mode });
+    if (mode !== 'dictation') void persist({ mode });
   });
   episodeSelect.addEventListener('change', async () => {
     episodeSelect.disabled = true;
@@ -186,14 +265,30 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   input.addEventListener('input', () => {
     if (!selected) return;
+    if (mode === 'dictation') {
+      updateAttempt({ value: input.value, revealed: false });
+      if (!answer.hidden) renderDictationResult();
+      return;
+    }
     drafts[selected.id] = input.value;
     void persist({ cueId: selected.id, draft: input.value }, true);
   });
+  previousButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) - 1]));
   replayButton.addEventListener('click', replay);
+  nextButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) + 1]));
+  showAnswer.addEventListener('click', () => {
+    updateAttempt({ revealed: !currentAttempt()?.revealed });
+    renderDictationResult();
+  });
   input.addEventListener('keydown', event => {
-    if (event.ctrlKey && event.key === 'Enter' && !event.isComposing) {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.ctrlKey) {
       event.preventDefault();
       replay();
+    } else if (mode === 'dictation' && selected) {
+      event.preventDefault();
+      updateAttempt({ value: input.value, result: checkDictation(selected.text, input.value), revealed: false });
+      renderDictationResult();
     }
   });
 

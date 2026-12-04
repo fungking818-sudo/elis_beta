@@ -211,7 +211,7 @@ function showFullscreenControls() {
 function setFullscreenSidebarCollapsed(collapsed) {
   studyWorkspace.toggleAttribute('data-sidebar-collapsed', collapsed);
   fullscreenSidebarToggle.setAttribute('aria-expanded', String(!collapsed));
-  fullscreenSidebarToggle.textContent = collapsed ? 'Mở bài tự dịch' : 'Thu gọn bài tự dịch';
+  fullscreenSidebarToggle.textContent = collapsed ? 'Mở bài tập' : 'Thu gọn bài tập';
 }
 
 document.addEventListener('fullscreenchange', () => {

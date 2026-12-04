@@ -419,6 +419,14 @@ JSON lưu nguồn, phạm vi tập, bản dịch, ghi chú, hồ sơ và khóa. 
 
 **Kết quả.** Build 34 tệp, Chrome và Edge đều 182/182. Thử bản `dist` với player YouTube thật trong hồ sơ riêng. Xem hiểu và Tự dịch khi gập sidebar đều lấp đầy khung; phụ đề hiện ở mốc `00:20.000`. Sidebar mở lại giữ câu và nháp ở cả `1366×768` và `360×768`. Thanh nút tự ẩn, rê góc trên bên phải khung video hiện lại. Escape từ ô nhập thoát toàn màn hình và giữ nháp vừa lưu. Đã thử lại Chrome khi lần đầu iframe YouTube trễ tín hiệu sẵn sàng. Chưa thử trên thiết bị cảm ứng thật. Chờ review độc lập.
 
+### Điều hướng từng câu và thử Nghe chép · nền `4a25f2c`
+
+- Tự dịch dùng một câu Anh và một hàng nhập tiếng Việt tại một thời điểm. Ba nút biểu tượng **Câu trước**, **Nghe lại**, **Câu sau** thao tác trên câu của tập hiện tại. Nút chuyển câu tua đến đầu câu tương ứng; nút **Nghe lại** phát đến cuối câu. Giữ nháp Tự dịch đã có và không chấm từng chữ tiếng Việt.
+- Đây là phần Nghe chép đầu của M02. Ẩn cả hai ngôn ngữ trên video và không đưa đoạn thoại gốc vào sidebar Nghe chép. Giữ cùng ba nút. Enter kiểm tra tiếng Anh ngay tại chỗ, bỏ qua hoa/thường và dấu câu thông thường, giữ cách viết và thứ tự từ. Từ khớp có màu xanh và nhãn trợ năng; từ sai, thiếu hoặc thừa hiện `**`; tiếp tục sửa và bấm Enter. Chỉ hiện nguyên văn khi người học yêu cầu xem đáp án. Bài Nghe chép chỉ giữ trạng thái trong Trang học đang mở. Không ghi nháp bài nghe vào IndexedDB.
+- Nghiệm thu câu đầu/cuối, phản hồi khi chép đúng nhưng thiếu dấu câu hoặc viết thường, từ thiếu giữa câu không làm lệch từ sau, từ chèn thừa, câu chỉ có chú thích âm thanh, phát lại theo mốc, nâng cấp dữ liệu học cũ, fullscreen và không tràn ngang trên Chrome/Edge. Các luồng nộp bài, nhận điểm AI và sổ lỗi vẫn thuộc các bước tiếp theo của M02.
+
+**Kết quả.** Tự dịch và Nghe chép dùng chung ba nút biểu tượng và bộ phát lại theo mốc. Bộ đối chiếu trong `src/study/dictation.js` canh theo từ để câu thiếu/thừa vẫn nhận được các từ đúng phía sau. Bài Nghe chép giữ câu trả lời trong bộ nhớ của tab, không dùng giao dịch IndexedDB. Build 35 tệp, Chrome và Edge đều đạt 187/187. Thử bản `dist` với YouTube thật ở `00:20.000`: nút câu trước/sau giữ nháp Tự dịch, Enter che đúng từ thiếu, nhận chữ hoa/thường và dấu câu, fullscreen `360×768` không tràn ngang, tải lại không khôi phục bài Nghe chép. Dùng phụ đề Anh hiện có làm chuẩn, nên độ chính xác phụ thuộc nguồn. Chờ review độc lập.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

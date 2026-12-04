@@ -222,6 +222,63 @@ test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pau
     });
   }));
 
+test('M02 Nghe chép: step controls select only episode cues and Enter checks without persisting the answer', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    const { episodeB } = await loadTwoEpisodes(library);
+    const before = await library.getVideo(VIDEO);
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      const mode = byId('mode-dictation');
+      expect(mode, 'Missing Nghe chép mode');
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      mode.click();
+      const input = byId('learning-draft');
+      const next = byId('learning-next');
+      const previous = byId('learning-previous');
+      equal([previous.disabled, next.disabled], [true, false]);
+      next.click();
+      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 8.125), 'Next did not seek to the next cue');
+      previous.click();
+      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 6.125), 'Previous did not seek to the previous cue');
+      emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime: 6.25, playerState: 1,
+      } });
+      equal([byId('learning-caption').hidden, byId('learning-source').textContent, byId('learning-cue-picker').hidden], [true, '', true]);
+      const enter = text => {
+        input.value = text;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      };
+      enter('only B opens HERE');
+      const results = () => [...byId('dictation-words').children].map(word => word.textContent);
+      equal(results(), ['Only', '**', 'B', 'opens', 'here']);
+      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 4);
+      enter('only episode B opens here');
+      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 5);
+      next.click();
+      equal(input.value, '');
+      next.click();
+      equal(next.disabled, true);
+      previous.click();
+      previous.click();
+      equal(input.value, 'only episode B opens here');
+      equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 5);
+      byId('dictation-show-answer').click();
+      equal(byId('dictation-answer').textContent, ENGLISH[2]);
+    }, { width: 360, height: 768 });
+    const after = await library.getVideo(VIDEO);
+    equal([after.activeEpisodeId, after.studyProgress, after.translations], [episodeB, before.studyProgress, before.translations]);
+    await open(async ({ document: doc }) => {
+      const get = id => doc.getElementById(id);
+      await waitFor(doc, () => !get('learning-modes').hidden);
+      equal(get('mode-prepare').getAttribute('aria-pressed'), 'true');
+      get('mode-dictation').click();
+      equal([get('learning-draft').value, get('dictation-feedback').hidden], ['', true]);
+    });
+  }));
+
 test('M01 Đợt 3B: English captions, focused draft editor, replay and restored episode/cue', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     const { episodeA, episodeB } = await loadTwoEpisodes(library);
@@ -233,7 +290,9 @@ test('M01 Đợt 3B: English captions, focused draft editor, replay and restored
       emitPlayer(page, { event: 'onReady' });
       byId('mode-translate').click();
       const input = byId('learning-draft');
-      byId('learning-cues').querySelector('[data-cue-id="cue-4"]').click();
+      equal(byId('learning-previous').disabled, true);
+      byId('learning-next').click();
+      equal(byId('learning-source').textContent, ENGLISH[3]);
       input.focus();
       input.value = 'Bản nháp riêng.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
@@ -254,6 +313,10 @@ test('M01 Đợt 3B: English captions, focused draft editor, replay and restored
       expect(doc.documentElement.scrollWidth <= page.innerWidth, 'Study view overflows the narrow layout');
       equal(doc.activeElement, input);
       await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
+      byId('learning-previous').click();
+      equal([input.value, byId('learning-source').textContent, byId('dictation-feedback').hidden], ['', ENGLISH[2], true]);
+      byId('learning-next').click();
+      equal([input.value, byId('learning-source').textContent], ['Bản nháp riêng.', ENGLISH[3]]);
     }, { width: 360, height: 768 });
     const saved = await library.getVideo(VIDEO);
     equal(saved.activeEpisodeId, episodeB);

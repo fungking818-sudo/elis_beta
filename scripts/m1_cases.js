@@ -2,6 +2,7 @@ import { createLibrary } from '../src/storage/library.js';
 import { getBoundaryPreview, getEpisodeCues, validateEpisodeSelection } from '../src/subtitles/episodes.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { buildTranscriptSrt, YOUTUBE_TRANSCRIPT_LABEL, YOUTUBE_TRANSCRIPT_PERMISSIONS } from '../src/subtitles/youtube.js';
+import { checkDictation } from '../src/study/dictation.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
 
@@ -49,6 +50,45 @@ async function withLibrary(callback) {
     });
   }
 }
+
+test('Dictation words: ignores case, punctuation and apostrophe variants without relaxing spelling', () => {
+  const reference = '“I can’t wait, José!” [music]';
+  equal(checkDictation(reference, "i\tCAN'T wait Jose\u0301!"), {
+    tokens: ['I', 'can’t', 'wait', 'José'].map((text) => ({ text, matched: true })),
+    expectedCount: 4,
+    complete: true,
+  });
+  equal(checkDictation('I can’t wait', 'I cant wait').tokens.map(({ text }) => text), ['I', '**', 'wait']);
+});
+
+test('Dictation words: masks skipped, inserted and substituted words without shifting later matches', () => {
+  const reference = 'Can you open the door?';
+  const check = (answer) => {
+    const result = checkDictation(reference, answer);
+    equal([result.expectedCount, result.complete], [5, false]);
+    return result.tokens.map(({ text }) => text);
+  };
+  equal(check('Can you open door'), ['Can', 'you', 'open', '**', 'door']);
+  equal(check('Can you please open the door'), ['Can', 'you', '**', 'open', 'the', 'door']);
+  equal(check('Can you close the door'), ['Can', 'you', '**', 'the', 'door']);
+  equal(check('Can you open the door please'), ['Can', 'you', 'open', 'the', 'door', '**']);
+  equal(checkDictation('No, no, wait!', 'no wait').tokens.map(({ text }) => text), ['No', '**', 'wait']);
+});
+
+test('Dictation words: handles blank answers and source segments without spoken words', () => {
+  equal(checkDictation('[Applause] ♪', 'hello'), { tokens: [], expectedCount: 0, complete: false });
+  equal(checkDictation('A word.', ' … '), {
+    tokens: [{ text: '**', matched: false }, { text: '**', matched: false }], expectedCount: 2, complete: false,
+  });
+});
+
+test('Dictation words: retains verified edges on oversized mismatched input', () => {
+  const reference = `Start ${'reference '.repeat(1100)}Finish`;
+  const result = checkDictation(reference, `start ${'typed '.repeat(1100)}finish`);
+  equal([result.expectedCount, result.tokens.length, result.complete], [1102, 1102, false]);
+  equal(result.tokens.filter(({ matched }) => matched).map(({ text }) => text), ['Start', 'Finish']);
+  equal(result.tokens.some(({ text }) => text === 'reference'), false);
+});
 
 test('M1 SRT: parses UTF-8 BOM, CRLF/LF/CR, multiline text and hour timestamps', () => {
   const bytes = new TextEncoder().encode('\uFEFF\r\n' + SAMPLE.replaceAll('\n', '\r\n') + '\r\n');
