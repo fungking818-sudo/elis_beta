@@ -455,6 +455,18 @@ Nghiệm thu Chrome và Edge, gồm quay lại trước/sau, Play trong player, 
 
 **Hồi quy.** Build 37 tệp, Chrome và Edge đều đạt `197/197`. `scripts/m1_cases.js` phủ dấu câu, dạng rút gọn và trường hợp thiếu căn cứ phân vai. `scripts/m1_dot2_cases.js` phủ vào/thoát toàn màn hình, câu dài ở `360 px` với cỡ chữ `150%` và phân vai Anais/Darwin. Lượt chạy cuối chỉ nới thời gian thu kết quả fixture từ 30 lên 90 giây tại máy này; các ca và khẳng định giữ nguyên. Kiểm tra cú pháp và `git diff --check` đạt.
 
+### Giữ bài tập trong toàn màn hình và hiển thị thời gian đoạn · nền `2ae0fa4`
+
+- Trình phát nhúng dùng nút toàn màn hình của Elis để giữ phụ đề và bảng bài tập. Kiểm tra bấm từ Task 1 rồi chuyển Task 2 và 3 bằng trình duyệt thật, đo phần chữ và nút « có nằm trong khung nhìn hay không. Task 2 giữ câu đang học khi tạm dừng, Task 3 ẩn lời.
+- Xác minh Task 2 dùng tên trong bản dịch đã lưu cho câu tiếng Anh khi có căn cứ, kể cả bản dịch cũ có nhãn tên nhưng chưa lưu màu. Giữ nguyên lời nguồn để chấm Nghe chép.
+- Bảng « của Task 2–3 hiển thị vị trí câu và thời gian đã phát / thời lượng của câu, kèm thanh tiến độ. Chuyển câu hoặc nghe lại đặt đồng hồ về đầu đoạn. Dữ liệu thời gian vẫn theo mốc của phụ đề gốc.
+
+**Đã thực hiện.** `src/video/player.js`, `study.html` và `study.css` đưa nút toàn màn hình lên khung video và dùng toàn màn hình của Trang học làm đường vào duy nhất trong Elis. `src/study/learning.js` theo câu đang phát khi chuyển từ Task 1 sang Task 2, giữ phụ đề Anh theo câu được chọn khi tạm dừng, và cập nhật thời gian từ tín hiệu của trình phát, bỏ qua quảng cáo. `src/study/drawer.js` và CSS giữ chú thích cách bảng học ở khung rộng. `src/study/captions.js` nhận nhãn tên rõ trong bản dịch cũ, vẫn giữ màu hồ sơ nếu có. Chờ review độc lập.
+
+**Player thật.** Bản `dist` chạy video `ml1V0P3VOyM` trên Chrome và Edge với phụ đề mẫu cài sẵn. Đã vào fullscreen từ Task 1, chuyển sang Task 2 và đo hộp phụ đề nằm trong khung. Hai tên Anais/Darwin lấy từ bản dịch cũ chưa có hồ sơ màu. Đồng hồ chạy tới `0:01 / 0:09`. Ở Task 3, nút « gập và mở được, phụ đề ẩn, sang câu kế hiện `3 / 3` và đặt đồng hồ về `0:00 / 0:05`. Escape giữ nguyên iframe. Ca này dùng dữ liệu mẫu, chưa chạy lại bước lấy transcript và dịch từ AI.
+
+**Hồi quy.** Build 37 tệp. Chrome và Edge đạt `198/198` với 90 giây chờ kết quả fixture. Đã chạy lại sau khi đổi assertion của ca cầu nối iframe sang helper có sẵn. `node --check` và `git diff --check` đạt.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

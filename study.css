@@ -73,6 +73,13 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .player > p { padding: 12px; text-align: center; }
 #player-embed { width: 100%; height: 100%; min-height: 0; }
 .player iframe { display: block; width: 100%; height: 100%; border: 0; }
+#learning-fullscreen {
+  position: absolute;
+  z-index: 3;
+  inset: 8px 8px auto auto;
+  min-width: 44px;
+}
+#learning-fullscreen:disabled { visibility: hidden; }
 .video-card { display: flex; flex-direction: column; }
 #video-controls { display: grid; gap: 8px; margin-top: 8px; }
 
@@ -104,7 +111,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #learning-drawer {
   position: absolute;
   z-index: 2;
-  inset: 6% 0 27% auto;
+  inset: 6% 0 16% auto;
   display: flex;
   align-items: center;
   max-width: 100%;
@@ -134,6 +141,14 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 #learning-drawer-resize:is(:hover, :focus-visible) { border-color: var(--focus); }
 #learning-sidebar .tool-form { gap: 4px; }
+.learning-transport {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+#learning-position, #learning-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#learning-progress { width: 100%; accent-color: var(--focus); }
 .task-button { text-align: start; }
 .task-state { display: block; font-size: .8rem; }
 .task-button[data-task-state="done"] .task-state { color: #075A42; }
@@ -173,7 +188,13 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
 #study-workspace:fullscreen .video-card { align-self: stretch; padding: 0; border: 0; border-radius: 0; }
 #study-workspace:fullscreen #player { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 0; }
+#study-workspace:fullscreen #learning-drawer { inset-block-start: max(54px, 6%); }
 #study-workspace:fullscreen #video-controls { flex-shrink: 0; padding: 4px 12px; max-height: 44dvh; overflow: auto; }
+@media (min-width: 760px) {
+  #study-workspace:fullscreen #player:has(#learning-drawer-toggle[aria-expanded="true"]) #learning-caption {
+    inset-inline-end: calc(var(--drawer-width, 320px) + 48px);
+  }
+}
 .telemetry { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-secondary); font-size: .92rem; }
 #player-status { margin-top: 10px; font-weight: 600; }
 .captions { margin-top: 8px; }

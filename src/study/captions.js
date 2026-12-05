@@ -4,12 +4,15 @@ import { isCharacterColor, normalizeSubtitleSpeakerLabels, subtitleSpeechText } 
 import { parseSubtitleTurns } from '../translation/subtitle-turns.js';
 
 /** @typedef {import('../translation/characters.js').CharacterRegistry} CharacterRegistry */
+/** @typedef {import('../translation/subtitle-turns.js').SubtitleTurn} SubtitleTurn */
 /** @typedef {{size: number, opacity: number, placement: 'low' | 'high', colorNames: boolean}} CaptionSettings */
 
 const SETTINGS_KEY = 'elis:caption-settings:1';
 const SIZE_OPTIONS = new Set([85, 100, 125, 150]);
 const TURN_MARKER = /^(?:>>|--?|[–—])[ \t]+(?=\S)/u;
 const CAPTION_COLORS = ['#A8D5FF', '#FFD18A', '#9BE2CC', '#E3B7F7', '#FFBCD6'];
+const LEGACY_NAME = /^(?=.*\p{Ll})\p{Lu}[\p{L}\p{M}’'-]*\.?(?: \p{Lu}[\p{L}\p{M}’'-]*\.?)*$/u;
+const GENERIC_LABEL = /^(?:note|caption|sfx|sound|music|speaker|narrator|voice|unknown|man|woman|boy|girl|mom|dad|chưa rõ|ghi chú|chú thích|tiếng|âm thanh|nhạc|người|giọng|mẹ|bố|ba|cha)(?:\s|$)/iu;
 /** @type {Readonly<CaptionSettings>} */
 const DEFAULT_SETTINGS = Object.freeze({ size: 100, opacity: 78, placement: 'low', colorNames: true });
 
@@ -32,8 +35,14 @@ function speakerName(target, label, color) {
   return name;
 }
 
+/** @param {SubtitleTurn} turn @param {string} sourceLine @param {boolean} allowLegacyNames */
+function hasExplicitName(turn, sourceLine, allowLegacyNames) {
+  return turn.original !== sourceLine || (allowLegacyNames && turn.label !== undefined
+    && LEGACY_NAME.test(turn.label) && !GENERIC_LABEL.test(turn.label));
+}
+
 /** @param {HTMLElement} target @param {string} text @param {CharacterRegistry} [registry] */
-export function appendSubtitle(target, text, registry = {}, colorNames = true) {
+export function appendSubtitle(target, text, registry = {}, colorNames = true, allowLegacyNames = false) {
   const sourceLines = text.split(/\r\n|\n|\r/u);
   text = normalizeSubtitleSpeakerLabels(text);
   if (!colorNames) {
@@ -41,8 +50,9 @@ export function appendSubtitle(target, text, registry = {}, colorNames = true) {
     return;
   }
   const separators = text.match(/\r\n|\n|\r/gu) ?? [];
-  parseSubtitleTurns(text, registry).forEach(({ original, label, labelStart, speaker }, index) => {
-    const color = speaker && captionColor(registry, speaker, original !== sourceLines[index]);
+  parseSubtitleTurns(text, registry).forEach((turn, index) => {
+    const { original, label, labelStart, speaker } = turn;
+    const color = speaker && captionColor(registry, speaker, hasExplicitName(turn, sourceLines[index], allowLegacyNames));
     if (label && labelStart !== undefined && color) {
       target.append(original.slice(0, labelStart), speakerName(target, label, color), original.slice(labelStart + label.length));
     } else target.append(original);
@@ -57,7 +67,7 @@ function pairedSpeakers(text, registry) {
   for (const [index, turn] of parseSubtitleTurns(normalizeSubtitleSpeakerLabels(text), registry).entries()) {
     if (turn.kind === 'speech') {
       if (!turn.speaker || turn.speaker === 'Chưa rõ'
-        || (!Object.hasOwn(registry, turn.speaker) && turn.original === sourceLines[index])) return [];
+        || (!Object.hasOwn(registry, turn.speaker) && !hasExplicitName(turn, sourceLines[index], true))) return [];
       speakers.push(turn.speaker);
     } else if ((turn.kind === 'text' && turn.original.trim()) || TURN_MARKER.test(turn.original.trimStart())) {
       return [];
@@ -85,7 +95,7 @@ export function renderLearningCaption(target, { language, text, vi = '', registr
   target.replaceChildren();
   const hasEnglishLabel = language === 'en' && parseSubtitleTurns(normalizeSubtitleSpeakerLabels(text), registry).some((turn) => turn.kind === 'speech');
   if (language === 'vi' || hasEnglishLabel) {
-    appendSubtitle(target, text, registry, colorNames);
+    appendSubtitle(target, text, registry, colorNames, hasEnglishLabel);
     return;
   }
 
@@ -107,7 +117,7 @@ export function renderLearningCaption(target, { language, text, vi = '', registr
 
   // An unmarked single English line can inherit one known Vietnamese speaker.
   const [speaker] = speakers;
-  if (speakers.length === 1 && subtitleSpeechText(text)
+  if (speakers.length === 1 && subtitleSpeechText(englishTurns[0] ?? '')
     && englishTurns.length === 1 && !/\r|\n|>>|\s(?:--|[–—])\s/u.test(text)) {
     appendSpeaker(speaker);
   }

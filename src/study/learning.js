@@ -1,4 +1,5 @@
 import { SegmentPlayback } from '../video/playback.js';
+import { formatTime } from '../video/time.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { checkDictation } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
@@ -24,6 +25,10 @@ export function cueAt(cues, currentMs) {
   return null;
 }
 
+function clockTime(milliseconds) {
+  return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
+}
+
 export function createLearningView({ document, player, saveProgress, selectEpisode }) {
   const byId = id => document.getElementById(id);
   const modes = byId('learning-modes');
@@ -40,6 +45,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const previousButton = byId('learning-previous');
   const replayButton = byId('learning-replay');
   const nextButton = byId('learning-next');
+  const cuePosition = byId('learning-position');
+  const cueClock = byId('learning-clock');
+  const cueProgress = byId('learning-progress');
   const feedback = byId('dictation-feedback');
   const feedbackStatus = byId('dictation-status');
   const words = byId('dictation-words');
@@ -64,6 +72,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let playing = null;
   let renderedTime;
   let currentMs = null;
+  let canShowVideo = false;
+  let waitingForCueStart = false;
   let drafts = {};
   let spokenCues = [];
   let watched = false;
@@ -86,9 +96,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       playing = currentMs === null ? null : cueAt(cues, currentMs);
     }
     const translation = episode && video?.translations?.[episode.id];
-    const vi = playing ? translation?.lines?.[playing.id]?.vi : undefined;
+    const cue = mode === 'translate' ? selected : playing;
+    const vi = cue ? translation?.lines?.[cue.id]?.vi : undefined;
     const language = mode === 'understand' ? 'vi' : 'en';
-    const text = (mode === 'understand' ? vi : mode === 'translate' ? playing?.text : '') ?? '';
+    const text = canShowVideo && !player.isAd
+      ? (mode === 'understand' ? vi : mode === 'translate' ? cue?.text : '') ?? '' : '';
     const registry = translation?.characterRegistry;
     const colorNames = captionSettings.colorNames;
     if (renderedCaption?.text !== text || renderedCaption.language !== language || renderedCaption.vi !== vi
@@ -145,7 +157,19 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     selected = cue;
     if (mode === 'dictation') dictationPositions.set(scope, cue?.id);
     else translationCue = cue?.id;
+    cuePosition.textContent = selected ? `${cues.indexOf(selected) + 1} / ${cues.length}` : '';
+    renderCueClock(0);
     renderEditor();
+    showCaption();
+  }
+
+  function renderCueClock(elapsedMs) {
+    const duration = selected ? selected.endMs - selected.startMs : 0;
+    cueProgress.max = duration || 1;
+    cueProgress.value = elapsedMs;
+    const total = Math.ceil(duration / 1000) * 1000;
+    const label = `${clockTime(elapsedMs === duration ? total : elapsedMs)} / ${clockTime(total)}`;
+    if (cueClock.textContent !== label) cueClock.textContent = label;
   }
 
   function renderEditor() {
@@ -272,6 +296,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function cancelPlayback(reason) {
     document.defaultView.clearInterval(watchdog);
+    waitingForCueStart = false;
     return playback.cancel(reason);
   }
 
@@ -282,6 +307,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function applyPlaybackEvents(events) {
     for (const event of events) {
       if (event.type === 'seek-ready' && !player.playSegment(event.startMs / 1000)) cancelPlayback('seek-failed');
+      if (event.type === 'started') waitingForCueStart = false;
       if (event.type === 'stop-requested') player.pause();
     }
     if (!playback.range) document.defaultView.clearInterval(watchdog);
@@ -298,6 +324,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       cancelPlayback('start-failed');
       return false;
     }
+    waitingForCueStart = true;
+    renderCueClock(0);
     watchdog = document.defaultView.setInterval(() => {
       if (!player.isAd) applyPlaybackEvents(playback.checkTimeout(playbackToken, performance.now()));
     }, 250);
@@ -307,17 +335,20 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     if (mode === value) return;
     const wasPracticing = practicesCue();
+    const currentCue = mode === 'understand' && value === 'translate' ? playing : null;
     const switchingExercise = mode === 'dictation' || value === 'dictation';
     mode = value;
     const running = cancelPlayback('mode-change');
     if (running || (wasPracticing || practicesCue()) && [1, 3].includes(player.playerState)) pauseForNavigation();
     if (mode !== 'prepare') player.hideCaptions();
-    if (switchingExercise) {
+    if (currentCue) {
+      renderSelected(currentCue);
+    } else if (switchingExercise) {
       const cueId = mode === 'dictation' ? dictationPositions.get(scope) ?? translationCue : translationCue;
       renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
     }
     renderMode();
-    if (mode !== 'dictation') void persist({ mode });
+    if (mode !== 'dictation') void persist(currentCue ? { mode, cueId: currentCue.id } : { mode });
   });
   episodeSelect.addEventListener('change', async () => {
     episodeSelect.disabled = true;
@@ -359,10 +390,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function resetPlayback() {
     currentMs = null;
+    canShowVideo = false;
     cancelPlayback('reset');
     lastPlayerState = null;
     navigationPausePending = false;
     replayButton.disabled = true;
+    renderCueClock(0);
     showCaption();
   }
 
@@ -373,6 +406,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       resetPlayback();
       return;
     }
+    canShowVideo = player.ready;
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
     if (event.type !== 'telemetry' && event.type !== 'state') return;
     const sampleMs = event.type === 'telemetry' && event.currentTime !== null ? Math.round(event.currentTime * 1000) : null;
@@ -392,6 +426,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     applyPlaybackEvents(playback.observe(playback.playbackToken, {
       currentMs: sampleMs, state: event.playerState, isAd: event.isAd,
     }, performance.now()));
+    if (practicesCue() && selected && !event.isAd && !waitingForCueStart && sampleMs !== null) {
+      const { startMs, endMs } = selected;
+      const crossedEnd = previousMs !== null && previousMs >= startMs && previousMs <= endMs && sampleMs > endMs;
+      if ((sampleMs >= startMs && sampleMs <= endMs) || crossedEnd) {
+        renderCueClock(Math.min(sampleMs, endMs) - startMs);
+      }
+    }
     showCaption();
   }
 

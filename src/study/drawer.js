@@ -20,7 +20,7 @@ export function createPracticeDrawer(document) {
   function renderWidth() {
     const { minimum, maximum } = limits();
     const width = Math.max(minimum, Math.min(maximum, Math.round(preferredWidth)));
-    drawer.style.setProperty('--drawer-width', `${width}px`);
+    player.style.setProperty('--drawer-width', `${width}px`);
     resizeHandle.setAttribute('aria-valuemin', String(minimum));
     resizeHandle.setAttribute('aria-valuemax', String(maximum));
     resizeHandle.setAttribute('aria-valuenow', String(width));

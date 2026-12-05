@@ -154,7 +154,7 @@ test('Study upgrade: compact drawer, task states and caption settings', () =>
       toggle.click();
       equal([input.value, byId('learning-sidebar').hidden], ['Một câu Việt', false]);
       expect(byId('player-embed').firstElementChild === frame, 'Toggling reloaded the player');
-      expect(!byId('learning-position') && !byId('learning-cue-picker'), 'Drawer must not show a count or timestamp list');
+      expect(!byId('learning-cue-picker'), 'Drawer must not show a timestamp list');
       const resize = byId('learning-drawer-resize');
       expect(resize, 'Missing resize handle');
       const before = resize.getAttribute('aria-valuenow');
@@ -228,9 +228,13 @@ test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pau
     });
   }));
 
-test('Study corrections: fullscreen keeps the player, captions and practice drawer in the same page', () =>
+test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the drawer and the cue clock', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
-    await loadTwoEpisodes(library);
+    const { episodeB } = await loadTwoEpisodes(library, makeSrt([...ENGLISH.slice(0, 3), 'Only cue four is speaking.', ENGLISH[4]]));
+    const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
+    await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify(
+      payload(seeded.translationExports.at(-1), 1, [line('cue-4', 'Anais: Lời dịch thứ hai.')]),
+    ) });
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
@@ -250,14 +254,42 @@ test('Study corrections: fullscreen keeps the player, captions and practice draw
       workspace.requestFullscreen = async () => fullscreen(workspace);
       doc.exitFullscreen = async () => fullscreen(null);
       emitPlayer(page, { event: 'onReady' });
-      byId('mode-translate').click();
-      byId('learning-drawer-toggle').click();
-      byId('learning-draft').value = 'Câu đang làm';
+      const time = (currentTime, playerState = 2, isAd = false) => emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime, playerState, isAd,
+      } });
+      byId('mode-understand').click();
       button.click();
+      time(8.5);
+      const caption = byId('learning-caption');
+      equal([caption.hidden, caption.textContent], [false, 'Anais: Lời dịch thứ hai.']);
+      byId('mode-translate').click();
+      const source = byId('learning-source');
+      equal([caption.hidden, source.textContent], [false, caption.textContent]);
+      expect(source.textContent.startsWith('Anais:'), 'Task 2 must show the name in the current cue');
+      byId('learning-drawer-toggle').click();
+      equal(byId('learning-position').textContent, '2 / 3');
+      equal(byId('learning-clock').textContent, '0:00 / 0:02');
+      const progress = byId('learning-progress');
+      time(9.25);
+      equal([byId('learning-clock').textContent, progress.value, progress.max], ['0:01 / 0:02', 1125, 1500]);
+      time(9.75);
+      equal([progress.value, caption.hidden], [1500, false]);
+      time(1, 1, true);
+      equal([progress.value, caption.hidden], [1500, true]);
+      byId('learning-draft').value = 'Câu đang làm';
       expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')), 'Fullscreen must contain the whole study area');
       equal([button.textContent, byId('learning-sidebar').hidden], ['Thoát toàn màn hình', false]);
       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
+      time(8.5);
+      button.click();
+      byId('mode-dictation').click();
+      byId('learning-drawer-toggle').click();
+      equal([byId('learning-sidebar').hidden, caption.hidden, source.textContent], [true, true, '']);
+      byId('learning-drawer-toggle').click();
+      equal(byId('learning-sidebar').hidden, false);
+      byId('learning-next').click();
+      equal([byId('learning-clock').textContent, byId('learning-position').textContent, progress.value], ['0:00 / 0:02', '3 / 3', 0]);
       expect(byId('player-embed').firstElementChild === frame, 'Fullscreen recreated the YouTube iframe');
     });
   }));

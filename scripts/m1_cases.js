@@ -83,6 +83,25 @@ test('Learning captions: color only speaker labels and reuse an unambiguous tran
   equal([target.textContent, speakers()], ['Gum: Đi!\r\n[footsteps]', [['Gum', 'rgb(69, 171, 255)']]]);
 });
 
+test('Learning captions: recover legacy names and keep explicit English labels', async () => {
+  const { renderLearningCaption } = await import('../src/study/captions.js');
+  const target = document.createElement('p');
+  const render = (text, vi, colorNames = true) => {
+    renderLearningCaption(target, { language: 'en', text, vi, colorNames });
+    return [target.textContent, Array.from(target.querySelectorAll('.subtitle-speaker'), (name) => name.textContent)];
+  };
+
+  equal(render('Let’s go.', 'Anais: Đi thôi.'), ['Anais: Let’s go.', ['Anais']]);
+  equal(render('Let’s go.', 'Anais: Đi thôi.', false), ['Anais: Let’s go.', []]);
+  equal(render('Mr. Robinson: Wait.', 'Anais: Khoan đã.'), ['Mr. Robinson: Wait.', ['Mr. Robinson']]);
+  equal(render('>> First. >> Second.', 'Anais: Một.\nDarwin: Hai.'), ['Anais: First.\nDarwin: Second.', ['Anais', 'Darwin']]);
+  equal(render('First. Second.', 'Anais: Một.\nDarwin: Hai.'), ['First. Second.', []]);
+  for (const vi of ['Chưa rõ: Ừ.', 'Người kể: Ừ.', 'Ghi chú: Ừ.', 'SFX: Ừ.', '12:30: Ừ.', '[tiếng gõ]']) {
+    equal(render('Yeah.', vi), ['Yeah.', []]);
+  }
+  equal(render('>> [footsteps]', 'Anais: Đi thôi.'), ['>> [footsteps]', []]);
+});
+
 test('Learning caption settings: restore validated preferences and apply edits without reloading', async () => {
   const { setupCaptionSettings } = await import('../src/study/captions.js');
   const controls = document.createElement('div');
