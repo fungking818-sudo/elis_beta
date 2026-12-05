@@ -1,6 +1,6 @@
 # Elis M1 (M01) — Một tập học được
 
-Trạng thái ngày 03/12/2026 · Đã hoàn tất [Đợt 1](../../m1-dot-1-thu-vien-srt.md), [Đợt 2](../../m1-dot-2-prompt-json.md), [bổ sung tự nạp Bản chép lời YouTube](../../m1-dot-2-prompt-json.md) (`05b1a28`/`694cd15`) và **Bản vá trước Đợt 3 · Ô link popup và khung cuộn** (`32c93d7`). Bản vá đạt **`134/134`** trên Chrome và Edge. Claude chốt bản vá với **0 lỗi chặn**. Trước **Đợt 3** còn ca nghiệm thu tay dùng video thật và JSON từ AI thật trên Edge.
+**Trạng thái ngày 05/12/2026.** Đã chốt triển khai M01 ở bản mã `ba38f2f` trên `origin/master`. Hoàn tất [Đợt 1](../../m1-dot-1-thu-vien-srt.md), [Đợt 2](../../m1-dot-2-prompt-json.md), tự nạp bản chép lời YouTube và Đợt 3. Bản build có 37 tệp, Chrome và Edge đều đạt `199/199`. Xem mục **Tổng kết M01** để biết phạm vi và bằng chứng của bản cuối.
 
 Áp dụng [quy tắc làm việc của Elis](../../../AGENTS.md) và ghi các quyết định riêng của M01 vào đúng mục trong file này.
 
@@ -476,6 +476,13 @@ Nghiệm thu Chrome và Edge, gồm quay lại trước/sau, Play trong player, 
 **Kết quả.** `study.html`, `study.css` và `src/study.js` đưa tùy chọn fullscreen vào lớp phủ, đóng sau khi đổi Task và giữ video suốt lúc chuyển. Bảng luyện tập có nút nghe lại màu nhấn, ô nhập tối thiểu 88 px, gợi ý Enter trong Task 3 và điều hướng ở dưới. `src/study/captions.js` hiển thị dòng tên riêng trên lớp phụ đề video Task 2 khi bản Việt có nhãn nhưng lời Anh chưa phân được lượt. Tên có căn cứ ghép lượt vẫn nằm cùng câu. `src/study/learning.js` cập nhật placeholder và mô tả trợ năng theo Task. Chờ review độc lập.
 
 **Kiểm chứng.** Build 37 tệp, `node --check` và `git diff --check` đạt. Chrome/Edge `199/199` mỗi trình duyệt với 90 giây chờ fixture. Bản `dist` phát video `ml1V0P3VOyM` với dữ liệu mẫu. Khung iframe bằng viewport ở Chrome `762×484` và Edge `1000×760`; khung `360×768` giữ nút bảng trong tầm nhìn. Tên Anais/Darwin hiện trên video từ JSON mẫu cũ thiếu ranh giới lượt Anh. Vị trí nút nghe lại, ô nhập, điều hướng và kích thước ô được đo trên cả hai trình duyệt. Chưa kiểm tra dữ liệu IndexedDB trong hồ sơ người dùng và chưa cần tạo lượt dịch AI mới.
+
+## Tổng kết M01
+
+- **Mở video và chọn tập.** Popup mở video YouTube đang xem hoặc nhận link dán. Elis dùng lại tab học, lưu video trong thư viện, thử lấy bản chép lời tiếng Anh và cho chọn phạm vi học theo câu. Mốc cuối từ bản chép lời có thể là mốc ước tính.
+- **Chuẩn bị bản dịch.** Sao chép prompt v1.2.1 sang AI rồi dán JSON để xem trước và lưu. Mặc định thử xuất toàn tập trong 24.000 ký tự và hỏi trước khi chia vì vượt giới hạn. Có hồ sơ và màu nhân vật, hiệu đính câu đã chọn, bộ kiểm tra nhập, xuất SRT/ASS và sao lưu/khôi phục theo tập.
+- **Học theo video.** Xem hiểu chạy Vietsub theo video. Tự dịch hiện Engsub và tên có căn cứ, phát lại theo câu và tự lưu nháp trên máy. Toàn màn hình giữ phụ đề và bảng học; bảng có thời gian đoạn, tiến độ và điều hướng. Nghe chép cơ bản của M02 đã có mặt trong bản build, với Enter kiểm tra ngay và ẩn lời. Task 4 Shadowing chưa triển khai.
+- **Bằng chứng chốt.** Bản mã `ba38f2f` đạt `199/199` trên từng trình duyệt Chrome và Edge; phát video thật với phụ đề mẫu, gồm ca toàn màn hình và tên nhân vật trên video. Bằng chứng này dùng dữ liệu mẫu, chưa xác nhận lại một vòng từ bản chép lời đến JSON AI thật trên hồ sơ người dùng. Lượt chốt chỉ cập nhật tài liệu và đối chiếu commit trên GitHub, dùng lại kết quả kiểm thử của cùng bản mã.
 
 ## Điều phối và bàn giao M01
 
