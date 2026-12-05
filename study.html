@@ -32,7 +32,10 @@
         <div id="player" class="player">
           <p id="empty-guide">Mở popup Elis để nạp video</p>
           <div id="player-embed" hidden></div>
-          <button id="learning-fullscreen" type="button" disabled>Toàn màn hình học</button>
+          <div class="learning-frame-actions">
+            <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Tùy chọn học</button>
+            <button id="learning-fullscreen" type="button" disabled>Toàn màn hình học</button>
+          </div>
           <p id="learning-caption" tabindex="-1" hidden></p>
           <div id="learning-drawer" hidden>
             <button id="learning-drawer-toggle" type="button" aria-label="Mở bảng bài tập" aria-expanded="false"
@@ -43,32 +46,38 @@
                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
               <h2 id="learning-heading">Tự dịch</h2>
               <div class="tool-form">
-                <div class="row" role="group" aria-label="Chọn câu luyện tập">
-                  <button id="learning-previous" class="learning-icon-button" type="button" aria-label="Câu trước" title="Câu trước"><span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span></button>
-                  <span id="learning-position" aria-label="Vị trí câu"></span>
-                  <button id="learning-next" class="learning-icon-button" type="button" aria-label="Câu sau" title="Câu sau"><span class="learning-icon learning-icon--step" aria-hidden="true"></span></button>
-                </div>
                 <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
-                  <button id="learning-replay" class="learning-icon-button" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
-                  <span id="learning-clock">0:00 / 0:00</span>
-                  <progress id="learning-progress" value="0" aria-label="Tiến độ phát đoạn"></progress>
+                  <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
+                  <div class="learning-timeline">
+                    <span id="learning-clock">0:00 / 0:00</span>
+                    <progress id="learning-progress" value="0" aria-label="Tiến độ phát đoạn"></progress>
+                  </div>
                 </div>
                 <p id="learning-source" class="cue-text"></p>
-                <label id="learning-input-label" for="learning-draft">Bản dịch của bạn</label>
-                <textarea id="learning-draft" rows="1" aria-describedby="learning-source"></textarea>
-                <span id="learning-save-status" class="secondary" role="status" hidden></span>
+                <label id="learning-input-label" class="visually-hidden" for="learning-draft">Bản dịch của bạn</label>
+                <textarea id="learning-draft" rows="3" placeholder="Viết bản dịch của bạn…" aria-describedby="learning-source"></textarea>
+                <div class="learning-input-footer">
+                  <span id="learning-save-status" class="secondary" role="status" hidden></span>
+                  <span id="learning-enter-hint" class="secondary" hidden><kbd>Enter</kbd> để kiểm tra</span>
+                </div>
                 <section id="dictation-feedback" hidden>
                   <p id="dictation-status" role="status"></p>
                   <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
                   <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
                 </section>
+                <div class="learning-navigate" role="group" aria-label="Chọn câu luyện tập">
+                  <button id="learning-previous" class="learning-icon-button" type="button" aria-label="Câu trước" title="Câu trước"><span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span></button>
+                  <span id="learning-position"></span>
+                  <button id="learning-next" class="learning-icon-button" type="button" aria-label="Câu sau" title="Câu sau"><span class="learning-icon learning-icon--step" aria-hidden="true"></span></button>
+                </div>
               </div>
             </section>
           </div>
         </div>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
+        <p id="learning-fullscreen-error" class="error" role="status" hidden></p>
         <div id="video-controls">
           <div id="learning-modes" class="learning-modes" hidden>
             <div class="row" role="group" aria-label="Nhiệm vụ học">
@@ -83,7 +92,6 @@
             <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị nội dung</button>
             <button id="hide-captions" type="button" disabled>Tắt CC</button>
             <p id="captions-status" role="status"></p>
-            <p id="learning-fullscreen-error" class="error" role="status" hidden></p>
             <details id="caption-settings">
               <summary>Phụ đề Elis</summary>
               <div class="tool-form">

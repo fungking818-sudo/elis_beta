@@ -230,10 +230,12 @@ test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pau
 
 test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the drawer and the cue clock', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
-    const { episodeB } = await loadTwoEpisodes(library, makeSrt([...ENGLISH.slice(0, 3), 'Only cue four is speaking.', ENGLISH[4]]));
+    const english = 'Someone asked first. Does anyone remember?';
+    const vietnamese = 'Anais: Có người nhờ trước.\nDarwin: Có ai còn nhớ không?';
+    const { episodeB } = await loadTwoEpisodes(library, makeSrt([...ENGLISH.slice(0, 3), english, ENGLISH[4]]));
     const seeded = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
     await library.saveEpisodeTranslations(VIDEO, { episodeId: episodeB, rawText: JSON.stringify(
-      payload(seeded.translationExports.at(-1), 1, [line('cue-4', 'Anais: Lời dịch thứ hai.')]),
+      payload(seeded.translationExports.at(-1), 1, [line('cue-4', vietnamese)]),
     ) });
     await open(async (page) => {
       const { document: doc } = page;
@@ -259,13 +261,19 @@ test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the
       } });
       byId('mode-understand').click();
       button.click();
+      const controlsToggle = byId('fullscreen-controls-toggle');
+      const controls = byId('video-controls');
+      equal([controlsToggle.hidden, controls.hidden], [false, true]);
       time(8.5);
       const caption = byId('learning-caption');
-      equal([caption.hidden, caption.textContent], [false, 'Anais: Lời dịch thứ hai.']);
+      equal([caption.hidden, caption.textContent], [false, vietnamese]);
+      controlsToggle.click();
+      equal([controlsToggle.getAttribute('aria-expanded'), controls.hidden], ['true', false]);
       byId('mode-translate').click();
       const source = byId('learning-source');
-      equal([caption.hidden, source.textContent], [false, caption.textContent]);
-      expect(source.textContent.startsWith('Anais:'), 'Task 2 must show the name in the current cue');
+      equal([caption.hidden, caption.textContent, source.textContent], [false, `Anais · Darwin\n${english}`, `Anais · Darwin\n${english}`]);
+      equal(caption.querySelector('.subtitle-speaker-list')?.textContent, 'Anais · Darwin');
+      expect(controls.hidden && doc.activeElement === controlsToggle, 'Selecting a task must close the fullscreen controls and return focus');
       byId('learning-drawer-toggle').click();
       equal(byId('learning-position').textContent, '2 / 3');
       equal(byId('learning-clock').textContent, '0:00 / 0:02');
@@ -281,13 +289,21 @@ test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the
       equal([button.textContent, byId('learning-sidebar').hidden], ['Thoát toàn màn hình', false]);
       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
+      equal([controlsToggle.hidden, controls.hidden], [true, false]);
       time(8.5);
       button.click();
+      controlsToggle.click();
       byId('mode-dictation').click();
       byId('learning-drawer-toggle').click();
       equal([byId('learning-sidebar').hidden, caption.hidden, source.textContent], [true, true, '']);
       byId('learning-drawer-toggle').click();
       equal(byId('learning-sidebar').hidden, false);
+      const replay = byId('learning-replay');
+      const input = byId('learning-draft');
+      const previous = byId('learning-previous');
+      expect(replay.compareDocumentPosition(input) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Replay must precede the editor');
+      expect(input.compareDocumentPosition(previous) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Navigation must follow the editor');
+      equal([input.placeholder, byId('learning-enter-hint').hidden, replay.classList.contains('primary')], ['Gõ những gì bạn nghe được…', false, true]);
       byId('learning-next').click();
       equal([byId('learning-clock').textContent, byId('learning-position').textContent, progress.value], ['0:00 / 0:02', '3 / 3', 0]);
       expect(byId('player-embed').firstElementChild === frame, 'Fullscreen recreated the YouTube iframe');

@@ -467,6 +467,16 @@ Nghiệm thu Chrome và Edge, gồm quay lại trước/sau, Play trong player, 
 
 **Hồi quy.** Build 37 tệp. Chrome và Edge đạt `198/198` với 90 giây chờ kết quả fixture. Đã chạy lại sau khi đổi assertion của ca cầu nối iframe sang helper có sẵn. `node --check` và `git diff --check` đạt.
 
+### Video phủ toàn màn hình và bảng luyện tập dễ thao tác · nền `5084a5d`
+
+- Toàn màn hình ưu tiên video phủ toàn bộ vùng hiển thị, nền đen theo tỉ lệ video. Đưa điều khiển Elis vào lớp phủ mở theo yêu cầu, giữ nút thoát, phụ đề và lối mở bảng luyện tập.
+- Task 2–3 xếp nút nghe lại nổi bật và đồng hồ ở trên, ô nhập lớn ở giữa, nút trước/sau và số câu ở dưới. Dùng placeholder và ghi chú Enter gọn, giữ nhãn trợ năng, nháp và thao tác bàn phím.
+- Task 2 hiển thị các tên có trong bản dịch đã lưu, kể cả khi chưa ghép được tên với từng lượt Anh. Khi chưa rõ ranh giới, trình bày tên riêng khỏi lời thoại. Giữ prompt và dữ liệu JSON hiện có.
+
+**Kết quả.** `study.html`, `study.css` và `src/study.js` đưa tùy chọn fullscreen vào lớp phủ, đóng sau khi đổi Task và giữ video suốt lúc chuyển. Bảng luyện tập có nút nghe lại màu nhấn, ô nhập tối thiểu 88 px, gợi ý Enter trong Task 3 và điều hướng ở dưới. `src/study/captions.js` hiển thị dòng tên riêng trên lớp phụ đề video Task 2 khi bản Việt có nhãn nhưng lời Anh chưa phân được lượt. Tên có căn cứ ghép lượt vẫn nằm cùng câu. `src/study/learning.js` cập nhật placeholder và mô tả trợ năng theo Task. Chờ review độc lập.
+
+**Kiểm chứng.** Build 37 tệp, `node --check` và `git diff --check` đạt. Chrome/Edge `199/199` mỗi trình duyệt với 90 giây chờ fixture. Bản `dist` phát video `ml1V0P3VOyM` với dữ liệu mẫu. Khung iframe bằng viewport ở Chrome `762×484` và Edge `1000×760`; khung `360×768` giữ nút bảng trong tầm nhìn. Tên Anais/Darwin hiện trên video từ JSON mẫu cũ thiếu ranh giới lượt Anh. Vị trí nút nghe lại, ô nhập, điều hướng và kích thước ô được đo trên cả hai trình duyệt. Chưa kiểm tra dữ liệu IndexedDB trong hồ sơ người dùng và chưa cần tạo lượt dịch AI mới.
+
 ## Điều phối và bàn giao M01
 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.

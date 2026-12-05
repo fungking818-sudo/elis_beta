@@ -37,8 +37,8 @@ function speakerName(target, label, color) {
 
 /** @param {SubtitleTurn} turn @param {string} sourceLine @param {boolean} allowLegacyNames */
 function hasExplicitName(turn, sourceLine, allowLegacyNames) {
-  return turn.original !== sourceLine || (allowLegacyNames && turn.label !== undefined
-    && LEGACY_NAME.test(turn.label) && !GENERIC_LABEL.test(turn.label));
+  return turn.label !== undefined && !GENERIC_LABEL.test(turn.label)
+    && (turn.original !== sourceLine || (allowLegacyNames && LEGACY_NAME.test(turn.label)));
 }
 
 /** @param {HTMLElement} target @param {string} text @param {CharacterRegistry} [registry] */
@@ -61,19 +61,23 @@ export function appendSubtitle(target, text, registry = {}, colorNames = true, a
 }
 
 /** @param {string} text @param {CharacterRegistry} registry */
-function pairedSpeakers(text, registry) {
+function translationSpeakers(text, registry) {
   const sourceLines = text.split(/\r\n|\r|\n/u);
-  const speakers = [];
+  const names = [];
+  let allTurnsNamed = true;
   for (const [index, turn] of parseSubtitleTurns(normalizeSubtitleSpeakerLabels(text), registry).entries()) {
     if (turn.kind === 'speech') {
-      if (!turn.speaker || turn.speaker === 'Chưa rõ'
-        || (!Object.hasOwn(registry, turn.speaker) && !hasExplicitName(turn, sourceLines[index], true))) return [];
-      speakers.push(turn.speaker);
+      const name = turn.speaker;
+      if (name && name !== 'Chưa rõ' && (Object.hasOwn(registry, name) || hasExplicitName(turn, sourceLines[index], true))) {
+        names.push(name);
+      } else {
+        allTurnsNamed = false;
+      }
     } else if ((turn.kind === 'text' && turn.original.trim()) || TURN_MARKER.test(turn.original.trimStart())) {
-      return [];
+      allTurnsNamed = false;
     }
   }
-  return speakers;
+  return { names, allTurnsNamed };
 }
 
 /** @param {string} text */
@@ -99,27 +103,41 @@ export function renderLearningCaption(target, { language, text, vi = '', registr
     return;
   }
 
-  const speakers = pairedSpeakers(vi, registry);
+  const { names, allTurnsNamed } = translationSpeakers(vi, registry);
   const englishTurns = markedEnglishTurns(text).map((turn) => turn.replace(TURN_MARKER, ''));
-  const appendSpeaker = (speaker) => {
+  /** @param {string} speaker */
+  const displayName = (speaker) => {
     const color = colorNames && captionColor(registry, speaker, true);
-    target.append(color ? speakerName(target, speaker, color) : speaker, ': ');
+    return color ? speakerName(target, speaker, color) : speaker;
   };
-  if (speakers.length > 1 && speakers.length === englishTurns.length
+  if (allTurnsNamed && names.length > 1 && names.length === englishTurns.length
     && englishTurns.every((turn) => subtitleSpeechText(turn))) {
     englishTurns.forEach((turn, index) => {
       if (index) target.append('\n');
-      appendSpeaker(speakers[index]);
-      target.append(turn);
+      target.append(displayName(names[index]), ': ', turn);
     });
     return;
   }
 
   // An unmarked single English line can inherit one known Vietnamese speaker.
-  const [speaker] = speakers;
-  if (speakers.length === 1 && subtitleSpeechText(englishTurns[0] ?? '')
+  const [speaker] = names;
+  if (allTurnsNamed && names.length === 1 && subtitleSpeechText(englishTurns[0] ?? '')
     && englishTurns.length === 1 && !/\r|\n|>>|\s(?:--|[–—])\s/u.test(text)) {
-    appendSpeaker(speaker);
+    target.append(displayName(speaker), ': ');
+  } else if (names.length) {
+    const lines = englishTurns.length ? englishTurns : text.split(/\r\n|\r|\n/u)
+      .map((line) => line.trimStart().replace(TURN_MARKER, ''));
+    if (lines.some(subtitleSpeechText)) {
+      const group = target.ownerDocument.createElement('span');
+      group.className = 'subtitle-speaker-list';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Người nói');
+      for (const name of new Set(names)) {
+        if (group.firstChild) group.append(' · ');
+        group.append(displayName(name));
+      }
+      target.append(group, '\n');
+    }
   }
   target.append(text);
 }

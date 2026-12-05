@@ -40,6 +40,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const sidebarHeading = byId('learning-heading');
   const input = byId('learning-draft');
   const inputLabel = byId('learning-input-label');
+  const enterHint = byId('learning-enter-hint');
   const source = byId('learning-source');
   const saveStatus = byId('learning-save-status');
   const previousButton = byId('learning-previous');
@@ -144,8 +145,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     drawer.setAvailable(practicesCue() && cues.length > 0);
     sidebarHeading.textContent = dictating ? 'Nghe chép' : 'Tự dịch';
     source.hidden = dictating;
-    inputLabel.textContent = dictating ? 'Gõ tiếng Anh, rồi bấm Enter' : 'Bản dịch của bạn';
-    input.setAttribute('aria-describedby', dictating ? 'dictation-status' : 'learning-source');
+    inputLabel.textContent = dictating ? 'Lời thoại tiếng Anh' : 'Bản dịch của bạn';
+    input.placeholder = dictating ? 'Gõ những gì bạn nghe được…' : 'Viết bản dịch của bạn…';
+    enterHint.hidden = !dictating;
+    input.setAttribute('aria-describedby', dictating ? 'learning-enter-hint dictation-status' : 'learning-source');
     input.enterKeyHint = dictating ? 'done' : 'enter';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
     renderEditor();

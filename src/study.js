@@ -54,6 +54,8 @@ const stepTranslate = details('step-translate');
 const original = /** @type {HTMLAnchorElement} */ (element('open-original'));
 const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'));
 const learningFullscreen = button('learning-fullscreen');
+const fullscreenControlsToggle = button('fullscreen-controls-toggle');
+const videoControls = element('video-controls');
 const studyWorkspace = element('study-workspace');
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
@@ -192,9 +194,32 @@ function syncLearningFullscreen() {
   const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình học';
   if (learningFullscreen.textContent !== label) learningFullscreen.textContent = label;
   learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
+  if (fullscreenControlsToggle.hidden === active) {
+    fullscreenControlsToggle.hidden = !active;
+    setFullscreenControlsOpen(false);
+  }
+}
+
+function setFullscreenControlsOpen(open) {
+  fullscreenControlsToggle.setAttribute('aria-expanded', String(open));
+  videoControls.hidden = !fullscreenControlsToggle.hidden && !open;
 }
 
 document.addEventListener('fullscreenchange', syncLearningFullscreen);
+fullscreenControlsToggle.addEventListener('click', () => {
+  const open = videoControls.hidden;
+  setFullscreenControlsOpen(open);
+  if (open) {
+    const activeTask = videoControls.querySelector('#learning-modes:not([hidden]) [aria-pressed="true"]');
+    (activeTask instanceof HTMLElement ? activeTask : captionsButton).focus({ preventScroll: true });
+  }
+});
+videoControls.addEventListener('click', (event) => {
+  if (fullscreenControlsToggle.hidden || !(event.target instanceof Element)
+    || !event.target.closest('#learning-modes button:not(:disabled)')) return;
+  setFullscreenControlsOpen(false);
+  fullscreenControlsToggle.focus({ preventScroll: true });
+});
 learningFullscreen.addEventListener('click', async () => {
   showInlineError('learning-fullscreen-error', '');
   try {
@@ -207,7 +232,11 @@ learningFullscreen.addEventListener('click', async () => {
 studyWorkspace.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && document.fullscreenElement === studyWorkspace) {
     event.preventDefault();
-    learningFullscreen.click();
+    if (videoControls.hidden) learningFullscreen.click();
+    else {
+      setFullscreenControlsOpen(false);
+      fullscreenControlsToggle.focus({ preventScroll: true });
+    }
   }
 });
 

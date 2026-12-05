@@ -65,15 +65,15 @@ test('Learning captions: color only speaker labels and reuse an unambiguous tran
   equal(target.querySelector('b'), null);
   equal(speakers(), [['Gumball', 'rgb(69, 171, 255)']]);
   renderLearningCaption(target, { language: 'en', text: english, vi: 'Gumball: Chào cậu.\nDarwin: Chào!', registry });
-  equal([target.textContent, speakers()], [english, []]);
+  equal([target.textContent, speakers()], [`Gumball · Darwin\n${english}`, [['Gumball', 'rgb(69, 171, 255)'], ['Darwin', 'rgb(227, 130, 55)']]]);
   const ambiguous = 'First sentence. Another sentence.';
   renderLearningCaption(target, { language: 'en', text: ambiguous, vi: '**Anais**: Một câu.\n**Darwin:** Một câu khác.' });
-  equal([target.textContent, speakers()], [ambiguous, []]);
+  equal([target.textContent, speakers().map(([name]) => name)], [`Anais · Darwin\n${ambiguous}`, ['Anais', 'Darwin']]);
   renderLearningCaption(target, { language: 'en', text: 'First sentence. Hey, wait!', vi: '**Anais**: Một câu.\n**Darwin:** Khoan đã!' });
   equal(target.textContent, 'Anais: First sentence.\nDarwin: Hey, wait!');
   equal(speakers().map(([name]) => name), ['Anais', 'Darwin']);
   renderLearningCaption(target, { language: 'en', text: '>> Hello. >> Goodbye.', vi: 'Gumball: Chào cậu.', registry });
-  equal([target.textContent, speakers()], ['>> Hello. >> Goodbye.', []]);
+  equal([target.textContent, speakers()], ['Gumball\n>> Hello. >> Goodbye.', [['Gumball', 'rgb(69, 171, 255)']]]);
   renderLearningCaption(target, { language: 'en', text: 'Darwin: Hello.\nGum: Goodbye.', vi: '', registry });
   equal(speakers(), [['Darwin', 'rgb(227, 130, 55)'], ['Gum', 'rgb(69, 171, 255)']]);
   renderLearningCaption(target, { language: 'vi', text: 'Gumball: Đi nào!', registry, colorNames: false });
@@ -95,11 +95,28 @@ test('Learning captions: recover legacy names and keep explicit English labels',
   equal(render('Let’s go.', 'Anais: Đi thôi.', false), ['Anais: Let’s go.', []]);
   equal(render('Mr. Robinson: Wait.', 'Anais: Khoan đã.'), ['Mr. Robinson: Wait.', ['Mr. Robinson']]);
   equal(render('>> First. >> Second.', 'Anais: Một.\nDarwin: Hai.'), ['Anais: First.\nDarwin: Second.', ['Anais', 'Darwin']]);
-  equal(render('First. Second.', 'Anais: Một.\nDarwin: Hai.'), ['First. Second.', []]);
-  for (const vi of ['Chưa rõ: Ừ.', 'Người kể: Ừ.', 'Ghi chú: Ừ.', 'SFX: Ừ.', '12:30: Ừ.', '[tiếng gõ]']) {
+  equal(render('First. Second.', 'Anais: Một.\nDarwin: Hai.'), ['Anais · Darwin\nFirst. Second.', ['Anais', 'Darwin']]);
+  equal(render('First. Second.', 'Anais: Một.\nChưa rõ: Hai.'), ['Anais\nFirst. Second.', ['Anais']]);
+  equal(render('First. Second.', 'Anais: Một.\nDarwin: Hai.\nAnais: Ba.'), ['Anais · Darwin\nFirst. Second.', ['Anais', 'Darwin']]);
+  for (const vi of ['Chưa rõ: Ừ.', 'Người kể: Ừ.', '**Người kể:** Ừ.', 'Ghi chú: Ừ.', 'SFX: Ừ.', '12:30: Ừ.', '[tiếng gõ]']) {
     equal(render('Yeah.', vi), ['Yeah.', []]);
   }
   equal(render('>> [footsteps]', 'Anais: Đi thôi.'), ['>> [footsteps]', []]);
+  equal(render('>> [footsteps] >> [music]', 'Anais: Đi thôi.'), ['>> [footsteps] >> [music]', []]);
+});
+
+test('Learning captions: show names as a group and preserve wrapped English', async () => {
+  const { renderLearningCaption } = await import('../src/study/captions.js');
+  const target = document.createElement('p');
+  const text = 'The same sentence\r\nwraps across two lines.';
+  renderLearningCaption(target, { language: 'en', text, vi: '- **Anais:** Cùng một câu.', colorNames: false });
+  const group = target.querySelector('.subtitle-speaker-list');
+  equal(group?.textContent, 'Anais');
+  equal(group?.getAttribute('role'), 'group');
+  equal(group?.getAttribute('aria-label'), 'Người nói');
+  equal(target.querySelector('.subtitle-speaker'), null);
+  equal(target.textContent, `Anais\n${text}`);
+  equal(target.lastChild?.textContent, text);
 });
 
 test('Learning caption settings: restore validated preferences and apply edits without reloading', async () => {
