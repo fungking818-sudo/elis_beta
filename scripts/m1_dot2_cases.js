@@ -1,5 +1,5 @@
 import { createLibrary } from '../src/storage/library.js';
-import { buildExternalLookupUrls } from '../src/study/learning.js';
+import { buildExternalLookupUrls, createLearningView } from '../src/study/learning.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
 import { inspectTranslationImport, MAX_TRANSLATION_JSON_BYTES, parseTranslationJsonText } from '../src/translation/import.js';
@@ -354,6 +354,16 @@ test('Study corrections: The Downer shows both named turns without truncating th
     equal((await library.getVideo(VIDEO)).srt, video.srt);
   }));
 
+async function waitForDictationSaved(library, videoId, check, timeoutMs = 2000) {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const saved = await library.getVideo(videoId);
+    if (check(saved)) return saved;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error(`Timed out waiting for saved dictation state on ${videoId}`);
+}
+
 test('M02 Nghe chép: step controls select only episode cues, Enter checks and persists progress across reload', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     const { episodeB } = await loadTwoEpisodes(library);
@@ -404,11 +414,14 @@ test('M02 Nghe chép: step controls select only episode cues, Enter checks and p
       equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 6);
       byId('dictation-show-answer').click();
       equal(byId('dictation-answer').textContent, ENGLISH[2]);
-      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
-      for (let i = 0; i < 40; i++) {
-        if ((await library.getVideo(VIDEO))?.studyProgress?.episodes?.[episodeB]?.dictationCueId === 'cue-3') break;
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
+      await waitForDictationSaved(library, VIDEO, saved => {
+        const ep = saved?.studyProgress?.episodes?.[episodeB];
+        return saved?.studyProgress?.mode === 'dictation'
+          && ep?.dictationCueId === 'cue-3'
+          && ep?.dictation?.['cue-3']?.checkedValue === 'only episode B opens here.'
+          && ep?.dictation?.['cue-4']?.checkedValue === ENGLISH[3]
+          && ep?.dictation?.['cue-5']?.checkedValue === ENGLISH[4];
+      });
     }, { width: 360, height: 768 });
     const after = await library.getVideo(VIDEO);
     equal([after.activeEpisodeId, after.translations], [episodeB, before.translations]);
@@ -2858,7 +2871,7 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
 
 test('Đợt 1 Luồng gọn: dictation Skip advances, updates summary, avoids spoiler and persists across reload', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
-    await loadTwoEpisodes(library);
+    const { episodeB } = await loadTwoEpisodes(library);
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
@@ -2887,7 +2900,14 @@ test('Đợt 1 Luồng gọn: dictation Skip advances, updates summary, avoids s
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       equal([summary.textContent, byId('mode-dictation').dataset.taskState], ['1 làm / 2 bỏ qua / 3', 'done']);
-      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
+      await waitForDictationSaved(library, VIDEO, saved => {
+        const ep = saved?.studyProgress?.episodes?.[episodeB];
+        return saved?.studyProgress?.mode === 'dictation'
+          && ep?.dictationCueId === 'cue-5'
+          && ep?.dictation?.['cue-3']?.skipped === true
+          && ep?.dictation?.['cue-4']?.skipped === true
+          && ep?.dictation?.['cue-5']?.checkedValue === ENGLISH[4];
+      });
     });
 
     await open(async (page) => {
@@ -2948,4 +2968,78 @@ test('Đợt 1 Luồng gọn: external lookup URLs encode special characters and
       equal(lookup.hidden, false);
       equal(byId('lookup-youglish').getAttribute('href'), `https://youglish.com/pronounce/${encoded}/english`);
     });
+  }));
+
+test('Đợt 1 Luồng gọn: queued dictation save keeps video A ID and episode scope after switching to video B', () =>
+  withLibrary(async (library) => {
+    const srtA = parseSrt(makeSrt(['Alpha first line.', 'Alpha second line.']));
+    const srtB = parseSrt(makeSrt(['Beta first line.', 'Beta second line.']));
+    await library.upsertVideo(VIDEO);
+    await library.saveVideoSrt(VIDEO, srtA);
+    const videoA = await library.saveEpisode(VIDEO, { title: 'Tập A', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.upsertVideo(OTHER_VIDEO);
+    await library.saveVideoSrt(OTHER_VIDEO, srtB);
+    const videoB = await library.saveEpisode(OTHER_VIDEO, { title: 'Tập B', startCueId: 'cue-1', endCueId: 'cue-2' });
+
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const win = frame.contentWindow;
+      const doc = win.document;
+      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+      const calls = [];
+      let releaseFirst;
+      const firstBlocked = new Promise(resolve => { releaseFirst = resolve; });
+      const pendingWrites = [];
+      const saveProgress = (videoId, change) => {
+        calls.push({ videoId, change });
+        const index = calls.length;
+        const promise = (async () => {
+          if (index === 1) await firstBlocked;
+          return library.saveStudyProgress(videoId, change);
+        })();
+        pendingWrites.push(promise);
+        return promise;
+      };
+      const stubPlayer = {
+        ready: false, isAd: false, playerState: -1,
+        hideCaptions() {}, pause() { return false; }, seekTo() {}, playSegment() { return false; },
+      };
+      const learning = createLearningView({
+        document: doc,
+        player: stubPlayer,
+        saveProgress,
+        selectEpisode: async () => {},
+      });
+
+      const epA = videoA.episodes[0];
+      const epB = videoB.episodes[0];
+      learning.setContext(videoA, epA, videoA.srt.cues);
+      doc.getElementById('mode-dictation').click(); // write #1 blocked on firstBlocked
+      const input = doc.getElementById('learning-draft');
+      input.value = 'Alpha first line.';
+      input.dispatchEvent(new win.Event('input', { bubbles: true })); // write #2 queued
+      input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); // write #3 queued
+
+      // Switch to video B while write #1 is still holding the queue!
+      learning.setContext(videoB, epB, videoB.srt.cues);
+      releaseFirst();
+      await Promise.all(pendingWrites);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await Promise.all(pendingWrites);
+
+      expect(calls.length >= 3, `Expected at least 3 queued saves, got ${calls.length}`);
+      for (const call of calls) equal(call.videoId, VIDEO);
+
+      const savedA = await library.getVideo(VIDEO);
+      const savedB = await library.getVideo(OTHER_VIDEO);
+      equal(savedA.studyProgress?.mode, 'dictation');
+      equal(savedA.studyProgress?.episodes?.[epA.id]?.dictation?.['cue-1'], {
+        value: 'Alpha first line.',
+        checkedValue: 'Alpha first line.',
+      });
+      equal(savedB.studyProgress, undefined);
+    } finally {
+      frame.remove();
+    }
   }));

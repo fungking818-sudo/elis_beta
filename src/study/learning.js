@@ -363,25 +363,30 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   async function persist(change, trackKey = null) {
+    if (!video) return;
+    const targetVideoId = video.videoId;
+    const targetScope = scope;
+    const savedMode = mode;
+    const needsEpisode = Boolean(change.cueId || change.watched || change.dictationCueId || change.dictationAttempt);
+    if (needsEpisode && !episode) return;
+    const payload = needsEpisode ? { episodeId: episode.id, srtVersion: episode.srtVersion, ...change } : { ...change };
     const attempt = trackKey ? { status: 'Đang lưu…' } : null;
-    const context = change.cueId || change.watched || change.dictationCueId || change.dictationAttempt
-      ? { episodeId: episode.id, srtVersion: episode.srtVersion } : {};
     if (attempt) {
       draftWrites.set(trackKey, attempt);
       renderSaveStatus();
     }
     try {
       const write = writeQueue.then(
-        () => saveProgress(video.videoId, { ...context, ...change }),
-        () => saveProgress(video.videoId, { ...context, ...change }),
+        () => saveProgress(targetVideoId, payload),
+        () => saveProgress(targetVideoId, payload),
       );
       writeQueue = write.catch(() => {});
       await write;
-      if (attempt) attempt.status = mode === 'dictation' ? 'Đã lưu' : 'Đã lưu nháp';
+      if (attempt) attempt.status = savedMode === 'dictation' ? 'Đã lưu' : 'Đã lưu nháp';
     } catch {
       if (attempt) attempt.status = 'Chưa lưu được. Hãy thử lại.';
     }
-    if (attempt && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
+    if (attempt && targetScope === scope && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
       renderSaveStatus();
     }
   }
