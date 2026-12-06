@@ -25,6 +25,18 @@ export function cueAt(cues, currentMs) {
   return null;
 }
 
+export function buildExternalLookupUrls(rawQuery) {
+  const text = typeof rawQuery === 'string' ? rawQuery.replace(/\s+/gu, ' ').trim() : '';
+  if (!text) return null;
+  const query = encodeURIComponent(text);
+  return {
+    oxford: `https://www.oxfordlearnersdictionaries.com/search/english/?q=${query}`,
+    cambridge: `https://dictionary.cambridge.org/search/direct/?datasetsearch=english&q=${query}`,
+    youglish: `https://youglish.com/pronounce/${query}/english`,
+    deepl: `https://www.deepl.com/translator#en/vi/${query}`,
+  };
+}
+
 function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
@@ -54,6 +66,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const words = byId('dictation-words');
   const showAnswer = byId('dictation-show-answer');
   const answer = byId('dictation-answer');
+  const dictationActions = byId('dictation-actions');
+  const skipButton = byId('dictation-skip');
+  const dictationSummary = byId('dictation-summary');
+  const lookupNav = byId('learning-lookup');
+  const lookupLinks = {
+    oxford: byId('lookup-oxford'),
+    cambridge: byId('lookup-cambridge'),
+    youglish: byId('lookup-youglish'),
+    deepl: byId('lookup-deepl'),
+  };
   const playback = new SegmentPlayback();
   const draftWrites = new Map();
   const dictationAttempts = new Map();
@@ -77,11 +99,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let waitingForCueStart = false;
   let drafts = {};
   let spokenCues = [];
+  let spokenSet = new Set();
   let watched = false;
   let lastPlayerState = null;
   let navigationPausePending = false;
   let watchdog;
   let renderedCaption;
+  let writeQueue = Promise.resolve();
   const captionSettings = setupCaptionSettings({ controls: byId('caption-settings'), caption, onChange: () => {
     showCaption();
     renderSource();
@@ -127,7 +151,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       translate: cues.length > 0 && cues.every(cue => !!drafts[cue.id]?.trim()),
       dictation: spokenCues.length > 0 && spokenCues.every(id => {
         const attempt = dictationAttempts.get(scope)?.get(id);
-        return attempt?.result?.complete && attempt.value === attempt.checkedValue;
+        return Boolean(attempt?.skipped || (attempt?.result?.complete && attempt.value === attempt.checkedValue));
       }),
     };
     for (const name of ['understand', 'translate', 'dictation']) {
@@ -200,8 +224,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function renderSaveStatus() {
-    const status = mode === 'translate'
-      ? draftWrites.get(selected?.id)?.status ?? (input.value ? 'Đã lưu nháp' : '') : '';
+    let status = '';
+    if (mode === 'translate') {
+      status = draftWrites.get(`translate:${selected?.id}`)?.status ?? (input.value ? 'Đã lưu nháp' : '');
+    } else if (mode === 'dictation') {
+      const attempt = currentAttempt();
+      status = draftWrites.get(`dictation:${selected?.id}`)?.status
+        ?? (attempt?.value || attempt?.checkedValue !== undefined || attempt?.skipped ? 'Đã lưu' : '');
+    }
     saveStatus.hidden = !status;
     saveStatus.textContent = status;
   }
@@ -213,6 +243,52 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function updateAttempt(change) {
     if (!dictationAttempts.has(scope)) dictationAttempts.set(scope, new Map());
     dictationAttempts.get(scope).set(selected.id, { ...currentAttempt(), ...change });
+  }
+
+  function selectedLookupText() {
+    const selection = document.defaultView?.getSelection?.();
+    const text = selection?.toString().trim();
+    if (!text) return selected?.text ?? '';
+    const inAllowed = node => Boolean(node && (source.contains(node) || answer.contains(node)));
+    if (inAllowed(selection.anchorNode) && inAllowed(selection.focusNode)) return text;
+    return selected?.text ?? '';
+  }
+
+  function renderLookupLinks() {
+    const attempt = currentAttempt();
+    const allowed = Boolean(selected?.text?.trim()) && (
+      mode === 'translate'
+      || (mode === 'dictation' && (Boolean(attempt?.result) || Boolean(attempt?.revealed)))
+    );
+    const urls = allowed ? buildExternalLookupUrls(selectedLookupText()) : null;
+    lookupNav.hidden = !urls;
+    for (const [key, link] of Object.entries(lookupLinks)) {
+      if (urls) link.href = urls[key];
+      else link.removeAttribute('href');
+    }
+  }
+
+  function renderDictationControls() {
+    const dictating = mode === 'dictation';
+    dictationActions.hidden = !dictating || !cues.length;
+    if (!dictating || !cues.length) {
+      renderLookupLinks();
+      return;
+    }
+    const attempt = currentAttempt();
+    const canSkip = Boolean(selected) && spokenSet.has(selected.id);
+    skipButton.hidden = !canSkip;
+    skipButton.textContent = attempt?.skipped ? 'Hủy bỏ qua' : 'Bỏ qua câu này';
+    const scopedAttempts = dictationAttempts.get(scope);
+    let doneCount = 0;
+    let skipCount = 0;
+    for (const id of spokenCues) {
+      const item = scopedAttempts?.get(id);
+      if (item?.skipped) skipCount++;
+      else if (item?.result?.complete && item.value === item.checkedValue) doneCount++;
+    }
+    dictationSummary.textContent = `${doneCount} làm / ${skipCount} bỏ qua / ${spokenCues.length}`;
+    renderLookupLinks();
   }
 
   function renderDictationResult() {
@@ -234,6 +310,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
     answer.hidden = !revealed;
     answer.textContent = revealed ? selected.text : '';
+    renderDictationControls();
   }
 
   function setContext(nextVideo, nextEpisode, nextCues) {
@@ -247,6 +324,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (cancelPlayback('scope-change')) pauseForNavigation();
       cues = nextCues;
       spokenCues = cues.filter(cue => checkDictation(cue.text, '').expectedCount).map(cue => cue.id);
+      spokenSet = new Set(spokenCues);
       renderedTime = undefined;
       playing = null;
       const saved = video?.studyProgress?.episodes?.[episode?.id];
@@ -254,8 +332,25 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       watched = !!resume?.watchedRange && resume.watchedRange === `${episode.startCueId}:${episode.endCueId}`;
       drafts = { ...resume?.drafts };
       draftWrites.clear();
+      const restoredDictation = new Map();
+      for (const [id, item] of Object.entries(resume?.dictation ?? {})) {
+        const cue = cues.find(entry => entry.id === id);
+        if (!cue || !item) continue;
+        const checkedValue = item.checkedValue;
+        const result = checkedValue !== undefined ? checkDictation(cue.text, checkedValue) : undefined;
+        restoredDictation.set(id, {
+          value: item.value ?? '',
+          ...(checkedValue !== undefined ? { checkedValue } : {}),
+          ...(result ? { result } : {}),
+          skipped: Boolean(item.skipped),
+          revealed: false,
+        });
+      }
+      dictationAttempts.set(scope, restoredDictation);
+      if (resume?.dictationCueId) dictationPositions.set(scope, resume.dictationCueId);
+      else dictationPositions.delete(scope);
       translationCue = resume?.cueId;
-      const cueId = mode === 'dictation' ? dictationPositions.get(scope) : translationCue;
+      const cueId = mode === 'dictation' ? dictationPositions.get(scope) ?? translationCue : translationCue;
       renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
     }
     if (video?.srt) {
@@ -267,20 +362,42 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     renderMode();
   }
 
-  async function persist(change, draft = false) {
-    const attempt = draft ? { status: 'Đang lưu…' } : null;
-    const context = change.cueId || change.watched ? { episodeId: episode.id, srtVersion: episode.srtVersion } : {};
+  async function persist(change, trackKey = null) {
+    const attempt = trackKey ? { status: 'Đang lưu…' } : null;
+    const context = change.cueId || change.watched || change.dictationCueId || change.dictationAttempt
+      ? { episodeId: episode.id, srtVersion: episode.srtVersion } : {};
     if (attempt) {
-      draftWrites.set(change.cueId, attempt);
+      draftWrites.set(trackKey, attempt);
       renderSaveStatus();
     }
     try {
-      await saveProgress(video.videoId, { ...context, ...change });
-      if (attempt) attempt.status = 'Đã lưu nháp';
+      const write = writeQueue.then(
+        () => saveProgress(video.videoId, { ...context, ...change }),
+        () => saveProgress(video.videoId, { ...context, ...change }),
+      );
+      writeQueue = write.catch(() => {});
+      await write;
+      if (attempt) attempt.status = mode === 'dictation' ? 'Đã lưu' : 'Đã lưu nháp';
     } catch {
       if (attempt) attempt.status = 'Chưa lưu được. Hãy thử lại.';
     }
-    if (attempt && draftWrites.get(change.cueId) === attempt && selected?.id === change.cueId) renderSaveStatus();
+    if (attempt && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
+      renderSaveStatus();
+    }
+  }
+
+  function persistDictationAttempt(cueId) {
+    const attempt = dictationAttempts.get(scope)?.get(cueId);
+    if (!episode || !video || !attempt) return;
+    void persist({
+      dictationCueId: cueId,
+      dictationAttempt: {
+        cueId,
+        value: attempt.value ?? '',
+        ...(attempt.checkedValue !== undefined ? { checkedValue: attempt.checkedValue } : {}),
+        skipped: Boolean(attempt.skipped),
+      },
+    }, `dictation:${cueId}`);
   }
 
   function selectCue(cue) {
@@ -290,6 +407,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     renderSelected(cue);
     if (player.ready && !player.isAd) player.seekTo(cue.startMs / 1000);
     if (mode === 'translate') void persist({ cueId: cue.id });
+    else if (mode === 'dictation') void persist({ dictationCueId: cue.id });
   }
 
   function replay() {
@@ -351,7 +469,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
     }
     renderMode();
-    if (mode !== 'dictation') void persist(currentCue ? { mode, cueId: currentCue.id } : { mode });
+    if (mode === 'dictation') {
+      const targetId = dictationPositions.get(scope) ?? selected?.id;
+      void persist(targetId ? { mode, dictationCueId: targetId } : { mode });
+    } else {
+      void persist(currentCue ? { mode, cueId: currentCue.id } : { mode });
+    }
   });
   episodeSelect.addEventListener('change', async () => {
     episodeSelect.disabled = true;
@@ -362,21 +485,48 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   input.addEventListener('input', () => {
     if (!selected) return;
     if (mode === 'dictation') {
-      updateAttempt({ value: input.value, revealed: false });
+      updateAttempt({ value: input.value, revealed: false, skipped: false });
+      persistDictationAttempt(selected.id);
       if (!answer.hidden) renderDictationResult();
+      else renderDictationControls();
       renderTasks();
       return;
     }
     drafts[selected.id] = input.value;
-    void persist({ cueId: selected.id, draft: input.value }, true);
+    void persist({ cueId: selected.id, draft: input.value }, `translate:${selected.id}`);
     renderTasks();
   });
   previousButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) - 1]));
   replayButton.addEventListener('click', replay);
   nextButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) + 1]));
+  skipButton.addEventListener('click', () => {
+    if (mode !== 'dictation' || !selected || !spokenSet.has(selected.id)) return;
+    const wasSkipped = Boolean(currentAttempt()?.skipped);
+    if (wasSkipped) {
+      updateAttempt({ skipped: false });
+      persistDictationAttempt(selected.id);
+      renderDictationResult();
+      renderSaveStatus();
+      renderTasks();
+      return;
+    }
+    const index = cues.indexOf(selected);
+    const skippedId = selected.id;
+    updateAttempt({ skipped: true, revealed: false });
+    persistDictationAttempt(skippedId);
+    renderTasks();
+    if (index >= 0 && index < cues.length - 1) selectCue(cues[index + 1]);
+    else {
+      renderDictationResult();
+      renderSaveStatus();
+    }
+  });
   showAnswer.addEventListener('click', () => {
     updateAttempt({ revealed: !currentAttempt()?.revealed });
     renderDictationResult();
+  });
+  document.addEventListener('selectionchange', () => {
+    if (!lookupNav.hidden) renderLookupLinks();
   });
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
@@ -385,7 +535,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       replay();
     } else if (mode === 'dictation' && selected) {
       event.preventDefault();
-      updateAttempt({ value: input.value, checkedValue: input.value, result: checkDictation(selected.text, input.value), revealed: false });
+      updateAttempt({ value: input.value, checkedValue: input.value, result: checkDictation(selected.text, input.value), revealed: false, skipped: false });
+      persistDictationAttempt(selected.id);
       renderDictationResult();
       renderTasks();
     }

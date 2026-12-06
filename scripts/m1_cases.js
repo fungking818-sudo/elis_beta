@@ -463,6 +463,36 @@ test('M1 Đợt 3 storage: rejects stale and invalid draft scopes, and isolates 
   equal(fresh.studyProgress.episodes['ep-1'], { srtVersion: 2, cueId: 'cue-2', drafts: { 'cue-2': 'Nháp mới' } });
 }));
 
+test('M2 storage: persists dictation mode, position, attempts and skip state with scope validation', () => withLibrary(async (library) => {
+  await library.upsertVideo(VIDEO_A);
+  await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE));
+  const savedEp = await library.saveEpisode(VIDEO_A, FIRST);
+  const scope = { episodeId: 'ep-1', srtVersion: savedEp.srt.version };
+
+  await library.saveStudyProgress(VIDEO_A, { mode: 'dictation' });
+  await library.saveStudyProgress(VIDEO_A, { ...scope, dictationCueId: 'cue-1', dictationAttempt: { cueId: 'cue-1', value: 'hello', checkedValue: 'hello' } });
+  await library.saveStudyProgress(VIDEO_A, { ...scope, dictationCueId: 'cue-2', dictationAttempt: { cueId: 'cue-2', skipped: true } });
+
+  const reloaded = await library.getVideo(VIDEO_A);
+  equal(reloaded.studyProgress.mode, 'dictation');
+  equal(reloaded.studyProgress.episodes['ep-1'], {
+    srtVersion: scope.srtVersion,
+    drafts: {},
+    dictationCueId: 'cue-2',
+    dictation: {
+      'cue-1': { value: 'hello', checkedValue: 'hello' },
+      'cue-2': { skipped: true },
+    },
+  });
+
+  const cleared = await library.saveStudyProgress(VIDEO_A, { ...scope, dictationAttempt: { cueId: 'cue-2', value: '', skipped: false } });
+  equal(cleared.studyProgress.episodes['ep-1'].dictation, { 'cue-1': { value: 'hello', checkedValue: 'hello' } });
+
+  await rejects(library.saveStudyProgress(VIDEO_A, { ...scope, dictationCueId: 'cue-3' }), 'ngoài phạm vi');
+  await rejects(library.saveStudyProgress(VIDEO_A, { ...scope, dictationAttempt: { cueId: 'cue-3', skipped: true } }), 'ngoài phạm vi');
+  await rejects(library.saveStudyProgress(VIDEO_A, { ...scope, srtVersion: 99, dictationCueId: 'cue-1' }), 'đã thay đổi');
+}));
+
 async function putFixtureVideo(dbName, video) {
   const db = await new Promise((resolve, reject) => {
     const connection = indexedDB.open(dbName);

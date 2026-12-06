@@ -1,4 +1,5 @@
 import { createLibrary } from '../src/storage/library.js';
+import { buildExternalLookupUrls } from '../src/study/learning.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
 import { inspectTranslationImport, MAX_TRANSLATION_JSON_BYTES, parseTranslationJsonText } from '../src/translation/import.js';
@@ -353,7 +354,7 @@ test('Study corrections: The Downer shows both named turns without truncating th
     equal((await library.getVideo(VIDEO)).srt, video.srt);
   }));
 
-test('M02 Nghe chép: step controls select only episode cues and Enter checks without persisting the answer', () =>
+test('M02 Nghe chép: step controls select only episode cues, Enter checks and persists progress across reload', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     const before = await library.getVideo(VIDEO);
@@ -396,21 +397,30 @@ test('M02 Nghe chép: step controls select only episode cues and Enter checks wi
       equal(next.disabled, true);
       enter(ENGLISH[4]);
       equal(mode.dataset.taskState, 'done');
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
       previous.click();
       previous.click();
       equal(input.value, 'only episode B opens here.');
       equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 6);
       byId('dictation-show-answer').click();
       equal(byId('dictation-answer').textContent, ENGLISH[2]);
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
+      for (let i = 0; i < 40; i++) {
+        if ((await library.getVideo(VIDEO))?.studyProgress?.episodes?.[episodeB]?.dictationCueId === 'cue-3') break;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
     }, { width: 360, height: 768 });
     const after = await library.getVideo(VIDEO);
-    equal([after.activeEpisodeId, after.studyProgress, after.translations], [episodeB, before.studyProgress, before.translations]);
+    equal([after.activeEpisodeId, after.translations], [episodeB, before.translations]);
+    equal(after.studyProgress.mode, 'dictation');
+    equal(after.studyProgress.episodes[episodeB].dictationCueId, 'cue-3');
     await open(async ({ document: doc }) => {
       const get = id => doc.getElementById(id);
       await waitFor(doc, () => !get('learning-modes').hidden);
-      equal(get('mode-prepare').getAttribute('aria-pressed'), 'true');
-      get('mode-dictation').click();
-      equal([get('learning-draft').value, get('dictation-feedback').hidden], ['', true]);
+      await waitFor(doc, () => get('mode-dictation').getAttribute('aria-pressed') === 'true');
+      equal(get('mode-dictation').dataset.taskState, 'done');
+      equal([get('learning-draft').value, get('dictation-feedback').hidden], ['only episode B opens here.', false]);
+      equal(get('dictation-summary').textContent, '3 làm / 0 bỏ qua / 3');
     });
   }));
 
@@ -2843,5 +2853,99 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
       equal(translateBody.hidden, false);
       checkRestoredPrompt();
       await copyMissing(episodeB, 3, bCues, v3Texts);
+    });
+  }));
+
+test('Đợt 1 Luồng gọn: dictation Skip advances, updates summary, avoids spoiler and persists across reload', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await loadTwoEpisodes(library);
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-dictation').click();
+      byId('learning-drawer-toggle').click();
+
+      const skip = byId('dictation-skip');
+      const summary = byId('dictation-summary');
+      const answer = byId('dictation-answer');
+      const lookup = byId('learning-lookup');
+      equal([byId('dictation-actions').hidden, skip.hidden, summary.textContent], [false, false, '0 làm / 0 bỏ qua / 3']);
+
+      // Skip cue 1 -> advances to cue 2 without revealing answer or lookup links.
+      skip.click();
+      equal([byId('learning-position').textContent, summary.textContent, answer.hidden, lookup.hidden], ['2 / 3', '0 làm / 1 bỏ qua / 3', true, true]);
+      // Skip cue 2 -> advances to cue 3.
+      skip.click();
+      equal([byId('learning-position').textContent, summary.textContent, answer.hidden, lookup.hidden], ['3 / 3', '0 làm / 2 bỏ qua / 3', true, true]);
+      equal(byId('mode-dictation').dataset.taskState, 'active');
+
+      // Complete cue 3 -> mode becomes done; summary reads 1 làm / 2 bỏ qua / 3.
+      const input = byId('learning-draft');
+      input.value = ENGLISH[4];
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal([summary.textContent, byId('mode-dictation').dataset.taskState], ['1 làm / 2 bỏ qua / 3', 'done']);
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
+    });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('mode-dictation').getAttribute('aria-pressed') === 'true');
+      equal([byId('learning-position').textContent, byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
+        ['3 / 3', '1 làm / 2 bỏ qua / 3', 'done']);
+      byId('learning-previous').click();
+      equal([byId('dictation-skip').textContent, byId('dictation-answer').hidden], ['Hủy bỏ qua', true]);
+      byId('dictation-skip').click();
+      equal([byId('dictation-skip').textContent, byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
+        ['Bỏ qua câu này', '1 làm / 1 bỏ qua / 3', 'active']);
+    });
+  }));
+
+test('Đợt 1 Luồng gọn: external lookup URLs encode special characters and obey anti-spoiler rules', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    const specialCue = `Why'd he say "what?"`;
+    const urls = buildExternalLookupUrls(`  ${specialCue}  `);
+    const encoded = encodeURIComponent(specialCue);
+    equal(urls, {
+      oxford: `https://www.oxfordlearnersdictionaries.com/search/english/?q=${encoded}`,
+      cambridge: `https://dictionary.cambridge.org/search/direct/?datasetsearch=english&q=${encoded}`,
+      youglish: `https://youglish.com/pronounce/${encoded}/english`,
+      deepl: `https://www.deepl.com/translator#en/vi/${encoded}`,
+    });
+    equal(buildExternalLookupUrls('   '), null);
+
+    await loadTwoEpisodes(library, makeSrt([...ENGLISH.slice(0, 2), specialCue, ...ENGLISH.slice(3)]));
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+
+      const lookup = byId('learning-lookup');
+      const ids = ['lookup-oxford', 'lookup-cambridge', 'lookup-youglish', 'lookup-deepl'];
+
+      // Translate mode exposes encoded lookup links in new tabs.
+      byId('mode-translate').click();
+      equal(lookup.hidden, false);
+      for (const id of ids) {
+        const link = byId(id);
+        equal(link.getAttribute('target'), '_blank');
+        expect(link.getAttribute('href').includes(encoded), `${id} must encode special characters`);
+      }
+
+      // Dictation mode hides lookup links until the user checks or reveals the answer.
+      byId('mode-dictation').click();
+      equal(lookup.hidden, true);
+      for (const id of ids) equal(byId(id).hasAttribute('href'), false);
+
+      const input = byId('learning-draft');
+      input.value = 'wrong guess';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal(lookup.hidden, false);
+      equal(byId('lookup-youglish').getAttribute('href'), `https://youglish.com/pronounce/${encoded}/english`);
     });
   }));

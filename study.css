@@ -189,6 +189,22 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .learning-icon::before { content: ""; border-block: 6px solid transparent; border-left: 10px solid currentColor; }
 .learning-icon--step::after { content: ""; inline-size: 2px; block-size: 12px; background: currentColor; }
 .learning-icon--previous { transform: scaleX(-1); }
+#dictation-actions { justify-content: space-between; }
+#dictation-summary { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.learning-lookup { display: flex; flex-wrap: wrap; gap: 6px; }
+.learning-lookup a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  font-size: .8rem;
+  color: inherit;
+  background: var(--background-primary);
+  text-decoration: none;
+}
+.learning-lookup a:hover { border-color: var(--focus); }
 #dictation-feedback { display: grid; gap: 8px; }
 #dictation-feedback button { justify-self: start; }
 #dictation-words { display: flex; flex-wrap: wrap; gap: 4px 8px; list-style: none; padding: 0; margin: 0; }
