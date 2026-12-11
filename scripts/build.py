@@ -11,6 +11,7 @@ from uuid import uuid4
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = ROOT / "public"
 DIST = ROOT / "dist"
 WORKER = "src/extension/action.js"
 THEME_STYLE = "theme.css"
@@ -139,11 +140,11 @@ def check_package(package):
 
 
 def package_files():
-    yield ROOT / "public/manifest.json", Path("manifest.json")
-    yield ROOT / THEME_STYLE, Path(THEME_STYLE)
+    yield PUBLIC / "manifest.json", Path("manifest.json")
+    yield PUBLIC / THEME_STYLE, Path(THEME_STYLE)
     for name, (_, style) in PAGE_ASSETS.items():
-        yield ROOT / name, Path(name)
-        yield ROOT / style, Path(style)
+        yield PUBLIC / name, Path(name)
+        yield PUBLIC / style, Path(style)
     for source in sorted((ROOT / "src").rglob("*.js")):
         yield source, source.relative_to(ROOT)
 

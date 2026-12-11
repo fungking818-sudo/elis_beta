@@ -23,7 +23,7 @@ from build import DIST, check_package, package_files
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_FILES = [ROOT / f"scripts/{name}_cases.js" for name in ("m0", "m1", "m1_dot2")]
+CASE_FILES = [ROOT / f"tests/{name}_cases.js" for name in ("m0", "m1", "m1_dot2")]
 STUDY_ASSETS = re.compile(r"<script\b[^>]*>.*?</script>|<link\b[^>]*>", re.IGNORECASE | re.DOTALL)
 TEST_SCRIPTS = """<script src="/bootstrap.js"></script>
 <script type="module" src="/run.js"></script>
@@ -50,11 +50,10 @@ window.finishM0Tests = async () => {
     await submit({cases});
 };
 """
-RUN_MODULE = """import "/scripts/m0_cases.js";
-import "/scripts/m1_cases.js";
-import "/scripts/m1_dot2_cases.js";
-await window.finishM0Tests();
-"""
+RUN_MODULE = "\n".join([
+    *(f'import "/{file.relative_to(ROOT).as_posix()}";' for file in CASE_FILES),
+    "await window.finishM0Tests();",
+])
 
 
 def find_chrome():
@@ -77,10 +76,11 @@ def find_chrome():
 
 
 def fixture_server():
-    study = (ROOT / "study.html").read_text(encoding="utf-8")
+    packaged = {relative.as_posix(): source for source, relative in package_files()}
+    study = packaged["study.html"].read_text(encoding="utf-8")
     page = STUDY_ASSETS.sub("", study).replace("</body>", TEST_SCRIPTS + "</body>", 1)
     study_fixture = study.replace("<head>", '<head>\n<script src="/study-bootstrap.js"></script>', 1)
-    popup = (ROOT / "popup.html").read_text(encoding="utf-8")
+    popup = packaged["popup.html"].read_text(encoding="utf-8")
     popup_fixture = popup.replace("<head>", '<head>\n<script src="/popup-bootstrap.js"></script>', 1)
     resources = {
         "/": ("text/html", page.encode("utf-8")),
@@ -93,9 +93,11 @@ def fixture_server():
         "/popup-fixture.html": ("text/html", popup_fixture.encode("utf-8")),
         "/popup-bootstrap.js": ("text/javascript", b"parent.setupM0Popup(window);"),
     }
-    for name in ("theme.css", "popup.css", "study.css"):
-        resources["/" + name] = ("text/css", (ROOT / name).read_bytes())
-    for source in [*CASE_FILES, *sorted((ROOT / "src").rglob("*.js"))]:
+    types = {".css": "text/css", ".js": "text/javascript"}
+    for path, source in packaged.items():
+        if source.suffix in types:
+            resources["/" + path] = (types[source.suffix], source.read_bytes())
+    for source in CASE_FILES:
         path = "/" + source.relative_to(ROOT).as_posix()
         resources[path] = ("text/javascript", source.read_bytes())
 
