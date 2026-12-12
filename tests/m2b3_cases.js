@@ -1,0 +1,352 @@
+import { createLibrary } from '../src/storage/library.js';
+import {
+  createRetellTimerState, evaluateRetellPrompt, formatTimerClock, readRetellTimer,
+  resetRetellTimer, RETELL_MAX_CHARS, startRetellTimer,
+} from '../src/study/retell.js';
+import { parseSrt } from '../src/subtitles/srt.js';
+import { formatTime } from '../src/video/time.js';
+import { withFixturePage } from './m0_cases.js';
+import { createTranscriptFixture } from './m1_cases.js';
+
+const VIDEO_A = 'dQw4w9WgXcQ';
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual, expected) {
+  const received = JSON.stringify(actual);
+  const wanted = JSON.stringify(expected);
+  expect(received === wanted, `Expected ${wanted?.slice(0, 320)}, got ${received?.slice(0, 320)}`);
+}
+
+function waitFor(doc, condition) {
+  if (condition()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (!condition()) return;
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve();
+    });
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Timed out waiting for ${condition} on ${doc.location.href}`));
+    }, 2500);
+    observer.observe(doc.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
+}
+
+function makeSrt(texts) {
+  return texts.map((text, index) => {
+    const startMs = (index + 1) * 2000;
+    return [String(index + 1), [startMs, startMs + 1500].map(ms => formatTime(ms).replace('.', ',')).join(' --> '), text].join('\n');
+  }).join('\n\n');
+}
+
+async function withLibrary(callback) {
+  const dbName = `elis-m2b3-${crypto.randomUUID()}`;
+  try {
+    await callback(createLibrary({ indexedDB, dbName }), dbName);
+  } finally {
+    await new Promise((resolve, reject) => {
+      const deletion = indexedDB.deleteDatabase(dbName);
+      deletion.onsuccess = resolve;
+      deletion.onerror = () => reject(deletion.error);
+      deletion.onblocked = () => reject(new Error(`Database still open: ${dbName}`));
+    });
+  }
+}
+
+function withStudy(callback, transcriptOptions) {
+  return withLibrary(async (library, dbName) => {
+    const transcript = createTranscriptFixture(transcriptOptions);
+    const commands = [];
+    let nowMs = 1_000_000;
+    let clipboardHandler = async () => {};
+    window.setupM0Study = (study) => {
+      study.__elisNow = () => nowMs;
+      const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
+      Object.defineProperty(study, 'indexedDB', {
+        value: { open: (_name, version) => openStudyDb(dbName, version) },
+      });
+      Object.defineProperty(study.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: (text) => clipboardHandler(text) },
+      });
+      study.chrome = { ...transcript.chrome, runtime: { sendMessage: async () => {} } };
+      const { document } = study;
+      const createElement = document.createElement.bind(document);
+      document.createElement = (tag, options) => {
+        const element = createElement(tag === 'iframe' ? 'div' : tag, options);
+        if (tag === 'iframe') Object.defineProperty(element, 'contentWindow', {
+          value: { postMessage(data) { commands.push(JSON.parse(data)); } },
+        });
+        return element;
+      };
+    };
+    const open = (action, options = { width: 1100 }) =>
+      withFixturePage(`/study-fixture.html?v=${VIDEO_A}&source=popup`, action, options);
+    function emitPlayer(page, data) {
+      const event = new page.Event('message');
+      Object.defineProperties(event, {
+        origin: { value: 'https://www.youtube.com' },
+        source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+        data: { value: JSON.stringify(data) },
+      });
+      page.dispatchEvent(event);
+    }
+    try {
+      await callback({
+        library, open, commands, emitPlayer,
+        getNow: () => nowMs,
+        advanceNow: (deltaMs) => { nowMs += deltaMs; },
+        setClipboard: (fn) => { clipboardHandler = fn; },
+      });
+    } finally {
+      delete window.setupM0Study;
+    }
+  });
+}
+
+test('Đợt 2b.3 logic: prompt Nói/Viết, trần đúng 24.000 và 24.001 ký tự, phạm vi đảo/ngoài tập/một câu quá dài, và đồng hồ 3/5 phút', () => {
+  equal(RETELL_MAX_CHARS, 24000);
+  const cues = [
+    { id: 'cue-1', index: 1, startMs: 2000, endMs: 3500, text: 'First line about "science".' },
+    { id: 'cue-2', index: 2, startMs: 4000, endMs: 5500, text: 'Second line with <b>HTML</b> & café.' },
+  ];
+
+  // Speak prompt includes question, wait, audio caveat, second retell, and escaped JSON data.
+  const speak = evaluateRetellPrompt({ kind: 'speak', cues, videoTitle: 'Demo Video', episodeTitle: 'Tập 1' });
+  equal(speak.ok, true);
+  expect(speak.prompt.includes('ĐÚNG MỘT câu hỏi ngắn bằng tiếng Anh'), 'Missing opening question rule');
+  expect(speak.prompt.includes('chỉ nhận văn bản hoặc bản chép lời tự động, tuyệt đối KHÔNG đoán phát âm'), 'Missing audio caveat');
+  expect(speak.prompt.includes('kể lại lần hai ngắn gọn hơn'), 'Missing second retell rule');
+  expect(speak.prompt.includes('SOURCE_DATA:'), 'Missing SOURCE_DATA delimiter');
+
+  // Write prompt rejects whitespace-only writing and preserves quotes, newlines, Unicode and HTML-like strings.
+  const blankWrite = evaluateRetellPrompt({ kind: 'write', cues, writing: '   \n\t ' });
+  equal([blankWrite.ok, blankWrite.reason], [false, 'empty-writing']);
+  const tricky = 'He said "hi" \'there\'\nDòng 2 — café <b>bold</b><script>x</script>';
+  const write = evaluateRetellPrompt({ kind: 'write', cues, episodeTitle: 'Tập 1', writing: tricky });
+  equal(write.ok, true);
+  expect(write.prompt.includes('LEARNER_WRITING:'), 'Missing LEARNER_WRITING block');
+  expect(write.prompt.includes(JSON.stringify(tricky)), 'Writing must be JSON-escaped verbatim');
+  expect(write.prompt.includes('Không nhận xét phát âm'), 'Missing no-pronunciation rule');
+
+  // Exact 24,000 limit passes; 24,001 fails without auto-splitting or truncating.
+  const baseWrite = evaluateRetellPrompt({ kind: 'write', cues: [cues[0]], writing: 'a' });
+  const padNeeded = RETELL_MAX_CHARS - baseWrite.length;
+  const exact = evaluateRetellPrompt({ kind: 'write', cues: [cues[0]], writing: 'a' + 'x'.repeat(padNeeded) });
+  equal([exact.ok, exact.length], [true, RETELL_MAX_CHARS]);
+  const overByOne = evaluateRetellPrompt({ kind: 'write', cues: [cues[0]], writing: 'a' + 'x'.repeat(padNeeded + 1) });
+  equal([overByOne.ok, overByOne.reason, overByOne.length, overByOne.prompt], [false, 'too-long', RETELL_MAX_CHARS + 1, null]);
+
+  // Single cue exceeding 24,000 chars is blocked cleanly.
+  const giantCue = [{ id: 'cue-1', index: 1, startMs: 1000, endMs: 2000, text: 'z'.repeat(24500) }];
+  const giantRes = evaluateRetellPrompt({ kind: 'speak', cues: giantCue });
+  equal([giantRes.ok, giantRes.reason], [false, 'too-long']);
+
+  // Reversed and out-of-range selections are blocked.
+  equal(evaluateRetellPrompt({ kind: 'speak', cues, startCueId: 'cue-2', endCueId: 'cue-1' }).reason, 'reversed');
+  equal(evaluateRetellPrompt({ kind: 'speak', cues, startCueId: 'cue-9', endCueId: 'cue-2' }).reason, 'out-of-range');
+  equal(evaluateRetellPrompt({ kind: 'speak', cues: [] }).reason, 'empty');
+
+  // Timer 3 and 5 minutes with simulated clock: double start is no-op, never negative, reset restores idle.
+  let t3 = createRetellTimerState(3);
+  equal(formatTimerClock(readRetellTimer(t3, 1000).remainingMs), '03:00');
+  t3 = startRetellTimer(t3, 1000);
+  const endAt = t3.endAtMs;
+  equal(startRetellTimer(t3, 5000).endAtMs, endAt); // double start ignored
+  equal(formatTimerClock(readRetellTimer(t3, 61000).remainingMs), '02:00');
+  const expired = readRetellTimer(t3, endAt + 5000);
+  equal([expired.state.status, expired.remainingMs, formatTimerClock(expired.remainingMs)], ['expired', 0, '00:00']);
+  const reset = resetRetellTimer(expired.state);
+  equal([reset.status, formatTimerClock(readRetellTimer(reset, endAt + 9000).remainingMs)], ['idle', '03:00']);
+  let t5 = startRetellTimer(createRetellTimerState(5), 2000);
+  equal(formatTimerClock(readRetellTimer(t5, 2000).remainingMs), '05:00');
+});
+
+test('Đợt 2b.3 điểm vào & gợi ý cuối tập: chỉ nhắc 1 lần khi phát qua cuối, không nhắc lại khi tua/quảng cáo/khôi phục, mở tay không đổi tiến độ', () =>
+  withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    // No episode yet -> retell button stays disabled.
+    await open(async (page) => {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => byId('player-embed').firstElementChild);
+      equal([byId('retell-open').disabled, byId('retell-panel').hidden], [true, true]);
+    });
+
+    // English-only episode (no Vietnamese translation).
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello world.', 'We solved the puzzle.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    const copied = [];
+    setClipboard(async (text) => { copied.push(text); });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (currentTime, playerState, extra = {}) => emitPlayer(page, {
+        event: 'infoDelivery', info: { currentTime, duration: 10, playerState, videoData: { video_id: VIDEO_A }, ...extra },
+      });
+
+      // Manual open works before watched and does NOT mark watched.
+      equal(byId('retell-open').disabled, false);
+      byId('retell-open').click();
+      equal(byId('retell-panel').hidden, false);
+      byId('retell-copy-speak').click();
+      await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Đã sao chép'));
+      expect(copied[0].includes('We solved the puzzle.'), 'Speak prompt should contain English source');
+      byId('retell-close').click();
+      equal([byId('retell-panel').hidden, doc.activeElement === byId('retell-open')], [true, true]);
+      equal(byId('mode-understand').dataset.taskState, 'active'); // still not marked watched!
+
+      // Continuous play across end of episode (endMs = 5500) -> nudge appears ONCE without opening panel or stealing focus.
+      time(2.5, 1);
+      time(5.6, 1);
+      equal([byId('retell-nudge').hidden, byId('retell-panel').hidden], [false, true]);
+      expect(doc.activeElement !== byId('retell-nudge-speak'), 'Nudge must not steal focus');
+      byId('retell-nudge-later').click();
+      equal(byId('retell-nudge').hidden, true);
+
+      // Replaying, seeking, or ad does NOT re-trigger nudge for the same scope.
+      time(2.5, 1);
+      time(5.6, 1);
+      equal(byId('retell-nudge').hidden, true);
+      time(3.0, 1, { adState: 1 });
+      time(5.6, 1);
+      equal(byId('retell-nudge').hidden, true);
+      for (let i = 0; i < 40; i++) {
+        const saved = await library.getVideo(VIDEO_A);
+        if (Object.values(saved?.studyProgress?.episodes ?? {}).some(ep => ep?.watchedRange)) break;
+        await nextTask(20);
+      }
+    });
+
+    // Reopening already-watched episode does NOT show nudge on restore.
+    await open(async (page) => {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !byId('watch-bar').hidden);
+      equal([byId('mode-understand').dataset.taskState, byId('retell-nudge').hidden], ['done', true]);
+    });
+  }));
+
+test('Đợt 2b.3 Viết, đồng hồ, phạm vi A→B→A & thu hẹp khi vượt 24.000 ký tự', () =>
+  withStudy(async ({ library, open, advanceNow, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    // Episode 1 has 2 cues (cue-1 normal, cue-2 long enough to push over 24,000 chars); Episode 2 has cue-3.
+    const longLine = 'word '.repeat(5000).trim(); // 24,999 chars
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Short intro line.', longLine, 'Episode two line.'])));
+    const first = await library.saveEpisode(VIDEO_A, { title: 'Tập A', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epA = first.activeEpisodeId;
+    const second = await library.saveEpisode(VIDEO_A, { title: 'Tập B', startCueId: 'cue-3', endCueId: 'cue-3' });
+    const epB = second.activeEpisodeId;
+    await library.selectEpisode(VIDEO_A, epA);
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    const copied = [];
+    setClipboard(async (text) => { copied.push(text); });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden);
+
+      byId('retell-open').click();
+      byId('retell-tab-write').click();
+      // Full Episode A exceeds 24,000 chars -> range selector automatically shown, copy disabled!
+      equal([byId('retell-range-box').hidden, byId('retell-copy-write').disabled], [false, true]);
+
+      // Start 5-minute timer -> locks duration buttons & start button, focuses writing box.
+      byId('retell-dur-5').click();
+      equal(byId('retell-timer-clock').textContent, '05:00');
+      byId('retell-timer-start').click();
+      equal([byId('retell-dur-3').disabled, byId('retell-dur-5').disabled, byId('retell-timer-start').disabled], [true, true, true]);
+      equal(doc.activeElement === byId('retell-writing'), true);
+
+      // Type draft with quotes, newline, Unicode and HTML-like text.
+      const draftA = 'She said "go"\nTiếng Việt <b>raw</b>';
+      byId('retell-writing').value = draftA;
+      byId('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
+
+      // Switch to Episode B and back to Episode A after 2 minutes -> B is clean, A preserves draft & elapsed timer!
+      byId('learning-episode').value = epB;
+      byId('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => byId('retell-meta').textContent.includes('Tập B'));
+      equal(byId('retell-writing').value, '');
+
+      advanceNow(2 * 60 * 1000);
+      byId('learning-episode').value = epA;
+      byId('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => byId('retell-meta').textContent.includes('Tập A'));
+      equal([byId('retell-writing').value, byId('retell-timer-clock').textContent], [draftA, '03:00']);
+
+      // Advance past 5 minutes -> expires at 00:00 with "Hết giờ, bài vẫn còn.", draft preserved!
+      advanceNow(4 * 60 * 1000);
+      doc.dispatchEvent(new page.Event('visibilitychange'));
+      equal([byId('retell-timer-clock').textContent, byId('retell-writing').value], ['00:00', draftA]);
+      expect(byId('retell-timer-status').textContent.includes('Hết giờ, bài vẫn còn'), byId('retell-timer-status').textContent);
+
+      // Narrow range to cue-1..cue-1 -> fits under 24,000 chars -> copy works!
+      byId('retell-end').value = 'cue-1';
+      byId('retell-end').dispatchEvent(new page.Event('change', { bubbles: true }));
+      equal(byId('retell-copy-write').disabled, false);
+      byId('retell-copy-write').click();
+      await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Đã sao chép'));
+      expect(copied[0].includes('Short intro line.') && !copied[0].includes(longLine.slice(0, 40)),
+        'Narrowed prompt must include only cue-1');
+      expect(copied[0].includes(JSON.stringify(draftA)), 'Prompt must include exact escaped writing');
+
+      // Viết lại resets timer to 05:00 while keeping draft intact.
+      byId('retell-timer-reset').click();
+      equal([byId('retell-timer-clock').textContent, byId('retell-writing').value, byId('retell-timer-status').hidden],
+        ['05:00', draftA, true]);
+    });
+  }));
+
+test('Đợt 2b.3 clipboard từ chối/phản hồi trễ, ẩn khi Nghe chép/Ôn tập, và bố cục 360px / trong .video-card', () =>
+  withStudy(async ({ library, open, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Keep calm.', 'Carry on.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden);
+
+      // Panel lives inside .video-card (for Elis fullscreen) and has no horizontal overflow at 360px.
+      expect(Boolean(byId('retell-panel').closest('.video-card')), 'Retell panel must be inside .video-card');
+      byId('retell-open').click();
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+        `Overflow at 360px: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
+
+      // Clipboard rejection shows manual fallback without fake success, hidden when leaving panel.
+      setClipboard(async () => { throw new Error('denied'); });
+      byId('retell-copy-speak').click();
+      await waitFor(doc, () => !byId('retell-fallback-box').hidden);
+      expect(!byId('retell-copy-status').textContent.includes('Đã sao chép'), byId('retell-copy-status').textContent);
+      expect(byId('retell-fallback-text').value.includes('Keep calm.'), 'Fallback must hold exact prompt');
+
+      // Switching to Dictation hides panel and fallback (anti-spoiler!).
+      byId('mode-dictation').click();
+      equal([byId('retell-panel').hidden, byId('retell-fallback-box').hidden, byId('retell-fallback-text').value],
+        [true, true, '']);
+
+      // Late clipboard resolution after switching mode/closing panel is discarded cleanly.
+      byId('mode-understand').click();
+      byId('retell-open').click();
+      let resolveLate;
+      setClipboard(() => new Promise((resolve) => { resolveLate = resolve; }));
+      byId('retell-copy-speak').click();
+      byId('mode-review').click();
+      resolveLate();
+      await nextTask(20);
+      equal([byId('retell-panel').hidden, byId('retell-copy-status').hidden], [true, true]);
+    }, { width: 360, height: 768 });
+  }));

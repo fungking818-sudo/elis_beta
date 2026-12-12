@@ -328,6 +328,63 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .review-suspect-box summary { cursor: pointer; font-weight: 600; }
 .review-suspect-box li { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--card-border); border-radius: 6px; }
 #saved-position-status { margin-top: 6px; font-size: .88rem; }
+.retell-nudge {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.retell-nudge span { font-weight: 600; font-size: .9rem; }
+.retell-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--background-primary);
+  display: grid;
+  gap: 10px;
+  max-height: min(62vh, 520px);
+  overflow-y: auto;
+  min-width: 0;
+}
+.retell-panel[hidden] { display: none; }
+.retell-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.retell-header h2 { margin: 0; font-size: 1rem; }
+.retell-header p { margin: 2px 0 0; font-size: .86rem; }
+.retell-tabs button[aria-pressed="true"],
+.retell-timer-bar button[aria-pressed="true"] {
+  border-color: var(--focus);
+  font-weight: 650;
+}
+.retell-idea-help { font-size: .88rem; }
+.retell-idea-help summary { cursor: pointer; font-weight: 600; }
+.retell-idea-help ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.retell-range-box {
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--background-secondary);
+}
+.retell-range-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.retell-range-fields label { display: grid; gap: 4px; font-size: .86rem; min-width: 0; }
+.retell-range-fields select { width: 100%; min-width: 0; }
+.retell-timer-bar { align-items: center; gap: 8px; flex-wrap: wrap; }
+#retell-timer-clock { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3.4rem; }
+#retell-writing, #retell-fallback-text { width: 100%; box-sizing: border-box; resize: vertical; }
 
 @media (min-width: 960px) {
   .workspace[data-learning-mode]:not([data-learning-mode="prepare"]) {
@@ -360,6 +417,25 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   border-radius: 0;
   padding: 6px 12px;
   background: var(--background-secondary);
+}
+#study-workspace:fullscreen #retell-nudge {
+  position: absolute;
+  z-index: 6;
+  inset: auto 12px 64px auto;
+  max-width: min(460px, calc(100% - 24px));
+  margin-top: 0;
+  background: var(--background-secondary);
+  box-shadow: 0 6px 18px #0006;
+}
+#study-workspace:fullscreen #retell-panel {
+  position: absolute;
+  z-index: 6;
+  inset: auto 12px 64px 12px;
+  width: min(520px, calc(100% - 24px));
+  margin: 0 0 0 auto;
+  max-height: min(64vh, calc(100% - 130px));
+  background: var(--background-secondary);
+  box-shadow: 0 8px 24px #0008;
 }
 #study-workspace:fullscreen #learning-caption[data-placement="high"] { inset-block-start: max(58px, 4%); }
 #study-workspace:fullscreen #learning-drawer { inset-block-start: max(54px, 6%); }

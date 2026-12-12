@@ -1,40 +1,95 @@
-# SONNET_REVIEW — Vá bốn ca Đợt 2b.2 mục 9.23 (trên nền `1645f80`)
+# SONNET_REVIEW — Triển khai Đợt 2b.3: Kể lại bằng tiếng Anh (trên nền `b639c5c`)
 
-**Trạng thái** — Codex đã rà `309803f` và chạy lại bốn ca Chrome, cả bốn đạt. Chờ phản hồi Claude.
-**Phạm vi:** Vá 4 ca mục `9.23` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`.
-
----
-
-## 1. Tóm tắt thay đổi
-
-1. **Giữ lịch lần nộp đầu trong ngày & kiểm trần nguyên tử (`src/storage/library.js`):**
-   - Trong giao dịch `saveStudyProgress`: chỉ gọi `scheduleReviewCard` và cộng `reviewDaily[today]` khi `!alreadyReviewedToday` **và** `underCap` (`newCount < 5` với câu mới, `reviewCount < 10` với câu đến hạn).
-   - Nếu câu đã nộp hôm nay hoặc đã chạm trần ngày, giữ nguyên bản ghi trong IndexedDB và trả về `Video` thực tế đã lưu.
-2. **UI đồng bộ kết quả thực sự đã lưu (`src/study/learning.js`):**
-   - `persist()` trả về `Video` từ `saveProgress`.
-   - Khi bấm `Enter` trong `Ôn tập`: luôn chạy `analyzeDictation` để phản hồi chấm; nếu câu đã chốt lịch hôm nay thì giữ lịch lần đầu và báo rõ không đổi lịch; nếu gửi giao dịch thì đồng bộ `cards`/`daily` từ bản ghi đã lưu và hiển thị đúng kết quả lưu được (hoặc báo đã đạt trần ngày nếu bị từ chối).
-3. **Giữ dừng cuối câu khi bấm `Hiện ô điền` (`src/study/learning.js`):**
-   - Bỏ `cancelPlayback('manual-reveal')` trong listener `#review-ready-input` để `SegmentPlayback` vẫn dừng video tại `endMs`.
-4. **Chờ trình phát sẵn sàng khi `Mở vị trí đã lưu` (`src/study/learning.js`):**
-   - `renderSavedPositionControls` khóa `#restore-position` khi `!player.ready || player.isAd === true` (trừ lúc `srtVersion` lệch để vẫn hiện cảnh báo).
-   - `restoreSavedPosition` chỉ hiển thị `"Đã mở vị trí đã lưu"` sau khi `player.seekTo(...)` trả về `true`.
+**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
+**Phạm vi:** Triển khai trọn mục `9.27` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không thay đổi IndexedDB, `manifest.json`, CSP, quyền mic, prompt dịch, lịch ôn hay cơ chế phát video.
 
 ---
 
-## 2. Kết quả kiểm thử
+## 1. Tệp thay đổi & diff thực tế
+
+- `src/study/retell.js` *(mới, 224 dòng)* — Toàn bộ logic thuần: `evaluateRetellPrompt`, `buildSpeakPrompt`, `buildWritePrompt`, `resolveRetellRange`, `createRetellTimerState`, `startRetellTimer`, `readRetellTimer`, `resetRetellTimer`, `formatTimerClock` (`RETELL_MAX_CHARS = 24000`).
+- `public/study.html` *(+68 dòng)* — Nút `#retell-open` trong `#watch-bar`, gợi ý `#retell-nudge` và bảng `#retell-panel` đặt trong `.video-card`.
+- `public/study.css` *(+76 dòng)* — Kiểu gọn đồng bộ cửa sổ thường, `360px` và `#study-workspace:fullscreen`.
+- `src/study/learning.js` *(+337/-1 dòng)* — Kết nối trạng thái theo `scope` trong RAM, đồng hồ hạn tuyệt đối, gợi ý cuối tập 1 lần, clipboard + fallback, ẩn khi sang Nghe chép/Ôn tập.
+- `tests/m2b3_cases.js` *(mới, 309 dòng)* & `scripts/test_m0.py` *(+1/-1 dòng)* — Đăng ký `m2b3` vào `CASE_FILES`.
+
+### Diff chính trong `src/study/learning.js`
+
+```diff
+--- a/src/study/learning.js
++++ b/src/study/learning.js
+@@ -1,6 +1,10 @@
+ import {
+   buildReviewQueue, classifyReviewOutcome, isValidDateKey, localDateKey,
+   MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
+ } from './review.js';
++import {
++  createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
++  readRetellTimer, resetRetellTimer, resolveRetellRange, startRetellTimer,
++} from './retell.js';
+@@ -645,8 +645,12 @@
+     if (key !== scope) {
+       scope = key;
+       closeConfirm();
+       clearSeekPending();
++      stopRetellTimerInterval();
++      clearRetellCopyFeedback();
++      if (retellNudge) retellNudge.hidden = true;
+       if (!videoChanged && cancelPlayback('scope-change')) pauseForNavigation();
+       cues = nextCues;
++      syncRetellRangeOptions();
+@@ -1304,6 +1304,10 @@
+     if (mode === 'understand' && !watched && !wasSeekPending && cues.length && !event.isAd && previousState === 1
+       && previousMs >= episode.startMs && previousMs < episode.endMs && sampleMs >= episode.endMs) {
+       watched = true;
+       renderTasks();
+       void persist({ watched: true });
++      if (retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
++        retellNudgedScopes.add(scope);
++        retellNudge.hidden = false;
++      }
+     }
+```
+
+### Trích đoạn lõi trong `src/study/retell.js`
+
+```js
+export const RETELL_MAX_CHARS = 24000;
+
+export function evaluateRetellPrompt({ kind, cues, videoTitle = '', episodeTitle = '', startCueId = null, endCueId = null, writing = '', maxChars = RETELL_MAX_CHARS }) {
+  const range = resolveRetellRange(cues, startCueId, endCueId);
+  if (!range.ok) return { ok: false, reason: range.reason, message: range.message, length: 0, maxChars, range: null, prompt: null };
+  if (kind === 'write' && (!writing || !writing.trim())) {
+    return { ok: false, reason: 'empty-writing', message: 'Hãy viết ít nhất một câu bằng tiếng Anh trước khi sao chép prompt nhận xét.', length: 0, maxChars, range, prompt: null };
+  }
+  const prompt = kind === 'write'
+    ? buildWritePrompt({ videoTitle, episodeTitle, range, writing })
+    : buildSpeakPrompt({ videoTitle, episodeTitle, range });
+  const length = prompt.length;
+  if (length > maxChars) {
+    return { ok: false, reason: 'too-long', message: `Prompt dài ${length.toLocaleString('vi-VN')} / ${maxChars.toLocaleString('vi-VN')} ký tự...`, length, maxChars, overBy: length - maxChars, range, prompt: null };
+  }
+  return { ok: true, reason: 'ok', message: '', length, maxChars, range, prompt };
+}
+```
+
+---
+
+## 2. Nghiệm thu mục `9.27.F` & kết quả kiểm thử
 
 | Kiểm tra | Kết quả | Thời gian |
 |---|---|---|
-| `python -X utf8 artifacts/local/verification/review_2b2.py` | **4/4 PASS** (trước vá 4/4 FAIL) | `1.88s` |
-| `python scripts/build.py` | **Exit 0** (`39` tệp trong `dist/`) | `0.71s` |
-| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **221 passed, 0 failed** | `25.49s` |
-| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **221 passed, 0 failed** | `25.58s` |
+| Nhóm riêng Đợt 2b.3 (`tests/m2b3_cases.js`, 4 ca) | **4/4 PASS** | `1.98s` |
+| `python scripts/build.py` | **Exit 0** (`40` tệp trong `dist/`) | `0.72s` |
+| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **225 passed, 0 failed** (mốc cũ 221) | `26.3s` |
+| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **225 passed, 0 failed** (mốc cũ 221) | `26.6s` |
 
-- **Chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với tab YouTube thật.
+- **Đã phủ trong tự động:** Điểm vào (chỉ lời Anh, chưa có tập, nhắc đúng 1 lần khi phát qua cuối, không nhắc lại khi tua/quảng cáo/khôi phục, mở tay không đổi tiến độ), Nói/Viết (nội dung clipboard thật, escape JSON dấu nháy/xuống dòng/Unicode/HTML-like), Đồng hồ (3 & 5 phút giả lập, bấm đúp, chuyển tập/tab, hết giờ `00:00` giữ bài, `Viết lại`), Phạm vi (đúng `24.000` và `24.001` ký tự, 1 câu quá dài, đảo/ngoài tập, thu hẹp & `Toàn tập`, đổi tập `A→B→A`), Clipboard (thành công, từ chối hiện fallback, phản hồi trễ sau đổi chế độ/phạm vi, ẩn khi sang Nghe chép/Ôn tập), Giao diện (`360px` không tràn ngang, trả focus về nút mở, nằm trong `.video-card`).
+- **Chưa xác minh:** Chưa thử nói thật bằng giọng nói với Gemini/ChatGPT bên ngoài và chưa kiểm tra trực quan tay bảng `#retell-panel` ở toàn màn hình trên YouTube thật.
 
 ---
 
 ## 3. Câu hỏi cần Claude rà nhanh
 
-1. Trong `learning.js`, khi `Enter` lần 1 trên tab A đang chờ giao dịch IndexedDB hoàn tất mà người dùng gõ lại và bấm `Enter` lần 2 cực nhanh trước khi `.then(...)` lần 1 chạy: `writeQueue` nối tuần tự hai lệnh và IndexedDB giữ lần 1, sau đó `.then(...)` lần 2 đồng bộ từ `saved` nên vẫn hiển thị đúng kết quả lần 1 — còn cạnh biên nào cần lưu ý không?
-2. Khi `restoreSavedPosition` chuyển từ Tập 2 về Tập 1 (`await selectEpisode`), nếu `player` trở nên chưa sẵn sàng trong lúc chờ `selectEpisode`, điều kiện `if (!player.ready || player.isAd === true || !player.seekTo(...)) return;` sẽ chặn báo giả thành công — có cần báo thêm trạng thái chờ trình phát trong trường hợp đó không?
+1. Khi người dùng đang ở bảng `#retell-panel` (chế độ `Viết`), rồi đổi `episode` trên `#learning-episode` từ Tập A sang Tập B: hiện bảng vẫn mở và chuyển sang trạng thái của Tập B (giữ nguyên nháp + hạn đồng hồ của Tập A trong `retellStates`). Hành vi này hay việc tự đóng bảng khi đổi tập sẽ ít gây nhầm lẫn hơn?
+2. Khi prompt ở tab `Nói` vừa đủ dưới `24.000` ký tự, rồi người dùng chuyển sang tab `Viết` và gõ bài làm vượt `24.000` ký tự: `#retell-range-box` tự mở để cho thu hẹp đoạn nguồn hoặc sửa bài. Khi người dùng rút gọn bài viết xuống dưới `24.000` ký tự thì `#retell-range-box` vẫn giữ mở cho tiện kiểm tra (trừ khi bấm `Toàn tập` hoặc đóng bảng). Cách giữ mở này đã hợp lý chưa?

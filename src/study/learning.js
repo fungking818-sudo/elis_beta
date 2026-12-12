@@ -8,6 +8,10 @@ import {
   MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
 } from './review.js';
 import {
+  createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
+  readRetellTimer, resetRetellTimer, resolveRetellRange, startRetellTimer,
+} from './retell.js';
+import {
   clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
 } from './view-controls.js';
 
@@ -71,6 +75,36 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const savePositionButton = byId('save-position');
   const restorePositionButton = byId('restore-position');
   const savedPositionStatus = byId('saved-position-status');
+  const retellOpenButton = byId('retell-open');
+  const retellNudge = byId('retell-nudge');
+  const retellNudgeSpeak = byId('retell-nudge-speak');
+  const retellNudgeWrite = byId('retell-nudge-write');
+  const retellNudgeLater = byId('retell-nudge-later');
+  const retellPanel = byId('retell-panel');
+  const retellMeta = byId('retell-meta');
+  const retellCloseButton = byId('retell-close');
+  const retellTabSpeak = byId('retell-tab-speak');
+  const retellTabWrite = byId('retell-tab-write');
+  const retellRangeBox = byId('retell-range-box');
+  const retellRangeWarning = byId('retell-range-warning');
+  const retellStartSelect = byId('retell-start');
+  const retellEndSelect = byId('retell-end');
+  const retellRangePreview = byId('retell-range-preview');
+  const retellRangeFullButton = byId('retell-range-full');
+  const retellSpeakSection = byId('retell-speak-section');
+  const retellCopySpeakButton = byId('retell-copy-speak');
+  const retellWriteSection = byId('retell-write-section');
+  const retellDur3Button = byId('retell-dur-3');
+  const retellDur5Button = byId('retell-dur-5');
+  const retellTimerStartButton = byId('retell-timer-start');
+  const retellTimerResetButton = byId('retell-timer-reset');
+  const retellTimerClock = byId('retell-timer-clock');
+  const retellTimerStatus = byId('retell-timer-status');
+  const retellWritingInput = byId('retell-writing');
+  const retellCopyWriteButton = byId('retell-copy-write');
+  const retellCopyStatus = byId('retell-copy-status');
+  const retellFallbackBox = byId('retell-fallback-box');
+  const retellFallbackText = byId('retell-fallback-text');
   const drawer = createPracticeDrawer(document);
   const sidebarHeading = byId('learning-heading');
   const returnWatchButton = byId('learning-return-watch');
@@ -128,6 +162,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const dictationAttempts = new Map();
   const dictationPositions = new Map();
   const reviewStates = new Map();
+  const retellStates = new Map();
+  const retellNudgedScopes = new Set();
   const modeButtons = new Map(['prepare', 'understand', 'dictation', 'review'].map(name => [name, byId(`mode-${name}`)]));
   /** @type {Mode} */
   let mode = 'prepare';
@@ -147,6 +183,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let reviewPhase = 'listen';
   let reviewTurn = null;
   let reviewSnapshot = null;
+  let retellOpen = false;
+  let retellOpener = null;
+  let retellTimerInterval = null;
+  let retellCopyToken = 0;
   let renderedTime;
   let currentMs = null;
   let canShowVideo = false;
@@ -181,6 +221,211 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function getTodayKey() {
     const override = document.defaultView?.__elisToday;
     return isValidDateKey(override) ? override : localDateKey(new Date());
+  }
+
+  function getNowMs() {
+    const customNow = document.defaultView?.__elisNow;
+    return typeof customNow === 'function' ? customNow() : Date.now();
+  }
+
+  function currentRetellState() {
+    if (!retellStates.has(scope)) {
+      retellStates.set(scope, {
+        tab: 'speak',
+        writing: '',
+        timer: createRetellTimerState(3),
+        startCueId: null,
+        endCueId: null,
+        rangeOpen: false,
+      });
+    }
+    return retellStates.get(scope);
+  }
+
+  function stopRetellTimerInterval() {
+    if (retellTimerInterval !== null) {
+      document.defaultView.clearInterval(retellTimerInterval);
+      retellTimerInterval = null;
+    }
+  }
+
+  function clearRetellCopyFeedback() {
+    retellCopyToken++;
+    if (retellCopyStatus) {
+      retellCopyStatus.hidden = true;
+      retellCopyStatus.textContent = '';
+    }
+    if (retellFallbackBox) retellFallbackBox.hidden = true;
+    if (retellFallbackText) retellFallbackText.value = '';
+  }
+
+  function hideRetellSurface(restoreFocus = false) {
+    const wasOpen = retellOpen;
+    retellOpen = false;
+    stopRetellTimerInterval();
+    clearRetellCopyFeedback();
+    if (retellPanel) retellPanel.hidden = true;
+    if (retellNudge && mode !== 'understand') retellNudge.hidden = true;
+    if (restoreFocus && wasOpen && retellOpener && retellOpener.isConnected && !retellOpener.hidden && !retellOpener.disabled) {
+      retellOpener.focus({ preventScroll: true });
+    }
+    if (!retellOpen) retellOpener = null;
+  }
+
+  function syncRetellRangeOptions() {
+    if (!retellStartSelect || !retellEndSelect) return;
+    const makeOptions = () => cues.map((cue, index) =>
+      new Option(`Câu ${index + 1} (${formatRetellClock(cue.startMs)})`, cue.id));
+    retellStartSelect.replaceChildren(...makeOptions());
+    retellEndSelect.replaceChildren(...makeOptions());
+  }
+
+  function syncRetellTimerInterval(state) {
+    const shouldTick = retellOpen && mode === 'understand' && state.tab === 'write' && state.timer.status === 'running';
+    if (shouldTick && retellTimerInterval === null) {
+      retellTimerInterval = document.defaultView.setInterval(() => {
+        if (!retellOpen || mode !== 'understand') {
+          stopRetellTimerInterval();
+          return;
+        }
+        renderRetell();
+      }, 250);
+    } else if (!shouldTick) {
+      stopRetellTimerInterval();
+    }
+  }
+
+  function openRetellPanel(tab, opener) {
+    if (mode !== 'understand' || !episode || !cues.length || !retellPanel) return;
+    const state = currentRetellState();
+    if (tab === 'speak' || tab === 'write') state.tab = tab;
+    retellOpen = true;
+    retellOpener = opener ?? retellOpenButton;
+    if (retellNudge) retellNudge.hidden = true;
+    clearRetellCopyFeedback();
+    renderRetell();
+  }
+
+  function renderRetell() {
+    if (!retellPanel) return;
+    const available = mode === 'understand' && Boolean(episode) && cues.length > 0;
+    if (retellOpenButton) retellOpenButton.disabled = !available;
+    if (!available) {
+      if (retellNudge) retellNudge.hidden = true;
+      hideRetellSurface(false);
+      return;
+    }
+    retellPanel.hidden = !retellOpen;
+    if (!retellOpen) {
+      stopRetellTimerInterval();
+      return;
+    }
+    const state = currentRetellState();
+    const timerRead = readRetellTimer(state.timer, getNowMs());
+    state.timer = timerRead.state;
+    const isWrite = state.tab === 'write';
+    retellTabSpeak.setAttribute('aria-pressed', String(!isWrite));
+    retellTabWrite.setAttribute('aria-pressed', String(isWrite));
+    retellSpeakSection.hidden = isWrite;
+    retellWriteSection.hidden = !isWrite;
+
+    if (retellWritingInput.value !== state.writing) retellWritingInput.value = state.writing;
+    const isRunning = state.timer.status === 'running';
+    const isExpired = state.timer.status === 'expired';
+    retellDur3Button.setAttribute('aria-pressed', String(state.timer.durationMinutes === 3));
+    retellDur5Button.setAttribute('aria-pressed', String(state.timer.durationMinutes === 5));
+    retellDur3Button.disabled = isRunning;
+    retellDur5Button.disabled = isRunning;
+    retellTimerStartButton.disabled = isRunning;
+    retellTimerClock.textContent = formatTimerClock(timerRead.remainingMs);
+    retellTimerStatus.hidden = !isExpired;
+    retellTimerStatus.textContent = isExpired ? 'Hết giờ, bài vẫn còn.' : '';
+
+    const range = resolveRetellRange(cues, state.startCueId, state.endCueId);
+    const activeStartId = state.startCueId ?? cues[0]?.id ?? '';
+    const activeEndId = state.endCueId ?? cues.at(-1)?.id ?? '';
+    if (retellStartSelect.value !== activeStartId) retellStartSelect.value = activeStartId;
+    if (retellEndSelect.value !== activeEndId) retellEndSelect.value = activeEndId;
+
+    const evalResult = evaluateRetellPrompt({
+      kind: state.tab,
+      cues,
+      videoTitle: video?.title ?? '',
+      episodeTitle: episode?.title ?? '',
+      startCueId: state.startCueId,
+      endCueId: state.endCueId,
+      writing: state.writing,
+    });
+    if (evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range') {
+      state.rangeOpen = true;
+    }
+    const showRangeBox = state.rangeOpen || (range.ok && !range.isFullEpisode);
+    retellRangeBox.hidden = !showRangeBox;
+    retellRangeFullButton.disabled = range.ok && range.isFullEpisode;
+
+    const metaRangeText = range.ok ? `${range.timeLabel} · ${range.cueCount} câu` : 'Phạm vi không hợp lệ';
+    retellMeta.textContent = `${episode.title} · ${metaRangeText}`;
+
+    if (showRangeBox) {
+      const hasRangeWarning = evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range';
+      retellRangeWarning.hidden = !hasRangeWarning;
+      retellRangeWarning.textContent = hasRangeWarning ? evalResult.message : '';
+      if (range.ok) {
+        const lengthInfo = evalResult.length > 0
+          ? ` · ${evalResult.length.toLocaleString('vi-VN')} / ${evalResult.maxChars.toLocaleString('vi-VN')} ký tự`
+          : '';
+        retellRangePreview.textContent = `${range.timeLabel} · ${range.cueCount} câu${lengthInfo}`;
+      } else {
+        retellRangePreview.textContent = '';
+      }
+    }
+
+    retellCopySpeakButton.disabled = isWrite || !evalResult.ok;
+    retellCopyWriteButton.disabled = !isWrite || !evalResult.ok;
+    syncRetellTimerInterval(state);
+  }
+
+  async function copyRetellPrompt(kind) {
+    if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
+    const state = currentRetellState();
+    const evalResult = evaluateRetellPrompt({
+      kind,
+      cues,
+      videoTitle: video?.title ?? '',
+      episodeTitle: episode?.title ?? '',
+      startCueId: state.startCueId,
+      endCueId: state.endCueId,
+      writing: state.writing,
+    });
+    if (!evalResult.ok || !evalResult.prompt) {
+      if (evalResult.reason === 'too-long') state.rangeOpen = true;
+      clearRetellCopyFeedback();
+      renderRetell();
+      return;
+    }
+    const prompt = evalResult.prompt;
+    const token = ++retellCopyToken;
+    const targetScope = scope;
+    if (retellFallbackBox) retellFallbackBox.hidden = true;
+    if (retellFallbackText) retellFallbackText.value = '';
+    try {
+      const clipboard = document.defaultView?.navigator?.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        throw new Error('Clipboard unavailable');
+      }
+      await clipboard.writeText(prompt);
+      if (token !== retellCopyToken || targetScope !== scope || !retellOpen || mode !== 'understand') return;
+      retellCopyStatus.textContent = kind === 'speak'
+        ? 'Đã sao chép prompt luyện nói.'
+        : 'Đã sao chép prompt nhận xét.';
+      retellCopyStatus.hidden = false;
+    } catch {
+      if (token !== retellCopyToken || targetScope !== scope || !retellOpen || mode !== 'understand') return;
+      retellCopyStatus.textContent = 'Không thể tự sao chép vào clipboard. Hãy chọn và sao chép thủ công bên dưới.';
+      retellCopyStatus.hidden = false;
+      retellFallbackText.value = prompt;
+      retellFallbackBox.hidden = false;
+    }
   }
 
   function currentReviewState() {
@@ -351,6 +596,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     practiceHereButton.disabled = !isPracticeHereAvailable({
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
     });
+    if (retellOpenButton) retellOpenButton.disabled = !watching;
     renderSavedPositionControls();
   }
 
@@ -395,9 +641,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     input.setAttribute('aria-describedby', 'learning-enter-hint dictation-status');
     input.enterKeyHint = 'done';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
+    if (mode !== 'understand') {
+      if (retellNudge) retellNudge.hidden = true;
+      hideRetellSurface(false);
+    }
     renderEditor();
     renderTasks();
     showCaption();
+    renderRetell();
   }
 
   function clearHintOutput() {
@@ -646,8 +897,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       scope = key;
       closeConfirm();
       clearSeekPending();
+      stopRetellTimerInterval();
+      clearRetellCopyFeedback();
+      if (retellNudge) retellNudge.hidden = true;
       if (!videoChanged && cancelPlayback('scope-change')) pauseForNavigation();
       cues = nextCues;
+      syncRetellRangeOptions();
       spokenCues = cues.filter(cue => checkDictation(cue.text, '').expectedCount).map(cue => cue.id);
       spokenSet = new Set(spokenCues);
       renderedTime = undefined;
@@ -987,6 +1242,84 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   savePositionButton?.addEventListener('click', saveCurrentPosition);
   sidebarSavePositionButton?.addEventListener('click', saveCurrentPosition);
   restorePositionButton?.addEventListener('click', () => { void restoreSavedPosition(); });
+  retellOpenButton?.addEventListener('click', () => openRetellPanel(null, retellOpenButton));
+  retellNudgeSpeak?.addEventListener('click', () => openRetellPanel('speak', retellOpenButton));
+  retellNudgeWrite?.addEventListener('click', () => openRetellPanel('write', retellOpenButton));
+  retellNudgeLater?.addEventListener('click', () => {
+    if (retellNudge) retellNudge.hidden = true;
+  });
+  retellCloseButton?.addEventListener('click', () => hideRetellSurface(true));
+  retellTabSpeak?.addEventListener('click', () => {
+    const state = currentRetellState();
+    if (state.tab === 'speak') return;
+    state.tab = 'speak';
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellTabWrite?.addEventListener('click', () => {
+    const state = currentRetellState();
+    if (state.tab === 'write') return;
+    state.tab = 'write';
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellDur3Button?.addEventListener('click', () => {
+    const state = currentRetellState();
+    if (state.timer.status === 'running') return;
+    state.timer = createRetellTimerState(3);
+    renderRetell();
+  });
+  retellDur5Button?.addEventListener('click', () => {
+    const state = currentRetellState();
+    if (state.timer.status === 'running') return;
+    state.timer = createRetellTimerState(5);
+    renderRetell();
+  });
+  retellTimerStartButton?.addEventListener('click', () => {
+    const state = currentRetellState();
+    if (state.timer.status === 'running') return;
+    state.timer = startRetellTimer(state.timer, getNowMs());
+    renderRetell();
+    retellWritingInput?.focus({ preventScroll: true });
+  });
+  retellTimerResetButton?.addEventListener('click', () => {
+    const state = currentRetellState();
+    state.timer = resetRetellTimer(state.timer);
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellWritingInput?.addEventListener('input', () => {
+    const state = currentRetellState();
+    state.writing = retellWritingInput.value;
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellStartSelect?.addEventListener('change', () => {
+    const state = currentRetellState();
+    state.startCueId = retellStartSelect.value || null;
+    state.rangeOpen = true;
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellEndSelect?.addEventListener('change', () => {
+    const state = currentRetellState();
+    state.endCueId = retellEndSelect.value || null;
+    state.rangeOpen = true;
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellRangeFullButton?.addEventListener('click', () => {
+    const state = currentRetellState();
+    state.startCueId = null;
+    state.endCueId = null;
+    clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellCopySpeakButton?.addEventListener('click', () => { void copyRetellPrompt('speak'); });
+  retellCopyWriteButton?.addEventListener('click', () => { void copyRetellPrompt('write'); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && retellOpen && mode === 'understand') renderRetell();
+  });
   cueStarToggle?.addEventListener('click', () => {
     if (!selected) return;
     const current = Boolean(currentReviewState().cards[selected.id]?.starred);
@@ -1306,6 +1639,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       watched = true;
       renderTasks();
       void persist({ watched: true });
+      if (retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
+        retellNudgedScopes.add(scope);
+        retellNudge.hidden = false;
+      }
     }
     applyPlaybackEvents(playback.observe(playback.playbackToken, {
       currentMs: sampleMs, state: event.playerState, isAd: event.isAd,

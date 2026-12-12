@@ -444,3 +444,25 @@ Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2b2.py`. 
 | Giao diện | Kiểm tra cửa sổ thường, toàn màn hình Elis và chiều rộng 360 px. Nút đóng và sao chép dùng được bằng bàn phím. Không che thao tác chính hoặc tràn ngang. |
 
 Chạy nhóm 2b.3 trước, sau đó build và hồi quy Chrome, Edge trên bản cuối. Mốc trước thay đổi là 221 ca mỗi trình duyệt. Xác nhận ca mới thực sự được chạy. Tách kết quả tự động khỏi việc thử nói thật với AI bên ngoài. Cập nhật nhật ký ngay sau mục này và chuẩn bị `docs/reviews/SONNET_REVIEW.md` có diff thực tế. Neon commit local, Codex rà và push.
+
+### 9.28. Nhật ký triển khai Đợt 2b.3 (13/12/2026, trên nền `b639c5c`)
+
+- **Đã làm:**
+  1. **Module logic kể lại độc lập (`src/study/retell.js` — mới):**
+     - Prompt **Nói** (`buildSpeakPrompt`) và **Viết** (`buildWritePrompt`) tách rõ chỉ dẫn, `SOURCE_DATA` và `LEARNER_WRITING` bằng `JSON.stringify` (escape đầy đủ dấu nháy, xuống dòng, Unicode, chuỗi giống HTML), kèm quy tắc dữ liệu không phải chỉ dẫn AI. Không gửi bản dịch Việt, hồ sơ nhân vật, lịch sử Nghe chép/Ôn tập hay câu từ tập khác.
+     - Prompt Nói có câu hỏi mở đầu ngắn bằng tiếng Anh, chờ lượt trả lời, giới hạn nhận xét âm thanh (không đoán phát âm/nuốt âm khi chỉ nhận văn bản hoặc bản chép), tối đa 2 lỗi ưu tiên trật tự từ/diễn đạt gây hiểu sai, và mời kể lại lần hai ngắn hơn.
+     - Prompt Viết chặn bài trắng, kèm nguyên văn bài viết, phân biệt lỗi nghĩa và diễn đạt, tối đa 2 lỗi ưu tiên vị trí trạng từ & thứ tự tính từ/danh từ, gợi ý cách viết tự nhiên và mời viết lại, không viết hộ toàn bài, không nhận xét phát âm.
+     - Trần riêng **`24.000` ký tự** (`RETELL_MAX_CHARS = 24000`) đo bằng JS `.length` trên toàn chuỗi cuối cùng; chặn phạm vi đảo, rỗng, ngoài tập hoặc vẫn vượt trần (kể cả 1 câu duy nhất) mà không tự cắt/chia.
+     - Đồng hồ viết `3` / `5` phút dùng hạn tuyệt đối (`endAtMs`) tách khỏi `setInterval`, khóa bấm đúp `Bắt đầu`, không đếm âm, `Viết lại` đặt lại đồng hồ mà giữ nguyên bài viết.
+  2. **Giao diện và nối trạng thái (`public/study.html`, `public/study.css`, `src/study/learning.js`):**
+     - Đặt nút **Kể lại** (`#retell-open`) trong `#watch-bar`, gợi ý cuối tập (`#retell-nudge`: `Kể lại bằng tiếng Anh? · Nói · Viết · Để sau`) và bảng `#retell-panel` ngay bên trong `.video-card` để dùng được ở cả cửa sổ thường lẫn toàn màn hình Elis và bề rộng `360px`.
+     - Khi `watched` chuyển từ chưa xong sang xong do phát liên tục, hiện `#retell-nudge` tối đa 1 lần cho cùng `scope`, không tự mở bảng, dừng phim hay lấy focus; không nhắc lại khi khôi phục, tua, quảng cáo hoặc phát lại.
+     - Lưu nháp bài viết, tab, phạm vi thu hẹp và hạn đồng hồ trong bộ nhớ phiên theo `scope` (không ghi IndexedDB, không ảnh hưởng lịch ôn, nháp Nghe chép hay bản dịch); đóng bảng trả focus về nút mở; chuyển sang Nghe chép/Ôn tập ẩn toàn bộ bảng, gợi ý và ô dự phòng clipboard.
+     - Sao chép clipboard chốt token tại lúc bấm, bỏ kết quả trễ khi đổi phạm vi/sửa bài/đóng bảng; khi clipboard bị từ chối thì hiện `#retell-fallback-box` chỉ đọc chứa đúng prompt, không báo thành công giả.
+  3. **Kiểm thử (`tests/m2b3_cases.js`, đăng ký trong `scripts/test_m0.py`):** 4 nhóm ca phủ đủ bảng nghiệm thu mục `9.27.F`.
+- **Kiểm chứng trên bản cuối (`dist/`, 40 tệp):**
+  - Nhóm riêng Đợt 2b.3 (`4` ca): **`4/4 PASS`** (`1.98s`).
+  - `python scripts/build.py`: Exit `0` (`Built and validated 40 files in C:\Elis_Beta\dist`, `0.72s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`225 passed, 0 failed`** (`26.3s`, tăng từ `221` với đủ 4 ca `Đợt 2b.3`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`225 passed, 0 failed`** (`26.6s`).
+- **Phần chưa xác minh:** Chưa thử nói thật bằng giọng nói với Gemini/ChatGPT bên ngoài và chưa kiểm tra trực quan tay bảng `#retell-panel` trên trình duyệt mở với tab YouTube thật ở chế độ toàn màn hình. Giữ nguyên IndexedDB, manifest, CSP, quyền mic, prompt dịch, lịch ôn và cơ chế phát video. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

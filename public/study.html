@@ -162,6 +162,7 @@
           <div class="watch-bar-group">
             <button id="save-position" class="watch-button" type="button" title="Lưu tập và câu đang xem để mở lại">Lưu vị trí</button>
             <button id="restore-position" class="watch-button" type="button" hidden>Mở vị trí đã lưu</button>
+            <button id="retell-open" class="watch-button" type="button" disabled title="Kể lại nội dung tập bằng tiếng Anh">Kể lại</button>
             <button id="practice-here" class="watch-button primary" type="button" disabled>Luyện đoạn này</button>
           </div>
         </div>
@@ -169,6 +170,73 @@
           <span id="watch-seek-message" class="secondary"></span>
           <button id="watch-seek-retry" type="button">Thử lại</button>
         </div>
+        <div id="retell-nudge" class="retell-nudge row" role="status" hidden>
+          <span>Kể lại bằng tiếng Anh?</span>
+          <button id="retell-nudge-speak" type="button">Nói</button>
+          <button id="retell-nudge-write" type="button">Viết</button>
+          <button id="retell-nudge-later" type="button">Để sau</button>
+        </div>
+        <section id="retell-panel" class="retell-panel" aria-labelledby="retell-heading" hidden>
+          <div class="retell-header">
+            <div>
+              <h2 id="retell-heading">Kể lại bằng tiếng Anh</h2>
+              <p id="retell-meta" class="secondary"></p>
+            </div>
+            <button id="retell-close" type="button" aria-label="Đóng bảng kể lại">Đóng</button>
+          </div>
+          <div class="row retell-tabs" role="group" aria-label="Chọn cách kể lại">
+            <button id="retell-tab-speak" type="button" aria-pressed="true">Nói</button>
+            <button id="retell-tab-write" type="button" aria-pressed="false">Viết</button>
+          </div>
+          <details id="retell-idea-help" class="retell-idea-help">
+            <summary>Gợi ý ý chính (khi bí ý)</summary>
+            <ul>
+              <li>What happened?</li>
+              <li>Why did it happen?</li>
+              <li>What was the result?</li>
+            </ul>
+          </details>
+          <div id="retell-range-box" class="retell-range-box tool-form" hidden>
+            <p id="retell-range-warning" class="warning" role="status" hidden></p>
+            <div class="retell-range-fields">
+              <label for="retell-start">Câu đầu <select id="retell-start"></select></label>
+              <label for="retell-end">Câu cuối <select id="retell-end"></select></label>
+            </div>
+            <div class="row">
+              <span id="retell-range-preview" class="secondary" role="status"></span>
+              <button id="retell-range-full" type="button">Toàn tập</button>
+            </div>
+          </div>
+          <div id="retell-speak-section" class="tool-form">
+            <p class="secondary">Dán vào Gemini hoặc ChatGPT, bật trò chuyện bằng giọng nói bên đó rồi kể lại.</p>
+            <div class="row">
+              <button id="retell-copy-speak" class="primary" type="button">Sao chép prompt luyện nói</button>
+            </div>
+          </div>
+          <div id="retell-write-section" class="tool-form" hidden>
+            <div class="row retell-timer-bar">
+              <div class="row" role="group" aria-label="Thời lượng viết">
+                <button id="retell-dur-3" type="button" aria-pressed="true">3 phút</button>
+                <button id="retell-dur-5" type="button" aria-pressed="false">5 phút</button>
+              </div>
+              <button id="retell-timer-start" class="primary" type="button">Bắt đầu</button>
+              <button id="retell-timer-reset" type="button">Viết lại</button>
+              <output id="retell-timer-clock" aria-live="off">03:00</output>
+            </div>
+            <p id="retell-timer-status" class="secondary" role="status" hidden></p>
+            <label for="retell-writing" class="visually-hidden">Bài viết kể lại bằng tiếng Anh</label>
+            <textarea id="retell-writing" rows="5" placeholder="Kể lại bằng tiếng Anh theo lời của bạn…"></textarea>
+            <p class="secondary">Bài viết chỉ giữ đến khi tải lại hoặc đóng trang.</p>
+            <div class="row">
+              <button id="retell-copy-write" class="primary" type="button" disabled>Sao chép prompt nhận xét</button>
+            </div>
+          </div>
+          <p id="retell-copy-status" class="secondary" role="status" hidden></p>
+          <div id="retell-fallback-box" class="tool-form" hidden>
+            <label for="retell-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+            <textarea id="retell-fallback-text" rows="5" spellcheck="false" readonly></textarea>
+          </div>
+        </section>
         <p id="saved-position-status" class="secondary" role="status" hidden></p>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
