@@ -164,3 +164,33 @@ Sau mỗi lượt triển khai, cập nhật mục tương ứng với kết qu�
 - **Phần chưa xác minh:**
   1. Chrome ổn định trên Windows bỏ cờ `--load-extension` qua CLI nên chưa nạp trực tiếp `dist/` dưới origin `chrome-extension://` trong phiên tự động; cần tự bấm **Load unpacked** từ `dist/` trên `chrome://extensions` để xác minh thực tế luật `declarativeNetRequest` Referer và luồng `chrome.scripting` lấy phụ đề YouTube thật.
   2. Trong hồ sơ Chrome trắng chưa đăng nhập, trình phát YouTube nhúng giữ trạng thái `Đã nạp` (`CUED`, `00:00:00.000`) chưa tự chạy nên chưa quan sát trực tiếp lúc video đang phát thật: trạng thái CC gốc của YouTube có còn bật sau lệnh `setOption('captions','track',{})` (chỉ là yêu cầu best-effort) và độ khớp thực tế của mốc cuối ước tính từ phụ đề YouTube.
+
+### 9.7. Rà độc lập bản 2a `a442d1a` (12/12/2026)
+
+**Kết luận** — Cần vá và nghiệm thu hai ca tua tới trước khi chốt 2a.
+
+1. **Mức trung bình, mở nhầm câu Nghe chép** (`src/study/learning.js:727`). Đang ở 3,2 giây, bấm +5 giây. Iframe còn gửi 4,3 giây trước khi đến 8,2 giây. Điều kiện `movedTowardTarget` mở lại Luyện đoạn này quá sớm, bấm vào mở câu 2/4 thay vì câu 4/4. Giữ khóa khi còn nhận mốc cũ, mở lại khi vị trí mới được xác nhận và có đường thử lại nếu iframe không xác nhận.
+2. **Mức thấp, đánh dấu đã xem khi tua bỏ đoạn** (`src/study/learning.js:737`). Trong tập kết thúc ở 7,5 giây, bấm +5 giây tại 2,6 giây. Vị trí nhảy đến 7,6 giây và Task Xem hiểu thành Đã xong. Bỏ qua bước ghi hoàn thành ở mẫu xác nhận tua, vẫn tính khi phát liên tục qua cuối tập.
+
+**Bằng chứng** — Build kiểm tra được 38 tệp. Bộ hiện có đạt 207/207 trên cả Chrome và Edge sau khi tăng thời gian chờ của trình kiểm thử cục bộ từ 30 lên 90 giây. Lần chạy đầu hết thời gian chờ ở cả hai trình duyệt. Hai ca riêng đều tái hiện trên Chrome với iframe mô phỏng. Lệnh tái hiện là `python -X utf8 artifacts/local/verification/review_2a.py`. Khi vá, thêm các ca vào `tests/m2a_cases.js` và chạy lại cùng ca phát liên tục, tua lùi và đổi video. Chưa kiểm tra lại lúc video YouTube thật đang phát. Lượt rà cập nhật Markdown và lưu ca tái hiện cục bộ.
+
+### 9.8. Đối chiếu review Claude trên `a442d1a`
+
+- **Tua và hoàn thành tập.** Giữ cả hai ca đã tái hiện ở mục 9.7 trong lượt vá. Claude bổ sung rủi ro khóa tua không kết thúc khi iframe ngừng báo vị trí hoặc khi tua tiếp bằng thanh YouTube. Mã hiện thiếu thời hạn chờ. Thử tua lần hai, iframe không xác nhận, tua sát biên và đổi video. Khi quá hạn, báo thất bại và cho thử lại. Chỉ cho luyện khi đã có vị trí hợp lệ của video hiện hành, tránh bật lại bằng mốc lưu cũ.
+- **Vị trí Nghe chép.** Đã xác nhận Luyện đoạn này và Tiếp tục dùng chung vị trí. Luyện lẻ câu 42 sẽ trở thành điểm tiếp tục mới, kể cả khi trước đó đang ở câu 5. Để riêng quyết định tách vị trí học tuần tự và vị trí đang làm cho lượt sau.
+- **Lưu tiến độ.** `saveStudyProgress` hợp nhất các tập và xóa entry Nghe chép trống khi bấm Làm lại. Ca mode `translate` cũ và nháp đã có trong `tests/m1_dot2_cases.js`. `onlyIfNoEpisodes` chống tạo trùng trong giao dịch. Điều kiện kiểm tra `studyProgress` nằm trước lần ghi kế tiếp, nên tab khác kịp lưu Nghe chép giữa hai giao dịch vẫn có thể bị đổi riêng `mode` về `understand`. Nháp và tiến độ theo tập được giữ. Đây là phát hiện khi đọc mã. Nếu sửa khởi tạo mode, kiểm tra điều kiện ngay trong giao dịch và thêm ca hai tab.
+- **Nghiệm thu còn mở.** Chạy bản cài từ `dist/` dưới origin extension với YouTube đang phát thật để kiểm tra lấy phụ đề, tua và trạng thái CC. Lượt này chỉ đọc mã và đối chiếu với kết quả mục 9.7.
+
+### 9.9. Nhật ký vá Đợt 2a sau rà soát (12/12/2026, trên nền `a442d1a`)
+
+- **Đã làm:**
+  1. **Khóa tua chờ đúng đích + quá hạn cho thử lại (`src/study/view-controls.js`, `src/study/learning.js`, `public/study.html`, `public/study.css`):** Thêm `isSeekConfirmed` và `SEEK_CONFIRM_TIMEOUT_MS` (`3000ms`), gỡ điều kiện `movedTowardTarget` khiến telemetry cũ (`4,3s` khi đang tua `3,2s → 8,2s`) mở khóa `Luyện đoạn này` sớm; bổ sung bộ đếm quá hạn `armSeek` — khi quá hạn hiện `#watch-seek-status` kèm nút `#watch-seek-retry` (*"Thử lại"*) và vẫn giữ khóa `Luyện đoạn này` (không dùng mốc cũ); hỗ trợ bấm tua lần hai nối tiếp đích, tự nhận tua tay trên thanh YouTube và hủy sạch hẹn giờ khi đổi video.
+  2. **Không tính `Đã xong` khi tua qua cuối tập (`src/study/learning.js`):** Ghi nhận `wasSeekPending` trước khi xử lý mẫu telemetry xác nhận tua và bỏ qua bước đánh dấu `watched = true` trên mẫu nhảy tua; phát liên tục qua cuối tập vẫn tính `Đã xong`.
+  3. **Chống tranh chấp khởi tạo `mode` giữa 2 tab (`src/storage/library.js`, `src/study.js`):** Thêm `onlyIfMissing` kiểm tra `video.studyProgress` ngay trong giao dịch `saveStudyProgress` khi `saveDefaultYouTubeEpisode` khởi tạo `mode: 'understand'`.
+- **Kiểm chứng:**
+  - Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2a.py`: trước vá `2/2 FAIL` → sau vá **`2/2 PASS`**.
+  - Thêm 2 ca hồi quy vào `tests/m2a_cases.js` (tua chờ đích + tua qua cuối tập vs phát liên tục + quá hạn/thử lại/tua 2 lần/đổi video + `onlyIfMissing` 2 tab).
+  - Build bản cuối (`python scripts/build.py`): Exit `0` (`38` tệp trong `dist/`, `0.65s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`209 passed, 0 failed`** (`23.45s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`209 passed, 0 failed`** (`20.13s`).
+- **Phần chưa xác minh:** Chưa chạy bản cài từ `dist/` dưới origin `chrome-extension://` với YouTube đang phát thật (lấy phụ đề, tua và trạng thái CC gốc). Chờ review Claude (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push.

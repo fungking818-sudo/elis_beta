@@ -381,3 +381,107 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
     equal(after.studyProgress.episodes[episodeId].dictation['cue-1'].checkedValue, 'First sentence.');
     equal(after.studyProgress.episodes[episodeId].dictation['cue-2'], { skipped: true });
   }));
+
+test('Đợt 2a vá: forward seek waits for destination, does not mark watched on jump, and keeps continuous playback completion', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First line.', 'Stale line.', 'Third line.', 'Destination.'])));
+    await open(async (page) => {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = currentTime => emitPlayer(page, { event: 'infoDelivery', info: {
+        currentTime, duration: 30, playerState: 1, videoData: { video_id: VIDEO_A },
+      } });
+
+      // 1. Forward seek from 3.2s to 8.2s stays locked on stale 4.3s telemetry and unlocks on 8.2s (cue 4/4).
+      time(3.2);
+      byId('seek-forward').click();
+      equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [8.2, true]);
+      equal(byId('practice-here').disabled, true);
+      time(4.3);
+      equal(byId('practice-here').disabled, true);
+      time(8.2);
+      equal(byId('practice-here').disabled, false);
+      byId('practice-here').click();
+      equal(byId('learning-position').textContent, '4 / 4');
+
+      // Return to watch and verify forward seek past episode end (9.5s) does NOT mark watch task done.
+      byId('learning-return-watch').click();
+      time(9.5);
+      time(4.6);
+      equal(byId('mode-understand').dataset.taskState, 'active');
+      byId('seek-forward').click();
+      equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [9.6, true]);
+      time(9.6);
+      equal(byId('mode-understand').dataset.taskState, 'active');
+
+      // Continuous playback crossing episode end (9.2s -> 9.6s) DOES mark watch task done.
+      time(9.2);
+      time(9.6);
+      equal(byId('mode-understand').dataset.taskState, 'done');
+    });
+  }));
+
+test('Đợt 2a vá: seek timeout offers retry without using stale position, handles second seek/scrub/video switch, and onlyIfMissing protects concurrent mode', () =>
+  withLibrary(async (library) => {
+    const srtA = parseSrt(makeSrt(['Alpha one.', 'Alpha two.', 'Alpha three.', 'Alpha four.']));
+    const srtB = parseSrt(makeSrt(['Beta one.', 'Beta two.']));
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, srtA);
+    const videoA = await library.saveEpisode(VIDEO_A, { title: 'A', startCueId: 'cue-1', endCueId: 'cue-4' });
+    // Another tab saves dictation mode first; onlyIfMissing must not overwrite it with understand.
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation', episodeId: videoA.activeEpisodeId, srtVersion: 1, dictationCueId: 'cue-2' });
+    const afterConcurrent = await library.saveStudyProgress(VIDEO_A, { mode: 'understand' }, { onlyIfMissing: true });
+    equal(afterConcurrent.studyProgress?.mode, 'dictation');
+
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const doc = frame.contentWindow.document;
+      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+      const seeks = [];
+      const stubPlayer = {
+        ready: true, isAd: false, playerState: 1, duration: 30,
+        hideCaptions() {}, pause() { return true; },
+        seekTo(s) { seeks.push(s); return true; },
+        playSegment() { return true; },
+      };
+      const learning = createLearningView({
+        document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {},
+        seekTimeoutMs: 40,
+      });
+      const epA = videoA.episodes[0];
+      const epB = { id: 'ep-1', title: 'B', startCueId: 'cue-1', endCueId: 'cue-2', startMs: 2000, endMs: 5500, srtVersion: 1 };
+      learning.setContext({ videoId: VIDEO_A, srt: videoA.srt, episodes: [epA], studyProgress: { mode: 'understand', episodes: {} } }, epA, srtA.cues);
+      const emit = currentTime => learning.observe({
+        type: 'telemetry', currentTime, duration: 30, playerState: 1, videoId: VIDEO_A, isAd: false,
+      }, true);
+      const byId = id => doc.getElementById(id);
+
+      emit(3.2);
+      equal(byId('practice-here').disabled, false);
+      byId('seek-forward').click();
+      equal([seeks.at(-1), byId('practice-here').disabled, byId('watch-seek-status').hidden], [8.2, true, true]);
+
+      // Timeout expires without iframe confirmation -> shows retry, keeps practice-here locked (does not use stale 3.2s).
+      await new Promise(resolve => setTimeout(resolve, 65));
+      equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
+
+      // Retry seeks to 8.2s again and hides timeout banner until confirmed.
+      byId('watch-seek-retry').click();
+      equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [8.2, true, true]);
+      emit(8.2);
+      equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [true, false]);
+
+      // Rapid double +5s chains target (8.2 -> 13.2 -> 18.2); switching video clears pending seek timer cleanly.
+      byId('seek-forward').click();
+      byId('seek-forward').click();
+      equal(seeks.slice(-2), [13.2, 18.2]);
+      learning.setContext({ videoId: VIDEO_B, srt: { version: 1, cues: srtB.cues }, episodes: [epB], studyProgress: { mode: 'understand', episodes: {} } }, epB, srtB.cues);
+      await new Promise(resolve => setTimeout(resolve, 65));
+      equal(byId('watch-seek-status').hidden, true);
+    } finally {
+      frame.remove();
+    }
+  }));

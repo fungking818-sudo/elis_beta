@@ -445,10 +445,11 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     });
   }
 
-  /** @param {string} videoId @param {StudyProgressChange} change @param {{isCurrent?: () => boolean}} [options] */
-  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft, watched, dictationCueId, dictationAttempt }, { isCurrent } = {}) {
+  /** @param {string} videoId @param {StudyProgressChange} change @param {{isCurrent?: () => boolean, onlyIfMissing?: boolean}} [options] */
+  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft, watched, dictationCueId, dictationAttempt }, { isCurrent, onlyIfMissing = false } = {}) {
     return changeSavedVideo(videoId, (video) => {
       if (isCurrent?.() === false) return;
+      if (onlyIfMissing && video.studyProgress) return;
       if (mode !== undefined && !['prepare', 'understand', 'translate', 'dictation'].includes(mode)) {
         throw new Error('Chế độ học không hợp lệ.');
       }

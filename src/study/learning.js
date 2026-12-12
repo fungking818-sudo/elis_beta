@@ -4,7 +4,7 @@ import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { checkDictation } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
 import {
-  clampSeekTarget, isPracticeHereAvailable, SEEK_STEP_MS, setupSubtitleDisplay,
+  clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
 } from './view-controls.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
@@ -49,7 +49,7 @@ function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
 
-export function createLearningView({ document, player, saveProgress, selectEpisode }) {
+export function createLearningView({ document, player, saveProgress, selectEpisode, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
   const byId = id => document.getElementById(id);
   const modes = byId('learning-modes');
   const workspace = modes.closest('.workspace');
@@ -57,6 +57,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const caption = byId('learning-caption');
   const captionStatus = byId('learning-caption-status');
   const watchBar = byId('watch-bar');
+  const watchSeekStatus = byId('watch-seek-status');
+  const watchSeekMessage = byId('watch-seek-message');
+  const watchSeekRetry = byId('watch-seek-retry');
   const seekBackButton = byId('seek-back');
   const seekForwardButton = byId('seek-forward');
   const bilingualButton = byId('toggle-bilingual');
@@ -115,8 +118,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let canShowVideo = false;
   let waitingForCueStart = false;
   let seekPending = false;
+  let seekTimedOut = false;
   let seekOriginMs = null;
   let seekTargetMs = null;
+  let seekTimer = null;
   /** @type {'next' | 'finish' | null} */
   let pendingConfirmAction = null;
   let spokenCues = [];
@@ -157,8 +162,26 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (restoreFocus && wasOpen) nextButton.focus({ preventScroll: true });
   }
 
+  function armSeek(originMs, targetMs) {
+    document.defaultView.clearTimeout(seekTimer);
+    seekPending = true;
+    seekTimedOut = false;
+    seekOriginMs = originMs;
+    seekTargetMs = targetMs;
+    seekTimer = document.defaultView.setTimeout(() => {
+      seekTimer = null;
+      if (!seekPending) return;
+      seekTimedOut = true;
+      renderWatchBar();
+    }, seekTimeoutMs);
+    renderWatchBar();
+  }
+
   function clearSeekPending() {
+    document.defaultView.clearTimeout(seekTimer);
+    seekTimer = null;
     seekPending = false;
+    seekTimedOut = false;
     seekOriginMs = null;
     seekTargetMs = null;
   }
@@ -197,6 +220,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function renderWatchBar() {
     const watching = mode === 'understand' && cues.length > 0;
     watchBar.hidden = !watching;
+    const showTimeout = watching && seekPending && seekTimedOut;
+    if (watchSeekStatus) {
+      watchSeekStatus.hidden = !showTimeout;
+      if (showTimeout && watchSeekMessage) {
+        watchSeekMessage.textContent = 'Chưa nhận được vị trí mới sau khi tua. Hãy thử lại.';
+      }
+    }
     const canSeek = watching && canShowVideo && player.ready && player.isAd !== true && currentMs !== null;
     seekBackButton.disabled = !canSeek;
     seekForwardButton.disabled = !canSeek;
@@ -518,13 +548,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function seekBy(deltaMs) {
     if (mode !== 'understand' || !canShowVideo || !player.ready || player.isAd === true || currentMs === null) return;
     const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
-    const targetMs = clampSeekTarget(currentMs, deltaMs, durationMs);
+    const baseMs = seekPending && !seekTimedOut && seekTargetMs !== null ? seekTargetMs : currentMs;
+    const targetMs = clampSeekTarget(baseMs, deltaMs, durationMs);
     if (targetMs === null) return;
     if (!player.seekTo(targetMs / 1000)) return;
     if (targetMs !== currentMs) {
-      seekPending = true;
-      seekOriginMs = currentMs;
-      seekTargetMs = targetMs;
+      armSeek(seekPending ? seekOriginMs : currentMs, targetMs);
+    } else if (seekPending) {
+      clearSeekPending();
       renderWatchBar();
     }
   }
@@ -559,10 +590,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
       const resumeMs = durationMs ? Math.min(resumeCue.endMs, durationMs) : resumeCue.endMs;
       if (player.playSegment(resumeMs / 1000) && resumeMs !== currentMs) {
-        seekPending = true;
-        seekOriginMs = currentMs;
-        seekTargetMs = resumeMs;
-        renderWatchBar();
+        armSeek(currentMs, resumeMs);
       }
     }
   }
@@ -595,6 +623,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   seekBackButton.addEventListener('click', () => seekBy(-SEEK_STEP_MS));
   seekForwardButton.addEventListener('click', () => seekBy(SEEK_STEP_MS));
+  watchSeekRetry?.addEventListener('click', () => {
+    if (mode !== 'understand' || !seekPending || seekTargetMs === null || !player.ready || player.isAd === true) return;
+    if (player.seekTo(seekTargetMs / 1000)) armSeek(seekOriginMs, seekTargetMs);
+  });
   practiceHereButton.addEventListener('click', practiceHere);
   returnWatchButton.addEventListener('click', () => returnToWatch(selected));
 
@@ -721,20 +753,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const previousState = lastPlayerState;
     if (event.playerState !== null && !event.isAd) lastPlayerState = event.playerState;
     if (!event.isAd && (event.playerState === 0 || event.playerState === 2)) navigationPausePending = false;
+    const wasSeekPending = seekPending;
     if (event.isAd || event.playerState === 0) currentMs = null;
     else if (sampleMs !== null) {
       currentMs = sampleMs;
-      if (seekPending) {
-        const targetDelta = seekOriginMs !== null && seekTargetMs !== null ? Math.abs(seekTargetMs - seekOriginMs) : Infinity;
-        const nearTarget = seekTargetMs !== null && Math.abs(sampleMs - seekTargetMs) <= Math.min(2000, Math.max(250, targetDelta / 2));
-        const movedTowardTarget = seekOriginMs !== null && seekTargetMs !== null
-          && Math.sign(sampleMs - seekOriginMs) === Math.sign(seekTargetMs - seekOriginMs)
-          && Math.abs(sampleMs - seekOriginMs) >= Math.min(1000, targetDelta / 2);
-        if (nearTarget || movedTowardTarget) clearSeekPending();
+      if (seekPending && isSeekConfirmed(sampleMs, seekOriginMs, seekTargetMs, seekTimedOut)) {
+        clearSeekPending();
       }
     }
     if (!event.isAd && !navigationPausePending && !playback.range && event.playerState === 1 && previousState !== 1) startPractice();
-    if (mode === 'understand' && !watched && cues.length && !event.isAd && previousState === 1
+    if (mode === 'understand' && !watched && !wasSeekPending && cues.length && !event.isAd && previousState === 1
       && previousMs >= episode.startMs && previousMs < episode.endMs && sampleMs >= episode.endMs) {
       watched = true;
       renderTasks();

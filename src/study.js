@@ -1187,7 +1187,7 @@ async function saveDefaultYouTubeEpisode(video, isCurrent) {
     srtVersion: srt.version,
   }, { onlyIfNoEpisodes: true, isCurrent });
   if (!isCurrent() || saved.episodes.length === 0 || saved.studyProgress) return saved;
-  return saveStudyProgress(video.videoId, { mode: 'understand' }, { isCurrent });
+  return saveStudyProgress(video.videoId, { mode: 'understand' }, { onlyIfMissing: true, isCurrent });
 }
 
 /** @param {string} id @param {{requestPermission?: boolean}} [options] */
