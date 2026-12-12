@@ -44,7 +44,7 @@ import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js'
  * @typedef {{mode?: StudyMode, episodeId?: string, srtVersion?: number, cueId?: string, draft?: string, watched?: true,
  *   dictationCueId?: string, dictationAttempt?: {cueId: string, value?: string, checkedValue?: string, skipped?: boolean,
  *   attempts?: number, firstResult?: DictationResultSummary, lastResult?: DictationResultSummary,
- *   hints?: Record<string, DictationWordHint>}}} StudyProgressChange
+ *   hints?: Record<string, DictationWordHint>, incrementAttempt?: boolean, reset?: boolean}}} StudyProgressChange
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>,
@@ -503,7 +503,9 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           || (dictationAttempt.attempts !== undefined && !isNonNegInt(dictationAttempt.attempts))
           || (dictationAttempt.firstResult !== undefined && !isResultSummary(dictationAttempt.firstResult))
           || (dictationAttempt.lastResult !== undefined && !isResultSummary(dictationAttempt.lastResult))
-          || (dictationAttempt.hints !== undefined && !isValidHints(dictationAttempt.hints))) {
+          || (dictationAttempt.hints !== undefined && !isValidHints(dictationAttempt.hints))
+          || (dictationAttempt.incrementAttempt !== undefined && typeof dictationAttempt.incrementAttempt !== 'boolean')
+          || (dictationAttempt.reset !== undefined && typeof dictationAttempt.reset !== 'boolean')) {
           throw new Error('Dữ liệu nghe chép không hợp lệ.');
         }
       }
@@ -517,26 +519,48 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       }
       const dictation = { ...current?.dictation };
       if (dictationAttempt !== undefined) {
-        const cleanHints = dictationAttempt.hints
-          ? Object.fromEntries(Object.entries(dictationAttempt.hints).map(([k, v]) => [
-            k, { letters: v.letters, ...(v.revealed ? { revealed: true } : {}) },
-          ]))
-          : undefined;
-        const hasHints = Boolean(cleanHints && Object.keys(cleanHints).length);
-        const entry = {
-          ...(dictationAttempt.value ? { value: dictationAttempt.value } : {}),
-          ...(dictationAttempt.checkedValue !== undefined ? { checkedValue: dictationAttempt.checkedValue } : {}),
-          ...(dictationAttempt.skipped ? { skipped: true } : {}),
-          ...(dictationAttempt.attempts ? { attempts: dictationAttempt.attempts } : {}),
-          ...(dictationAttempt.firstResult ? { firstResult: { ...dictationAttempt.firstResult } } : {}),
-          ...(dictationAttempt.lastResult ? { lastResult: { ...dictationAttempt.lastResult } } : {}),
-          ...(hasHints ? { hints: cleanHints } : {}),
-        };
-        if (!entry.value && entry.checkedValue === undefined && !entry.skipped
-          && !entry.attempts && !entry.firstResult && !entry.lastResult && !entry.hints) {
+        if (dictationAttempt.reset) {
           delete dictation[dictationAttempt.cueId];
         } else {
-          dictation[dictationAttempt.cueId] = entry;
+          const existing = dictation[dictationAttempt.cueId];
+          const mergedHints = {};
+          for (const source of [existing?.hints, dictationAttempt.hints]) {
+            if (!source) continue;
+            for (const [k, v] of Object.entries(source)) {
+              const prevHint = mergedHints[k];
+              const letters = Math.max(prevHint?.letters ?? 0, v.letters);
+              const revealed = Boolean(prevHint?.revealed || v.revealed);
+              mergedHints[k] = { letters, ...(revealed ? { revealed: true } : {}) };
+            }
+          }
+          const hasHints = Object.keys(mergedHints).length > 0;
+          const nextValue = dictationAttempt.value !== undefined ? dictationAttempt.value : existing?.value;
+          const nextCheckedValue = dictationAttempt.checkedValue !== undefined ? dictationAttempt.checkedValue : existing?.checkedValue;
+          const nextSkipped = dictationAttempt.skipped !== undefined ? dictationAttempt.skipped : Boolean(existing?.skipped);
+          const nextAttempts = dictationAttempt.incrementAttempt
+            ? (existing?.attempts ?? 0) + 1
+            : Math.max(existing?.attempts ?? 0, dictationAttempt.attempts ?? 0);
+          const nextFirstResult = existing?.firstResult
+            ? { ...existing.firstResult }
+            : dictationAttempt.firstResult ? { ...dictationAttempt.firstResult } : undefined;
+          const nextLastResult = dictationAttempt.lastResult
+            ? { ...dictationAttempt.lastResult }
+            : existing?.lastResult ? { ...existing.lastResult } : undefined;
+          const entry = {
+            ...(nextValue ? { value: nextValue } : {}),
+            ...(nextCheckedValue !== undefined ? { checkedValue: nextCheckedValue } : {}),
+            ...(nextSkipped ? { skipped: true } : {}),
+            ...(nextAttempts ? { attempts: nextAttempts } : {}),
+            ...(nextFirstResult ? { firstResult: nextFirstResult } : {}),
+            ...(nextLastResult ? { lastResult: nextLastResult } : {}),
+            ...(hasHints ? { hints: mergedHints } : {}),
+          };
+          if (!entry.value && entry.checkedValue === undefined && !entry.skipped
+            && !entry.attempts && !entry.firstResult && !entry.lastResult && !entry.hints) {
+            delete dictation[dictationAttempt.cueId];
+          } else {
+            dictation[dictationAttempt.cueId] = entry;
+          }
         }
       }
       const nextCueId = cueId ?? current?.cueId;

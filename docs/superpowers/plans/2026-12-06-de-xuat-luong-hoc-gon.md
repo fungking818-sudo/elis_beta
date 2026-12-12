@@ -278,3 +278,23 @@ Tái hiện trên Chrome với `python -X utf8 artifacts/local/verification/revi
   - Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`215 passed, 0 failed`** (`24.18s`), gồm 2 ca mới trong `tests/m2b1_cases.js` (đăng ký `CASE_FILES`) và 1 ca cập nhật kỳ vọng trong `tests/m1_dot2_cases.js` (`queued dictation save` bổ sung kiểm `attempts`, `firstResult`, `lastResult`).
   - Edge (`M0_CHROME=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`): Exit `0` — **`215 passed, 0 failed`** (`23.81s`).
 - **Phần chưa xác minh:** Chưa kiểm tra trực quan tay 2 nút icon 💡/👁 trên trình duyệt mở với tab YouTube thật ở cả chế độ thường và toàn màn hình. Đang chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.17. Rà độc lập Đợt 2b.1 trên `ee3d187`
+
+1. **Mất lịch sử khi hai trang học mở cùng câu** (`src/study/learning.js:504`, `src/storage/library.js:539`). Mở A và B trước khi làm câu. Tại A, nhập sai rồi Enter và dùng 💡. Sang B, chỉ gõ nháp. Bản ghi còn đúng nội dung nháp của B nhưng mất lần chấm đầu, số lần thử và gợi ý của A. Lưu nháp phải giữ lịch sử mới nhất trong giao dịch. Bổ sung ca tiếp tục Enter từ trang cũ, giữ lần đầu và cập nhật số lần thử. Làm lại vẫn phải xóa được dữ liệu của câu theo chủ ý.
+2. **Gợi ý cũ còn hiện sau khi câu đã đúng** (`src/study/learning.js:777`). Nhập `Leave is alone.`, lấy gợi ý `Từ #2: i_`, sửa thành `Leave it alone.` rồi Enter. Elis báo đúng nhưng vẫn hiện gợi ý cũ. Dọn nội dung gợi ý sau lần kiểm tra mới và giữ lịch sử đã dùng gợi ý.
+
+Hai ca đã tái hiện trên Chrome với `python -X utf8 artifacts/local/verification/review_2b1.py`. Mốc 215/215 Chrome và Edge là bằng chứng Neon báo cho bộ hiện có trên cùng mã nguồn. Chưa sửa mã, chưa kiểm tra trực quan với YouTube thật, chưa push.
+
+### 9.18. Nhật ký vá Đợt 2b.1 (12/12/2026, trên nền `ee3d187`)
+
+- **Đã làm:**
+  1. **Hợp nhất lịch sử ngay trong giao dịch IndexedDB (`src/storage/library.js`, `src/study/learning.js`):** Trong `saveStudyProgress`, khi `dictationAttempt.reset` là `true` (nút `Làm lại`) thì xóa hẳn bản ghi câu theo chủ ý; ngược lại đọc `existing = dictation[cueId]` trong giao dịch để giữ nguyên `existing.firstResult` (không cho tab cũ ghi đè), cộng tăng nguyên tử `attempts` khi `incrementAttempt: true` (`(existing?.attempts ?? 0) + 1`), hợp nhất đơn điệu `hints` theo `max(letters)` / `revealed`, và giữ `lastResult` / `checkedValue` mới nhất.
+  2. **Ẩn gợi ý cũ khi bấm Enter kiểm tra lại (`src/study/learning.js`):** Gọi `clearHintOutput()` trong nhánh Enter kiểm tra câu, đồng thời vẫn giữ nguyên lịch sử `hints` đã lưu.
+- **Kiểm chứng:**
+  - `python -X utf8 artifacts/local/verification/review_2b1.py`: trước vá `2/2 FAIL` → sau vá **`2/2 PASS`** (`1.84s`).
+  - Thêm ca hồi quy `Đợt 2b.1 vá` vào `tests/m2b1_cases.js` (kiểm ẩn gợi ý cũ khi Enter vẫn giữ `hints`, tab cũ gõ nháp giữ nguyên lịch sử, tab cũ bấm Enter giữ `firstResult` + tăng `attempts` lên `2`/`3`, và nút `Làm lại` xóa đúng bản ghi câu).
+  - Build bản cuối (`python scripts/build.py`): Exit `0` (`38` tệp trong `dist/`, `0.68s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`216 passed, 0 failed`** (`24.1s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`216 passed, 0 failed`** (`23.47s`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay 2 nút 💡/👁 trên trình duyệt mở với tab YouTube thật. Chờ Codex rà, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

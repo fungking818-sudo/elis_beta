@@ -246,3 +246,69 @@ test('Đợt 2b.1 UI & storage: 💡/👁 persist hints, first Enter error survi
     // Legacy cue-2 had no history fields -> remains undefined (unknown), not fabricated.
     equal([cue2.attempts, cue2.firstResult, cue2.lastResult, cue2.hints], [undefined, undefined, undefined, undefined]);
   }));
+
+test('Đợt 2b.1 vá: Enter hides obsolete hint while preserving hint history, two-tab draft/Enter merges history, and Làm lại resets cue', () =>
+  withStudy(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Leave it alone.'])));
+    const video = await library.saveEpisode(VIDEO_A, { title: 'Tập', startCueId: 'cue-1', endCueId: 'cue-1' });
+    const episodeId = video.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: 'cue-1' });
+    const entryOf = saved => saved?.studyProgress?.episodes?.[episodeId]?.dictation?.['cue-1'];
+
+    async function setupEditor(page) {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => byId('mode-dictation').getAttribute('aria-pressed') === 'true');
+      byId('learning-drawer-toggle').click();
+      const input = byId('learning-draft');
+      return {
+        byId,
+        type(text) {
+          input.value = text;
+          input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        },
+        enter() {
+          input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        },
+      };
+    }
+
+    await open(async (pageA) => {
+      const a = await setupEditor(pageA);
+      await open(async (pageB) => {
+        const b = await setupEditor(pageB);
+        // Tab A checks wrong answer + uses 💡 -> saves firstResult (wrongWords: 1), attempts: 1, hints: {'1': {letters: 1}}.
+        a.type('Leave is alone.');
+        a.enter();
+        a.byId('dictation-hint-letter').click();
+        equal([a.byId('dictation-hint-output').hidden, a.byId('dictation-hint-output').textContent], [false, 'Từ #2: i_']);
+        await waitForSaved(library, VIDEO_A, v => entryOf(v)?.firstResult?.wrongWords === 1 && entryOf(v)?.hints?.['1']?.letters === 1);
+
+        // Tab B (stale tab) types a draft -> preserves Tab A's firstResult, attempts and hints!
+        b.type('Leave it');
+        const afterDraft = await waitForSaved(library, VIDEO_A, v => entryOf(v)?.value === 'Leave it');
+        equal([entryOf(afterDraft)?.firstResult?.wrongWords, entryOf(afterDraft)?.attempts, entryOf(afterDraft)?.hints],
+          [1, 1, { '1': { letters: 1 } }]);
+
+        // Tab B completes and presses Enter -> preserves Tab A's firstResult, increments attempts to 2, keeps hints!
+        b.type('Leave it alone.');
+        b.enter();
+        const afterSecondEnter = await waitForSaved(library, VIDEO_A, v => entryOf(v)?.attempts === 2 && entryOf(v)?.lastResult?.complete === true);
+        equal(entryOf(afterSecondEnter)?.firstResult?.wrongWords, 1);
+        equal(entryOf(afterSecondEnter)?.firstResult?.complete, false);
+        equal(entryOf(afterSecondEnter)?.hints, { '1': { letters: 1 } });
+
+        // Tab A fixes and presses Enter -> hides obsolete hint on UI while preserving hints history and incrementing attempts to 3!
+        a.type('Leave it alone.');
+        a.enter();
+        equal(a.byId('dictation-hint-output').hidden, true);
+        const afterThirdEnter = await waitForSaved(library, VIDEO_A, v => entryOf(v)?.attempts === 3);
+        equal(entryOf(afterThirdEnter)?.hints, { '1': { letters: 1 } });
+        equal(entryOf(afterThirdEnter)?.firstResult?.wrongWords, 1);
+
+        // Làm lại intentionally resets the cue entry in IndexedDB.
+        a.byId('learning-redo').click();
+        await waitForSaved(library, VIDEO_A, v => entryOf(v) === undefined);
+      });
+    });
+  }));

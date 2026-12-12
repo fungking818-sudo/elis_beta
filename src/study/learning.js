@@ -501,9 +501,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
-  function persistDictationAttempt(cueId, overrideAttempt) {
+  function persistDictationAttempt(cueId, overrideAttempt, { incrementAttempt = false, reset = false } = {}) {
+    if (!episode || !video) return;
+    if (reset) {
+      void persist({
+        dictationCueId: cueId,
+        dictationAttempt: { cueId, reset: true },
+      }, `dictation:${cueId}`);
+      return;
+    }
     const attempt = overrideAttempt ?? dictationAttempts.get(scope)?.get(cueId);
-    if (!episode || !video || !attempt) return;
+    if (!attempt) return;
     void persist({
       dictationCueId: cueId,
       dictationAttempt: {
@@ -511,7 +519,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         value: attempt.value ?? '',
         ...(attempt.checkedValue !== undefined ? { checkedValue: attempt.checkedValue } : {}),
         skipped: Boolean(attempt.skipped),
-        ...(attempt.attempts ? { attempts: attempt.attempts } : {}),
+        ...(incrementAttempt ? { incrementAttempt: true } : attempt.attempts ? { attempts: attempt.attempts } : {}),
         ...(attempt.firstResult ? { firstResult: { ...attempt.firstResult } } : {}),
         ...(attempt.lastResult ? { lastResult: { ...attempt.lastResult } } : {}),
         ...(attempt.hints && Object.keys(attempt.hints).length ? {
@@ -717,7 +725,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (mode !== 'dictation' || !selected) return;
     const cueId = selected.id;
     dictationAttempts.get(scope)?.delete(cueId);
-    persistDictationAttempt(cueId, { value: '', skipped: false });
+    persistDictationAttempt(cueId, undefined, { reset: true });
     input.value = '';
     renderEditor();
     renderTasks();
@@ -777,6 +785,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     } else if (mode === 'dictation' && selected) {
       event.preventDefault();
       closeConfirm();
+      clearHintOutput();
       const prev = currentAttempt();
       const analysis = analyzeDictation(selected.text, input.value);
       const nextAttempts = (prev?.attempts ?? 0) + 1;
@@ -791,7 +800,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         revealed: false,
         skipped: false,
       });
-      persistDictationAttempt(selected.id);
+      persistDictationAttempt(selected.id, undefined, { incrementAttempt: true });
       renderDictationResult();
       renderTasks();
     }
