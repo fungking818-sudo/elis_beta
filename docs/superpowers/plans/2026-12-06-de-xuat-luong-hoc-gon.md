@@ -491,3 +491,44 @@ Chạy `python -X utf8 artifacts/local/verification/review_2b3.py` và cùng l�
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`226 passed, 0 failed`** (`27.07s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`226 passed, 0 failed`** (`27.48s`).
 - **Phần chưa xác minh:** Chưa chạy trực tiếp `review_2b3.py --fullscreen` qua `node.exe` (thiếu Node trên PATH; Codex có thể chạy lại lệnh này), chưa kiểm tra chuỗi sự kiện tua trên YouTube thật và chưa thử nói thật với AI ngoài Elis. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.31. Codex kiểm tra lại 2b.3 và thử thêm khi có thông báo (13/12/2026)
+
+**Nền `64863ed`, chờ vá bố cục trước khi push.** Dist khớp mã nguồn. Codex chạy trực tiếp Chrome với Node 24.24.0, đạt 9/9 ca `review_2b3.py --check-dist` và 3/3 kích thước `--fullscreen`. Hai trường tiêu đề Nói/Viết và ca tua 2,1 → 110 giây khi đang tải đã đạt. Khi menu điều khiển mở trên khung hẹp, menu ưu tiên nhận thao tác, đóng menu thì bấm được Đóng bảng. Ngưỡng 5 giây chỉ là ước lượng. Chưa xác minh mọi kiểu tua trên YouTube thật hay nói với AI bên ngoài.
+
+**Ca mới, tái hiện trên Chrome bằng Fullscreen API và trình phát mô phỏng.** Bấm Lưu vị trí → toàn màn hình → Kể lại → Viết → tua +5 giây rồi chờ quá hạn 3 giây. Hai dòng trạng thái nằm dưới `#watch-bar` đẩy thanh xem lên, trong khi `--watch-bar-height` chỉ đo chính thanh đó. Ở 360×768, đáy bảng y=597 vượt mép thanh y=500 tới 97 px. Tâm nút tua và Song ngữ trúng bảng, Lưu vị trí trúng Sao chép. Ở 844×390, Mở vị trí đã lưu trúng Viết lại. Ở 1366×768, Lưu vị trí trúng Sao chép. Chỉ lưu vị trí đã có giao nhau 19 px dù tâm nút còn bấm được.
+
+**Hướng đã thử tạm trong bộ nhớ trình duyệt.** Chỉ ở toàn màn hình, dùng CSS Grid cho `.video-card`, đặt `#player` và hai lớp nổi vào cùng ô đầu tiên. Các hàng dưới tự giãn theo nội dung. Giữ vị trí absolute và thứ tự lớp của bảng/gợi ý. Phép thử `--try-grid` đạt cả 3 kích thước bình thường và cả 3 khi có thông báo. Ở 360×768 đáy bảng chuyển về y=492, cách thanh xem 8 px. Chưa áp dụng vào mã ứng dụng.
+
+```css
+#study-workspace:fullscreen .video-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+}
+#study-workspace:fullscreen #player { grid-area: 1 / 1 / 2 / 2; }
+#study-workspace:fullscreen :is(#retell-panel, #retell-nudge) {
+  grid-area: 1 / 1 / 2 / 2;
+  bottom: 8px;
+  max-height: calc(100% - 72px);
+  overflow-y: auto;
+}
+```
+
+**Neon vá một lượt.** Gộp quy tắc vào `public/study.css`, bỏ phép đo chiều cao và observer riêng nếu hết nơi dùng. Thay kiểm tra biến CSS nội bộ trong `tests/m2b3_cases.js` bằng kiểm tra hành vi tương ứng, giữ đủ các ca tiêu đề và tua. Kiểm tra cả bảng lẫn gợi ý, bấm đúng nút, giữ nguyên nháp và giờ. Không đổi logic phát, lịch ôn, prompt hoặc quy tắc `watched`.
+
+Chạy `python -X utf8 artifacts/local/verification/review_2b3.py` lần lượt không cờ, với `--fullscreen`, rồi `--fullscreen --status`. Không dùng `--try-grid` để nghiệm thu, cờ này chỉ để minh họa. Nếu thiếu Node trên PATH, Codex chạy lại hai lệnh fullscreen. Build, hồi quy Chrome/Edge, ghi kết quả vào mục 9.32 và gói review Claude kèm diff thực tế. Neon commit local, Codex rà và push.
+
+### 9.32. Nhật ký vá bố cục CSS Grid toàn màn hình Đợt 2b.3 (13/12/2026, trên nền `64863ed`)
+
+- **Đã làm:**
+  1. **Bố cục CSS Grid cho `.video-card` ở toàn màn hình (`public/study.css`):** Áp dụng đúng phương án mục `9.31` — đặt `.video-card` dùng `display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto;`, đặt `#player` cùng `#retell-panel` và `#retell-nudge` vào `grid-area: 1 / 1 / 2 / 2` với `bottom: 8px; max-height: calc(100% - 72px); overflow-y: auto; z-index: 4;`. Các hàng bên dưới (`#watch-bar`, `#watch-seek-status`, `#saved-position-status`) tự giãn theo nội dung nên bảng/gợi ý không bao giờ đè lên thanh xem kể cả khi có hai dòng trạng thái.
+  2. **Bỏ phép đo chiều cao dư thừa (`src/study/learning.js`):** Xóa `syncWatchBarHeight`, `ResizeObserver` trên `watchBar` và 2 chỗ gọi không còn cần thiết. Không đụng logic phát, lịch ôn, prompt hay quy tắc `watched`.
+  3. **Thay kiểm tra biến CSS bằng kiểm tra hành vi (`tests/m2b3_cases.js`):** Cập nhật ca `Đợt 2b.3 vá` kiểm tra thực tế không giao nhau giữa `#retell-panel` và `#watch-bar` khi có `#saved-position-status`, giữ nguyên nháp và đồng hồ sau đóng/mở bảng, giữ đủ các ca tiêu đề Nói/Viết và chặn gợi ý khi tua trình phát ở `playerState=3`.
+- **Kiểm chứng trên bản cuối (`dist/`, 40 tệp):**
+  - `python -X utf8 artifacts/local/verification/review_2b3.py`: **`9/9 PASS`** (`2.66s`).
+  - `python scripts/build.py`: Exit `0` (`Built and validated 40 files in C:\Elis_Beta\dist`, `0.75s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`226 passed, 0 failed`** (`26.49s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`226 passed, 0 failed`** (`27.53s`).
+- **Phần chưa xác minh:** Chưa chạy `review_2b3.py --fullscreen` và `review_2b3.py --fullscreen --status` do máy thiếu `node.exe` trên `PATH` (để Codex chạy lại hai lệnh fullscreen trên bản này trước khi push). Chưa xác minh mọi kiểu tua trên YouTube thật hay nói với AI bên ngoài. Chờ Codex rà, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

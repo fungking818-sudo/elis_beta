@@ -1,160 +1,129 @@
-# SONNET_REVIEW — Vá ba vấn đề Đợt 2b.3 mục 9.29 (trên nền `eb0031f`)
+# SONNET_REVIEW — Vá bố cục CSS Grid toàn màn hình Đợt 2b.3 mục 9.31 (trên nền `64863ed`)
 
-**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
-**Phạm vi:** Vá đúng 3 vấn đề ở mục `9.29` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Giữ nguyên logic tiến độ 2a (`watched`), dữ liệu IndexedDB, prompt dịch, lịch ôn và phạm vi 2b.3.
+**Trạng thái:** Chờ review (đã commit local, chưa push — Codex chạy lại hai lệnh `--fullscreen` và `--fullscreen --status` rồi push).  
+**Phạm vi:** Áp dụng giải pháp CSS Grid mục `9.31` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`, bỏ phép đo `--watch-bar-height` thừa và chuyển test sang kiểm tra hành vi thực tế.
 
 ---
 
-## 1. Diff thực tế của bản vá (`public/study.css`, `src/study/learning.js`)
+## 1. Diff thực tế (`public/study.css`, `src/study/learning.js`)
 
 ```diff
 diff --git a/public/study.css b/public/study.css
-index 0934701..920fddf 100644
+index 920fddf..091d326 100644
 --- a/public/study.css
 +++ b/public/study.css
-@@ -420,8 +420,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@@ -402,8 +402,25 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
  }
- #study-workspace:fullscreen #retell-nudge {
+ #study-workspace:fullscreen > :not(.video-card),
+ #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
+-#study-workspace:fullscreen .video-card { position: relative; align-self: stretch; padding: 0; border: 0; border-radius: 0; background: #000; }
+-#study-workspace:fullscreen #player { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 0; background: #000; }
++#study-workspace:fullscreen .video-card {
++  position: relative;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  grid-template-rows: minmax(0, 1fr);
++  grid-auto-rows: auto;
++  align-self: stretch;
++  padding: 0;
++  border: 0;
++  border-radius: 0;
++  background: #000;
++}
++#study-workspace:fullscreen #player {
++  grid-area: 1 / 1 / 2 / 2;
++  min-height: 0;
++  aspect-ratio: auto;
++  border-radius: 0;
++  background: #000;
++}
+ #study-workspace:fullscreen #watch-bar {
+   margin-top: 0;
+   border-width: 1px 0 0;
+@@ -418,23 +435,25 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+   padding: 6px 12px;
+   background: var(--background-secondary);
+ }
+-#study-workspace:fullscreen #retell-nudge {
++#study-workspace:fullscreen :is(#retell-panel, #retell-nudge) {
++  grid-area: 1 / 1 / 2 / 2;
    position: absolute;
--  z-index: 6;
--  inset: auto 12px 64px auto;
-+  z-index: 4;
-+  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) auto;
-   max-width: min(460px, calc(100% - 24px));
+   z-index: 4;
+-  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) auto;
+-  max-width: min(460px, calc(100% - 24px));
++  bottom: 8px;
++  max-height: calc(100% - 72px);
++  overflow-y: auto;
    margin-top: 0;
    background: var(--background-secondary);
-@@ -429,11 +429,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
++}
++#study-workspace:fullscreen #retell-nudge {
++  inset-inline: auto 12px;
++  max-width: min(460px, calc(100% - 24px));
+   box-shadow: 0 6px 18px #0006;
  }
  #study-workspace:fullscreen #retell-panel {
-   position: absolute;
--  z-index: 6;
--  inset: auto 12px 64px 12px;
-+  z-index: 4;
-+  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) 12px;
+-  position: absolute;
+-  z-index: 4;
+-  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) 12px;
++  inset-inline: 12px;
    width: min(520px, calc(100% - 24px));
-   margin: 0 0 0 auto;
--  max-height: min(64vh, calc(100% - 130px));
-+  max-height: calc(100% - var(--watch-bar-height, 64px) - 72px);
-   background: var(--background-secondary);
+-  margin: 0 0 0 auto;
+-  max-height: calc(100% - var(--watch-bar-height, 64px) - 72px);
+-  background: var(--background-secondary);
++  margin-inline-start: auto;
    box-shadow: 0 8px 24px #0008;
  }
+ #study-workspace:fullscreen #learning-caption[data-placement="high"] { inset-block-start: max(58px, 4%); }
 diff --git a/src/study/learning.js b/src/study/learning.js
-index 4562dd4..ebc4944 100644
+index ebc4944..d852080 100644
 --- a/src/study/learning.js
 +++ b/src/study/learning.js
-@@ -1,5 +1,6 @@
- import { SegmentPlayback } from '../video/playback.js';
- import { formatTime } from '../video/time.js';
-+import { normalizeYouTubeTitle } from '../video/url.js';
- import { renderLearningCaption, setupCaptionSettings } from './captions.js';
- import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
- import { createPracticeDrawer } from './drawer.js';
-@@ -215,6 +216,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -216,12 +216,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      showCaption();
    } });
    new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
-+  function syncWatchBarHeight() {
-+    if (!watchBar || !workspace) return;
-+    const height = watchBar.hidden ? 0 : Math.ceil(watchBar.getBoundingClientRect().height);
-+    workspace.style.setProperty('--watch-bar-height', `${height}px`);
-+  }
-+  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
+-  function syncWatchBarHeight() {
+-    if (!watchBar || !workspace) return;
+-    const height = watchBar.hidden ? 0 : Math.ceil(watchBar.getBoundingClientRect().height);
+-    workspace.style.setProperty('--watch-bar-height', `${height}px`);
+-  }
+-  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
  
    const practicesCue = () => mode === 'dictation' || mode === 'review';
  
-@@ -306,8 +313,21 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-     renderRetell();
-   }
+@@ -327,7 +321,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
  
-+  function retellPromptInput(kind, state) {
-+    return {
-+      kind,
-+      cues,
-+      videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
-+      episodeTitle: episode?.title ?? '',
-+      startCueId: state.startCueId,
-+      endCueId: state.endCueId,
-+      writing: state.writing,
-+    };
-+  }
-+
    function renderRetell() {
      if (!retellPanel) return;
-+    syncWatchBarHeight();
+-    syncWatchBarHeight();
      const available = mode === 'understand' && Boolean(episode) && cues.length > 0;
      if (retellOpenButton) retellOpenButton.disabled = !available;
      if (!available) {
-@@ -347,15 +367,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-     if (retellStartSelect.value !== activeStartId) retellStartSelect.value = activeStartId;
-     if (retellEndSelect.value !== activeEndId) retellEndSelect.value = activeEndId;
- 
--    const evalResult = evaluateRetellPrompt({
--      kind: state.tab,
--      cues,
--      videoTitle: video?.title ?? '',
--      episodeTitle: episode?.title ?? '',
--      startCueId: state.startCueId,
--      endCueId: state.endCueId,
--      writing: state.writing,
--    });
-+    const evalResult = evaluateRetellPrompt(retellPromptInput(state.tab, state));
-     if (evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range') {
-       state.rangeOpen = true;
-     }
-@@ -388,15 +400,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-   async function copyRetellPrompt(kind) {
-     if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
-     const state = currentRetellState();
--    const evalResult = evaluateRetellPrompt({
--      kind,
--      cues,
--      videoTitle: video?.title ?? '',
--      episodeTitle: episode?.title ?? '',
--      startCueId: state.startCueId,
--      endCueId: state.endCueId,
--      writing: state.writing,
--    });
-+    const evalResult = evaluateRetellPrompt(retellPromptInput(kind, state));
-     if (!evalResult.ok || !evalResult.prompt) {
-       if (evalResult.reason === 'too-long') state.rangeOpen = true;
-       clearRetellCopyFeedback();
-@@ -597,6 +601,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -601,7 +594,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
        mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
      });
      if (retellOpenButton) retellOpenButton.disabled = !watching;
-+    syncWatchBarHeight();
+-    syncWatchBarHeight();
      renderSavedPositionControls();
    }
- 
-@@ -1639,7 +1644,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-       watched = true;
-       renderTasks();
-       void persist({ watched: true });
--      if (retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
-+      const naturalEndStep = event.playerState === 1 && sampleMs - previousMs <= 5000;
-+      if (naturalEndStep && retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
-         retellNudgedScopes.add(scope);
-         retellNudge.hidden = false;
-       }
 ```
 
 ---
 
 ## 2. Kết quả kiểm thử
 
-| Kiểm tra | Kết quả | Chi tiết |
+| Kiểm tra | Kết quả | Thời gian |
 |---|---|---|
-| `python -X utf8 artifacts/local/verification/review_2b3.py` | **9/9 PASS** | Trước vá `6 PASS, 2 FAIL`; sau vá `EXIT_BASE=0`. |
-| Toàn màn hình thật (`Fullscreen API` + `elementFromPoint`, 3 kích thước) | **3/3 PASS** | Chạy bằng Python CDP tương đương `review_2b3.cjs` (do máy thiếu `node.exe` trên PATH): `1366×768`, `360×768` (`bar=[0,655,360,113]`, `panel=[12,134,336,513]`), `844×390` (`bar=[0,329,844,61]`, `panel=[312,64,520,257]`); `blocked: []`, mở menu không che `#mode-dictation`, `#learning-episode`, `#learning-fullscreen`. |
-| `python scripts/build.py` | **Exit 0** | `40` tệp trong `dist/` (`0.77s`). |
-| Hồi quy Chrome (`scripts/test_m0.py`) | **226 passed, 0 failed** | `27.07s` (đã thêm `Đợt 2b.3 vá` vào `tests/m2b3_cases.js`). |
-| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **226 passed, 0 failed** | `27.48s`. |
+| `python -X utf8 artifacts/local/verification/review_2b3.py` | **9/9 PASS** | `2.66s` |
+| `python scripts/build.py` | **Exit 0** (`40` tệp trong `dist/`) | `0.75s` |
+| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **226 passed, 0 failed** | `26.49s` |
+| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **226 passed, 0 failed** | `27.53s` |
 
-- **Chưa xác minh:** Chưa chạy trực tiếp `review_2b3.py --fullscreen` qua `node.exe` (thiếu Node trên PATH), chưa kiểm tra chuỗi sự kiện tua trên YouTube thật và chưa thử nói thật với AI ngoài Elis.
+- **Chưa xác minh:** Chưa chạy `review_2b3.py --fullscreen` và `review_2b3.py --fullscreen --status` do máy thiếu `node.exe` trên `PATH` (để Codex kiểm tra trực tiếp bằng Node). Chưa xác minh trên YouTube thật hay giọng nói với AI bên ngoài.
 
 ---
 
 ## 3. Câu hỏi cần Claude rà nhanh
 
-1. Ngưỡng `naturalEndStep = event.playerState === 1 && sampleMs - previousMs <= 5000` giữ nguyên `watched` của 2a và chặn nhảy xa lúc buffering (`2.1 → 110s`, `state=3`). Với trường hợp người dùng đổi tốc độ phát `2x` trên YouTube (bước telemetry ~`1–2s`), ngưỡng `<= 5000ms` có đủ rộng mà vẫn chặn được tua tay không?
-2. Ở chế độ toàn màn hình, `#retell-panel` có `z-index: 4` nằm dưới `#video-controls` (`z-index: 5`) và trên `#learning-caption` (`z-index: 3`). Thứ tự này có cạnh biên nào khi cả `#retell-nudge` lẫn `#watch-seek-status` cùng xuất hiện ở `360×768` không?
+1. Với `.video-card` ở chế độ toàn màn hình dùng CSS Grid (`grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto;`), khi các thông báo `#watch-seek-status` và `#saved-position-status` cùng xuất hiện bên dưới `#watch-bar`, ô hàng đầu (`#player`, `#retell-panel`, `#retell-nudge`) tự co lại còn `1fr` — còn phần tử con nào khác của `.video-card` có nguy cơ tạo hàng thừa hoặc lệch vị trí ở toàn màn hình không?

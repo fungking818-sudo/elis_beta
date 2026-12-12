@@ -351,8 +351,8 @@ test('Đợt 2b.3 clipboard từ chối/phản hồi trễ, ẩn khi Nghe chép/
     }, { width: 360, height: 768 });
   }));
 
-test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, chặn gợi ý khi tua trình phát ở buffering, và đồng bộ --watch-bar-height', () =>
-  withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, chặn gợi ý khi tua trình phát ở buffering, và thanh xem không bị che khi có dòng trạng thái', () =>
+  withStudy(async ({ library, open, emitPlayer, setClipboard, advanceNow }) => {
     await library.upsertVideo(VIDEO_A);
     await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['One short line.', 'Another phrase.', 'The end.'])));
     await library.saveEpisode(VIDEO_A, { title: 'Episode', startCueId: 'cue-1', endCueId: 'cue-3' });
@@ -361,7 +361,8 @@ test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, ch�
     const copied = [];
     setClipboard(async (text) => { copied.push(text); });
 
-    // 1. Placeholder videoId title is omitted in both Speak and Write; native scrub 2.1 -> 110s (state=3) does NOT nudge.
+    // 1. Placeholder videoId title is omitted in both Speak and Write; native scrub 2.1 -> 110s (state=3) does NOT nudge;
+    //    watch-bar actions stay clickable alongside saved-position status while preserving draft & timer.
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
@@ -371,26 +372,32 @@ test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, ch�
         event: 'infoDelivery', info: { currentTime, duration: 130, playerState, videoData: { video_id: VIDEO_A } },
       });
 
-      // Dynamic --watch-bar-height is synced to actual watch-bar height at 360px.
-      const barHeight = Math.ceil(byId('watch-bar').getBoundingClientRect().height);
-      equal(byId('study-workspace').style.getPropertyValue('--watch-bar-height'), `${barHeight}px`);
-      expect(barHeight > 0, 'Expected positive watch-bar height');
-
       // Speak prompt omits placeholder videoId.
+      byId('save-position').click();
+      equal(byId('saved-position-status').hidden, false);
       byId('retell-open').click();
       byId('retell-copy-speak').click();
       await waitFor(doc, () => copied.length === 1);
       const speakSource = JSON.parse(copied[0].split('SOURCE_DATA:\n').at(-1));
       equal('videoTitle' in speakSource, false);
 
-      // Write prompt also omits placeholder videoId.
+      // Write prompt also omits placeholder videoId; watch-bar controls remain clickable and draft/timer stay intact.
       byId('retell-tab-write').click();
+      byId('retell-timer-start').click();
       byId('retell-writing').value = 'My short summary.';
       byId('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
+      const barRect = byId('watch-bar').getBoundingClientRect();
+      const panelRect = byId('retell-panel').getBoundingClientRect();
+      expect(panelRect.top >= barRect.bottom - 1 || panelRect.bottom <= barRect.top + 1,
+        `Retell panel overlaps watch-bar: panel=${JSON.stringify([panelRect.top, panelRect.bottom])}, bar=${JSON.stringify([barRect.top, barRect.bottom])}`);
       byId('retell-copy-write').click();
       await waitFor(doc, () => copied.length === 2);
       const writeSource = JSON.parse(copied[1].split('SOURCE_DATA:\n')[1].split('\n\nLEARNER_WRITING:')[0]);
       equal('videoTitle' in writeSource, false);
+      advanceNow(60000);
+      byId('retell-close').click();
+      byId('retell-open').click();
+      equal([byId('retell-writing').value, byId('retell-timer-clock').textContent], ['My short summary.', '02:00']);
       byId('retell-close').click();
 
       // Native scrub 2.1s -> 110s (buffering) must NOT show nudge, while manual open stays enabled.

@@ -216,12 +216,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showCaption();
   } });
   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
-  function syncWatchBarHeight() {
-    if (!watchBar || !workspace) return;
-    const height = watchBar.hidden ? 0 : Math.ceil(watchBar.getBoundingClientRect().height);
-    workspace.style.setProperty('--watch-bar-height', `${height}px`);
-  }
-  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
 
   const practicesCue = () => mode === 'dictation' || mode === 'review';
 
@@ -327,7 +321,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function renderRetell() {
     if (!retellPanel) return;
-    syncWatchBarHeight();
     const available = mode === 'understand' && Boolean(episode) && cues.length > 0;
     if (retellOpenButton) retellOpenButton.disabled = !available;
     if (!available) {
@@ -601,7 +594,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
     });
     if (retellOpenButton) retellOpenButton.disabled = !watching;
-    syncWatchBarHeight();
     renderSavedPositionControls();
   }
 
