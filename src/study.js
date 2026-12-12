@@ -2,9 +2,9 @@
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
-  acceptCharacterProposal, backfillVideoTitle, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles,
-  renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
-  saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo, WholePromptTooLongError,
+  acceptCharacterProposal, backfillVideoTitle, createTranslationExport, deleteNote, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles,
+  renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, saveNote, undoEpisodeEdit,
+  saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, updateNotePhrase, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
 import {
@@ -64,6 +64,14 @@ const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
 const learning = createLearningView({ document, player, saveProgress: saveStudyProgress,
   selectEpisode: (episodeId) => updateStudyVideo('episode-error', (id) => selectEpisode(id, episodeId)),
+  noteStore: {
+    saveNote,
+    updateNotePhrase,
+    deleteNote,
+    listVideos,
+    getVideo,
+    openVideo: (videoId) => openVideo(videoId, 'note'),
+  },
 });
 const emptyGuide = element('empty-guide');
 const grantYouTubeSubtitles = button('grant-youtube-subtitles');

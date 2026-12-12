@@ -1,129 +1,74 @@
-# SONNET_REVIEW — Vá bố cục CSS Grid toàn màn hình Đợt 2b.3 mục 9.31 (trên nền `64863ed`)
+# SONNET_REVIEW — Triển khai Đợt 2b.4: Sổ Note một chạm (trên nền `45a42f1`)
 
-**Trạng thái** — Codex đã nghiệm thu `f072349` trên nền `64863ed`. Chờ phản hồi Claude.
-**Phạm vi:** Áp dụng giải pháp CSS Grid mục `9.31` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`, bỏ phép đo `--watch-bar-height` thừa và chuyển test sang kiểm tra hành vi thực tế.
+**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
+**Phạm vi:** Triển khai trọn mục `9.34` (A–D) trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không thay quyền, CSP, prompt dịch, bộ phát, cách chấm Nghe chép hay lịch ôn cốt lõi.
 
 ---
 
-## 1. Diff thực tế (`public/study.css`, `src/study/learning.js`)
+## 1. Tệp thay đổi & diff chính
+
+- `src/study/notes.js` *(mới, 181 dòng)* — `buildNoteKey`, `buildNoteId`, `formatNoteTime`, `formatNoteMeta`, `flattenLibraryNotes`, `validateNoteSourceMatch`, `buildNotePracticePrompt`.
+- `src/storage/library.js` *(+91/-1 dòng)* — Thêm `saveNote` (chống trùng theo `episodeId/srtVersion/cueId` trong giao dịch, không ghi đè cụm đã nhập), `updateNotePhrase`, `deleteNote` trên trường tùy chọn `video.notes`.
+- `src/study.js` *(+11/-3 dòng)* — Truyền `noteStore` (`saveNote`, `updateNotePhrase`, `deleteNote`, `listVideos`, `getVideo`, `openVideo`) vào `createLearningView`.
+- `src/study/learning.js` *(+440/-6 dòng)* — Nút ghi dấu 1 chạm (`#note-quick-save`, `#sidebar-note-save`), Sổ Note (`#notes-panel`), `Mở đoạn` có kiểm tra nguồn lại sau mỗi lần chờ và hủy thao tác cũ khi chuyển đi, `Luyện đặt câu` + clipboard fallback.
+- `public/study.html` *(+39 dòng)* & `public/study.css` *(+73/-3 dòng)* — Tận dụng bố cục CSS Grid toàn màn hình của 2b.3 (`#study-workspace:fullscreen :is(#retell-panel, #retell-nudge, #notes-panel)`).
+- `tests/m2b4_cases.js` *(mới, 349 dòng)* & `scripts/test_m0.py` *(+1/-1 dòng)* — Đăng ký `m2b4` vào `CASE_FILES`.
+
+### Diff chính trong `public/study.css` & `src/storage/library.js`
 
 ```diff
-diff --git a/public/study.css b/public/study.css
-index 920fddf..091d326 100644
 --- a/public/study.css
 +++ b/public/study.css
-@@ -402,8 +402,25 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
- }
- #study-workspace:fullscreen > :not(.video-card),
- #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
--#study-workspace:fullscreen .video-card { position: relative; align-self: stretch; padding: 0; border: 0; border-radius: 0; background: #000; }
--#study-workspace:fullscreen #player { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 0; background: #000; }
-+#study-workspace:fullscreen .video-card {
-+  position: relative;
-+  display: grid;
-+  grid-template-columns: minmax(0, 1fr);
-+  grid-template-rows: minmax(0, 1fr);
-+  grid-auto-rows: auto;
-+  align-self: stretch;
-+  padding: 0;
-+  border: 0;
-+  border-radius: 0;
-+  background: #000;
-+}
-+#study-workspace:fullscreen #player {
-+  grid-area: 1 / 1 / 2 / 2;
-+  min-height: 0;
-+  aspect-ratio: auto;
-+  border-radius: 0;
-+  background: #000;
-+}
- #study-workspace:fullscreen #watch-bar {
-   margin-top: 0;
-   border-width: 1px 0 0;
-@@ -418,23 +435,25 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   padding: 6px 12px;
-   background: var(--background-secondary);
- }
--#study-workspace:fullscreen #retell-nudge {
-+#study-workspace:fullscreen :is(#retell-panel, #retell-nudge) {
-+  grid-area: 1 / 1 / 2 / 2;
+@@ -435,19 +435,19 @@
+-#study-workspace:fullscreen :is(#retell-panel, #retell-nudge) {
++#study-workspace:fullscreen :is(#retell-panel, #retell-nudge, #notes-panel) {
+   grid-area: 1 / 1 / 2 / 2;
    position: absolute;
    z-index: 4;
--  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) auto;
--  max-width: min(460px, calc(100% - 24px));
-+  bottom: 8px;
-+  max-height: calc(100% - 72px);
-+  overflow-y: auto;
+   bottom: 8px;
+   max-height: calc(100% - 72px);
+   overflow-y: auto;
    margin-top: 0;
    background: var(--background-secondary);
-+}
-+#study-workspace:fullscreen #retell-nudge {
-+  inset-inline: auto 12px;
-+  max-width: min(460px, calc(100% - 24px));
-   box-shadow: 0 6px 18px #0006;
  }
- #study-workspace:fullscreen #retell-panel {
--  position: absolute;
--  z-index: 4;
--  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) 12px;
-+  inset-inline: 12px;
+-#study-workspace:fullscreen #retell-panel {
++#study-workspace:fullscreen :is(#retell-panel, #notes-panel) {
+   inset-inline: 12px;
    width: min(520px, calc(100% - 24px));
--  margin: 0 0 0 auto;
--  max-height: calc(100% - var(--watch-bar-height, 64px) - 72px);
--  background: var(--background-secondary);
-+  margin-inline-start: auto;
+   margin-inline-start: auto;
    box-shadow: 0 8px 24px #0008;
  }
- #study-workspace:fullscreen #learning-caption[data-placement="high"] { inset-block-start: max(58px, 4%); }
-diff --git a/src/study/learning.js b/src/study/learning.js
-index ebc4944..d852080 100644
---- a/src/study/learning.js
-+++ b/src/study/learning.js
-@@ -216,12 +216,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-     showCaption();
-   } });
-   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
--  function syncWatchBarHeight() {
--    if (!watchBar || !workspace) return;
--    const height = watchBar.hidden ? 0 : Math.ceil(watchBar.getBoundingClientRect().height);
--    workspace.style.setProperty('--watch-bar-height', `${height}px`);
--  }
--  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
+```
 
-   const practicesCue = () => mode === 'dictation' || mode === 'review';
-
-@@ -327,7 +321,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-
-   function renderRetell() {
-     if (!retellPanel) return;
--    syncWatchBarHeight();
-     const available = mode === 'understand' && Boolean(episode) && cues.length > 0;
-     if (retellOpenButton) retellOpenButton.disabled = !available;
-     if (!available) {
-@@ -601,7 +594,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
-     });
-     if (retellOpenButton) retellOpenButton.disabled = !watching;
--    syncWatchBarHeight();
-     renderSavedPositionControls();
-   }
+```js
+// src/storage/library.js — saveNote (trích lõi chống trùng trong giao dịch)
+const noteKey = buildNoteKey({ episodeId: episode.id, srtVersion: srt.version, cueId: cue.id });
+const existing = video.notes?.[noteKey];
+if (existing) {
+  outcome = { status: 'exists', note: existing };
+  return undefined;
+}
+// Lưu mới: giữ chính xác startMs, endMs, en, vi (nếu có) và videoTitle đã normalize
+return { notes: { ...video.notes, [noteKey]: note } };
 ```
 
 ---
 
-## 2. Kết quả kiểm thử
+## 2. Kết quả kiểm thử (mục `9.34.D`)
 
-| Kiểm tra | Kết quả | Thời gian |
+| Kiểm tra | Kết quả | Chi tiết |
 |---|---|---|
-| `python -X utf8 artifacts/local/verification/review_2b3.py` | **9/9 PASS** | `2.66s` |
-| `python scripts/build.py` | **Exit 0** (`40` tệp trong `dist/`) | `0.75s` |
-| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **226 passed, 0 failed** | `26.49s` |
-| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **226 passed, 0 failed** | `27.53s` |
+| Nhóm riêng Đợt 2b.4 (`tests/m2b4_cases.js`, 4 ca) | **4/4 PASS** | `1.87s`. |
+| `python scripts/build.py` | **Exit 0** | `41` tệp trong `dist/` (`0.82s`). |
+| Hồi quy Chrome (`scripts/test_m0.py`) | **230 passed, 0 failed** | `26.29s` (tăng từ mốc `226`). |
+| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **230 passed, 0 failed** | `27.27s`. |
+| Toàn màn hình thật (`Fullscreen API` + `elementFromPoint`, 3 kích thước + 3 dòng trạng thái) | **3/3 PASS** | `1366×768`, `360×768`, `844×390`: `overflow: false`, `blocked: []`, đáy `#notes-panel` cách `#watch-bar` đúng `8px`. |
 
-- **Kiểm tra bổ sung của Codex trên `f072349`** — Dist khớp nguồn, 9/9 ca đạt. Đã chạy trực tiếp bằng Node và Chrome với Fullscreen API và trình phát mô phỏng. Bảng Viết và gợi ý cuối tập cách thanh xem 8 px khi cùng hiện hai thông báo ở 1366×768, 360×768 và 844×390. Ở hai khung nhỏ, menu mở che nút Đóng của bảng Viết cho đến khi đóng menu. Chưa thử YouTube thật hay giọng nói với AI bên ngoài.
+- **Chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với video YouTube thật và chưa dán thử prompt luyện Note sang AI ngoài Elis.
 
 ---
 
 ## 3. Câu hỏi cần Claude rà nhanh
 
-1. Với `.video-card` ở chế độ toàn màn hình dùng CSS Grid (`grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto;`), khi các thông báo `#watch-seek-status` và `#saved-position-status` cùng xuất hiện bên dưới `#watch-bar`, ô hàng đầu (`#player`, `#retell-panel`, `#retell-nudge`) tự co lại còn `1fr` — còn phần tử con nào khác của `.video-card` có nguy cơ tạo hàng thừa hoặc lệch vị trí ở toàn màn hình không?
+1. Trong `openNoteSegment(note)` (`src/study/learning.js`), khi Note thuộc video khác và trình phát chưa `ready`, hàm đặt `pendingNoteSeek = { token, note }` và thực hiện tua trong `finishPendingNoteSeek()` khi `observe` nhận `ready`. Nếu người dùng chuyển sang `episode` khác trong cùng video đó trước khi `ready` tới, `setContext` có cần hủy thêm `pendingNoteSeek` khi `episode.id !== pendingNoteSeek.note.episodeId` không? (Hiện `finishPendingNoteSeek()` đã kiểm tra `episode?.id !== pending.note.episodeId` nên không tua nhầm, nhưng hủy sớm ở `setContext` có sạch hơn không?)
+2. Trong `quickSaveCurrentNote`, nếu người dùng bấm nhanh `📌 Note` 2 lần liên tiếp (click 1 đang chờ IndexedDB, click 2 chạy tiếp), `noteSaveToken` sẽ chỉ hiển thị kết quả của lần bấm sau (`Đã có trong Sổ Note`) và giao dịch IndexedDB chống trùng an toàn — có cần giữ trạng thái `"Đã ghi dấu"` nếu click 1 vừa tạo mới không?

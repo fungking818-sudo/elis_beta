@@ -573,3 +573,27 @@ Chạy `python -X utf8 artifacts/local/verification/review_2b3.py` lần lượt
 4. Câu tự đặt trống, Unicode, dấu nháy, xuống dòng, dữ liệu giống HTML, clipboard thành công/từ chối/trả muộn. Chỉ đưa đúng Note đang luyện vào prompt.
 5. Kiểm tra cửa sổ thường và toàn màn hình 1366×768, 360×768, 844×390, kể cả hai thông báo ở mục 9.31. Kiểm tra nút thực sự bấm được và không tràn ngang.
 6. Đăng ký `tests/m2b4_cases.js` trong `CASE_FILES` của `scripts/test_m0.py`. Chạy ca riêng trước, build rồi hồi quy Chrome và Edge trên bản cuối. Mốc cũ 226 ca mỗi trình duyệt. Ghi kết quả thật và phần còn thiếu vào mục 9.35, cập nhật `docs/reviews/SONNET_REVIEW.md` kèm diff liên quan để Claude đọc độc lập. Neon commit local, Codex rà và push.
+
+### 9.35. Nhật ký triển khai Đợt 2b.4 — Sổ Note một chạm (13/12/2026, trên nền `45a42f1`)
+
+- **Đã làm:**
+  1. **Module logic Note độc lập (`src/study/notes.js` — mới):**
+     - `buildNoteKey` / `buildNoteId`, `flattenLibraryNotes` (mới nhất trước, không lộ ID kỹ thuật trong `formatNoteMeta`, đọc video cũ thiếu `notes` như sổ trống).
+     - `validateNoteSourceMatch` kiểm tra chặt `videoId`, `srt.version === note.srtVersion`, `episode` khớp phiên bản và phạm vi, đồng thời khớp đúng `cue.text`, `startMs`, `endMs` — không bao giờ gán lại theo `cueId` giống nhau khi phụ đề đổi phiên bản.
+     - `buildNotePracticePrompt` chỉ dùng đúng Note đang luyện và nguyên văn câu tự đặt (escape JSON cho dấu nháy, xuống dòng, Unicode, chuỗi giống HTML), tách khỏi chỉ dẫn AI; khi chưa chọn cụm đích (`phrase` trống) thì yêu cầu AI không tự đoán cụm đích.
+  2. **Lưu bền giao dịch & chống trùng (`src/storage/library.js`):**
+     - Thêm `saveNote`, `updateNotePhrase`, `deleteNote` trên trường tùy chọn riêng `video.notes` (không đụng `translationNotes`, `savedPosition`, `dictation` hay `review`).
+     - Chốt `videoId`, `episodeId`, `srtVersion`, `cueId` lúc bấm; chống trùng trong cùng giao dịch đọc–ghi (`status: 'created' | 'exists'`), không xóa hoặc ghi đè cụm đã nhập, hợp nhất an toàn khi hai tab ghi đồng thời.
+  3. **Giao diện một chạm & Sổ Note (`public/study.html`, `public/study.css`, `src/study/learning.js`, `src/study.js`):**
+     - Đặt nút `📌 Note` (`#note-quick-save`) và `Sổ Note` (`#notes-open`) trên `#watch-bar`, cùng `📌 Note` (`#sidebar-note-save`) trong `#cue-flags` cho Nghe chép/Ôn tập.
+     - Xem hiểu lấy đúng `playing` (cả khi tạm dừng trên câu), khóa khi khoảng trống/quảng cáo/đang tua; Nghe chép & Ôn tập lấy `selected`, chỉ báo `Đã ghi dấu` / `Đã có trong Sổ Note` sau khi lưu thành công, không dừng phim, không giật focus, không lộ đáp án hay nghĩa trong thông báo/nhãn truy cập; ẩn Sổ Note ngay khi chuyển sang luyện.
+     - `#notes-panel` đặt trong `.video-card`, dùng chung bố cục CSS Grid toàn màn hình của 2b.3 (`grid-area: 1 / 1 / 2 / 2; z-index: 4; bottom: 8px; max-height: calc(100% - 72px)`), loại trừ lẫn nhau với `#retell-panel` để không chồng lấn.
+     - Hỗ trợ xem danh sách cuộn riêng, sửa/lưu cụm quan tâm (để trống vẫn hợp lệ), xóa có xác nhận, `Mở đoạn` chuyển đúng video/tập + chờ `ready` + kiểm tra lại sau mỗi lần chờ + hủy thao tác cũ khi người học chuyển đi, và `Luyện đặt câu` (tự nhớ nghĩa trước `Xem nghĩa`, sao chép prompt + ô dự phòng thủ công khi từ chối clipboard + bỏ kết quả trễ). Không ảnh hưởng lịch ôn 5 mới / 10 ôn.
+  4. **Kiểm thử (`tests/m2b4_cases.js`, đăng ký trong `scripts/test_m0.py`):** 4 nhóm ca phủ mục `9.34.D`.
+- **Kiểm chứng trên bản cuối (`dist/`, 41 tệp):**
+  - Nhóm riêng Đợt 2b.4 (`4` ca): **`4/4 PASS`** (`1.87s`).
+  - `python scripts/build.py`: Exit `0` (`Built and validated 41 files in C:\Elis_Beta\dist`, `0.82s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`230 passed, 0 failed`** (`26.29s`, tăng từ mốc `226`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`230 passed, 0 failed`** (`27.27s`).
+  - Toàn màn hình thật (`Fullscreen API` + `elementFromPoint` qua Python CDP trên headless Chrome với cả 3 dòng trạng thái `saved-position-status`, `note-quick-status`, `watch-seek-status` đang hiện): **`3/3 PASS`** ở `1366×768`, `360×768`, `844×390` (`overflow: false`, `blocked: []`, mép dưới `#notes-panel` cách `#watch-bar` đúng `8px`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với video YouTube thật và chưa dán thử prompt luyện Note sang AI ngoài Elis. Giữ nguyên quyền, CSP, prompt dịch, bộ phát, cách chấm Nghe chép và lịch ôn. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

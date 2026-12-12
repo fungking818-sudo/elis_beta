@@ -11,6 +11,7 @@ import { isVideoId, normalizeYouTubeTitle, parseVideoInput } from '../video/url.
 import { applyCharacterProposal, editCharacterProfile, editCueLine, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
 import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js';
 import { isValidDateKey, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY, scheduleReviewCard } from '../study/review.js';
+import { buildNoteId, buildNoteKey } from '../study/notes.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../subtitles/srt.js').ParsedSrt | import('../subtitles/srt.js').SrtError} SrtResult */
@@ -58,7 +59,7 @@ import { isValidDateKey, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY, scheduleReviewCard
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>,
- *   studyProgress?: StudyProgress}} Video
+ *   studyProgress?: StudyProgress, notes?: Record<string, import('../study/notes.js').StoredNote>}} Video
  */
 const STORE = 'videos';
 
@@ -929,10 +930,98 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return changeSavedVideo(videoId, (video) => restoreBackupIntoVideo(video, backup, options));
   }
 
+  /**
+   * One-tap personal Note save (Đợt 2b.4). Deduplicates by (videoId, episodeId, srtVersion, cueId)
+   * inside the IndexedDB transaction without overwriting existing focus phrase or other fields.
+   * @param {string} videoId
+   * @param {{episodeId: string, srtVersion: number, cueId: string, phrase?: string}} input
+   */
+  async function saveNote(videoId, { episodeId, srtVersion, cueId, phrase }) {
+    /** @type {{status: 'created' | 'exists', note: import('../study/notes.js').StoredNote} | null} */
+    let outcome = null;
+    const saved = await changeSavedVideo(videoId, (video) => {
+      const { srt, episodes } = video;
+      const episode = episodes.find(({ id }) => id === episodeId);
+      if (!episode || !srt || srt.version !== srtVersion || episode.srtVersion !== srtVersion) {
+        throw new Error('Phụ đề hoặc tập đã thay đổi. Không thể ghi dấu Note cho câu này.');
+      }
+      const range = validateEpisodeSelection(srt, episode);
+      const cue = range.ok ? range.cues.find((entry) => entry.id === cueId) : undefined;
+      if (!cue) {
+        throw new Error('Câu cần ghi dấu nằm ngoài phạm vi tập hiện tại.');
+      }
+      if (phrase !== undefined && typeof phrase !== 'string') {
+        throw new Error('Cụm quan tâm phải là văn bản.');
+      }
+      const noteKey = buildNoteKey({ episodeId: episode.id, srtVersion: srt.version, cueId: cue.id });
+      const existing = video.notes?.[noteKey];
+      if (existing) {
+        outcome = { status: 'exists', note: existing };
+        return undefined;
+      }
+      const savedTranslations = getEpisodeTranslations(video, episode.id);
+      const vi = savedTranslations?.srtVersion === srt.version
+        ? savedTranslations.lines?.[cue.id]?.vi?.trim() || undefined
+        : undefined;
+      const realVideoTitle = normalizeYouTubeTitle(video.title, video.videoId);
+      const cleanPhrase = phrase?.trim() || undefined;
+      const now = Date.now();
+      /** @type {import('../study/notes.js').StoredNote} */
+      const note = {
+        id: buildNoteId({ videoId: video.videoId, episodeId: episode.id, srtVersion: srt.version, cueId: cue.id }),
+        noteKey,
+        videoId: video.videoId,
+        ...(realVideoTitle ? { videoTitle: realVideoTitle } : {}),
+        episodeId: episode.id,
+        episodeTitle: episode.title,
+        srtVersion: srt.version,
+        cueId: cue.id,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        en: cue.text,
+        ...(vi ? { vi } : {}),
+        ...(cleanPhrase ? { phrase: cleanPhrase } : {}),
+        createdAt: now,
+        updatedAt: now,
+      };
+      outcome = { status: 'created', note };
+      return { notes: { ...video.notes, [noteKey]: note } };
+    });
+    return { .../** @type {{status: 'created' | 'exists', note: import('../study/notes.js').StoredNote}} */ (outcome), video: saved };
+  }
+
+  /** @param {string} videoId @param {{noteKey: string, phrase: string}} input */
+  function updateNotePhrase(videoId, { noteKey, phrase }) {
+    return changeSavedVideo(videoId, (video) => {
+      if (typeof noteKey !== 'string' || !noteKey || typeof phrase !== 'string') {
+        throw new Error('Dữ liệu cập nhật Note không hợp lệ.');
+      }
+      const existing = video.notes?.[noteKey];
+      if (!existing) throw new Error('Không tìm thấy Note này trong sổ.');
+      const cleanPhrase = phrase.trim();
+      const updated = { ...existing, updatedAt: Date.now() };
+      if (cleanPhrase) updated.phrase = cleanPhrase;
+      else delete updated.phrase;
+      return { notes: { ...video.notes, [noteKey]: updated } };
+    });
+  }
+
+  /** @param {string} videoId @param {{noteKey: string}} input */
+  function deleteNote(videoId, { noteKey }) {
+    return changeSavedVideo(videoId, (video) => {
+      if (typeof noteKey !== 'string' || !noteKey) throw new Error('Mã Note không hợp lệ.');
+      if (!video.notes?.[noteKey]) return undefined;
+      const nextNotes = { ...video.notes };
+      delete nextNotes[noteKey];
+      return { notes: Object.keys(nextNotes).length ? nextNotes : undefined };
+    });
+  }
+
   return {
     upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
     createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes, saveStudyProgress,
     saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
+    saveNote, updateNotePhrase, deleteNote,
   };
 }
 
@@ -940,4 +1029,5 @@ export const {
   upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
   createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes, saveStudyProgress,
   saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
+  saveNote, updateNotePhrase, deleteNote,
 } = createLibrary();

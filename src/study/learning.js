@@ -13,6 +13,9 @@ import {
   readRetellTimer, resetRetellTimer, resolveRetellRange, startRetellTimer,
 } from './retell.js';
 import {
+  buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
+} from './notes.js';
+import {
   clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
 } from './view-controls.js';
 
@@ -58,7 +61,7 @@ function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
 
-export function createLearningView({ document, player, saveProgress, selectEpisode, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
+export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
   const byId = id => document.getElementById(id);
   const modes = byId('learning-modes');
   const workspace = modes.closest('.workspace');
@@ -106,6 +109,29 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const retellCopyStatus = byId('retell-copy-status');
   const retellFallbackBox = byId('retell-fallback-box');
   const retellFallbackText = byId('retell-fallback-text');
+  const noteQuickSaveButton = byId('note-quick-save');
+  const notesOpenButton = byId('notes-open');
+  const noteQuickStatus = byId('note-quick-status');
+  const sidebarNoteSaveButton = byId('sidebar-note-save');
+  const sidebarNoteStatus = byId('sidebar-note-status');
+  const notesPanel = byId('notes-panel');
+  const notesCount = byId('notes-count');
+  const notesCloseButton = byId('notes-close');
+  const notesStatus = byId('notes-status');
+  const notesListView = byId('notes-list-view');
+  const notesEmpty = byId('notes-empty');
+  const notesList = byId('notes-list');
+  const notesPracticeView = byId('notes-practice-view');
+  const notesPracticeBackButton = byId('notes-practice-back');
+  const notesPracticeMeta = byId('notes-practice-meta');
+  const notesPracticeTarget = byId('notes-practice-target');
+  const notesPracticeRevealButton = byId('notes-practice-reveal');
+  const notesPracticeMeaning = byId('notes-practice-meaning');
+  const notesPracticeInput = byId('notes-practice-input');
+  const notesPracticeCopyButton = byId('notes-practice-copy');
+  const notesPracticeStatus = byId('notes-practice-status');
+  const notesPracticeFallbackBox = byId('notes-practice-fallback-box');
+  const notesPracticeFallbackText = byId('notes-practice-fallback-text');
   const drawer = createPracticeDrawer(document);
   const sidebarHeading = byId('learning-heading');
   const returnWatchButton = byId('learning-return-watch');
@@ -188,6 +214,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let retellOpener = null;
   let retellTimerInterval = null;
   let retellCopyToken = 0;
+  let notesOpen = false;
+  let notesOpener = null;
+  let notesItems = [];
+  let activePracticeNoteId = null;
+  let practiceMeaningRevealed = false;
+  let pendingDeleteNoteId = null;
+  let noteSaveToken = 0;
+  let noteCopyToken = 0;
+  let noteOpenToken = 0;
+  let pendingNoteSeek = null;
   let renderedTime;
   let currentMs = null;
   let canShowVideo = false;
@@ -298,6 +334,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function openRetellPanel(tab, opener) {
     if (mode !== 'understand' || !episode || !cues.length || !retellPanel) return;
+    if (notesOpen) hideNotesPanel(false);
     const state = currentRetellState();
     if (tab === 'speak' || tab === 'write') state.tab = tab;
     retellOpen = true;
@@ -305,6 +342,364 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (retellNudge) retellNudge.hidden = true;
     clearRetellCopyFeedback();
     renderRetell();
+  }
+
+  function clearNotePracticeCopyFeedback() {
+    noteCopyToken++;
+    if (notesPracticeStatus) {
+      notesPracticeStatus.hidden = true;
+      notesPracticeStatus.textContent = '';
+    }
+    if (notesPracticeFallbackBox) notesPracticeFallbackBox.hidden = true;
+    if (notesPracticeFallbackText) notesPracticeFallbackText.value = '';
+  }
+
+  function setNotesBanner(message) {
+    if (!notesStatus) return;
+    notesStatus.textContent = message || '';
+    notesStatus.hidden = !message;
+  }
+
+  function hideNotesPanel(restoreFocus = false) {
+    const wasOpen = notesOpen;
+    notesOpen = false;
+    activePracticeNoteId = null;
+    practiceMeaningRevealed = false;
+    pendingDeleteNoteId = null;
+    clearNotePracticeCopyFeedback();
+    setNotesBanner('');
+    if (notesPanel) notesPanel.hidden = true;
+    if (restoreFocus && wasOpen && notesOpener && notesOpener.isConnected && !notesOpener.hidden && !notesOpener.disabled) {
+      notesOpener.focus({ preventScroll: true });
+    }
+    if (!notesOpen) notesOpener = null;
+  }
+
+  function renderNoteButtons() {
+    const canQuickUnderstand = mode === 'understand' && Boolean(episode) && cues.length > 0
+      && Boolean(playing) && canShowVideo && player.ready && player.isAd !== true && !seekPending;
+    if (noteQuickSaveButton) noteQuickSaveButton.disabled = !canQuickUnderstand || !noteStore;
+    if (notesOpenButton) notesOpenButton.disabled = mode !== 'understand' || !noteStore;
+    const canSidebarNote = practicesCue() && Boolean(episode) && Boolean(selected) && Boolean(noteStore);
+    if (sidebarNoteSaveButton) sidebarNoteSaveButton.disabled = !canSidebarNote;
+  }
+
+  async function refreshNotesList() {
+    if (!noteStore) return [];
+    const videos = await noteStore.listVideos();
+    notesItems = flattenLibraryNotes(videos);
+    return notesItems;
+  }
+
+  function renderNotesPractice() {
+    if (!notesPracticeView || !notesListView) return;
+    const active = activePracticeNoteId ? notesItems.find(item => item.id === activePracticeNoteId) : null;
+    if (!active) {
+      activePracticeNoteId = null;
+      notesPracticeView.hidden = true;
+      notesListView.hidden = false;
+      return;
+    }
+    notesListView.hidden = true;
+    notesPracticeView.hidden = false;
+    notesPracticeMeta.textContent = formatNoteMeta(active);
+    const hasPhrase = Boolean(active.phrase?.trim());
+    notesPracticeTarget.textContent = hasPhrase ? active.phrase.trim() : active.en;
+    notesPracticeRevealButton.setAttribute('aria-expanded', String(practiceMeaningRevealed));
+    notesPracticeRevealButton.textContent = practiceMeaningRevealed ? 'Ẩn nghĩa' : 'Xem nghĩa';
+    notesPracticeMeaning.hidden = !practiceMeaningRevealed;
+    notesPracticeMeaning.replaceChildren();
+    if (practiceMeaningRevealed) {
+      if (hasPhrase) {
+        const ctx = document.createElement('p');
+        ctx.textContent = `Câu gốc: ${active.en}`;
+        notesPracticeMeaning.append(ctx);
+      }
+      const meaning = document.createElement('p');
+      meaning.textContent = active.vi?.trim() ? active.vi.trim() : 'Note này chưa có bản dịch Việt.';
+      notesPracticeMeaning.append(meaning);
+    }
+    notesPracticeCopyButton.disabled = !notesPracticeInput.value.trim();
+  }
+
+  function renderNotesPanel() {
+    if (!notesPanel) return;
+    if (mode !== 'understand') {
+      hideNotesPanel(false);
+      return;
+    }
+    notesPanel.hidden = !notesOpen;
+    if (!notesOpen) return;
+    if (notesCount) notesCount.textContent = notesItems.length ? `(${notesItems.length})` : '';
+    if (activePracticeNoteId) {
+      renderNotesPractice();
+      return;
+    }
+    notesPracticeView.hidden = true;
+    notesListView.hidden = false;
+    notesEmpty.hidden = notesItems.length > 0;
+    notesList.replaceChildren(...notesItems.map((note) => {
+      const li = document.createElement('li');
+      li.className = 'notes-item';
+      const meta = document.createElement('p');
+      meta.className = 'notes-item-meta';
+      meta.textContent = formatNoteMeta(note);
+      const en = document.createElement('p');
+      en.className = 'notes-item-en';
+      en.textContent = note.en;
+      li.append(meta, en);
+      if (note.vi?.trim()) {
+        const vi = document.createElement('p');
+        vi.className = 'notes-item-vi';
+        vi.textContent = note.vi.trim();
+        li.append(vi);
+      }
+      const phraseRow = document.createElement('div');
+      phraseRow.className = 'notes-phrase-row';
+      const phraseInput = document.createElement('input');
+      phraseInput.type = 'text';
+      phraseInput.value = note.phrase ?? '';
+      phraseInput.placeholder = 'Cụm quan tâm (tùy chọn)…';
+      phraseInput.setAttribute('aria-label', 'Cụm quan tâm');
+      const savePhraseButton = document.createElement('button');
+      savePhraseButton.type = 'button';
+      savePhraseButton.textContent = 'Lưu cụm';
+      savePhraseButton.addEventListener('click', async () => {
+        if (!noteStore) return;
+        savePhraseButton.disabled = true;
+        try {
+          await noteStore.updateNotePhrase(note.videoId, { noteKey: note.noteKey, phrase: phraseInput.value });
+          await refreshNotesList();
+          setNotesBanner('Đã lưu cụm quan tâm.');
+          renderNotesPanel();
+        } catch {
+          setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
+          savePhraseButton.disabled = false;
+        }
+      });
+      phraseRow.append(phraseInput, savePhraseButton);
+      li.append(phraseRow);
+
+      const actions = document.createElement('div');
+      actions.className = 'notes-item-actions';
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.textContent = 'Mở đoạn';
+      openBtn.addEventListener('click', () => { void openNoteSegment(note); });
+      const practiceBtn = document.createElement('button');
+      practiceBtn.type = 'button';
+      practiceBtn.textContent = 'Luyện đặt câu';
+      practiceBtn.addEventListener('click', () => {
+        activePracticeNoteId = note.id;
+        practiceMeaningRevealed = false;
+        notesPracticeInput.value = '';
+        clearNotePracticeCopyFeedback();
+        setNotesBanner('');
+        renderNotesPanel();
+      });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.textContent = 'Xóa';
+      delBtn.addEventListener('click', () => {
+        pendingDeleteNoteId = note.id;
+        renderNotesPanel();
+      });
+      actions.append(openBtn, practiceBtn, delBtn);
+      li.append(actions);
+
+      if (pendingDeleteNoteId === note.id) {
+        const confirmRow = document.createElement('div');
+        confirmRow.className = 'notes-delete-confirm';
+        confirmRow.setAttribute('role', 'alertdialog');
+        const label = document.createElement('span');
+        label.textContent = 'Xóa Note này?';
+        const yes = document.createElement('button');
+        yes.type = 'button';
+        yes.textContent = 'Xác nhận xóa';
+        yes.addEventListener('click', async () => {
+          if (!noteStore) return;
+          yes.disabled = true;
+          try {
+            await noteStore.deleteNote(note.videoId, { noteKey: note.noteKey });
+            pendingDeleteNoteId = null;
+            await refreshNotesList();
+            setNotesBanner('Đã xóa Note.');
+            renderNotesPanel();
+          } catch {
+            setNotesBanner('Chưa xóa được Note. Hãy thử lại.');
+            yes.disabled = false;
+          }
+        });
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Hủy';
+        cancel.addEventListener('click', () => {
+          pendingDeleteNoteId = null;
+          renderNotesPanel();
+        });
+        confirmRow.append(label, yes, cancel);
+        li.append(confirmRow);
+      }
+      return li;
+    }));
+  }
+
+  async function openNotesPanel(opener) {
+    if (mode !== 'understand' || !noteStore || !notesPanel) return;
+    if (retellOpen) hideRetellSurface(false);
+    notesOpen = true;
+    notesOpener = opener ?? notesOpenButton;
+    activePracticeNoteId = null;
+    practiceMeaningRevealed = false;
+    pendingDeleteNoteId = null;
+    clearNotePracticeCopyFeedback();
+    setNotesBanner('');
+    try {
+      await refreshNotesList();
+    } catch {
+      setNotesBanner('Không đọc được Sổ Note. Hãy thử lại.');
+    }
+    if (!notesOpen || mode !== 'understand') return;
+    renderNotesPanel();
+  }
+
+  async function quickSaveCurrentNote(sourceArea) {
+    if (!noteStore || !video || !episode) return;
+    const isWatch = sourceArea === 'watch';
+    const targetCue = isWatch ? playing : selected;
+    if (!targetCue) return;
+    if (isWatch && (!canShowVideo || !player.ready || player.isAd === true || seekPending)) return;
+    const targetVideoId = video.videoId;
+    const targetEpisodeId = episode.id;
+    const targetSrtVersion = episode.srtVersion;
+    const targetCueId = targetCue.id;
+    const targetScope = scope;
+    const token = ++noteSaveToken;
+    const statusEl = isWatch ? noteQuickStatus : sidebarNoteStatus;
+    try {
+      const res = await noteStore.saveNote(targetVideoId, {
+        episodeId: targetEpisodeId,
+        srtVersion: targetSrtVersion,
+        cueId: targetCueId,
+      });
+      if (token !== noteSaveToken) return;
+      if (notesOpen && mode === 'understand') {
+        await refreshNotesList();
+        renderNotesPanel();
+      }
+      if (statusEl && targetScope === scope) {
+        statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ Note' : 'Đã ghi dấu';
+        statusEl.hidden = false;
+      }
+    } catch {
+      if (token !== noteSaveToken) return;
+      if (statusEl && targetScope === scope) {
+        statusEl.textContent = 'Chưa ghi dấu được. Hãy thử lại.';
+        statusEl.hidden = false;
+      }
+    }
+  }
+
+  async function finishPendingNoteSeek() {
+    if (!pendingNoteSeek || !noteStore || !player.ready || player.isAd === true) return;
+    const pending = pendingNoteSeek;
+    pendingNoteSeek = null;
+    if (pending.token !== noteOpenToken || video?.videoId !== pending.note.videoId || episode?.id !== pending.note.episodeId) return;
+    const latestVideo = await noteStore.getVideo(pending.note.videoId);
+    if (pending.token !== noteOpenToken || video?.videoId !== pending.note.videoId || episode?.id !== pending.note.episodeId) return;
+    const check = validateNoteSourceMatch(pending.note, latestVideo);
+    if (!check.ok) {
+      setNotesBanner(check.message);
+      return;
+    }
+    if (!player.ready || player.isAd === true || !player.seekTo(pending.note.startMs / 1000)) return;
+    hideNotesPanel(false);
+    if (noteQuickStatus) {
+      noteQuickStatus.textContent = `Đã mở đoạn: ${formatNoteMeta(pending.note)}.`;
+      noteQuickStatus.hidden = false;
+    }
+  }
+
+  async function openNoteSegment(note) {
+    if (!noteStore || !note) return;
+    const token = ++noteOpenToken;
+    pendingNoteSeek = null;
+    setNotesBanner('');
+    const initialVideo = await noteStore.getVideo(note.videoId);
+    if (token !== noteOpenToken) return;
+    const initialCheck = validateNoteSourceMatch(note, initialVideo);
+    if (!initialCheck.ok) {
+      setNotesBanner(initialCheck.message);
+      return;
+    }
+    if (video?.videoId !== note.videoId) {
+      await noteStore.openVideo(note.videoId);
+      if (token !== noteOpenToken || video?.videoId !== note.videoId) return;
+    }
+    const afterOpenVideo = await noteStore.getVideo(note.videoId);
+    if (token !== noteOpenToken || video?.videoId !== note.videoId) return;
+    const afterOpenCheck = validateNoteSourceMatch(note, afterOpenVideo);
+    if (!afterOpenCheck.ok) {
+      setNotesBanner(afterOpenCheck.message);
+      return;
+    }
+    if (episode?.id !== note.episodeId) {
+      await selectEpisode(note.episodeId);
+      if (token !== noteOpenToken || video?.videoId !== note.videoId || episode?.id !== note.episodeId) return;
+    }
+    const finalVideo = await noteStore.getVideo(note.videoId);
+    if (token !== noteOpenToken || video?.videoId !== note.videoId || episode?.id !== note.episodeId) return;
+    const finalCheck = validateNoteSourceMatch(note, finalVideo);
+    if (!finalCheck.ok) {
+      setNotesBanner(finalCheck.message);
+      return;
+    }
+    if (mode !== 'understand') {
+      mode = 'understand';
+      renderMode();
+      void persist({ mode: 'understand' });
+    }
+    if (player.ready && player.isAd !== true && player.seekTo(note.startMs / 1000)) {
+      hideNotesPanel(false);
+      if (noteQuickStatus) {
+        noteQuickStatus.textContent = `Đã mở đoạn: ${formatNoteMeta(note)}.`;
+        noteQuickStatus.hidden = false;
+      }
+      return;
+    }
+    pendingNoteSeek = { token, note };
+    setNotesBanner('Đang chờ trình phát sẵn sàng để mở đoạn…');
+  }
+
+  async function copyNotePracticePrompt() {
+    if (!notesOpen || mode !== 'understand' || !activePracticeNoteId) return;
+    const active = notesItems.find(item => item.id === activePracticeNoteId);
+    const result = buildNotePracticePrompt({ note: active, sentence: notesPracticeInput.value });
+    if (!result.ok || !result.prompt) {
+      clearNotePracticeCopyFeedback();
+      return;
+    }
+    const prompt = result.prompt;
+    const token = ++noteCopyToken;
+    const targetNoteId = active.id;
+    if (notesPracticeFallbackBox) notesPracticeFallbackBox.hidden = true;
+    if (notesPracticeFallbackText) notesPracticeFallbackText.value = '';
+    try {
+      const clipboard = document.defaultView?.navigator?.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        throw new Error('Clipboard unavailable');
+      }
+      await clipboard.writeText(prompt);
+      if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
+      notesPracticeStatus.textContent = 'Đã sao chép prompt nhận xét Note.';
+      notesPracticeStatus.hidden = false;
+    } catch {
+      if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
+      notesPracticeStatus.textContent = 'Không thể tự sao chép vào clipboard. Hãy chọn và sao chép thủ công bên dưới.';
+      notesPracticeStatus.hidden = false;
+      notesPracticeFallbackText.value = prompt;
+      notesPracticeFallbackBox.hidden = false;
+    }
   }
 
   function retellPromptInput(kind, state) {
@@ -595,6 +990,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     });
     if (retellOpenButton) retellOpenButton.disabled = !watching;
     renderSavedPositionControls();
+    renderNoteButtons();
   }
 
   function renderTasks() {
@@ -641,11 +1037,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (mode !== 'understand') {
       if (retellNudge) retellNudge.hidden = true;
       hideRetellSurface(false);
+      hideNotesPanel(false);
+      pendingNoteSeek = null;
     }
     renderEditor();
     renderTasks();
     showCaption();
     renderRetell();
+    renderNoteButtons();
   }
 
   function clearHintOutput() {
@@ -706,6 +1105,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     cueSuspectToggle.setAttribute('aria-pressed', String(suspect));
     cueSuspectToggle.textContent = suspect ? 'Đã tách (nghi sai)' : 'Nghi sai phụ đề';
     renderSavedPositionControls();
+    renderNoteButtons();
   }
 
   function renderEditor() {
@@ -889,6 +1289,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         savedPositionStatus.hidden = true;
         savedPositionStatus.textContent = '';
       }
+      if (noteQuickStatus) {
+        noteQuickStatus.hidden = true;
+        noteQuickStatus.textContent = '';
+      }
+      if (pendingNoteSeek && pendingNoteSeek.note.videoId !== nextVideo?.videoId) {
+        pendingNoteSeek = null;
+        noteOpenToken++;
+      }
     }
     if (key !== scope) {
       scope = key;
@@ -896,6 +1304,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       clearSeekPending();
       stopRetellTimerInterval();
       clearRetellCopyFeedback();
+      if (sidebarNoteStatus) {
+        sidebarNoteStatus.hidden = true;
+        sidebarNoteStatus.textContent = '';
+      }
       if (retellNudge) retellNudge.hidden = true;
       if (!videoChanged && cancelPlayback('scope-change')) pauseForNavigation();
       cues = nextCues;
@@ -1314,6 +1726,25 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   retellCopySpeakButton?.addEventListener('click', () => { void copyRetellPrompt('speak'); });
   retellCopyWriteButton?.addEventListener('click', () => { void copyRetellPrompt('write'); });
+  noteQuickSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('watch'); });
+  sidebarNoteSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('sidebar'); });
+  notesOpenButton?.addEventListener('click', () => { void openNotesPanel(notesOpenButton); });
+  notesCloseButton?.addEventListener('click', () => hideNotesPanel(true));
+  notesPracticeBackButton?.addEventListener('click', () => {
+    activePracticeNoteId = null;
+    practiceMeaningRevealed = false;
+    clearNotePracticeCopyFeedback();
+    renderNotesPanel();
+  });
+  notesPracticeRevealButton?.addEventListener('click', () => {
+    practiceMeaningRevealed = !practiceMeaningRevealed;
+    renderNotesPractice();
+  });
+  notesPracticeInput?.addEventListener('input', () => {
+    clearNotePracticeCopyFeedback();
+    if (notesPracticeCopyButton) notesPracticeCopyButton.disabled = !notesPracticeInput.value.trim();
+  });
+  notesPracticeCopyButton?.addEventListener('click', () => { void copyNotePracticePrompt(); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && retellOpen && mode === 'understand') renderRetell();
   });
@@ -1606,6 +2037,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     canShowVideo = player.ready;
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
+    if (pendingNoteSeek && player.ready && player.isAd !== true) {
+      void finishPendingNoteSeek();
+    }
     if (event.type !== 'telemetry' && event.type !== 'state') {
       renderWatchBar();
       return;

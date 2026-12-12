@@ -57,7 +57,9 @@
                 <div id="cue-flags" class="row cue-flags" role="group" aria-label="Đánh dấu câu" hidden>
                   <button id="cue-star-toggle" type="button" aria-pressed="false" title="Đánh sao ưu tiên ôn">☆ Đánh sao</button>
                   <button id="cue-suspect-toggle" type="button" aria-pressed="false" title="Tách câu nghi sai phụ đề khỏi hàng ôn thường">Nghi sai phụ đề</button>
+                  <button id="sidebar-note-save" type="button" disabled aria-label="Ghi dấu câu đang luyện vào Sổ Note" title="Ghi dấu câu đang luyện vào Sổ Note">📌 Note</button>
                   <button id="sidebar-save-position" type="button" title="Lưu vị trí câu này để mở lại">Lưu vị trí</button>
+                  <span id="sidebar-note-status" class="secondary" role="status" hidden></span>
                 </div>
                 <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
                   <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
@@ -160,6 +162,8 @@
             </button>
           </div>
           <div class="watch-bar-group">
+            <button id="note-quick-save" class="watch-button" type="button" disabled aria-label="Ghi dấu câu đang phát vào Sổ Note" title="Ghi dấu câu đang phát vào Sổ Note">📌 Note</button>
+            <button id="notes-open" class="watch-button" type="button" title="Mở Sổ Note">Sổ Note</button>
             <button id="save-position" class="watch-button" type="button" title="Lưu tập và câu đang xem để mở lại">Lưu vị trí</button>
             <button id="restore-position" class="watch-button" type="button" hidden>Mở vị trí đã lưu</button>
             <button id="retell-open" class="watch-button" type="button" disabled title="Kể lại nội dung tập bằng tiếng Anh">Kể lại</button>
@@ -237,7 +241,42 @@
             <textarea id="retell-fallback-text" rows="5" spellcheck="false" readonly></textarea>
           </div>
         </section>
+        <section id="notes-panel" class="notes-panel" aria-labelledby="notes-heading" hidden>
+          <div class="retell-header">
+            <div>
+              <h2 id="notes-heading">Sổ Note <span id="notes-count" class="secondary"></span></h2>
+            </div>
+            <button id="notes-close" type="button" aria-label="Đóng Sổ Note">Đóng</button>
+          </div>
+          <p id="notes-status" class="secondary" role="status" hidden></p>
+          <div id="notes-list-view" class="tool-form">
+            <p id="notes-empty" class="secondary" hidden>Chưa có Note nào. Bấm 📌 Note khi xem hoặc luyện để lưu câu hay.</p>
+            <ul id="notes-list" class="notes-list" aria-label="Danh sách Note đã lưu"></ul>
+          </div>
+          <div id="notes-practice-view" class="tool-form" hidden>
+            <div class="row">
+              <button id="notes-practice-back" type="button">← Danh sách Note</button>
+            </div>
+            <p id="notes-practice-meta" class="secondary"></p>
+            <p id="notes-practice-target" class="notes-practice-target"></p>
+            <div class="row">
+              <button id="notes-practice-reveal" type="button" aria-expanded="false" aria-controls="notes-practice-meaning">Xem nghĩa</button>
+            </div>
+            <div id="notes-practice-meaning" class="notes-practice-meaning" hidden></div>
+            <label for="notes-practice-input" class="visually-hidden">Câu tiếng Anh mới của bạn</label>
+            <textarea id="notes-practice-input" rows="3" placeholder="Đặt một câu tiếng Anh mới theo tình huống của bạn…"></textarea>
+            <div class="row">
+              <button id="notes-practice-copy" class="primary" type="button" disabled>Sao chép prompt nhận xét</button>
+            </div>
+            <p id="notes-practice-status" class="secondary" role="status" hidden></p>
+            <div id="notes-practice-fallback-box" class="tool-form" hidden>
+              <label for="notes-practice-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+              <textarea id="notes-practice-fallback-text" rows="5" spellcheck="false" readonly></textarea>
+            </div>
+          </div>
+        </section>
         <p id="saved-position-status" class="secondary" role="status" hidden></p>
+        <p id="note-quick-status" class="secondary" role="status" hidden></p>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
         <p id="learning-fullscreen-error" class="error" role="status" hidden></p>

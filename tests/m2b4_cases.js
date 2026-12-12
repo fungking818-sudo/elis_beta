@@ -1,0 +1,366 @@
+import { createLibrary } from '../src/storage/library.js';
+import {
+  buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
+} from '../src/study/notes.js';
+import { parseSrt } from '../src/subtitles/srt.js';
+import { formatTime } from '../src/video/time.js';
+import { withFixturePage } from './m0_cases.js';
+import { createTranscriptFixture } from './m1_cases.js';
+
+const VIDEO_A = 'dQw4w9WgXcQ';
+const VIDEO_B = 'M7lc1UVf-VE';
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual, expected) {
+  const received = JSON.stringify(actual);
+  const wanted = JSON.stringify(expected);
+  expect(received === wanted, `Expected ${wanted?.slice(0, 320)}, got ${received?.slice(0, 320)}`);
+}
+
+function waitFor(doc, condition) {
+  if (condition()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (!condition()) return;
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve();
+    });
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Timed out waiting for ${condition} on ${doc.location.href}`));
+    }, 2500);
+    observer.observe(doc.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
+}
+
+function makeSrt(texts) {
+  return texts.map((text, index) => {
+    const startMs = (index + 1) * 2000;
+    return [String(index + 1), [startMs, startMs + 1500].map(ms => formatTime(ms).replace('.', ',')).join(' --> '), text].join('\n');
+  }).join('\n\n');
+}
+
+async function withLibrary(callback) {
+  const dbName = `elis-m2b4-${crypto.randomUUID()}`;
+  try {
+    await callback(createLibrary({ indexedDB, dbName }), dbName);
+  } finally {
+    await new Promise((resolve, reject) => {
+      const deletion = indexedDB.deleteDatabase(dbName);
+      deletion.onsuccess = resolve;
+      deletion.onerror = () => reject(deletion.error);
+      deletion.onblocked = () => reject(new Error(`Database still open: ${dbName}`));
+    });
+  }
+}
+
+function withStudy(callback, transcriptOptions) {
+  return withLibrary(async (library, dbName) => {
+    const transcript = createTranscriptFixture(transcriptOptions);
+    const commands = [];
+    let clipboardHandler = async () => {};
+    window.setupM0Study = (study) => {
+      const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
+      Object.defineProperty(study, 'indexedDB', {
+        value: { open: (_name, version) => openStudyDb(dbName, version) },
+      });
+      Object.defineProperty(study.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: (text) => clipboardHandler(text) },
+      });
+      study.chrome = { ...transcript.chrome, runtime: { sendMessage: async () => {} } };
+      const { document } = study;
+      const createElement = document.createElement.bind(document);
+      document.createElement = (tag, options) => {
+        const element = createElement(tag === 'iframe' ? 'div' : tag, options);
+        if (tag === 'iframe') Object.defineProperty(element, 'contentWindow', {
+          value: { postMessage(data) { commands.push(JSON.parse(data)); } },
+        });
+        return element;
+      };
+    };
+    const open = (action, options = { width: 1100, videoId: VIDEO_A }) =>
+      withFixturePage(`/study-fixture.html?v=${options.videoId ?? VIDEO_A}&source=popup`, action, options);
+    function emitPlayer(page, data) {
+      const event = new page.Event('message');
+      Object.defineProperties(event, {
+        origin: { value: 'https://www.youtube.com' },
+        source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+        data: { value: JSON.stringify(data) },
+      });
+      page.dispatchEvent(event);
+    }
+    try {
+      await callback({
+        library, dbName, open, commands, emitPlayer,
+        setClipboard: (fn) => { clipboardHandler = fn; },
+      });
+    } finally {
+      delete window.setupM0Study;
+    }
+  });
+}
+
+test('Đợt 2b.4 logic: prompt đặt câu escape dữ liệu, không đoán cụm khi trống, và kiểm tra khớp nguồn chặt chẽ', () => {
+  const noteNoPhrase = {
+    id: `${VIDEO_A}/ep-1/1/cue-1`, noteKey: 'ep-1/1/cue-1',
+    videoId: VIDEO_A, videoTitle: VIDEO_A, episodeId: 'ep-1', episodeTitle: 'Tập 1',
+    srtVersion: 1, cueId: 'cue-1', startMs: 2000, endMs: 3500,
+    en: 'It slipped my mind.', vi: 'Tôi quên khuấy đi mất.', createdAt: 100, updatedAt: 100,
+  };
+  // Meta omits raw videoId placeholder and exposes no technical IDs.
+  equal(formatNoteMeta(noteNoPhrase), 'Tập 1 · 00:02');
+
+  // Empty sentence rejected.
+  equal(buildNotePracticePrompt({ note: noteNoPhrase, sentence: '   \n ' }).reason, 'empty-sentence');
+
+  // Without focusPhrase, prompt explicitly forbids guessing a target phrase and escapes tricky input.
+  const tricky = 'Sorry, "meeting" \'today\'\nTiếng Việt <b>raw</b><script>x</script>';
+  const resNoPhrase = buildNotePracticePrompt({ note: noteNoPhrase, sentence: tricky });
+  equal(resNoPhrase.ok, true);
+  expect(resNoPhrase.prompt.includes('không tự đoán cụm đích'), 'Must forbid guessing target phrase');
+  expect(resNoPhrase.prompt.includes(JSON.stringify(tricky)), 'Must JSON-escape learner sentence verbatim');
+
+  // With focusPhrase, prompt includes focusPhrase.
+  const noteWithPhrase = { ...noteNoPhrase, phrase: 'slipped my mind' };
+  const resWithPhrase = buildNotePracticePrompt({ note: noteWithPhrase, sentence: 'Your birthday slipped my mind.' });
+  equal(resWithPhrase.ok, true);
+  expect(resWithPhrase.prompt.includes('"focusPhrase": "slipped my mind"'), 'Must include focusPhrase');
+
+  // Strict source match: same cueId with newer srtVersion or altered text is rejected!
+  const mockVideo = {
+    videoId: VIDEO_A, title: 'Demo',
+    srt: { version: 2, cues: [{ id: 'cue-1', index: 1, startMs: 2000, endMs: 3500, text: 'It slipped my mind.' }] },
+    episodes: [{ id: 'ep-1', title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-1', startMs: 2000, endMs: 3500, srtVersion: 2 }],
+  };
+  equal(validateNoteSourceMatch(noteNoPhrase, mockVideo).reason, 'srt-version-changed');
+  const alteredCueVideo = {
+    ...mockVideo,
+    srt: { version: 1, cues: [{ id: 'cue-1', index: 1, startMs: 2000, endMs: 3500, text: 'Different text.' }] },
+    episodes: [{ ...mockVideo.episodes[0], srtVersion: 1 }],
+  };
+  equal(validateNoteSourceMatch(noteNoPhrase, alteredCueVideo).reason, 'cue-changed');
+  equal(flattenLibraryNotes([{ videoId: VIDEO_A, title: 'Legacy', episodes: [] }]), []);
+});
+
+test('Đợt 2b.4 ghi dấu một chạm & chống lộ đáp án: Xem hiểu (phát/tạm dừng/trống/tua/quảng cáo), Nghe chép và Ôn tập', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['It slipped my mind.', 'Hold your horses.'])));
+    const seeded = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epId = seeded.activeEpisodeId;
+    const exp = await library.createTranslationExport(VIDEO_A, { episodeId: epId });
+    const exportId = exp.translationExports.at(-1).exportId;
+    await library.saveEpisodeTranslations(VIDEO_A, {
+      episodeId: epId,
+      rawText: JSON.stringify({ exportId, episodeId: epId, part: 1, lines: [{ id: 'cue-1', vi: 'Tôi quên khuấy đi mất.' }] }),
+    });
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'understand', episodeId: epId, srtVersion: 1,
+      reviewUpdate: { cueId: 'cue-2', starred: true },
+    });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (currentTime, playerState = 1, extra = {}) => emitPlayer(page, {
+        event: 'infoDelivery', info: { currentTime, duration: 20, playerState, videoData: { video_id: VIDEO_A }, ...extra },
+      });
+
+      // Gap (0.5s) -> disabled, never falls back to cue-1!
+      time(0.5, 1);
+      equal(byId('note-quick-save').disabled, true);
+      // Playing on cue-1 (2.5s) -> enabled; paused on cue-1 (state=2) -> STILL enabled!
+      time(2.5, 2);
+      equal(byId('note-quick-save').disabled, false);
+      // Ad -> disabled; pending seek -> disabled.
+      time(2.5, 1, { isAdPlaying: true });
+      equal(byId('note-quick-save').disabled, true);
+      time(2.5, 1, { isAdPlaying: false });
+      byId('seek-forward').click();
+      equal(byId('note-quick-save').disabled, true);
+      time(2.5, 1); // settle back on cue-1 (7.5s not reached, clear by emitting 7.5 then 2.5)
+      time(7.5, 1);
+      time(2.5, 1);
+      equal(byId('note-quick-save').disabled, false);
+
+      // One-tap save on cue-1: does not pause video, steal focus, or open notes panel.
+      const pausesBefore = commands.filter(c => c.func === 'pauseVideo').length;
+      byId('note-quick-save').click();
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã ghi dấu');
+      equal([byId('notes-panel').hidden, commands.filter(c => c.func === 'pauseVideo').length], [true, pausesBefore]);
+
+      // Update phrase, then click 📌 Note again -> reports "Đã có trong Sổ Note" and preserves phrase!
+      await library.updateNotePhrase(VIDEO_A, { noteKey: `${epId}/1/cue-1`, phrase: 'slipped my mind' });
+      byId('note-quick-save').click();
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã có trong Sổ Note');
+      const afterDup = await library.getVideo(VIDEO_A);
+      equal(Object.keys(afterDup.notes).length, 1);
+      equal([afterDup.notes[`${epId}/1/cue-1`].phrase, afterDup.notes[`${epId}/1/cue-1`].vi], ['slipped my mind', 'Tôi quên khuấy đi mất.']);
+
+      // Open Sổ Note, then switch to Nghe chép -> hides Sổ Note immediately!
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden);
+      byId('mode-dictation').click();
+      equal(byId('notes-panel').hidden, true);
+
+      // In Nghe chép (stopped) & Ôn tập (unsubmitted): save cue-2 without leaking text/meaning!
+      byId('learning-drawer-toggle').click();
+      byId('mode-review').click();
+      equal([byId('sidebar-note-save').disabled, byId('notes-panel').hidden], [false, true]);
+      byId('sidebar-note-save').click();
+      await waitFor(doc, () => byId('sidebar-note-status').textContent === 'Đã ghi dấu');
+      expect(!byId('sidebar-note-status').textContent.includes('Hold')
+        && !byId('sidebar-note-save').getAttribute('aria-label').includes('Hold'),
+      'Sidebar note button/status must never leak cue text');
+    });
+
+    // Core review schedule & daily counts untouched by Note saves.
+    const saved = await library.getVideo(VIDEO_A);
+    equal(Object.keys(saved.notes).length, 2);
+    equal(saved.studyProgress.episodes[epId].review.daily, undefined);
+  }));
+
+test('Đợt 2b.4 hai tab, sửa/xóa xác nhận, mở đoạn khác tập/video, đổi phiên bản phụ đề & hủy khi chuyển đi', () =>
+  withStudy(async ({ library, dbName, open, emitPlayer, commands }) => {
+    const secondTab = createLibrary({ indexedDB, dbName });
+    await library.upsertVideo(VIDEO_A);
+    await library.renameVideo(VIDEO_A, 'Video Alpha');
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Alpha one.', 'Alpha two.', 'Alpha three.'])));
+    const a1 = await library.saveEpisode(VIDEO_A, { title: 'Tập A1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epA1 = a1.activeEpisodeId;
+    const a2 = await library.saveEpisode(VIDEO_A, { title: 'Tập A2', startCueId: 'cue-3', endCueId: 'cue-3' });
+    const epA2 = a2.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await library.upsertVideo(VIDEO_B);
+    await library.renameVideo(VIDEO_B, 'Video Beta');
+    await library.saveVideoSrt(VIDEO_B, parseSrt(makeSrt(['Beta one.'])));
+    const b1 = await library.saveEpisode(VIDEO_B, { title: 'Tập B1', startCueId: 'cue-1', endCueId: 'cue-1' });
+    const epB1 = b1.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_B, { mode: 'understand' });
+
+    // Concurrent saves from two tabs preserve both notes.
+    await Promise.all([
+      library.saveNote(VIDEO_A, { episodeId: epA1, srtVersion: 1, cueId: 'cue-2' }),
+      secondTab.saveNote(VIDEO_A, { episodeId: epA2, srtVersion: 1, cueId: 'cue-3' }),
+    ]);
+    await library.saveNote(VIDEO_B, { episodeId: epB1, srtVersion: 1, cueId: 'cue-1' });
+    equal(Object.keys((await library.getVideo(VIDEO_A)).notes).length, 2);
+
+    // Open on VIDEO_B, open Sổ Note, edit phrase, test delete cancel + confirm, and Mở đoạn to VIDEO_A epA1 cue-2!
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      byId('notes-open').click();
+      await waitFor(doc, () => byId('notes-list').children.length === 3);
+
+      // Delete cancel keeps item; delete confirm removes only that note (Beta one).
+      const betaItem = [...byId('notes-list').children].find(li => li.textContent.includes('Beta one.'));
+      [...betaItem.querySelectorAll('button')].find(b => b.textContent === 'Xóa').click();
+      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Hủy').click();
+      equal(byId('notes-list').children.length, 3);
+      const betaItem2 = [...byId('notes-list').children].find(li => li.textContent.includes('Beta one.'));
+      [...betaItem2.querySelectorAll('button')].find(b => b.textContent === 'Xóa').click();
+      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Xác nhận xóa').click();
+      await waitFor(doc, () => byId('notes-list').children.length === 2);
+
+      // Open segment on VIDEO_A epA1 cue-2 (startMs = 4000ms = 4s) from VIDEO_B -> switches video & episode, waits for ready, seeks to 4s!
+      const alphaTwoItem = [...byId('notes-list').children].find(li => li.textContent.includes('Alpha two.'));
+      [...alphaTwoItem.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('chờ trình phát'));
+      emitPlayer(page, { event: 'onReady' });
+      await waitFor(doc, () => commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4));
+      equal([byId('notes-panel').hidden, byId('learning-episode').value], [true, epA1]);
+    }, { width: 1100, videoId: VIDEO_B });
+
+    // Now bump VIDEO_A subtitle to srtVersion 2 (same cue-2 ID!) -> Mở đoạn refuses stale cue while keeping Note readable!
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['New one.', 'Alpha two.', 'New three.'])));
+    await library.saveEpisode(VIDEO_A, { id: epA1, title: 'Tập A1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden);
+      emitPlayer(page, { event: 'onReady' });
+      const seeksBefore = commands.filter(c => c.func === 'seekTo').length;
+      byId('notes-open').click();
+      await waitFor(doc, () => byId('notes-list').children.length === 2);
+      const alphaTwoItem = [...byId('notes-list').children].find(li => li.textContent.includes('Alpha two.'));
+      [...alphaTwoItem.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
+      await waitFor(doc, () => /đổi phiên bản/i.test(byId('notes-status').textContent));
+      equal(commands.filter(c => c.func === 'seekTo').length, seeksBefore);
+    }, { width: 1100, videoId: VIDEO_A });
+  }));
+
+test('Đợt 2b.4 luyện đặt câu, clipboard thành công/từ chối/trễ, không chồng Kể lại & bố cục 360px', () =>
+  withStudy(async ({ library, open, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Break a leg!', 'Another line.'])));
+    const seeded = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epId = seeded.activeEpisodeId;
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-1', phrase: 'break a leg' });
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden);
+
+      // Panel lives inside .video-card, is mutually exclusive with Retell, and has no overflow at 360px.
+      expect(Boolean(byId('notes-panel').closest('.video-card')), 'Notes panel must be inside .video-card');
+      byId('retell-open').click();
+      equal(byId('retell-panel').hidden, false);
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden);
+      equal(byId('retell-panel').hidden, true);
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+        `Overflow at 360px: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
+
+      // Enter practice view for "Break a leg!": shows focusPhrase, hides meaning until Xem nghĩa.
+      const targetLi = [...byId('notes-list').children].find(li => li.textContent.includes('Break a leg!'));
+      [...targetLi.querySelectorAll('button')].find(b => b.textContent === 'Luyện đặt câu').click();
+      equal([byId('notes-practice-target').textContent, byId('notes-practice-meaning').hidden, byId('notes-practice-copy').disabled],
+        ['break a leg', true, true]);
+      byId('notes-practice-reveal').click();
+      equal(byId('notes-practice-meaning').hidden, false);
+
+      // Enter tricky sentence -> copy succeeds with ONLY this note.
+      const copied = [];
+      setClipboard(async (t) => { copied.push(t); });
+      const tricky = 'Good luck, "break a leg"!\nTiếng Việt <b>ok</b>';
+      byId('notes-practice-input').value = tricky;
+      byId('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
+      equal(byId('notes-practice-copy').disabled, false);
+      byId('notes-practice-copy').click();
+      await waitFor(doc, () => byId('notes-practice-status').textContent.includes('Đã sao chép'));
+      expect(copied[0].includes('Break a leg!') && !copied[0].includes('Another line.'),
+        'Prompt must include only the practiced Note');
+      expect(copied[0].includes(JSON.stringify(tricky)), 'Prompt must escape sentence verbatim');
+
+      // Clipboard rejection -> shows manual fallback without fake success.
+      setClipboard(async () => { throw new Error('denied'); });
+      byId('notes-practice-copy').click();
+      await waitFor(doc, () => !byId('notes-practice-fallback-box').hidden);
+      expect(!byId('notes-practice-status').textContent.includes('Đã sao chép'), byId('notes-practice-status').textContent);
+      expect(byId('notes-practice-fallback-text').value.includes('Break a leg!'), 'Fallback must hold exact prompt');
+
+      // Late clipboard promise discarded after editing sentence.
+      let resolveLate;
+      setClipboard(() => new Promise((r) => { resolveLate = r; }));
+      byId('notes-practice-copy').click();
+      byId('notes-practice-input').value = 'Edited sentence.';
+      byId('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
+      resolveLate();
+      await nextTask(20);
+      equal([byId('notes-practice-status').hidden, byId('notes-practice-fallback-box').hidden], [true, true]);
+    }, { width: 360, height: 768 });
+  }));
