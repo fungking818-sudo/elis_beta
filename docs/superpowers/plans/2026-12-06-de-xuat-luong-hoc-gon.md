@@ -532,3 +532,12 @@ Chạy `python -X utf8 artifacts/local/verification/review_2b3.py` lần lượt
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`226 passed, 0 failed`** (`26.49s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`226 passed, 0 failed`** (`27.53s`).
 - **Phần chưa xác minh:** Chưa chạy `review_2b3.py --fullscreen` và `review_2b3.py --fullscreen --status` do máy thiếu `node.exe` trên `PATH` (để Codex chạy lại hai lệnh fullscreen trên bản này trước khi push). Chưa xác minh mọi kiểu tua trên YouTube thật hay nói với AI bên ngoài. Chờ Codex rà, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.33. Chốt Đợt 2b.3 — Kể lại bằng tiếng Anh (13/12/2026)
+
+- Codex đã rà thay đổi từ `64863ed` đến `f072349` trong `public/study.css`, `src/study/learning.js` và `tests/m2b3_cases.js`. Bản vá gắn bảng và gợi ý vào cùng hàng với video. Đã bỏ phép đo chiều cao thanh xem. Không còn lỗi chặn trong phạm vi đã thử.
+- `review_2b3.py --check-dist` xác nhận dist khớp nguồn và 9/9 ca đạt. Dùng lại kết quả Neon trên cùng mã nguồn, build 40 tệp, Chrome và Edge đều 226/226.
+- Codex chạy trực tiếp Fullscreen API trên Chrome với Node 24.24.0 và trình phát mô phỏng, không dùng CSS thử. Cả `--fullscreen`, `--fullscreen --status` và `--fullscreen --status --nudge` đều đạt ở 1366×768, 360×768, 844×390. Khi hiện đồng thời thông báo lưu vị trí và tua quá hạn, mép dưới bảng Viết và gợi ý cách thanh điều khiển 8 px. Bấm giữa các nút thanh xem vẫn trúng đúng nút.
+- Ở hai kích thước nhỏ, menu điều khiển mở phía trên nút Đóng của bảng Viết. Đóng menu trước khi đóng bảng. Chưa thử trực tiếp trên YouTube thật hoặc nói với AI bên ngoài. Chưa có phản hồi Claude cho bản vá cuối.
+
+**Kế hoạch tiếp theo** — 2b.4, Sổ Note một chạm. Chốt cách lưu đúng câu và mốc đang phát, mở lại đúng tập và phiên bản phụ đề, không lộ đáp án Nghe chép và không trừ suất ôn chính.

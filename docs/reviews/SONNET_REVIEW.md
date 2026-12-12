@@ -1,6 +1,6 @@
 # SONNET_REVIEW — Vá bố cục CSS Grid toàn màn hình Đợt 2b.3 mục 9.31 (trên nền `64863ed`)
 
-**Trạng thái:** Chờ review (đã commit local, chưa push — Codex chạy lại hai lệnh `--fullscreen` và `--fullscreen --status` rồi push).  
+**Trạng thái** — Codex đã nghiệm thu `f072349` trên nền `64863ed`. Chờ phản hồi Claude.
 **Phạm vi:** Áp dụng giải pháp CSS Grid mục `9.31` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`, bỏ phép đo `--watch-bar-height` thừa và chuyển test sang kiểm tra hành vi thực tế.
 
 ---
@@ -89,11 +89,11 @@ index ebc4944..d852080 100644
 -    workspace.style.setProperty('--watch-bar-height', `${height}px`);
 -  }
 -  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
- 
+
    const practicesCue = () => mode === 'dictation' || mode === 'review';
- 
+
 @@ -327,7 +321,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
- 
+
    function renderRetell() {
      if (!retellPanel) return;
 -    syncWatchBarHeight();
@@ -120,7 +120,7 @@ index ebc4944..d852080 100644
 | Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **226 passed, 0 failed** | `26.49s` |
 | Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **226 passed, 0 failed** | `27.53s` |
 
-- **Chưa xác minh:** Chưa chạy `review_2b3.py --fullscreen` và `review_2b3.py --fullscreen --status` do máy thiếu `node.exe` trên `PATH` (để Codex kiểm tra trực tiếp bằng Node). Chưa xác minh trên YouTube thật hay giọng nói với AI bên ngoài.
+- **Kiểm tra bổ sung của Codex trên `f072349`** — Dist khớp nguồn, 9/9 ca đạt. Đã chạy trực tiếp bằng Node và Chrome với Fullscreen API và trình phát mô phỏng. Bảng Viết và gợi ý cuối tập cách thanh xem 8 px khi cùng hiện hai thông báo ở 1366×768, 360×768 và 844×390. Ở hai khung nhỏ, menu mở che nút Đóng của bảng Viết cho đến khi đóng menu. Chưa thử YouTube thật hay giọng nói với AI bên ngoài.
 
 ---
 
