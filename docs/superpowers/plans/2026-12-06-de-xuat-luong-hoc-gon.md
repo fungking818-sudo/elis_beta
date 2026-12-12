@@ -330,3 +330,30 @@ Tái hiện trên Chrome bằng `python -X utf8 artifacts/local/verification/rev
 ### 9.21. Chốt kiểm thử Đợt 2b.1 (13/12/2026)
 
 Mã nguồn `3c35908` chỉ gửi các trường mà từng thao tác vừa đổi. Đã chạy lại bốn ca `review_2b1.py --followup` trên Chrome. Cả bốn đạt, gồm bảo toàn lần chấm mới và giữ nội dung đã xóa khi tab cũ gõ nháp. Dùng lại kết quả hồi quy 217/217 trên cả Chrome và Edge cùng commit do Neon báo cáo. Đủ bằng chứng chốt 2b.1. Chưa kiểm tra trực quan hai nút gợi ý trên YouTube thật. Phản hồi Claude vẫn chờ.
+
+### 9.22. Nhật ký triển khai Đợt 2b.2 (13/12/2026, trên nền `af94047`)
+
+- **Đã làm:**
+  1. **Lập hàng ôn tại máy (`src/study/review.js` — module mới):**
+     - **Trần ngày mặc định:** `MAX_NEW_PER_DAY = 5` câu mới/ngày, `MAX_REVIEW_PER_DAY = 10` câu ôn đến hạn/ngày (tính theo ngày dương lịch cục bộ `YYYY-MM-DD`).
+     - **Thứ tự ưu tiên:** câu đánh sao đến hạn → câu đánh sao mới → câu đến hạn (quá hạn lâu hơn trước, mốc ngắn hơn trước) → câu mới chọn từ dữ liệu 2b.1 theo `revealed` (👁) → tổng số chữ gợi ý (💡) → số lỗi lần đầu (`firstResult`) → câu bỏ qua (`skipped`). Câu làm đúng ngay lần đầu không gợi ý và không đánh sao không tự vào hàng ôn.
+     - **Các khoảng ngày ôn mặc định (`REVIEW_INTERVAL_DAYS = [1, 3, 7, 14, 30]` ngày):**
+       - Câu mới, đúng độc lập (không gợi ý): bậc `1` → **`3` ngày**.
+       - Câu mới, đúng có 💡 (không 👁) hoặc sai / xem cả từ 👁: bậc `0` → **`1` ngày**.
+       - Câu đã có lịch, đúng độc lập (không gợi ý): tăng 1 bậc (`1 → 3 → 7 → 14 → 30` ngày).
+       - Câu đã có lịch, đúng có 💡 (không 👁): giữ nguyên bậc hiện tại (tối thiểu `1` ngày, không giãn thêm).
+       - Câu đã có lịch, sai hoặc xem cả từ 👁: rút về bậc `0` → **`1` ngày**.
+     - **Tách câu nghi sai phụ đề (`suspect`):** loại khỏi hàng ôn thường và tách sang danh sách riêng (`suspectCues`) để kiểm tra hoặc đưa lại hàng ôn.
+     - **Dữ liệu cũ / chỉ có tổng số lỗi:** luôn đặt `fullSentenceMode: true` (`Nghe chép cả câu`), không đoán từ nào sai.
+  2. **Lưu trữ có kiểm tra và chống nhân đôi (`src/storage/library.js`):**
+     - Mở rộng `saveStudyProgress` hỗ trợ `mode: 'review'`, `reviewUpdate` (delta theo `starred` / `suspect` / `outcome` + `today` ngay trong giao dịch IndexedDB; nếu `lastReviewedDay === today` thì không cộng lặp `daily[today]`), và `savedPosition` (`episodeId`, `srtVersion`, `cueId`, `timeMs`, `savedAt`) kiểm tra khớp video, tập và `srtVersion`.
+     - Khi `srt.version` đổi, dữ liệu ôn của phiên bản cũ không mang sang phiên bản mới và không cho mở nhầm vị trí cũ.
+  3. **Giao diện Ôn tập & Lưu vị trí (`public/study.html`, `public/study.css`, `src/study/learning.js`):**
+     - Thêm nút chế độ `Ôn tập` (`#mode-review`), luồng **phát câu gốc trước** (`#review-listen-box`, ẩn `#dictation-input-wrap`) rồi tự hiện ô điền sau khi phát hết câu (hoặc bấm `Hiện ô điền`).
+     - Thêm đánh dấu `Đánh sao` (`#cue-star-toggle`), `Nghi sai phụ đề` (`#cue-suspect-toggle`), danh sách tách riêng `#review-suspect-box` kèm nút `Đưa lại hàng ôn`, và cặp nút `Lưu vị trí` (`#save-position`, `#sidebar-save-position`) + `Mở vị trí đã lưu` (`#restore-position`).
+  4. **Bộ kiểm thử (`tests/m2b2_cases.js`, đăng ký trong `scripts/test_m0.py`):** 3 nhóm ca mới kiểm thử scheduler (ưu tiên, trần `5`/`10`, giãn/rút ngày, tách nghi sai, dữ liệu cũ nghe chép cả câu), UI + lưu trữ (nghe trước rồi điền, mở lại cùng ngày không nhân đôi, qua ngày mới đặt lại trần và lên lịch đến hạn), và lưu vị trí / đổi phiên bản phụ đề.
+- **Kiểm chứng trên bản cuối (`dist/`, 39 tệp):**
+  - `python scripts/build.py`: Exit `0` (`Built and validated 39 files in C:\Elis_Beta\dist`, `0.71s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`220 passed, 0 failed`** (`25.09s`), cả 3 ca `Đợt 2b.2` xuất hiện và đạt.
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`220 passed, 0 failed`** (`25.41s`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay chế độ `Ôn tập`, nút `Lưu vị trí` / `Mở vị trí đã lưu` và danh sách `Câu nghi sai phụ đề` trên trình duyệt mở với tab YouTube thật ở cả cửa sổ thường và toàn màn hình. Dừng ở 2b.2 (Luyện nói, Sổ Note, Viewlog và API thuộc lượt sau). Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

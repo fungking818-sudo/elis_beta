@@ -10,6 +10,7 @@ import {
 import { isVideoId, normalizeYouTubeTitle, parseVideoInput } from '../video/url.js';
 import { applyCharacterProposal, editCharacterProfile, editCueLine, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
 import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js';
+import { isValidDateKey, scheduleReviewCard } from '../study/review.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../subtitles/srt.js').ParsedSrt | import('../subtitles/srt.js').SrtError} SrtResult */
@@ -31,20 +32,29 @@ import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js'
  * @typedef {{srtVersion: number, updatedAt: number, lines: Record<string, StoredTranslationLine>,
  *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
  *   manualUndo?: import('./episode-edits.js').ManualUndo}} EpisodeTranslations
- * @typedef {'prepare' | 'understand' | 'translate' | 'dictation'} StudyMode
+ * @typedef {'prepare' | 'understand' | 'translate' | 'dictation' | 'review'} StudyMode
  * @typedef {{expectedWords: number, matchedWords: number, wrongWords: number, missingWords: number,
  *   extraWords: number, punctuationErrors: number, complete: boolean}} DictationResultSummary
  * @typedef {{letters: number, revealed?: boolean}} DictationWordHint
  * @typedef {{value?: string, checkedValue?: string, skipped?: boolean, attempts?: number,
  *   firstResult?: DictationResultSummary, lastResult?: DictationResultSummary,
  *   hints?: Record<string, DictationWordHint>}} StoredDictationAttempt
+ * @typedef {{starred?: boolean, suspect?: boolean, stage?: number, intervalDays?: number,
+ *   nextDueDay?: string, lastReviewedDay?: string, reviewCount?: number,
+ *   lastOutcome?: 'pass' | 'hint' | 'fail'}} StoredReviewCard
+ * @typedef {{newCount: number, reviewCount: number}} ReviewDailyCount
+ * @typedef {{cards?: Record<string, StoredReviewCard>, daily?: Record<string, ReviewDailyCount>}} StudyEpisodeReview
+ * @typedef {{episodeId: string, srtVersion: number, cueId: string, timeMs?: number, savedAt: number}} SavedStudyPosition
  * @typedef {{srtVersion: number, cueId?: string, drafts: Record<string, string>, watchedRange?: string,
- *   dictationCueId?: string, dictation?: Record<string, StoredDictationAttempt>}} StudyEpisodeProgress
- * @typedef {{mode: StudyMode, episodes: Record<string, StudyEpisodeProgress>}} StudyProgress
+ *   dictationCueId?: string, dictation?: Record<string, StoredDictationAttempt>,
+ *   review?: StudyEpisodeReview}} StudyEpisodeProgress
+ * @typedef {{mode: StudyMode, savedPosition?: SavedStudyPosition, episodes: Record<string, StudyEpisodeProgress>}} StudyProgress
  * @typedef {{mode?: StudyMode, episodeId?: string, srtVersion?: number, cueId?: string, draft?: string, watched?: true,
  *   dictationCueId?: string, dictationAttempt?: {cueId: string, value?: string, checkedValue?: string, skipped?: boolean,
  *   attempts?: number, firstResult?: DictationResultSummary, lastResult?: DictationResultSummary,
- *   hints?: Record<string, DictationWordHint>, incrementAttempt?: boolean, reset?: boolean}}} StudyProgressChange
+ *   hints?: Record<string, DictationWordHint>, incrementAttempt?: boolean, reset?: boolean},
+ *   reviewUpdate?: {cueId: string, starred?: boolean, suspect?: boolean, outcome?: 'pass' | 'hint' | 'fail', today?: string},
+ *   savedPosition?: {episodeId: string, srtVersion: number, cueId: string, timeMs?: number} | null}} StudyProgressChange
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>,
@@ -453,19 +463,49 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   }
 
   /** @param {string} videoId @param {StudyProgressChange} change @param {{isCurrent?: () => boolean, onlyIfMissing?: boolean}} [options] */
-  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft, watched, dictationCueId, dictationAttempt }, { isCurrent, onlyIfMissing = false } = {}) {
+  function saveStudyProgress(videoId, { mode, episodeId, srtVersion, cueId, draft, watched, dictationCueId, dictationAttempt, reviewUpdate, savedPosition }, { isCurrent, onlyIfMissing = false } = {}) {
     return changeSavedVideo(videoId, (video) => {
       if (isCurrent?.() === false) return;
       if (onlyIfMissing && video.studyProgress) return;
-      if (mode !== undefined && !['prepare', 'understand', 'translate', 'dictation'].includes(mode)) {
+      if (mode !== undefined && !['prepare', 'understand', 'translate', 'dictation', 'review'].includes(mode)) {
         throw new Error('Chế độ học không hợp lệ.');
       }
       /** @type {StudyProgress} */
       const previous = video.studyProgress ?? { mode: 'prepare', episodes: {} };
       const nextMode = mode ?? previous.mode;
+      let nextSavedPosition = previous.savedPosition;
+      if (savedPosition === null) {
+        nextSavedPosition = undefined;
+      } else if (savedPosition !== undefined) {
+        const { srt, episodes } = video;
+        const posEpisode = episodes.find(({ id }) => id === savedPosition?.episodeId);
+        if (!savedPosition || !isPlainRecord(savedPosition) || !posEpisode || !srt
+          || srt.version !== savedPosition.srtVersion || posEpisode.srtVersion !== savedPosition.srtVersion) {
+          throw new Error('Phụ đề hoặc tập đã thay đổi. Không thể lưu vị trí này.');
+        }
+        const posRange = validateEpisodeSelection(srt, posEpisode);
+        const posHasCue = typeof savedPosition.cueId === 'string' && posRange.cues.some((cue) => cue.id === savedPosition.cueId);
+        if (!posRange.ok || !posHasCue) {
+          throw new Error('Câu cần lưu vị trí nằm ngoài phạm vi tập.');
+        }
+        if (savedPosition.timeMs !== undefined && (!Number.isSafeInteger(savedPosition.timeMs) || savedPosition.timeMs < 0)) {
+          throw new Error('Mốc thời gian lưu vị trí không hợp lệ.');
+        }
+        nextSavedPosition = {
+          episodeId: posEpisode.id,
+          srtVersion: srt.version,
+          cueId: savedPosition.cueId,
+          ...(savedPosition.timeMs !== undefined ? { timeMs: savedPosition.timeMs } : {}),
+          savedAt: Date.now(),
+        };
+      }
       if (episodeId === undefined && cueId === undefined && draft === undefined && srtVersion === undefined && !watched
-        && dictationCueId === undefined && dictationAttempt === undefined) {
-        return nextMode === previous.mode ? undefined : { studyProgress: { ...previous, mode: nextMode } };
+        && dictationCueId === undefined && dictationAttempt === undefined && reviewUpdate === undefined) {
+        if (nextMode === previous.mode && savedPosition === undefined) return undefined;
+        const nextProgress = { ...previous, mode: nextMode };
+        if (nextSavedPosition) nextProgress.savedPosition = nextSavedPosition;
+        else delete nextProgress.savedPosition;
+        return { studyProgress: nextProgress };
       }
 
       const { srt, episodes } = video;
@@ -476,13 +516,25 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const range = validateEpisodeSelection(srt, episode);
       const hasCue = (id) => typeof id === 'string' && range.cues.some((cue) => cue.id === id);
       const needsCueId = cueId !== undefined || draft !== undefined
-        || (!watched && dictationCueId === undefined && dictationAttempt === undefined);
+        || (!watched && dictationCueId === undefined && dictationAttempt === undefined && reviewUpdate === undefined);
       if (!range.ok || (needsCueId && !hasCue(cueId))) {
         throw new Error('Câu đã chọn nằm ngoài phạm vi tập.');
       }
       if (draft !== undefined && typeof draft !== 'string') throw new Error('Bản nháp phải là văn bản.');
       if (dictationCueId !== undefined && !hasCue(dictationCueId)) {
         throw new Error('Câu nghe chép đã chọn nằm ngoài phạm vi tập.');
+      }
+      if (reviewUpdate !== undefined) {
+        if (!isPlainRecord(reviewUpdate) || !hasCue(reviewUpdate.cueId)) {
+          throw new Error('Dữ liệu ôn tập không hợp lệ hoặc nằm ngoài phạm vi tập.');
+        }
+        if ((reviewUpdate.starred !== undefined && typeof reviewUpdate.starred !== 'boolean')
+          || (reviewUpdate.suspect !== undefined && typeof reviewUpdate.suspect !== 'boolean')
+          || (reviewUpdate.outcome !== undefined && !['pass', 'hint', 'fail'].includes(reviewUpdate.outcome))
+          || (reviewUpdate.outcome !== undefined && !isValidDateKey(reviewUpdate.today))
+          || (reviewUpdate.today !== undefined && !isValidDateKey(reviewUpdate.today))) {
+          throw new Error('Dữ liệu ôn tập không hợp lệ.');
+        }
       }
       if (dictationAttempt !== undefined) {
         if (!dictationAttempt || typeof dictationAttempt !== 'object' || Array.isArray(dictationAttempt) || !hasCue(dictationAttempt.cueId)) {
@@ -563,6 +615,35 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
           }
         }
       }
+      const reviewCards = { ...current?.review?.cards };
+      const reviewDaily = { ...current?.review?.daily };
+      if (reviewUpdate !== undefined) {
+        const existingCard = reviewCards[reviewUpdate.cueId];
+        /** @type {StoredReviewCard} */
+        let nextCard = existingCard ? { ...existingCard } : {};
+        if (reviewUpdate.starred !== undefined) {
+          if (reviewUpdate.starred) nextCard.starred = true;
+          else delete nextCard.starred;
+        }
+        if (reviewUpdate.suspect !== undefined) {
+          if (reviewUpdate.suspect) nextCard.suspect = true;
+          else delete nextCard.suspect;
+        }
+        if (reviewUpdate.outcome !== undefined && reviewUpdate.today !== undefined) {
+          const alreadyReviewedToday = existingCard?.lastReviewedDay === reviewUpdate.today;
+          const wasNew = !existingCard?.nextDueDay;
+          nextCard = scheduleReviewCard(nextCard, { outcome: reviewUpdate.outcome, today: reviewUpdate.today });
+          if (!alreadyReviewedToday) {
+            const prevDay = reviewDaily[reviewUpdate.today] ?? { newCount: 0, reviewCount: 0 };
+            reviewDaily[reviewUpdate.today] = {
+              newCount: prevDay.newCount + (wasNew ? 1 : 0),
+              reviewCount: prevDay.reviewCount + (wasNew ? 0 : 1),
+            };
+          }
+        }
+        if (Object.keys(nextCard).length) reviewCards[reviewUpdate.cueId] = nextCard;
+        else delete reviewCards[reviewUpdate.cueId];
+      }
       const nextCueId = cueId ?? current?.cueId;
       const nextDictationCueId = dictationCueId ?? current?.dictationCueId;
       const nextEpisodeProgress = {
@@ -575,9 +656,23 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       };
       if (Object.keys(dictation).length) nextEpisodeProgress.dictation = dictation;
       else delete nextEpisodeProgress.dictation;
-      return { studyProgress: { mode: nextMode, episodes: {
-        ...previous.episodes, [episode.id]: nextEpisodeProgress,
-      } } };
+      if (Object.keys(reviewCards).length || Object.keys(reviewDaily).length) {
+        nextEpisodeProgress.review = {
+          ...(Object.keys(reviewCards).length ? { cards: reviewCards } : {}),
+          ...(Object.keys(reviewDaily).length ? { daily: reviewDaily } : {}),
+        };
+      } else {
+        delete nextEpisodeProgress.review;
+      }
+      /** @type {StudyProgress} */
+      const nextStudyProgress = {
+        mode: nextMode,
+        ...(nextSavedPosition ? { savedPosition: nextSavedPosition } : {}),
+        episodes: {
+          ...previous.episodes, [episode.id]: nextEpisodeProgress,
+        },
+      };
+      return { studyProgress: nextStudyProgress };
     });
   }
 

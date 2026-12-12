@@ -4,6 +4,9 @@ import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
 import {
+  buildReviewQueue, classifyReviewOutcome, isValidDateKey, localDateKey, scheduleReviewCard,
+} from './review.js';
+import {
   clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
 } from './view-controls.js';
 
@@ -11,7 +14,7 @@ import {
 /** @typedef {import('../storage/library.js').Video} Video */
 /** @typedef {import('../storage/library.js').Episode} Episode */
 /** @typedef {import('../video/player.js').PlayerEvent} PlayerEvent */
-/** @typedef {'prepare' | 'understand' | 'dictation'} Mode */
+/** @typedef {'prepare' | 'understand' | 'dictation' | 'review'} Mode */
 
 /** The most recently started active cue wins if source cues overlap. */
 export function cueAt(cues, currentMs) {
@@ -42,7 +45,7 @@ export function buildExternalLookupUrls(rawQuery) {
 
 function normalizeMode(value) {
   if (value === 'translate') return 'understand';
-  return value === 'understand' || value === 'dictation' ? value : 'prepare';
+  return value === 'understand' || value === 'dictation' || value === 'review' ? value : 'prepare';
 }
 
 function clockTime(milliseconds) {
@@ -64,9 +67,27 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const seekForwardButton = byId('seek-forward');
   const bilingualButton = byId('toggle-bilingual');
   const practiceHereButton = byId('practice-here');
+  const savePositionButton = byId('save-position');
+  const restorePositionButton = byId('restore-position');
+  const savedPositionStatus = byId('saved-position-status');
   const drawer = createPracticeDrawer(document);
   const sidebarHeading = byId('learning-heading');
   const returnWatchButton = byId('learning-return-watch');
+  const reviewBanner = byId('review-banner');
+  const reviewQueueStatus = byId('review-queue-status');
+  const reviewItemMeta = byId('review-item-meta');
+  const reviewEmpty = byId('review-empty');
+  const cueFlags = byId('cue-flags');
+  const cueStarToggle = byId('cue-star-toggle');
+  const cueSuspectToggle = byId('cue-suspect-toggle');
+  const sidebarSavePositionButton = byId('sidebar-save-position');
+  const reviewListenBox = byId('review-listen-box');
+  const reviewReadyInputButton = byId('review-ready-input');
+  const dictationInputWrap = byId('dictation-input-wrap');
+  const reviewOutcomeStatus = byId('review-outcome-status');
+  const reviewSuspectBox = byId('review-suspect-box');
+  const reviewSuspectSummary = byId('review-suspect-summary');
+  const reviewSuspectList = byId('review-suspect-list');
   const input = byId('learning-draft');
   const inputLabel = byId('learning-input-label');
   const enterHint = byId('learning-enter-hint');
@@ -105,7 +126,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const draftWrites = new Map();
   const dictationAttempts = new Map();
   const dictationPositions = new Map();
-  const modeButtons = new Map(['prepare', 'understand', 'dictation'].map(name => [name, byId(`mode-${name}`)]));
+  const reviewStates = new Map();
+  const modeButtons = new Map(['prepare', 'understand', 'dictation', 'review'].map(name => [name, byId(`mode-${name}`)]));
   /** @type {Mode} */
   let mode = 'prepare';
   /** @type {Video | null} */
@@ -117,6 +139,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let scope = '';
   let selected = null;
   let playing = null;
+  let savedPosition = null;
+  let reviewQueue = [];
+  let reviewIndex = -1;
+  /** @type {'listen' | 'input'} */
+  let reviewPhase = 'listen';
+  let reviewTurn = null;
+  let reviewSnapshot = null;
   let renderedTime;
   let currentMs = null;
   let canShowVideo = false;
@@ -146,7 +175,84 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   } });
   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
 
-  const practicesCue = () => mode === 'dictation';
+  const practicesCue = () => mode === 'dictation' || mode === 'review';
+
+  function getTodayKey() {
+    const override = document.defaultView?.__elisToday;
+    return isValidDateKey(override) ? override : localDateKey(new Date());
+  }
+
+  function currentReviewState() {
+    if (!reviewStates.has(scope)) reviewStates.set(scope, { cards: {}, daily: {} });
+    return reviewStates.get(scope);
+  }
+
+  function dictationRecordForReview() {
+    const map = dictationAttempts.get(scope);
+    if (!map) return {};
+    const out = {};
+    for (const [id, item] of map.entries()) out[id] = item;
+    return out;
+  }
+
+  function refreshReviewSnapshot() {
+    reviewSnapshot = cues.length
+      ? buildReviewQueue({
+        cues,
+        dictation: dictationRecordForReview(),
+        review: currentReviewState(),
+        today: getTodayKey(),
+      })
+      : { queue: [], dueTotal: 0, newTotal: 0, dueDoneToday: 0, newDoneToday: 0, maxReview: 10, maxNew: 5, suspectCues: [] };
+    return reviewSnapshot;
+  }
+
+  function enterReviewItem(index, autoPlay = true) {
+    if (!reviewQueue.length || index < 0 || index >= reviewQueue.length) {
+      reviewIndex = -1;
+      reviewTurn = null;
+      reviewPhase = 'input';
+      selected = null;
+      renderEditor();
+      return;
+    }
+    reviewIndex = index;
+    const item = reviewQueue[reviewIndex];
+    reviewTurn = {
+      cueId: item.cue.id,
+      kind: item.kind,
+      starred: item.starred,
+      legacySummaryOnly: item.legacySummaryOnly,
+      value: '',
+      checkedValue: undefined,
+      result: undefined,
+      revealed: false,
+      hints: {},
+      usedLetterHint: false,
+      usedWordReveal: false,
+      submitted: false,
+      outcomeText: '',
+    };
+    reviewPhase = 'listen';
+    renderSelected(item.cue);
+    if (autoPlay && player.ready && !player.isAd) {
+      startPractice();
+    }
+  }
+
+  function loadReviewQueue(autoPlay = true) {
+    const snapshot = refreshReviewSnapshot();
+    reviewQueue = snapshot.queue;
+    if (reviewQueue.length) enterReviewItem(0, autoPlay);
+    else enterReviewItem(-1, false);
+  }
+
+  function renderSavedPositionControls() {
+    const hasPos = Boolean(savedPosition);
+    if (restorePositionButton) restorePositionButton.hidden = !hasPos;
+    if (savePositionButton) savePositionButton.disabled = !episode || !cues.length;
+    if (sidebarSavePositionButton) sidebarSavePositionButton.disabled = !episode || !selected;
+  }
 
   function isCueCompleted(cue) {
     if (!cue || !spokenSet.has(cue.id)) return true;
@@ -240,6 +346,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     practiceHereButton.disabled = !isPracticeHereAvailable({
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
     });
+    renderSavedPositionControls();
   }
 
   function renderTasks() {
@@ -256,20 +363,30 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       button.dataset.taskState = state;
       button.querySelector('.task-state').textContent = { done: 'Đã xong', active: 'Đang làm', missing: 'Còn thiếu' }[state];
     }
+    const reviewButton = modeButtons.get('review');
+    if (reviewButton) {
+      const snap = refreshReviewSnapshot();
+      const count = snap.queue.length;
+      const state = count === 0 ? 'done' : mode === 'review' ? 'active' : 'missing';
+      reviewButton.dataset.taskState = state;
+      reviewButton.querySelector('.task-state').textContent = count > 0 ? `${count} câu` : 'Đã xong';
+    }
   }
 
   function renderMode() {
     const dictating = mode === 'dictation';
+    const reviewing = mode === 'review';
+    const practicing = dictating || reviewing;
     workspace.dataset.learningMode = cues.length ? mode : 'prepare';
     modes.hidden = !cues.length;
-    drawer.setAvailable(dictating && cues.length > 0);
-    sidebarHeading.textContent = 'Nghe chép';
-    returnWatchButton.hidden = !dictating || !cues.length;
+    drawer.setAvailable(practicing && cues.length > 0);
+    sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
+    returnWatchButton.hidden = !practicing || !cues.length;
     source.hidden = true;
     source.textContent = '';
     inputLabel.textContent = 'Lời thoại tiếng Anh';
     input.placeholder = 'Gõ những gì bạn nghe được…';
-    enterHint.hidden = !dictating;
+    enterHint.hidden = !practicing;
     input.setAttribute('aria-describedby', 'learning-enter-hint dictation-status');
     input.enterKeyHint = 'done';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
@@ -289,7 +406,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     clearHintOutput();
     selected = cue ?? null;
     if (mode === 'dictation' && selected) dictationPositions.set(scope, selected.id);
-    cuePosition.textContent = selected ? `${cues.indexOf(selected) + 1} / ${cues.length}` : '';
+    cuePosition.textContent = mode === 'review'
+      ? (selected && reviewQueue.length ? `${reviewIndex + 1} / ${reviewQueue.length}` : '0 / 0')
+      : (selected ? `${cues.indexOf(selected) + 1} / ${cues.length}` : '');
     renderCueClock(0);
     renderEditor();
     showCaption();
@@ -304,12 +423,90 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (cueClock.textContent !== label) cueClock.textContent = label;
   }
 
+  function renderSuspectList(suspectCues) {
+    if (!reviewSuspectBox || !reviewSuspectSummary || !reviewSuspectList) return;
+    reviewSuspectBox.hidden = mode !== 'review' || !suspectCues.length;
+    reviewSuspectSummary.textContent = `Câu nghi sai phụ đề (${suspectCues.length})`;
+    reviewSuspectList.replaceChildren(...suspectCues.map((cue) => {
+      const item = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = `${cue.id}: ${cue.text}`;
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.textContent = 'Đưa lại hàng ôn';
+      restore.addEventListener('click', () => setCueReviewFlag(cue.id, { suspect: false }));
+      item.append(text, restore);
+      return item;
+    }));
+  }
+
+  function renderCueFlags() {
+    if (!cueFlags) return;
+    const show = practicesCue() && Boolean(selected);
+    cueFlags.hidden = !show;
+    if (!show) return;
+    const card = currentReviewState().cards[selected.id];
+    const starred = Boolean(card?.starred);
+    const suspect = Boolean(card?.suspect);
+    cueStarToggle.setAttribute('aria-pressed', String(starred));
+    cueStarToggle.textContent = starred ? '★ Đã đánh sao' : '☆ Đánh sao';
+    cueSuspectToggle.setAttribute('aria-pressed', String(suspect));
+    cueSuspectToggle.textContent = suspect ? 'Đã tách (nghi sai)' : 'Nghi sai phụ đề';
+    renderSavedPositionControls();
+  }
+
   function renderEditor() {
     const dictating = mode === 'dictation';
-    const value = (dictating ? currentAttempt()?.value : '') ?? '';
+    const reviewing = mode === 'review';
+    const snap = reviewing ? refreshReviewSnapshot() : null;
+    if (reviewBanner) {
+      reviewBanner.hidden = !reviewing;
+      if (reviewing && snap) {
+        reviewQueueStatus.textContent = `Ôn hôm nay: ${snap.dueDoneToday}/${snap.maxReview} ôn · ${snap.newDoneToday}/${snap.maxNew} mới · Còn ${reviewQueue.length} câu`;
+        const hasItem = Boolean(selected && reviewTurn);
+        reviewEmpty.hidden = hasItem;
+        reviewItemMeta.hidden = !hasItem;
+        if (hasItem) {
+          reviewItemMeta.textContent = [
+            reviewTurn.starred ? '★ Đánh sao' : null,
+            reviewTurn.kind === 'due' ? 'Đến hạn' : 'Câu mới',
+            'Nghe chép cả câu',
+          ].filter(Boolean).join(' · ');
+        }
+      }
+    }
+    if (reviewListenBox && dictationInputWrap) {
+      if (reviewing) {
+        const hasItem = Boolean(selected && reviewTurn);
+        reviewListenBox.hidden = !hasItem || reviewPhase !== 'listen';
+        dictationInputWrap.hidden = !hasItem || reviewPhase !== 'input';
+      } else {
+        reviewListenBox.hidden = true;
+        dictationInputWrap.hidden = false;
+      }
+    }
+    if (snap) renderSuspectList(snap.suspectCues);
+    else if (reviewSuspectBox) reviewSuspectBox.hidden = true;
+    renderCueFlags();
+
+    const value = dictating ? (currentAttempt()?.value ?? '') : reviewing ? (reviewTurn?.value ?? '') : '';
     if (input.value !== value) input.value = value;
     renderSaveStatus();
     renderDictationResult();
+    if (reviewing) {
+      const hasItem = Boolean(selected && reviewTurn);
+      const isLast = !hasItem || reviewIndex >= reviewQueue.length - 1;
+      cuePosition.textContent = hasItem ? `${reviewIndex + 1} / ${reviewQueue.length}` : '0 / 0';
+      previousButton.disabled = !hasItem || reviewIndex <= 0;
+      redoButton.disabled = true;
+      nextButton.disabled = !hasItem;
+      nextButton.dataset.action = isLast ? 'finish' : 'next';
+      nextLabel.textContent = isLast ? 'Kết thúc' : 'Sau';
+      nextButton.setAttribute('aria-label', isLast ? 'Kết thúc' : 'Câu sau');
+      nextButton.title = isLast ? 'Kết thúc' : 'Câu sau';
+      replayButton.disabled = !player.ready || player.isAd === true || !hasItem;
+      return;
+    }
     const index = cues.indexOf(selected);
     const isLast = index >= 0 && index >= cues.length - 1;
     previousButton.disabled = index <= 0;
@@ -328,6 +525,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       const attempt = currentAttempt();
       status = draftWrites.get(`dictation:${selected?.id}`)?.status
         ?? (attempt?.value || attempt?.checkedValue !== undefined || attempt?.skipped ? 'Đã lưu' : '');
+    } else if (mode === 'review') {
+      status = draftWrites.get(`review:${selected?.id}`)?.status ?? '';
     }
     saveStatus.hidden = !status;
     saveStatus.textContent = status;
@@ -352,9 +551,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function renderLookupLinks() {
-    const attempt = currentAttempt();
-    const allowed = mode === 'dictation' && Boolean(selected?.text?.trim())
-      && (Boolean(attempt?.result) || Boolean(attempt?.revealed));
+    const active = mode === 'review' ? reviewTurn : currentAttempt();
+    const allowed = practicesCue() && Boolean(selected?.text?.trim())
+      && (Boolean(active?.result) || Boolean(active?.revealed));
     const urls = allowed ? buildExternalLookupUrls(selectedLookupText()) : null;
     lookupNav.hidden = !urls;
     for (const [key, link] of Object.entries(lookupLinks)) {
@@ -365,13 +564,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function renderDictationControls() {
     const dictating = mode === 'dictation';
+    const reviewing = mode === 'review';
+    const practicing = dictating || reviewing;
     dictationActions.hidden = !dictating || !cues.length;
-    const canHint = dictating && Boolean(selected) && spokenSet.has(selected.id);
-    if (dictationHints) dictationHints.hidden = !dictating || !cues.length;
+    const canHint = practicing && Boolean(selected) && spokenSet.has(selected.id) && (!reviewing || reviewPhase === 'input');
+    if (dictationHints) dictationHints.hidden = !practicing || !cues.length || (reviewing && reviewPhase !== 'input');
     if (hintLetterButton) hintLetterButton.disabled = !canHint;
     if (hintWordButton) hintWordButton.disabled = !canHint;
     if (!dictating || !cues.length) {
-      clearHintOutput();
+      if (!reviewing) clearHintOutput();
       renderLookupLinks();
       return;
     }
@@ -388,8 +589,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function renderDictationResult() {
-    const attempt = mode === 'dictation' ? currentAttempt() : undefined;
-    const result = attempt?.result;
+    const active = mode === 'dictation' ? currentAttempt() : mode === 'review' ? reviewTurn : undefined;
+    const result = active?.result;
     feedback.hidden = !result;
     words.replaceChildren(...(result?.tokens ?? []).map(({ text, matched }) => {
       const token = document.createElement('li');
@@ -400,12 +601,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }));
     feedbackStatus.textContent = !result ? '' : !result.expectedCount ? 'Đoạn này chưa có lời thoại để đối chiếu.'
       : result.complete ? 'Khớp câu tiếng Anh.' : 'Nghe lại và sửa các chỗ có dấu **.';
+    if (reviewOutcomeStatus) {
+      const outcomeText = mode === 'review' ? (reviewTurn?.outcomeText ?? '') : '';
+      reviewOutcomeStatus.textContent = outcomeText;
+      reviewOutcomeStatus.hidden = !outcomeText;
+    }
     showAnswer.hidden = !result?.expectedCount;
-    const revealed = !showAnswer.hidden && attempt?.revealed;
+    const revealed = !showAnswer.hidden && active?.revealed;
     showAnswer.setAttribute('aria-expanded', String(Boolean(revealed)));
     showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
     answer.hidden = !revealed;
-    answer.textContent = revealed ? selected.text : '';
+    answer.textContent = revealed && selected ? selected.text : '';
     renderDictationControls();
   }
 
@@ -417,6 +623,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     video = nextVideo;
     episode = nextEpisode;
+    savedPosition = nextVideo?.studyProgress?.savedPosition ?? null;
     const key = nextCues.length ? `${video.videoId}/${episode.id}/${episode.srtVersion}/${episode.startCueId}/${episode.endCueId}` : '';
     if (videoChanged) {
       cancelPlayback('video-change');
@@ -425,6 +632,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       currentMs = null;
       renderedTime = undefined;
       playing = null;
+      if (savedPositionStatus) {
+        savedPositionStatus.hidden = true;
+        savedPositionStatus.textContent = '';
+      }
     }
     if (key !== scope) {
       scope = key;
@@ -459,16 +670,31 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         });
       }
       dictationAttempts.set(scope, restoredDictation);
+      const restoredCards = {};
+      for (const [id, card] of Object.entries(resume?.review?.cards ?? {})) {
+        if (!cues.some(entry => entry.id === id) || !card) continue;
+        restoredCards[id] = { ...card };
+      }
+      const restoredDaily = {};
+      for (const [day, counts] of Object.entries(resume?.review?.daily ?? {})) {
+        if (isValidDateKey(day) && counts) restoredDaily[day] = { ...counts };
+      }
+      reviewStates.set(scope, { cards: restoredCards, daily: restoredDaily });
       if (resume?.dictationCueId) dictationPositions.set(scope, resume.dictationCueId);
       else dictationPositions.delete(scope);
-      const cueId = dictationPositions.get(scope);
-      renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
+      if (mode === 'review') {
+        loadReviewQueue(false);
+      } else {
+        const cueId = dictationPositions.get(scope);
+        renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
+      }
     }
     if (video?.srt) {
       episodeSelect.replaceChildren(...video.episodes.filter(item => item.srtVersion === video.srt.version)
         .map(item => new Option(item.title, item.id)));
       episodeSelect.value = episode?.id ?? '';
     }
+    renderSavedPositionControls();
     if (videoChanged && mode !== 'prepare' && cues.length) player.hideCaptions();
     renderMode();
   }
@@ -477,7 +703,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (!video) return;
     const targetVideoId = video.videoId;
     const targetScope = scope;
-    const needsEpisode = Boolean(change.cueId || change.watched || change.dictationCueId || change.dictationAttempt);
+    const needsEpisode = Boolean(change.cueId || change.watched || change.dictationCueId || change.dictationAttempt || change.reviewUpdate);
     if (needsEpisode && !episode) return;
     const payload = needsEpisode ? { episodeId: episode.id, srtVersion: episode.srtVersion, ...change } : { ...change };
     const attempt = trackKey ? { status: 'Đang lưu…' } : null;
@@ -509,6 +735,95 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }, `dictation:${cueId}`);
   }
 
+  function setCueReviewFlag(cueId, patch) {
+    if (!episode || !video || !cueId) return;
+    const state = currentReviewState();
+    const prev = state.cards[cueId] ?? {};
+    const next = { ...prev };
+    if (patch.starred !== undefined) {
+      if (patch.starred) next.starred = true;
+      else delete next.starred;
+    }
+    if (patch.suspect !== undefined) {
+      if (patch.suspect) next.suspect = true;
+      else delete next.suspect;
+    }
+    if (Object.keys(next).length) state.cards[cueId] = next;
+    else delete state.cards[cueId];
+    void persist({ reviewUpdate: { cueId, ...patch } }, `review:${cueId}`);
+    if (mode === 'review') {
+      if (patch.suspect === true && selected?.id === cueId) {
+        loadReviewQueue(true);
+      } else if (patch.suspect === false && !selected) {
+        loadReviewQueue(false);
+      } else {
+        if (reviewTurn && reviewTurn.cueId === cueId && patch.starred !== undefined) {
+          reviewTurn.starred = Boolean(patch.starred);
+        }
+        renderEditor();
+      }
+    } else {
+      renderCueFlags();
+    }
+    renderTasks();
+  }
+
+  function saveCurrentPosition() {
+    if (!episode || !video || !cues.length) return;
+    const targetCue = (mode === 'understand' ? playing : selected) ?? cues[0];
+    if (!targetCue) return;
+    const timeMs = mode === 'understand' && currentMs !== null ? currentMs : targetCue.startMs;
+    savedPosition = {
+      episodeId: episode.id,
+      srtVersion: episode.srtVersion,
+      cueId: targetCue.id,
+      timeMs,
+      savedAt: Date.now(),
+    };
+    void persist({
+      savedPosition: {
+        episodeId: episode.id,
+        srtVersion: episode.srtVersion,
+        cueId: targetCue.id,
+        timeMs,
+      },
+    });
+    renderSavedPositionControls();
+    if (savedPositionStatus) {
+      savedPositionStatus.textContent = `Đã lưu vị trí: ${episode.title} · Câu ${cues.indexOf(targetCue) + 1}.`;
+      savedPositionStatus.hidden = false;
+    }
+  }
+
+  async function restoreSavedPosition() {
+    if (!savedPosition || !video) return;
+    if (!video.srt || savedPosition.srtVersion !== video.srt.version) {
+      if (savedPositionStatus) {
+        savedPositionStatus.textContent = 'Phụ đề đã đổi sang phiên bản mới. Vị trí đã lưu không còn khớp.';
+        savedPositionStatus.hidden = false;
+      }
+      return;
+    }
+    if (savedPosition.episodeId !== episode?.id) {
+      await selectEpisode(savedPosition.episodeId);
+    }
+    const targetCue = cues.find(c => c.id === savedPosition.cueId);
+    if (!targetCue) {
+      if (savedPositionStatus) {
+        savedPositionStatus.textContent = 'Câu đã lưu không còn nằm trong phạm vi tập hiện tại.';
+        savedPositionStatus.hidden = false;
+      }
+      return;
+    }
+    renderSelected(targetCue);
+    const seekMs = savedPosition.timeMs ?? targetCue.startMs;
+    if (player.ready && !player.isAd) player.seekTo(seekMs / 1000);
+    if (savedPositionStatus) {
+      savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${episode?.title ?? ''} · Câu ${cues.indexOf(targetCue) + 1}.`;
+      savedPositionStatus.hidden = false;
+    }
+  }
+
   function selectCue(cue) {
     if (!cue) return;
     closeConfirm();
@@ -535,12 +850,21 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function applyPlaybackEvents(events) {
+    let stopped = false;
     for (const event of events) {
       if (event.type === 'seek-ready' && !player.playSegment(event.startMs / 1000)) cancelPlayback('seek-failed');
       if (event.type === 'started') waitingForCueStart = false;
-      if (event.type === 'stop-requested') player.pause();
+      if (event.type === 'stop-requested') {
+        player.pause();
+        stopped = true;
+      }
     }
     if (!playback.range) document.defaultView.clearInterval(watchdog);
+    if (stopped && mode === 'review' && reviewPhase === 'listen') {
+      reviewPhase = 'input';
+      renderEditor();
+      input.focus({ preventScroll: true });
+    }
   }
 
   function startPractice() {
@@ -628,6 +952,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (mode === 'dictation') {
       const cueId = dictationPositions.get(scope);
       renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
+    } else if (mode === 'review') {
+      loadReviewQueue(true);
+      drawer.setOpen(true);
     }
     renderMode();
     if (mode === 'dictation') {
@@ -646,6 +973,26 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   practiceHereButton.addEventListener('click', practiceHere);
   returnWatchButton.addEventListener('click', () => returnToWatch(selected));
+  savePositionButton?.addEventListener('click', saveCurrentPosition);
+  sidebarSavePositionButton?.addEventListener('click', saveCurrentPosition);
+  restorePositionButton?.addEventListener('click', () => { void restoreSavedPosition(); });
+  cueStarToggle?.addEventListener('click', () => {
+    if (!selected) return;
+    const current = Boolean(currentReviewState().cards[selected.id]?.starred);
+    setCueReviewFlag(selected.id, { starred: !current });
+  });
+  cueSuspectToggle?.addEventListener('click', () => {
+    if (!selected) return;
+    const current = Boolean(currentReviewState().cards[selected.id]?.suspect);
+    setCueReviewFlag(selected.id, { suspect: !current });
+  });
+  reviewReadyInputButton?.addEventListener('click', () => {
+    if (mode !== 'review' || reviewPhase !== 'listen') return;
+    cancelPlayback('manual-reveal');
+    reviewPhase = 'input';
+    renderEditor();
+    input.focus({ preventScroll: true });
+  });
 
   episodeSelect.addEventListener('change', async () => {
     episodeSelect.disabled = true;
@@ -654,7 +1001,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     episodeSelect.value = episode?.id ?? '';
   });
   input.addEventListener('input', () => {
-    if (!selected || mode !== 'dictation') return;
+    if (!selected) return;
+    if (mode === 'review') {
+      if (!reviewTurn) return;
+      reviewTurn.value = input.value;
+      reviewTurn.revealed = false;
+      if (!answer.hidden) renderDictationResult();
+      else renderDictationControls();
+      return;
+    }
+    if (mode !== 'dictation') return;
     closeConfirm();
     updateAttempt({ value: input.value, revealed: false, skipped: false });
     persistDictationDelta(selected.id, { value: input.value, skipped: false });
@@ -662,16 +1018,23 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     else renderDictationControls();
     renderTasks();
   });
-  previousButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) - 1]));
+  previousButton.addEventListener('click', () => {
+    if (mode === 'review') {
+      if (reviewIndex > 0) enterReviewItem(reviewIndex - 1, true);
+      return;
+    }
+    selectCue(cues[cues.indexOf(selected) - 1]);
+  });
   replayButton.addEventListener('click', () => {
     closeConfirm();
     replay();
   });
   function applyHint(kind) {
-    if (mode !== 'dictation' || !selected || !spokenSet.has(selected.id)) return;
+    if (!practicesCue() || !selected || !spokenSet.has(selected.id)) return;
+    if (mode === 'review' && (reviewPhase !== 'input' || !reviewTurn)) return;
     closeConfirm();
-    const prev = currentAttempt();
-    const hint = nextDictationHint(selected.text, input.value, prev?.hints ?? {}, kind);
+    const prevHints = mode === 'review' ? reviewTurn.hints : currentAttempt()?.hints ?? {};
+    const hint = nextDictationHint(selected.text, input.value, prevHints, kind);
     if (!hint.ok) {
       if (hintOutput) {
         const messages = {
@@ -688,6 +1051,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (hintOutput) {
       hintOutput.textContent = `Từ #${hint.wordNumber}: ${hint.hintText}`;
       hintOutput.hidden = false;
+    }
+    if (mode === 'review') {
+      reviewTurn.hints = hint.hints;
+      if (kind === 'word' || hint.entry?.revealed) reviewTurn.usedWordReveal = true;
+      else reviewTurn.usedLetterHint = true;
+      input.focus({ preventScroll: true });
+      return;
     }
     updateAttempt({ value: input.value, hints: hint.hints, skipped: false });
     persistDictationDelta(selected.id, {
@@ -715,6 +1085,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     input.focus({ preventScroll: true });
   });
   nextButton.addEventListener('click', () => {
+    if (mode === 'review') {
+      if (!selected) return;
+      if (reviewIndex < reviewQueue.length - 1) {
+        enterReviewItem(reviewIndex + 1, true);
+      } else {
+        loadReviewQueue(false);
+        renderTasks();
+      }
+      return;
+    }
     if (mode !== 'dictation' || !selected) return;
     const index = cues.indexOf(selected);
     const isLast = index >= cues.length - 1;
@@ -749,6 +1129,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   });
   showAnswer.addEventListener('click', () => {
+    if (mode === 'review') {
+      if (!reviewTurn) return;
+      reviewTurn.revealed = !reviewTurn.revealed;
+      renderDictationResult();
+      return;
+    }
     updateAttempt({ revealed: !currentAttempt()?.revealed });
     renderDictationResult();
   });
@@ -765,6 +1151,45 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (event.ctrlKey) {
       event.preventDefault();
       replay();
+    } else if (mode === 'review' && selected && reviewTurn && reviewPhase === 'input') {
+      event.preventDefault();
+      closeConfirm();
+      clearHintOutput();
+      const analysis = analyzeDictation(selected.text, input.value);
+      const outcome = classifyReviewOutcome({
+        complete: analysis.complete,
+        usedLetterHint: reviewTurn.usedLetterHint,
+        usedWordReveal: reviewTurn.usedWordReveal,
+      });
+      const today = getTodayKey();
+      const state = currentReviewState();
+      const existingCard = state.cards[selected.id];
+      const alreadyReviewedToday = existingCard?.lastReviewedDay === today;
+      const wasNew = !existingCard?.nextDueDay;
+      const nextCard = scheduleReviewCard(existingCard, { outcome, today });
+      state.cards[selected.id] = nextCard;
+      if (!alreadyReviewedToday) {
+        const prevDay = state.daily[today] ?? { newCount: 0, reviewCount: 0 };
+        state.daily[today] = {
+          newCount: prevDay.newCount + (wasNew ? 1 : 0),
+          reviewCount: prevDay.reviewCount + (wasNew ? 0 : 1),
+        };
+      }
+      reviewTurn.value = input.value;
+      reviewTurn.checkedValue = input.value;
+      reviewTurn.result = { tokens: analysis.tokens, expectedCount: analysis.expectedCount, complete: analysis.complete };
+      reviewTurn.revealed = false;
+      reviewTurn.submitted = true;
+      reviewTurn.outcomeText = outcome === 'pass'
+        ? `Đúng độc lập · Hẹn ôn lại sau ${nextCard.intervalDays} ngày (${nextCard.nextDueDay}).`
+        : outcome === 'hint'
+          ? `Đúng có gợi ý chữ cái · Giữ mốc ôn sau ${nextCard.intervalDays} ngày (${nextCard.nextDueDay}).`
+          : `Chưa khớp hoặc đã xem cả từ · Ôn sớm lại sau ${nextCard.intervalDays} ngày (${nextCard.nextDueDay}).`;
+      void persist({
+        reviewUpdate: { cueId: selected.id, outcome, today },
+      }, `review:${selected.id}`);
+      renderEditor();
+      renderTasks();
     } else if (mode === 'dictation' && selected) {
       event.preventDefault();
       closeConfirm();

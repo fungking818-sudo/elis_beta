@@ -1,0 +1,352 @@
+import { createLibrary } from '../src/storage/library.js';
+import {
+  addDays, buildReviewQueue, classifyReviewOutcome, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
+  REVIEW_INTERVAL_DAYS, scheduleReviewCard,
+} from '../src/study/review.js';
+import { parseSrt } from '../src/subtitles/srt.js';
+import { formatTime } from '../src/video/time.js';
+import { withFixturePage } from './m0_cases.js';
+import { createTranscriptFixture } from './m1_cases.js';
+
+const VIDEO_A = 'dQw4w9WgXcQ';
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual, expected) {
+  const received = JSON.stringify(actual);
+  const wanted = JSON.stringify(expected);
+  expect(received === wanted, `Expected ${wanted?.slice(0, 320)}, got ${received?.slice(0, 320)}`);
+}
+
+async function rejects(action, pattern) {
+  try {
+    await action();
+  } catch (error) {
+    expect(pattern.test(error.message), error.message);
+    return;
+  }
+  throw new Error(`Expected rejection matching ${pattern}`);
+}
+
+function waitFor(doc, condition) {
+  if (condition()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (!condition()) return;
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve();
+    });
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Timed out waiting for ${condition} on ${doc.location.href}`));
+    }, 2500);
+    observer.observe(doc.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
+}
+
+function makeSrt(texts) {
+  return texts.map((text, index) => {
+    const startMs = (index + 1) * 2000;
+    return [String(index + 1), [startMs, startMs + 1500].map(ms => formatTime(ms).replace('.', ',')).join(' --> '), text].join('\n');
+  }).join('\n\n');
+}
+
+async function withLibrary(callback) {
+  const dbName = `elis-m2b2-${crypto.randomUUID()}`;
+  try {
+    await callback(createLibrary({ indexedDB, dbName }), dbName);
+  } finally {
+    await new Promise((resolve, reject) => {
+      const deletion = indexedDB.deleteDatabase(dbName);
+      deletion.onsuccess = resolve;
+      deletion.onerror = () => reject(deletion.error);
+      deletion.onblocked = () => reject(new Error(`Database still open: ${dbName}`));
+    });
+  }
+}
+
+function withStudy(callback, transcriptOptions) {
+  return withLibrary(async (library, dbName) => {
+    const transcript = createTranscriptFixture(transcriptOptions);
+    const commands = [];
+    let currentToday = '2026-12-13';
+    window.setupM0Study = (study) => {
+      study.__elisToday = currentToday;
+      const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
+      Object.defineProperty(study, 'indexedDB', {
+        value: { open: (_name, version) => openStudyDb(dbName, version) },
+      });
+      study.chrome = { ...transcript.chrome, runtime: { sendMessage: async () => {} } };
+      const { document } = study;
+      const createElement = document.createElement.bind(document);
+      document.createElement = (tag, options) => {
+        const element = createElement(tag === 'iframe' ? 'div' : tag, options);
+        if (tag === 'iframe') Object.defineProperty(element, 'contentWindow', {
+          value: { postMessage(data) { commands.push(JSON.parse(data)); } },
+        });
+        return element;
+      };
+    };
+    const open = (action, options = { width: 1100 }) => {
+      if (options.today) currentToday = options.today;
+      return withFixturePage(`/study-fixture.html?v=${VIDEO_A}&source=popup`, action, options);
+    };
+    function emitPlayer(page, data) {
+      const event = new page.Event('message');
+      Object.defineProperties(event, {
+        origin: { value: 'https://www.youtube.com' },
+        source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+        data: { value: JSON.stringify(data) },
+      });
+      page.dispatchEvent(event);
+    }
+    try {
+      await callback({ library, open, commands, emitPlayer, setToday: (day) => { currentToday = day; } });
+    } finally {
+      delete window.setupM0Study;
+    }
+  });
+}
+
+async function waitForSaved(library, videoId, predicate) {
+  for (let i = 0; i < 60; i++) {
+    const saved = await library.getVideo(videoId);
+    if (predicate(saved)) return saved;
+    await nextTask(25);
+  }
+  throw new Error('Timed out waiting for saved review/position state');
+}
+
+const wrongSummary = (wrongWords = 1) => ({
+  expectedWords: 3, matchedWords: Math.max(0, 3 - wrongWords), wrongWords,
+  missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: false,
+});
+const okSummary = () => ({
+  expectedWords: 3, matchedWords: 3, wrongWords: 0,
+  missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: true,
+});
+
+test('Đợt 2b.2 scheduler: ưu tiên sao/đến hạn/mới, trần 5 mới 10 ôn, giãn ngày khi đúng độc lập, ôn sớm khi sai/👁, tách nghi sai', () => {
+  equal([MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY, REVIEW_INTERVAL_DAYS], [5, 10, [1, 3, 7, 14, 30]]);
+  equal(addDays('2026-12-30', 3), '2027-01-02');
+
+  // 1. Outcome classification & interval expansion / shortening.
+  equal(classifyReviewOutcome({ complete: true }), 'pass');
+  equal(classifyReviewOutcome({ complete: true, usedLetterHint: true }), 'hint');
+  equal(classifyReviewOutcome({ complete: true, usedWordReveal: true }), 'fail');
+  equal(classifyReviewOutcome({ complete: false }), 'fail');
+
+  const newPass = scheduleReviewCard(undefined, { outcome: 'pass', today: '2026-12-13' });
+  equal([newPass.stage, newPass.intervalDays, newPass.nextDueDay], [1, 3, '2026-12-16']);
+  const nextPass = scheduleReviewCard(newPass, { outcome: 'pass', today: '2026-12-16' });
+  equal([nextPass.stage, nextPass.intervalDays, nextPass.nextDueDay], [2, 7, '2026-12-23']);
+  const hintHold = scheduleReviewCard(nextPass, { outcome: 'hint', today: '2026-12-23' });
+  equal([hintHold.stage, hintHold.intervalDays, hintHold.nextDueDay], [2, 7, '2026-12-30']);
+  const failReset = scheduleReviewCard(nextPass, { outcome: 'fail', today: '2026-12-23' });
+  equal([failReset.stage, failReset.intervalDays, failReset.nextDueDay], [0, 1, '2026-12-24']);
+  const newFail = scheduleReviewCard(undefined, { outcome: 'fail', today: '2026-12-13' });
+  equal([newFail.stage, newFail.intervalDays, newFail.nextDueDay], [0, 1, '2026-12-14']);
+
+  // 2. Priority, suspect separation, legacy full-sentence fallback, and daily caps (5 new / 10 due).
+  const cues = Array.from({ length: 22 }, (_, i) => ({
+    id: `cue-${i + 1}`, index: i + 1, startMs: (i + 1) * 2000, endMs: (i + 1) * 2000 + 1500, text: `Line number ${i + 1}.`,
+  }));
+  const dictation = {};
+  const cards = {};
+  // 12 due cues (cue-1..cue-12), with cue-11 starred and cue-12 suspect (must be separated!).
+  for (let i = 1; i <= 12; i++) {
+    cards[`cue-${i}`] = {
+      stage: 0, intervalDays: 1, nextDueDay: '2026-12-12', lastReviewedDay: '2026-12-11', reviewCount: 1,
+      ...(i === 11 ? { starred: true } : {}),
+      ...(i === 12 ? { suspect: true } : {}),
+    };
+  }
+  // 7 new candidates (cue-13..cue-19), cue-18 starred, cue-17 used 👁 reveal, cue-16 had 2 errors.
+  for (let i = 13; i <= 19; i++) {
+    dictation[`cue-${i}`] = {
+      firstResult: wrongSummary(i === 16 ? 2 : 1),
+      ...(i === 17 ? { hints: { '0': { letters: 4, revealed: true } } } : {}),
+    };
+  }
+  cards['cue-18'] = { starred: true };
+  // cue-20 answered right on first try with 0 hints -> NOT eligible.
+  dictation['cue-20'] = { firstResult: okSummary() };
+  // cue-21 already reviewed today -> NOT re-queued today.
+  cards['cue-21'] = { stage: 0, intervalDays: 1, nextDueDay: '2026-12-13', lastReviewedDay: '2026-12-13', reviewCount: 1 };
+
+  const result = buildReviewQueue({ cues, dictation, review: { cards, daily: {} }, today: '2026-12-13' });
+  equal(result.suspectCues.map(c => c.id), ['cue-12']);
+  equal(result.queue.filter(x => x.kind === 'due').length, 10);
+  equal(result.queue.filter(x => x.kind === 'new').length, 5);
+  equal(result.queue.length, 15);
+  // Starred due (cue-11) comes first, then starred new (cue-18), then remaining due, then top new (cue-17 reveal, cue-16 2 errors).
+  equal(result.queue[0].cue.id, 'cue-11');
+  equal(result.queue[1].cue.id, 'cue-18');
+  expect(result.queue.every(x => x.cue.id !== 'cue-12' && x.cue.id !== 'cue-20' && x.cue.id !== 'cue-21'),
+    'Suspect, clean first-pass, and already-reviewed-today cues must be excluded');
+  expect(result.queue.every(x => x.fullSentenceMode === true && x.legacySummaryOnly === true),
+    'Summary-only records must always use full-sentence dictation without guessing wrong words');
+  const nonStarNew = result.queue.filter(x => x.kind === 'new' && !x.starred).map(x => x.cue.id);
+  equal(nonStarNew.slice(0, 2), ['cue-17', 'cue-16']);
+});
+
+test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày, tách nghi sai, mở lại cùng ngày & qua ngày mới không nhân đôi', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt([
+      'Leave it alone.',
+      'Hold on tight.',
+      'Check the source.',
+    ])));
+    const seeded = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-3' });
+    const episodeId = seeded.activeEpisodeId;
+
+    // Seed 3 new review candidates from 2b.1 dictation history (summary-only, no word-error positions).
+    for (const [cueId, wrong] of [['cue-1', 2], ['cue-2', 1], ['cue-3', 1]]) {
+      await library.saveStudyProgress(VIDEO_A, {
+        mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: cueId,
+        dictationAttempt: {
+          cueId, value: 'wrong', checkedValue: 'wrong', attempts: 1,
+          firstResult: wrongSummary(wrong), lastResult: wrongSummary(wrong),
+        },
+      });
+    }
+
+    // Day 1 (2026-12-13): enter Review mode, listen-first reveals input after playback finishes.
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 0, duration: 10, playerState: 5, videoData: { video_id: VIDEO_A } } });
+
+      byId('mode-review').click();
+      // Listen-first: input wrap is hidden while listen box is shown.
+      equal([byId('review-listen-box').hidden, byId('dictation-input-wrap').hidden], [false, true]);
+      expect(byId('review-item-meta').textContent.includes('Nghe chép cả câu'), byId('review-item-meta').textContent);
+
+      // Playback reaches end of cue-1 (startMs=2000, endMs=3500) -> stop-requested reveals input!
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.1, duration: 10, playerState: 1, videoData: { video_id: VIDEO_A } } });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.6, duration: 10, playerState: 1, videoData: { video_id: VIDEO_A } } });
+      equal([byId('review-listen-box').hidden, byId('dictation-input-wrap').hidden], [true, false]);
+
+      // Cue 1: independent pass (no hints) -> stage 1, 3 days (2026-12-16).
+      const input = byId('learning-draft');
+      input.value = 'Leave it alone.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      expect(byId('review-outcome-status').textContent.includes('3 ngày'), byId('review-outcome-status').textContent);
+
+      // Next -> cue-2: reveal input manually, use 👁 word reveal then Enter -> shortens to 1 day (2026-12-14).
+      byId('learning-next').click();
+      byId('review-ready-input').click();
+      byId('dictation-hint-word').click();
+      input.value = 'Hold on tight.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      expect(byId('review-outcome-status').textContent.includes('1 ngày'), byId('review-outcome-status').textContent);
+
+      // Next -> cue-3: mark as nghi sai phụ đề -> separated out of normal queue into suspect list!
+      byId('learning-next').click();
+      byId('cue-suspect-toggle').click();
+      equal(byId('review-suspect-box').hidden, false);
+      expect(byId('review-suspect-summary').textContent.includes('(1)'), byId('review-suspect-summary').textContent);
+
+      await waitForSaved(library, VIDEO_A, v => {
+        const rev = v?.studyProgress?.episodes?.[episodeId]?.review;
+        return rev?.cards?.['cue-1']?.nextDueDay === '2026-12-16'
+          && rev?.cards?.['cue-2']?.nextDueDay === '2026-12-14'
+          && rev?.cards?.['cue-3']?.suspect === true
+          && rev?.daily?.['2026-12-13']?.newCount === 2;
+      });
+    }, { width: 1100, today: '2026-12-13' });
+
+    // Reopen on SAME day (2026-12-13): cue-1 and cue-2 are NOT re-queued, newCount stays 2!
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => byId('mode-review').getAttribute('aria-pressed') === 'true');
+      equal(byId('review-empty').hidden, false);
+      expect(byId('review-queue-status').textContent.includes('0/10 ôn · 2/5 mới'), byId('review-queue-status').textContent);
+      // Suspect cue-3 is still separated and can be restored to queue.
+      equal(byId('review-suspect-box').hidden, false);
+    }, { width: 1100, today: '2026-12-13' });
+
+    // Advance to NEXT day (2026-12-14): daily counters reset (0/10, 0/5), cue-2 is due while cue-1 waits for 2026-12-16!
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => byId('mode-review').getAttribute('aria-pressed') === 'true');
+      equal(byId('review-empty').hidden, true);
+      expect(byId('review-queue-status').textContent.includes('0/10 ôn · 0/5 mới · Còn 1 câu'), byId('review-queue-status').textContent);
+      expect(byId('review-item-meta').textContent.includes('Đến hạn'), byId('review-item-meta').textContent);
+      // Restore suspect cue-3 back to normal queue.
+      byId('review-suspect-list').querySelector('button').click();
+      await waitForSaved(library, VIDEO_A, v => !v?.studyProgress?.episodes?.[episodeId]?.review?.cards?.['cue-3']?.suspect);
+    }, { width: 1100, today: '2026-12-14' });
+  }));
+
+test('Đợt 2b.2 lưu vị trí & đổi phiên bản phụ đề: mở lại đúng tập/câu và chặn ôn/mở nhầm sau khi đổi SRT', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Alpha one.', 'Beta two.', 'Gamma three.', 'Delta four.'])));
+    const first = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const ep1 = first.activeEpisodeId;
+    const second = await library.saveEpisode(VIDEO_A, { title: 'Tập 2', startCueId: 'cue-3', endCueId: 'cue-4' });
+    const ep2 = second.activeEpisodeId;
+    await library.selectEpisode(VIDEO_A, ep1);
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'dictation', episodeId: ep1, srtVersion: 1, dictationCueId: 'cue-2',
+      reviewUpdate: { cueId: 'cue-2', starred: true },
+    });
+
+    // Reject invalid reviewUpdate / savedPosition writes.
+    await rejects(() => library.saveStudyProgress(VIDEO_A, {
+      episodeId: ep1, srtVersion: 1, reviewUpdate: { cueId: 'cue-2', outcome: 'pass', today: 'bad-date' },
+    }), /không hợp lệ/i);
+    await rejects(() => library.saveStudyProgress(VIDEO_A, {
+      savedPosition: { episodeId: ep1, srtVersion: 99, cueId: 'cue-2' },
+    }), /không thể lưu vị trí/i);
+
+    // Save position on ep1 cue-2, switch to ep2.
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => byId('mode-dictation').getAttribute('aria-pressed') === 'true');
+      byId('learning-drawer-toggle').click();
+      byId('sidebar-save-position').click();
+      await waitForSaved(library, VIDEO_A, v => v?.studyProgress?.savedPosition?.episodeId === ep1
+        && v?.studyProgress?.savedPosition?.cueId === 'cue-2'
+        && v?.studyProgress?.savedPosition?.srtVersion === 1);
+      await library.selectEpisode(VIDEO_A, ep2);
+    }, { width: 1100, today: '2026-12-13' });
+
+    // Reopen on ep2 -> click restore-position -> returns to ep1 cue-2!
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('restore-position').hidden);
+      emitPlayer(page, { event: 'onReady' });
+      byId('restore-position').click();
+      await waitFor(doc, () => byId('learning-episode').value === ep1 && byId('learning-position').textContent === '2 / 2');
+    }, { width: 1100, today: '2026-12-13' });
+
+    // Change subtitle version (srtVersion 1 -> 2) and re-save ep1 on srtVersion 2.
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['New alpha.', 'New beta.', 'New gamma.', 'New delta.'])));
+    await library.saveEpisode(VIDEO_A, { episodeId: ep1, title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+
+    // Reopen: old srtVersion 1 starred review card must NOT appear in srtVersion 2 queue,
+    // and clicking restore-position must warn without jumping to stale cue!
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden);
+      byId('mode-review').click();
+      equal(byId('review-empty').hidden, false);
+      byId('restore-position').click();
+      expect(/phiên bản mới/i.test(byId('saved-position-status').textContent), byId('saved-position-status').textContent);
+    }, { width: 1100, today: '2026-12-13' });
+  }));

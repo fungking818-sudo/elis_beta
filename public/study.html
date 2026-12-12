@@ -49,6 +49,16 @@
                 <button id="learning-return-watch" type="button" hidden>Quay lại xem</button>
               </div>
               <div class="tool-form">
+                <div id="review-banner" class="review-banner" hidden>
+                  <p id="review-queue-status" class="secondary" role="status"></p>
+                  <p id="review-item-meta" class="review-meta" hidden></p>
+                  <p id="review-empty" class="secondary" hidden>Hôm nay không còn câu cần ôn.</p>
+                </div>
+                <div id="cue-flags" class="row cue-flags" role="group" aria-label="Đánh dấu câu" hidden>
+                  <button id="cue-star-toggle" type="button" aria-pressed="false" title="Đánh sao ưu tiên ôn">☆ Đánh sao</button>
+                  <button id="cue-suspect-toggle" type="button" aria-pressed="false" title="Tách câu nghi sai phụ đề khỏi hàng ôn thường">Nghi sai phụ đề</button>
+                  <button id="sidebar-save-position" type="button" title="Lưu vị trí câu này để mở lại">Lưu vị trí</button>
+                </div>
                 <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
                   <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
                   <div class="learning-timeline">
@@ -58,34 +68,41 @@
                 </div>
                 <p id="learning-source" class="cue-text"></p>
                 <label id="learning-input-label" class="visually-hidden" for="learning-draft">Bản dịch của bạn</label>
-                <div class="dictation-input-row">
-                  <textarea id="learning-draft" rows="3" placeholder="Viết bản dịch của bạn…" aria-describedby="learning-source"></textarea>
-                  <div id="dictation-hints" class="dictation-hints" role="group" aria-label="Gợi ý từng từ" hidden>
-                    <button id="dictation-hint-letter" class="hint-icon-button" type="button" aria-label="Gợi ý từng chữ cái" title="Gợi ý từng chữ cái (💡)">
-                      <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M7.5 14h5"/>
-                        <path d="M8.5 16.5h3"/>
-                        <path d="M10 3a5 5 0 0 0-3.2 8.8c.6.5 1 1.3 1.2 2.2h4c.2-.9.6-1.7 1.2-2.2A5 5 0 0 0 10 3Z"/>
-                      </svg>
-                    </button>
-                    <button id="dictation-hint-word" class="hint-icon-button" type="button" aria-label="Hiện cả từ" title="Hiện cả từ (👁)">
-                      <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M2 10s3.2-5 8-5 8 5 8 5-3.2 5-8 5-8-5-8-5Z"/>
-                        <circle cx="10" cy="10" r="2.2"/>
-                      </svg>
-                    </button>
-                  </div>
+                <div id="review-listen-box" class="review-listen-box" hidden>
+                  <p id="review-listen-status" role="status">Phát câu gốc trước — nghe xong sẽ hiện ô điền.</p>
+                  <button id="review-ready-input" type="button">Hiện ô điền</button>
                 </div>
-                <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
-                <div class="learning-input-footer">
-                  <span id="learning-save-status" class="secondary" role="status" hidden></span>
-                  <span id="learning-enter-hint" class="secondary" hidden><kbd>Enter</kbd> để kiểm tra</span>
+                <div id="dictation-input-wrap">
+                  <div class="dictation-input-row">
+                    <textarea id="learning-draft" rows="3" placeholder="Viết bản dịch của bạn…" aria-describedby="learning-source"></textarea>
+                    <div id="dictation-hints" class="dictation-hints" role="group" aria-label="Gợi ý từng từ" hidden>
+                      <button id="dictation-hint-letter" class="hint-icon-button" type="button" aria-label="Gợi ý từng chữ cái" title="Gợi ý từng chữ cái (💡)">
+                        <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M7.5 14h5"/>
+                          <path d="M8.5 16.5h3"/>
+                          <path d="M10 3a5 5 0 0 0-3.2 8.8c.6.5 1 1.3 1.2 2.2h4c.2-.9.6-1.7 1.2-2.2A5 5 0 0 0 10 3Z"/>
+                        </svg>
+                      </button>
+                      <button id="dictation-hint-word" class="hint-icon-button" type="button" aria-label="Hiện cả từ" title="Hiện cả từ (👁)">
+                        <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M2 10s3.2-5 8-5 8 5 8 5-3.2 5-8 5-8-5-8-5Z"/>
+                          <circle cx="10" cy="10" r="2.2"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
+                  <div class="learning-input-footer">
+                    <span id="learning-save-status" class="secondary" role="status" hidden></span>
+                    <span id="learning-enter-hint" class="secondary" hidden><kbd>Enter</kbd> để kiểm tra</span>
+                  </div>
                 </div>
                 <div id="dictation-actions" class="row" hidden>
                   <span id="dictation-summary" class="secondary" role="status"></span>
                 </div>
                 <section id="dictation-feedback" hidden>
                   <p id="dictation-status" role="status"></p>
+                  <p id="review-outcome-status" class="review-outcome" role="status" hidden></p>
                   <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
                   <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
@@ -121,6 +138,10 @@
                   </button>
                   <span id="learning-position"></span>
                 </div>
+                <details id="review-suspect-box" class="review-suspect-box" hidden>
+                  <summary id="review-suspect-summary">Câu nghi sai phụ đề (0)</summary>
+                  <ul id="review-suspect-list" class="choice-list" aria-label="Danh sách câu nghi sai phụ đề"></ul>
+                </details>
               </div>
             </section>
           </div>
@@ -138,12 +159,17 @@
               <span>Song ngữ</span>
             </button>
           </div>
-          <button id="practice-here" class="watch-button primary" type="button" disabled>Luyện đoạn này</button>
+          <div class="watch-bar-group">
+            <button id="save-position" class="watch-button" type="button" title="Lưu tập và câu đang xem để mở lại">Lưu vị trí</button>
+            <button id="restore-position" class="watch-button" type="button" hidden>Mở vị trí đã lưu</button>
+            <button id="practice-here" class="watch-button primary" type="button" disabled>Luyện đoạn này</button>
+          </div>
         </div>
         <div id="watch-seek-status" class="watch-seek-status row" role="status" hidden>
           <span id="watch-seek-message" class="secondary"></span>
           <button id="watch-seek-retry" type="button">Thử lại</button>
         </div>
+        <p id="saved-position-status" class="secondary" role="status" hidden></p>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
         <p id="learning-fullscreen-error" class="error" role="status" hidden></p>
@@ -153,6 +179,7 @@
               <button id="mode-understand" class="task-button" type="button" aria-pressed="false">Xem hiểu <span class="task-state"></span></button>
               <button id="mode-translate" class="task-button" type="button" aria-pressed="false" hidden>Tự dịch <span class="task-state"></span></button>
               <button id="mode-dictation" class="task-button" type="button" aria-pressed="false" title="Tiếp tục bài Nghe chép đã lưu">Nghe chép <span class="task-state"></span></button>
+              <button id="mode-review" class="task-button" type="button" aria-pressed="false" title="Ôn tập câu đánh sao, đến hạn và câu mới">Ôn tập <span class="task-state"></span></button>
               <button id="mode-shadowing" class="task-button" type="button" disabled hidden>Shadowing <span class="task-state">Chưa có</span></button>
             </div>
             <label>Tập đang học <select id="learning-episode"></select></label>

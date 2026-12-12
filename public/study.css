@@ -314,6 +314,20 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #dictation-words li { overflow-wrap: anywhere; }
 .dictation-match { color: #075A42; font-weight: 650; }
 @media (prefers-color-scheme: dark) { .dictation-match { color: var(--status-success); } }
+.review-banner { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--background-primary); }
+.review-banner p { margin: 0; font-size: .88rem; }
+.review-meta { font-weight: 600; color: var(--text-primary); }
+.cue-flags { gap: 6px; flex-wrap: wrap; }
+.cue-flags button { font-size: .82rem; padding: 4px 8px; }
+.cue-flags button[aria-pressed="true"] { border-color: var(--focus); font-weight: 650; }
+.review-listen-box { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--card-border); border-radius: 8px; background: var(--background-primary); }
+.review-listen-box p { margin: 0; font-size: .9rem; }
+.review-listen-box button { justify-self: start; }
+.review-outcome { margin: 0; font-size: .88rem; font-weight: 600; }
+.review-suspect-box { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--card-border); font-size: .86rem; }
+.review-suspect-box summary { cursor: pointer; font-weight: 600; }
+.review-suspect-box li { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--card-border); border-radius: 6px; }
+#saved-position-status { margin-top: 6px; font-size: .88rem; }
 
 @media (min-width: 960px) {
   .workspace[data-learning-mode]:not([data-learning-mode="prepare"]) {
