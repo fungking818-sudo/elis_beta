@@ -501,31 +501,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
-  function persistDictationAttempt(cueId, overrideAttempt, { incrementAttempt = false, reset = false } = {}) {
+  function persistDictationDelta(cueId, delta) {
     if (!episode || !video) return;
-    if (reset) {
-      void persist({
-        dictationCueId: cueId,
-        dictationAttempt: { cueId, reset: true },
-      }, `dictation:${cueId}`);
-      return;
-    }
-    const attempt = overrideAttempt ?? dictationAttempts.get(scope)?.get(cueId);
-    if (!attempt) return;
     void persist({
       dictationCueId: cueId,
-      dictationAttempt: {
-        cueId,
-        value: attempt.value ?? '',
-        ...(attempt.checkedValue !== undefined ? { checkedValue: attempt.checkedValue } : {}),
-        skipped: Boolean(attempt.skipped),
-        ...(incrementAttempt ? { incrementAttempt: true } : attempt.attempts ? { attempts: attempt.attempts } : {}),
-        ...(attempt.firstResult ? { firstResult: { ...attempt.firstResult } } : {}),
-        ...(attempt.lastResult ? { lastResult: { ...attempt.lastResult } } : {}),
-        ...(attempt.hints && Object.keys(attempt.hints).length ? {
-          hints: Object.fromEntries(Object.entries(attempt.hints).map(([k, v]) => [k, { ...v }])),
-        } : {}),
-      },
+      dictationAttempt: { cueId, ...delta },
     }, `dictation:${cueId}`);
   }
 
@@ -677,7 +657,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (!selected || mode !== 'dictation') return;
     closeConfirm();
     updateAttempt({ value: input.value, revealed: false, skipped: false });
-    persistDictationAttempt(selected.id);
+    persistDictationDelta(selected.id, { value: input.value, skipped: false });
     if (!answer.hidden) renderDictationResult();
     else renderDictationControls();
     renderTasks();
@@ -710,7 +690,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       hintOutput.hidden = false;
     }
     updateAttempt({ value: input.value, hints: hint.hints, skipped: false });
-    persistDictationAttempt(selected.id);
+    persistDictationDelta(selected.id, {
+      skipped: false,
+      hints: { [String(hint.wordIndex)]: { ...hint.entry } },
+    });
     renderSaveStatus();
     renderTasks();
     input.focus({ preventScroll: true });
@@ -725,7 +708,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (mode !== 'dictation' || !selected) return;
     const cueId = selected.id;
     dictationAttempts.get(scope)?.delete(cueId);
-    persistDictationAttempt(cueId, undefined, { reset: true });
+    persistDictationDelta(cueId, { reset: true });
     input.value = '';
     renderEditor();
     renderTasks();
@@ -752,7 +735,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const index = cues.indexOf(skippedCue);
     if (spokenSet.has(skippedCue.id)) {
       updateAttempt({ skipped: true, revealed: false });
-      persistDictationAttempt(skippedCue.id);
+      persistDictationDelta(skippedCue.id, { skipped: true });
     }
     renderTasks();
     renderDictationControls();
@@ -800,7 +783,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         revealed: false,
         skipped: false,
       });
-      persistDictationAttempt(selected.id, undefined, { incrementAttempt: true });
+      persistDictationDelta(selected.id, {
+        value: input.value,
+        checkedValue: input.value,
+        skipped: false,
+        incrementAttempt: true,
+        firstResult: { ...analysis.summary },
+        lastResult: { ...analysis.summary },
+      });
       renderDictationResult();
       renderTasks();
     }

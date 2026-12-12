@@ -298,3 +298,31 @@ Hai ca đã tái hiện trên Chrome với `python -X utf8 artifacts/local/verif
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`216 passed, 0 failed`** (`24.1s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`216 passed, 0 failed`** (`23.47s`).
 - **Phần chưa xác minh:** Chưa kiểm tra trực quan tay 2 nút 💡/👁 trên trình duyệt mở với tab YouTube thật. Chờ Codex rà, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.19. Rà độc lập bản vá `38275d3` (13/12/2026)
+
+Hai ca ở mục 9.17 đã đạt. Hai ca bổ sung trên Chrome xác nhận thao tác gõ nháp từ tab cũ vẫn có thể ghi lại dữ liệu chấm cũ mà tab đó đã nạp từ trước.
+
+1. Tab B mở khi câu chỉ mới chấm sai. Tab A sửa đúng và bấm Enter. Sang B và chỉ gõ nháp, `checkedValue` và `lastResult` lại thành kết quả sai cũ, dù `attempts` vẫn là 2. Bản ghi không còn phản ánh lần chấm gần nhất.
+2. Hai tab cùng nạp câu đã chấm và dùng gợi ý. Tab A bấm Làm lại và IndexedDB đã xóa câu. Tab B chỉ gõ nháp. Lần chấm, số lần thử và gợi ý đã xóa xuất hiện lại.
+
+Điểm sửa nằm ở `persistDictationAttempt` trong `src/study/learning.js` và cách ghi từng trường của `saveStudyProgress` trong `src/storage/library.js`. Mỗi thao tác gửi đúng dữ liệu nó vừa đổi. Lưu nháp giữ kết quả chấm mới nhất. Enter gửi kết quả vừa chấm để giao dịch tăng số lần thử và giữ kết quả đầu đang tồn tại. Gợi ý chỉ ghi gợi ý vừa dùng. Làm lại là thao tác xóa rõ ràng.
+
+Tái hiện trên Chrome bằng `python -X utf8 artifacts/local/verification/review_2b1.py --followup`, hai ca cũ đạt, hai ca mới lỗi. Mốc 216/216 Chrome và Edge là kết quả Neon trên cùng mã nguồn. Chưa sửa mã, chưa kiểm tra hiển thị với YouTube thật và chưa push.
+
+### 9.20. Nhật ký vá hai ca lưu hai tab Đợt 2b.1 (13/12/2026, trên nền `38275d3`)
+
+- **Đã làm:**
+  1. **Gửi đúng trường vừa đổi theo từng thao tác (`src/study/learning.js`):** Thay `persistDictationAttempt` (từng gửi nguyên bản ghi nhớ trong RAM) bằng `persistDictationDelta(cueId, delta)`:
+     - Gõ nháp (`input`): chỉ gửi `{ value: input.value, skipped: false }` — không gửi lại `checkedValue`, `lastResult`, `firstResult`, `attempts`, hay `hints` từ tab cũ.
+     - Bấm `Enter`: chỉ gửi `{ value, checkedValue, skipped: false, incrementAttempt: true, firstResult: { ...analysis.summary }, lastResult: { ...analysis.summary } }`; giao dịch trong `saveStudyProgress` (`src/storage/library.js`) giữ `existing.firstResult` nếu đã có và cộng tăng `attempts` nguyên tử.
+     - Dùng gợi ý (`💡`/`👁`): chỉ gửi `{ skipped: false, hints: { [String(hint.wordIndex)]: { ...hint.entry } } }` — chỉ ghi đúng từ vừa dùng gợi ý, hợp nhất đơn điệu với `existing.hints`.
+     - Bỏ qua (`confirmYesButton`): chỉ gửi `{ skipped: true }`.
+     - `Làm lại` (`redoButton`): gửi `{ reset: true }` để xóa hẳn bản ghi câu trong IndexedDB.
+  2. **Bổ sung ca hồi quy (`tests/m2b1_cases.js`):** Giữ nguyên các ca cũ, thêm ca `Đợt 2b.1 vá hai tab` phủ cả 2 tình huống mục 9.19 (gõ nháp ở tab cũ không lùi `checkedValue`/`lastResult` mới hơn và không hồi sinh lịch sử sau `Làm lại`).
+- **Kiểm chứng:**
+  - `python -X utf8 artifacts/local/verification/review_2b1.py --followup`: trước vá `2 PASS, 2 FAIL` → sau vá **`4/4 PASS`** (`2.23s`).
+  - Build bản cuối (`python scripts/build.py`): Exit `0` (`38` tệp trong `dist/`, `0.76s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`217 passed, 0 failed`** (`25.23s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`217 passed, 0 failed`** (`24.6s`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay 2 nút 💡/👁 trên trình duyệt mở với tab YouTube thật. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

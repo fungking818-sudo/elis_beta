@@ -312,3 +312,80 @@ test('Đợt 2b.1 vá: Enter hides obsolete hint while preserving hint history, 
       });
     });
   }));
+
+test('Đợt 2b.1 vá hai tab: gõ nháp ở tab cũ không ghi đè kết quả mới hơn và không hồi sinh lịch sử sau Làm lại', () =>
+  withStudy(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Leave it alone.'])));
+    const video = await library.saveEpisode(VIDEO_A, { title: 'Tập', startCueId: 'cue-1', endCueId: 'cue-1' });
+    const episodeId = video.activeEpisodeId;
+    const entryOf = saved => saved?.studyProgress?.episodes?.[episodeId]?.dictation?.['cue-1'];
+
+    async function setupEditor(page) {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => byId('mode-dictation').getAttribute('aria-pressed') === 'true');
+      byId('learning-drawer-toggle').click();
+      const input = byId('learning-draft');
+      return {
+        byId,
+        type(text) {
+          input.value = text;
+          input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        },
+        enter() {
+          input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        },
+      };
+    }
+
+    // Seed an older wrong check with hint before opening both tabs.
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: 'cue-1',
+      dictationAttempt: {
+        cueId: 'cue-1',
+        value: 'Leave is alone.',
+        checkedValue: 'Leave is alone.',
+        skipped: false,
+        attempts: 1,
+        firstResult: {
+          expectedWords: 3, matchedWords: 2, wrongWords: 1, missingWords: 0,
+          extraWords: 0, punctuationErrors: 0, complete: false,
+        },
+        lastResult: {
+          expectedWords: 3, matchedWords: 2, wrongWords: 1, missingWords: 0,
+          extraWords: 0, punctuationErrors: 0, complete: false,
+        },
+        hints: { '1': { letters: 1 } },
+      },
+    });
+
+    await open(async (pageA) => {
+      const a = await setupEditor(pageA);
+      await open(async (pageB) => {
+        const b = await setupEditor(pageB);
+
+        // Case 1: Tab A fixes and checks -> Tab B (still holding stale wrong check) types a draft.
+        // Tab B must NOT roll back Tab A's newer checkedValue or lastResult!
+        a.type('Leave it alone.');
+        a.enter();
+        await waitForSaved(library, VIDEO_A, v => entryOf(v)?.checkedValue === 'Leave it alone.' && entryOf(v)?.lastResult?.complete === true);
+
+        b.type('Leave it');
+        const afterDraft = await waitForSaved(library, VIDEO_A, v => entryOf(v)?.value === 'Leave it');
+        equal(entryOf(afterDraft)?.checkedValue, 'Leave it alone.');
+        equal(entryOf(afterDraft)?.lastResult?.complete, true);
+        equal(entryOf(afterDraft)?.firstResult?.wrongWords, 1);
+        equal(entryOf(afterDraft)?.attempts, 2);
+        equal(entryOf(afterDraft)?.hints, { '1': { letters: 1 } });
+
+        // Case 2: Tab A clicks Làm lại (deletes cue-1) -> Tab B (still holding stale history) types a draft.
+        // Tab B must save ONLY { value: 'Leave it' } and NOT resurrect checkedValue/attempts/firstResult/lastResult/hints!
+        a.byId('learning-redo').click();
+        await waitForSaved(library, VIDEO_A, v => entryOf(v) === undefined);
+
+        b.type('Leave it');
+        const afterResetDraft = await waitForSaved(library, VIDEO_A, v => entryOf(v)?.value === 'Leave it');
+        equal(entryOf(afterResetDraft), { value: 'Leave it' });
+      });
+    });
+  }));
