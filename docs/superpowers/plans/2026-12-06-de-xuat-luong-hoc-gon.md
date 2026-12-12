@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái** — Đợt 2a đã qua rà soát, kiểm thử hồi quy và nghiệm thu điều khiển trên Edge với YouTube đang phát. Người dùng đã duyệt push. Đợt 2b, 2c và mục 9.4 chưa triển khai.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4 trên `master` tại `6c5c19c`. Đợt 2b.5 đang ở bước lập kế hoạch tại mục 9.41. Đợt 2c chưa triển khai. Các đề xuất ở 9.4 cần đối chiếu với nhật ký từng đợt trước khi áp dụng.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -663,3 +663,49 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Chạy `artifacts/local/verification/review_2b4.py --check-dist --followup --choices` đạt 22/22 trên Chrome với IndexedDB thật và trình phát mô phỏng. Ngoài 19 ca ban đầu, đã xác nhận cả hai lựa chọn khi xung đột. Nếu tab khác sửa lần nữa trước khi ghi đè, Elis giữ bản nháp, hiện bản mới và chặn ghi đè nhầm.
 - Ca `--check-dist --pointer` đạt với Node 24.24.0. Bấm 📌 bằng chuột giữ nguyên nội dung và vùng chọn [3, 5] trong ô Nghe chép, có báo đã ghi dấu. Ba ca bổ sung nằm trong script cục bộ.
 - Chưa thử với YouTube thật hay gửi prompt cho AI ngoài Elis. Gói `docs/reviews/SONNET_REVIEW.md` chờ Claude. Tiếp theo lập kế hoạch 2b.5 Viewlog theo mục 9.2.
+
+### 9.41. Đợt 2b.5 — Nhật ký học (Viewlog) và tổng kết ngày (13/12/2026)
+
+**Kế hoạch của Codex, chưa triển khai.** Nền mã `6c5c19c`, 232 ca mỗi trình duyệt. Đã đối chiếu Task 06, mục 9.2, giao diện, luồng phát, chấm bài, IndexedDB và bộ kiểm thử. Lượt này chỉ cập nhật kế hoạch. Neon triển khai theo hai bước dưới đây trong cùng một lượt, kiểm tra bước A trước khi nối giao diện.
+
+**Mục tiêu.** Học buổi sáng, đóng Elis, chiều mở video khác học tiếp. Cuối ngày mở **Nhật ký học** một lần để biết đã dành bao lâu cho từng hoạt động, đã tự làm bao nhiêu câu, dùng trợ giúp thế nào và ngày mai nên tập gì. Đây là ước tính hoạt động trong Elis. Không suy ra độ tập trung, số phút nói thật hay trình độ IELTS. Không bắt bấm Bắt đầu/Kết thúc, đặt chỉ tiêu, tạo chuỗi ngày học hay tự bật báo cáo.
+
+#### A. Đo và lưu tại máy
+
+1. **Chỉ tính một hoạt động tại mỗi thời điểm.** Trong bài có nguồn hợp lệ, lấy Nghe chép hoặc Ôn tập theo chế độ hiện tại. Trong Xem hiểu, ưu tiên bảng đang mở là Kể lại – Nói (chuẩn bị), Kể lại – Viết hoặc Sổ Note (kể cả Luyện đặt câu), còn lại là Xem hiểu. Nếu phim tiếp tục chạy phía sau bảng, chỉ ghi một hoạt động. Chuẩn bị nội dung, Thư viện, Nhật ký học và thao tác quản trị không khởi động hay gia hạn giờ học. Không tự chuyển chế độ khi mở báo cáo.
+2. **Tính thời gian thực.** Tab hiện và có tín hiệu phát đúng video, ngoài quảng cáo, thì xem liên tục vẫn được tính dù không bấm phím. Phát 2× trong 30 giây vẫn là 30 giây. Tua không cộng quãng nhảy. Chờ tải, chờ xác nhận tua, lỗi và dừng không phải phát. Bỏ tín hiệu sai nguồn, xóa trạng thái phát cũ khi đổi nguồn, ẩn tab hoặc mất tín hiệu. Khi quay lại cần tín hiệu mới hoặc thao tác học mới. Không dùng đồng hồ đếm ngược 3/5 phút làm bằng chứng hoạt động.
+3. **Khoảng nghỉ.** Khi dừng sau khi phát thật, cho tối đa 60 giây để nghĩ. Thao tác chủ động trong vùng học (gõ, bấm, chạm, dùng gợi ý, chuyển câu) gia hạn 60 giây kể từ lần cuối. Chỉ mở trang, rê chuột, giao diện tự vẽ lại hoặc tín hiệu thời gian lặp không gia hạn. Không tính quảng cáo, sai nguồn hay tab ẩn. Chốt đúng hạn dù bộ hẹn giờ chạy muộn. Không cộng bù thời gian máy ngủ hoặc mất tín hiệu kéo dài. Dùng đồng hồ có thể giả lập và mốc kiểm tra định kỳ, bỏ khoảng hổng bất thường thay vì giả định vẫn phát.
+4. **Rời tab và nghỉ tại chỗ.** Ẩn tab thì dừng ngay, kể cả khi còn âm thanh. Ghi riêng số lần rời lúc đang học và số lần hết hạn 60 giây. Mỗi chuyển trạng thái chỉ tính một lần, không tính thêm khi tải lại trạng thái, gọi `pagehide` sau `visibilitychange` hoặc ẩn lúc đã nghỉ. Nếu một cửa sổ Elis khác vẫn đang học thì chỉ chuyển nơi tính giờ, không tính là rời Elis. Không đếm phút ẩn thành phút học. Khi chuyển qua Gemini/ChatGPT, chỉ người học biết họ luyện bao lâu. Cho ghi vào ghi chú cuối ngày nếu muốn.
+5. **Nhiều cửa sổ.** Tổng hợp chung cho cùng hồ sơ trình duyệt. Mỗi khoảng thời gian chỉ thuộc một cửa sổ đủ điều kiện. Ưu tiên cửa sổ đang học có tương tác gần nhất, khi nó ẩn/nghỉ thì chuyển cho cửa sổ còn hoạt động. Ví dụ A xem từ giây 0 đến 90, B Nghe chép từ 30 đến 60 rồi ẩn. Kết quả là Xem hiểu 60 giây, Nghe chép 30 giây, tổng 90. Không cộng hai bộ tổng rồi chỉ cắt ở 24 giờ. Không khóa vĩnh viễn nếu một tab bị đóng đột ngột.
+6. **Câu và gợi ý.** Tách Nghe chép và Ôn tập. Một câu đã kiểm tra tính một lần mỗi ngày theo `mode + videoId + episodeId + srtVersion + cueId` khi Enter thực sự được chấm. Sai rồi sửa, Làm lại, hai tab cùng câu không nhân số câu. Gõ nháp, bỏ qua, Enter bị chặn không tính. Đếm riêng lượt 💡 hé chữ và 👁 hiện từ khi thật sự có gợi ý mới. Không đếm thông báo hết gợi ý, nút bị khóa, khôi phục dữ liệu, thao tác bị hủy. Không suy ngược lịch sử hôm nay từ tổng `attempts` hoặc `hints` cũ.
+
+**Điểm nối và lưu trữ**
+
+- Tách cách tính trong `src/study/viewlog.js`, lưu trong `src/storage/viewlog.js`. Dùng `localDateKey` của `src/study/review.js`, tách khoảng qua nửa đêm theo ngày địa phương. Tính bằng mili giây, cộng trước khi đổi ra phút. Không dùng ngày UTC hoặc giả định mọi ngày đều dài đúng 24 giờ.
+- `src/study.js` đã có `onPlayerEvent`, `visibilitychange`, `pagehide`. Tận dụng kiểm tra video của `learning.observe`. Nối các lần đổi ngữ cảnh, bảng đang mở, `applyHint` và hai nhánh Enter ở `src/study/learning.js`. Chụp phạm vi và thời điểm ngay khi phát sinh, trước mọi `await`. Không dựa vào chữ trên nút. Khi trang quay lại từ bộ nhớ trình duyệt, không nhân đôi bộ lắng nghe.
+- Dùng IndexedDB riêng `elis-viewlog` cho nhật ký chung theo ngày. Giữ nguyên `elis-study` phiên bản 1 và kho `videos`, không làm đảo thứ tự thư viện khi ghi thời gian. Không trộn với `studyProgress`, lịch ôn hay log kỹ thuật. Lưu khoảng hoạt động gọn theo ngày cùng chế độ, dấu tương tác để phân xử phần giao nhau, tập khóa câu đã làm và bộ đếm. Có thể gộp các khoảng liền nhau cùng chủ và chế độ khi không mất thông tin phân xử. Không ghi chuỗi phím, nội dung câu, đáp án, URL, bản dịch hay lịch sử từng giây.
+- Chốt khi đổi chế độ, nguồn, ẩn, nghỉ, qua ngày, trước khi xem tổng kết và lưu dự phòng khoảng 15 giây/lần khi hoạt động. Không ghi theo từng tín hiệu phát hoặc từng phím. Dùng giao dịch đọc–gộp–ghi, khóa lô ổn định để thử lại không cộng trùng. Chấp nhận có thể mất phần chưa chốt khi trình duyệt bị tắt cưỡng bức. Nếu không ghi được, báo gọn dữ liệu chưa đủ, giữ lô để thử lại và vẫn cho xem, chấm, lưu bài như cũ.
+- Lưu ý kiểm thử cũ từ `tests/m1_cases.js` tới `tests/m2b4_cases.js` có khung thử chuyển mọi tên DB về DB video giả. Phân tuyến tên DB nhật ký sang DB thử riêng và dọn cả hai sau ca thử khi cần. Không đổi phiên bản thư viện hay giảm điều kiện kiểm tra cũ để né vấn đề này.
+
+#### B. Xem lại và sao chép tổng kết
+
+- Trong `public/study.html` và `public/study.css`, thêm lối mở **Nhật ký học** cạnh Thư viện, mặc định đóng, dùng được ở 360px. Chỉ cần xem báo cáo ngoài toàn màn hình, vẫn phải ghi nhận học khi toàn màn hình. Giữ riêng `#log-details` (Kỹ thuật). Không thêm bảng nổi lên phim, không dừng phim, mất nháp hoặc khởi động lại đồng hồ khi xem nhật ký.
+- Mặc định hôm nay, cho chọn ngày trước và trở về hôm nay. Hiện tổng thời gian, phân bổ từng hoạt động, số câu đã kiểm tra theo hai chế độ, lượt 💡/👁, lần rời tab và lần nghỉ. Ghi rõ thời gian ngoài Elis không được đo. Ngày trống hiện **Chưa có hoạt động**. Lỗi đọc khác với ngày trống. Cập nhật khi mở, đổi ngày và trước khi copy, bỏ phản hồi muộn của ngày cũ. Không yêu cầu biểu đồ, bảng xếp hạng hoặc điểm số.
+- Một ô ghi chú tự chọn, tối đa 500 ký tự, dùng cho lần sao chép của ngày đang xem. Giữ nháp theo ngày trong phiên trang, không lưu nội dung này vào nhật ký bền. Ví dụ “Đoạn nói nhanh nghe sót từ cuối. Chiều đã kể lại 10 phút bên ngoài.” Không cộng con số tự khai vào số đo.
+- Một nút **Sao chép prompt tổng kết**. Chỉ đưa ngày, các số tổng hợp và ghi chú được nhập vào khối dữ liệu JSON đã escape. Không kèm mã nội bộ, lời thoại hay thông tin riêng khác. Yêu cầu AI trả lời ngắn bằng tiếng Việt, nêu một nhận xét có số liệu, một điều chưa đủ bằng chứng và một bài luyện cụ thể cho buổi sau. Không quy việc tra cứu ngoài tab thành mất tập trung, không tự chấm band. Không gửi mạng, không nhập JSON ngược. Khi clipboard bị từ chối, cho chọn và chép tay. Chỉ báo thành công khi đã copy đúng ngày.
+
+#### C. Ca nghiệm thu bắt buộc
+
+| Tình huống | Kết quả phải đạt |
+|---|---|
+| Phát 120 giây không bấm, dừng 90 giây rồi gõ | Trước khi gõ là 180 giây, nghỉ đúng một lần. Gõ tiếp chỉ tính từ lúc gõ. |
+| Phát 20 giây rồi ẩn 5 phút, quay lại, chưa có tín hiệu mới | Tổng vẫn 20 giây, một lần rời. Không cộng thời gian ngoài tab. |
+| Tua, tốc độ 2×, quảng cáo, chờ tải, nhầm video, máy ngủ | Không cộng bước nhảy hay thời gian quảng cáo, không kéo dài phát bằng trạng thái cũ. |
+| Chuyển Xem hiểu → Nghe chép → Ôn → Kể lại → Note, đổi video khi đang ghi | Không chồng thời gian, đúng hoạt động và phạm vi cũ. Hai buổi trong ngày cộng được sau tải lại. |
+| Hai cửa sổ theo điểm A.5, ghi đảo thứ tự, gửi lại cùng lô | Tổng 90 giây đúng phân bổ, không tính rời khi B ẩn mà A còn xem. Thử riêng việc đóng cưỡng bức B để xác nhận A tiếp tục được ghi và các lô đã lưu còn nguyên. |
+| Phát từ 23:59:50 đến 00:00:20 | Ngày trước nhận 10 giây, ngày sau 20 giây. Đổi ngày xem báo cáo không chuyển nháp sang ngày khác. |
+| Một câu Enter sai rồi đúng, hai 💡 mới và một 👁, thêm một câu bỏ qua | Một câu đã kiểm tra, hai lượt hé chữ, một lượt hiện từ. Ôn cùng câu được tính riêng, lịch ôn không đổi. |
+| Mở báo cáo 360px, chuyển ngày nhanh, sao chép bị từ chối, ghi chú có dấu nháy và xuống dòng | Không tràn ngang, không lộ đáp án, prompt đúng ngày, dữ liệu tách khỏi chỉ dẫn và có đường chép tay. |
+| DB nhật ký lỗi hoặc không khả dụng, bản cũ đã có thư viện, lịch ôn và Note | Học và lưu tiến độ vẫn chạy. Không ghi số 0 giả, không sửa hay xóa dữ liệu cũ. |
+
+**Bàn giao.** Thêm `tests/m2b5_cases.js` vào `CASE_FILES` của `scripts/test_m0.py`. Dùng đồng hồ giả cho thời gian dài và IndexedDB thật cho hai kết nối. Chạy ca riêng trước, build bằng `python scripts/build.py`, chạy hồi quy Chrome và Edge trên cùng bản cuối, xác nhận ca mới xuất hiện bên cạnh 232 ca cũ. Không đổi quyền, CSP, bộ phát, prompt dịch, cách chấm, lịch ôn hay triển khai 2c. Ghi kết quả và phần chưa kiểm tra vào mục 9.42, chuẩn bị `docs/reviews/SONNET_REVIEW.md` có diff thật và câu hỏi về đếm trùng, thời gian nghỉ và quyền riêng tư. Neon commit local, Codex rà và push.
