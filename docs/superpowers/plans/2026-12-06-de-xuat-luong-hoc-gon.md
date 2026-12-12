@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái** — Đợt 2a (2a.1 → 2a.4) đã triển khai xong tại local (chờ review Claude & người dùng duyệt trước khi push). Đợt 2b, 2c và mục 9.4 chưa triển khai.
+**Trạng thái** — Đợt 2a đã qua rà soát, kiểm thử hồi quy và nghiệm thu điều khiển trên Edge với YouTube đang phát. Người dùng đã duyệt push. Đợt 2b, 2c và mục 9.4 chưa triển khai.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -242,11 +242,16 @@ Tái hiện trên Chrome với `python -X utf8 artifacts/local/verification/revi
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`213 passed, 0 failed`** (`20.08s`).
 - **Phần chưa xác minh:** Chưa chạy bản cài từ `dist/` dưới origin `chrome-extension://` với video YouTube đang phát thật (lấy phụ đề thật, tua và trạng thái CC gốc). Chờ review Claude (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push.
 
-### 9.14. Nghiệm thu bản `095c56a` dưới `chrome-extension://` với YouTube thật (12/12/2026)
+### 9.14. Đối chiếu kiểm thử tự động của bản vá `095c56a` (12/12/2026)
+
+- Đối chiếu mã và review Claude. Thử lại xóa `seekMustLeaveOrigin`. Ca trong bộ hồi quy kiểm mốc 8,2 giây đến muộn vẫn khóa, sau đó mốc 3,3 giây mở đúng câu 1/4. Dung sai 1,5 giây khi thiếu mốc xuất phát đã có trước bản vá.
+- Chạy lại `review_2a.py --coalesced` trên Chrome, đạt 4/4. Dùng lại kết quả 213/213 Chrome và Edge cùng commit do Neon báo cáo.
+
+### 9.15. Nghiệm thu bản `095c56a` dưới `chrome-extension://` với YouTube thật (12/12/2026)
 
 - **Môi trường:** Nạp `C:\Elis_Beta\dist` trên Microsoft Edge (`msedge.exe --load-extension`) tại `chrome-extension://lncdbelbjegonnghbgffjfohcnjdeneg/study.html?v=M7lc1UVf-VE&source=popup` (Chrome ổn định bỏ `--load-extension` qua CLI), không chụp ảnh.
 - **Kết quả đạt trên video YouTube đang phát thật (`M7lc1UVf-VE`, `00:22:24.000`):**
-  - `dnrStatus: "registered"` (luật `declarativeNetRequest` Referer hoạt động thật); trình phát nhúng báo `Trình phát đã sẵn sàng.` (`errorHidden: true`) và phát thật (`Đang phát`).
+  - `dnrStatus: "registered"` xác nhận luật `declarativeNetRequest` đã được đăng ký. Trình phát nhúng báo `Trình phát đã sẵn sàng.` (`errorHidden: true`) và phát thật (`Đang phát`).
   - Khi chưa cấp quyền tùy chọn `scripting`, Elis hiển thị đúng `#grant-youtube-subtitles` và thông báo yêu cầu cấp quyền lấy phụ đề tiếng Anh.
   - Sau khi nạp phụ đề 4 câu khớp mốc giây để kiểm tra điều khiển khi video đang phát thật:
     - **Tua `+5s`:** từ `00:00:01.035` → khóa ngay `Luyện đoạn này` → xác nhận tại `00:00:06.035` và mở khóa đúng câu 2.
@@ -258,10 +263,4 @@ Tái hiện trên Chrome với `python -X utf8 artifacts/local/verification/revi
   1. **Timeout & nút `Thử lại`:** Không tái hiện được timeout trên mạng thật vì iframe YouTube xác nhận vị trí tua nhanh (nút `Thử lại` đã được kiểm chứng ở `tests/m2a_cases.js` — ca `Đợt 2a vá 3` và `review_2a.py --coalesced`).
   2. **Lấy phụ đề YouTube thật qua `chrome.scripting`:** Hộp thoại cấp quyền tùy chọn `chrome.permissions.request` đòi bấm tay của người dùng nên chưa duyệt tự động được trong phiên này.
   3. **Hiển thị trực quan CC gốc bên trong iframe YouTube:** Do không đọc được DOM cross-origin và không chụp ảnh, chỉ xác nhận đã gửi lệnh tắt CC best-effort; cần kiểm tra mắt thường khi dùng thực tế.
-- **Trạng thái:** Chờ người dùng duyệt trước khi `git push`.
-
-### 9.14. Xác nhận bản vá `095c56a` (12/12/2026)
-
-- Đối chiếu mã và review Claude. Thử lại xóa `seekMustLeaveOrigin`. Ca trong bộ hồi quy kiểm mốc 8,2 giây đến muộn vẫn khóa, sau đó mốc 3,3 giây mở đúng câu 1/4. Dung sai 1,5 giây khi thiếu mốc xuất phát đã có trước bản vá.
-- Chạy lại `review_2a.py --coalesced` trên Chrome, đạt 4/4. Dùng lại kết quả 213/213 Chrome và Edge cùng commit do Neon báo cáo. Chốt phần kiểm thử tự động của 2a.
-- Chưa thử video YouTube đang phát trong bản cài. Chrome DevTools chỉ thấy tab trống và chặn mở `chrome://extensions/`. Chưa cài thêm extension hoặc thay đổi cấu hình trình duyệt. Nghiệm thu bản cài và duyệt push còn mở.
+- **Trạng thái:** Kết quả Edge được ghi ở `d9803f7`, mã nguồn và test vẫn là của `095c56a`. Đủ bằng chứng chốt phạm vi 2a, với các giới hạn nghiệm thu nêu trên. Người dùng đã duyệt push.
