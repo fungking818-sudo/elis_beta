@@ -485,3 +485,91 @@ test('Đợt 2a vá: seek timeout offers retry without using stale position, han
       frame.remove();
     }
   }));
+
+function withSeekHarness(callback, texts = ['First line.', 'Second line.', 'Third line.', 'Destination.']) {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const doc = frame.contentWindow.document;
+    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+    const byId = id => doc.getElementById(id);
+    const seeks = [];
+    const player = {
+      ready: true, isAd: false, playerState: 1, duration: 30,
+      hideCaptions() {}, pause() { return true; },
+      seekTo(seconds) { seeks.push(seconds); return true; },
+      playSegment() { return true; },
+    };
+    const view = createLearningView({
+      document: doc, player, saveProgress: async () => {}, selectEpisode: async () => {}, seekTimeoutMs: 40,
+    });
+    const srt = parseSrt(makeSrt(texts));
+    const last = srt.cues.at(-1);
+    const episode = {
+      id: 'ep-1', title: 'A', startCueId: 'cue-1', endCueId: last.id,
+      startMs: 2000, endMs: last.endMs, srtVersion: 1,
+    };
+    view.setContext({
+      videoId: VIDEO_A, srt: { version: 1, cues: srt.cues }, episodes: [episode],
+      studyProgress: { mode: 'understand', episodes: {} },
+    }, episode, srt.cues);
+    const time = currentTime => view.observe({
+      type: 'telemetry', currentTime, duration: 30, playerState: 1, videoId: VIDEO_A, isAd: false,
+    }, true);
+    return Promise.resolve().then(() => callback({ byId, seeks, time })).finally(() => frame.remove());
+  } catch (error) {
+    frame.remove();
+    throw error;
+  }
+}
+
+test('Đợt 2a vá 2: reversing a pending seek (+5s then -5s) stays locked on stale 3.2s and earlier 8.2s until return to 3.2s', () =>
+  withSeekHarness(({ byId, seeks, time }) => {
+    time(3.2);
+    byId('seek-forward').click();
+    byId('seek-back').click();
+    equal(seeks, [8.2, 3.2]);
+    // Stale 3.2s before first seek lands stays locked.
+    time(3.2);
+    equal(byId('practice-here').disabled, true);
+    // Earlier 8.2s response stays locked.
+    time(8.2);
+    equal(byId('practice-here').disabled, true);
+    // Confirmed return to 3.2s unlocks and opens cue 1 / 4.
+    time(3.2);
+    equal(byId('practice-here').disabled, false);
+    byId('practice-here').click();
+    equal(byId('learning-position').textContent, '1 / 4');
+  }));
+
+test('Đợt 2a vá 2: unconfirmed movement after timeout keeps Retry visible and practice-here locked until destination confirms', () =>
+  withSeekHarness(async ({ byId, seeks, time }) => {
+    time(3.2);
+    byId('seek-forward').click();
+    equal(seeks, [8.2]);
+    await new Promise(resolve => setTimeout(resolve, 65));
+    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
+    // Unconfirmed 6.1s sample after timeout keeps Retry visible and practice-here locked.
+    time(6.1);
+    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
+    byId('watch-seek-retry').click();
+    equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [8.2, true, true]);
+    time(8.2);
+    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [true, false]);
+  }));
+
+test('Đợt 2a vá 2: double forward seek (+5s twice) ignores intermediate 8.2s and allows continuous play completion', () =>
+  withSeekHarness(({ byId, seeks, time }) => {
+    time(3.2);
+    byId('seek-forward').click();
+    byId('seek-forward').click();
+    equal(seeks, [8.2, 13.2]);
+    time(4.3);
+    equal(byId('practice-here').disabled, true);
+    time(8.2);
+    equal(byId('practice-here').disabled, true);
+    time(13.2);
+    equal([byId('practice-here').disabled, byId('mode-understand').dataset.taskState], [false, 'active']);
+    time(13.6);
+    equal(byId('mode-understand').dataset.taskState, 'done');
+  }, ['First line.', 'Second line.', 'Third line.', 'Intermediate.', 'Fifth line.', 'Final destination.']));

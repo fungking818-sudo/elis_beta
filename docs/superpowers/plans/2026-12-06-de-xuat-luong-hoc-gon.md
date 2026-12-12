@@ -194,3 +194,29 @@ Sau mỗi lượt triển khai, cập nhật mục tương ứng với kết qu�
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`209 passed, 0 failed`** (`23.45s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`209 passed, 0 failed`** (`20.13s`).
 - **Phần chưa xác minh:** Chưa chạy bản cài từ `dist/` dưới origin `chrome-extension://` với YouTube đang phát thật (lấy phụ đề, tua và trạng thái CC gốc). Chờ review Claude (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push.
+
+### 9.10. Rà độc lập bản vá `d2254ba` (12/12/2026)
+
+Build đạt 38 tệp. Bộ hiện có đạt 209/209 trên Chrome và Edge. Hai ca mục 9.7 đã qua trên Chrome. Kiểm tra `onlyIfMissing` nằm trong giao dịch và ca phát liên tục qua cuối tập vẫn đạt.
+
+Hai ca bổ sung chạy với trình phát mô phỏng trên Chrome vẫn mở được Nghe chép ở vị trí sai.
+
+1. **Đảo chiều khi lệnh tua trước còn chờ** (`src/study/learning.js:555`). Từ 3,2 giây bấm +5 rồi −5 ngay. Lệnh cuối gửi về 3,2 giây nhưng xóa trạng thái chờ vì trùng mốc báo gần nhất. Khi phản hồi của lệnh đầu đến ở 8,2 giây, Luyện đoạn này mở câu 4/4 trước khi lệnh cuối được xác nhận. Phải bảo vệ cả trường hợp đích mới trùng mốc cũ, bao gồm mẫu cũ tại 3,2 giây, rồi mẫu của lệnh đầu tại 8,2 giây, rồi mới xác nhận trở về 3,2 giây.
+2. **Hết thời gian chờ rồi nhận mốc chưa tới đích** (`src/study/view-controls.js:21`). Tua từ 3,2 đến 8,2 giây, hết thời gian chờ rồi nhận mốc 6,1 giây. Chênh ít nhất 250 ms được coi là xác nhận, ẩn Thử lại và mở câu 3/4. Sau hết hạn vẫn cần bằng chứng vị trí phù hợp hoặc thao tác thử lại. Mốc lệch khỏi điểm xuất phát chưa đủ để mở luyện.
+
+Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2a.py --followup`. Chưa chốt 2a. Sau khi vá, đưa hai trường hợp vào bộ hồi quy và kiểm tra trên extension cài thật với video YouTube đang phát. Lượt này chỉ cập nhật Markdown và ca tái hiện cục bộ.
+
+**Đối chiếu review Claude.** Chạy lại nhóm `--followup` trên Chrome tại `d2254ba`, kết quả 1 đạt và 2 lỗi đã ghi ở trên. Ca bấm +5 hai lần từ 3,2 giây đến 13,2 giây khóa đúng ở mốc cũ 4,3 giây và đích trung gian 8,2 giây. Đến 13,2 giây mới mở luyện. Khi phát tiếp tự nhiên qua cuối tập ở 13,5 giây, Xem hiểu chuyển sang Đã xong. Giữ ca này khi vá hai lỗi. Thời điểm nhận mẫu sau lệnh tua chưa đủ chứng minh trình phát đã thực hiện lệnh, vì iframe vẫn có thể báo vị trí từ luồng phát trước. Chưa kiểm lại trên YouTube đang phát thật.
+
+### 9.11. Nhật ký vá lần 2 Đợt 2a (12/12/2026, trên nền `d2254ba`)
+
+- **Đã làm:**
+  1. **Đảo chiều khi lệnh tua trước còn chờ (`src/study/learning.js`):** Trong `seekBy()`, khi `seekPending` đang bật mà `targetMs === currentMs` (ví dụ `3,2s` → `+5s` → `-5s` ngay về `3,2s`), không xóa `seekPending` mà gọi `armSeek(seekOriginMs ?? currentMs, targetMs, true)` với cờ `seekMustLeaveOrigin = true`. Trong `observe()`, mẫu cũ tại `3,2s` giữ khóa vì chưa rời gốc; phản hồi `8,2s` của lệnh đầu đánh dấu đã rời gốc (`seekMustLeaveOrigin = false`, `seekOriginMs = 8200`) nhưng vẫn giữ khóa vì chưa về đích `3,2s`; chỉ khi nhận mẫu quay về `3,2s` mới xác nhận mở khóa `Luyện đoạn này`.
+  2. **Không mở khóa bằng mẫu chưa tới đích sau khi hết hạn (`src/study/view-controls.js`, `src/study/learning.js`):** Gỡ nhánh `if (timedOut)` mở khóa theo chênh lệch `>= 250ms` khỏi `isSeekConfirmed()`. Sau quá hạn, mẫu `6,1s` (khi đích là `8,2s`) vẫn giữ hiển thị nút `Thử lại` và khóa `Luyện đoạn này` cho đến khi xác nhận đúng vùng đích (hoặc bấm `Thử lại` rồi xác nhận đích).
+- **Kiểm chứng:**
+  - `python -X utf8 artifacts/local/verification/review_2a.py --followup`: trước vá `1 PASS / 2 FAIL` → sau vá **`3/3 PASS`**.
+  - Đưa đủ cả 3 ca hồi quy vào `tests/m2a_cases.js` (`+5s rồi -5s` kiểm cả mẫu cũ `3,2s`, `8,2s` và quay về `3,2s`; quá hạn rồi nhận `6,1s` giữ `Thử lại` và khóa; `+5s` hai lần giữ khóa ở `4,3s`, `8,2s`, mở ở `13,2s` và phát liên tục `13,6s` tính `Đã xong`).
+  - Build bản cuối (`python scripts/build.py`): Exit `0` (`38` tệp trong `dist/`, `0.67s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`212 passed, 0 failed`** (`21.42s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`212 passed, 0 failed`** (`22.23s`).
+- **Phần chưa xác minh trên YouTube thật:** Chưa chạy bản `dist/` đã cài dưới origin `chrome-extension://` với video YouTube đang phát thật (lấy phụ đề thật, tua đảo chiều/quá hạn, trạng thái CC gốc và độ khớp mốc cuối ước tính). Chờ review Claude (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push.

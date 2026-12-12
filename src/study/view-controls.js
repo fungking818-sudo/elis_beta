@@ -13,12 +13,10 @@ export const BBC_IPA_URL = 'https://www.bbc.co.uk/learningenglish/english/featur
  * @param {number} sampleMs
  * @param {number | null} originMs
  * @param {number | null} targetMs
- * @param {boolean} [timedOut]
  */
-export function isSeekConfirmed(sampleMs, originMs, targetMs, timedOut = false) {
+export function isSeekConfirmed(sampleMs, originMs, targetMs) {
   if (!Number.isFinite(sampleMs) || sampleMs < 0) return false;
   if (targetMs === null) return true;
-  if (timedOut) return originMs === null || Math.abs(sampleMs - originMs) >= 250;
   const targetDelta = originMs !== null ? Math.abs(targetMs - originMs) : Infinity;
   const tolerance = Math.min(1500, Math.max(250, targetDelta / 2));
   if (Math.abs(sampleMs - targetMs) <= tolerance) return true;

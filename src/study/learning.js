@@ -119,6 +119,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let waitingForCueStart = false;
   let seekPending = false;
   let seekTimedOut = false;
+  let seekMustLeaveOrigin = false;
   let seekOriginMs = null;
   let seekTargetMs = null;
   let seekTimer = null;
@@ -162,10 +163,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (restoreFocus && wasOpen) nextButton.focus({ preventScroll: true });
   }
 
-  function armSeek(originMs, targetMs) {
+  function armSeek(originMs, targetMs, mustLeaveOrigin = false) {
     document.defaultView.clearTimeout(seekTimer);
     seekPending = true;
     seekTimedOut = false;
+    seekMustLeaveOrigin = mustLeaveOrigin;
     seekOriginMs = originMs;
     seekTargetMs = targetMs;
     seekTimer = document.defaultView.setTimeout(() => {
@@ -182,6 +184,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     seekTimer = null;
     seekPending = false;
     seekTimedOut = false;
+    seekMustLeaveOrigin = false;
     seekOriginMs = null;
     seekTargetMs = null;
   }
@@ -553,10 +556,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (targetMs === null) return;
     if (!player.seekTo(targetMs / 1000)) return;
     if (targetMs !== currentMs) {
-      armSeek(seekPending ? seekOriginMs : currentMs, targetMs);
+      armSeek(seekPending ? seekOriginMs : currentMs, targetMs, false);
     } else if (seekPending) {
-      clearSeekPending();
-      renderWatchBar();
+      // A reversed seek returning to the current position must still wait for any in-flight earlier seek to settle.
+      armSeek(seekOriginMs ?? currentMs, targetMs, true);
     }
   }
 
@@ -625,7 +628,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   seekForwardButton.addEventListener('click', () => seekBy(SEEK_STEP_MS));
   watchSeekRetry?.addEventListener('click', () => {
     if (mode !== 'understand' || !seekPending || seekTargetMs === null || !player.ready || player.isAd === true) return;
-    if (player.seekTo(seekTargetMs / 1000)) armSeek(seekOriginMs, seekTargetMs);
+    if (player.seekTo(seekTargetMs / 1000)) armSeek(seekOriginMs, seekTargetMs, seekMustLeaveOrigin);
   });
   practiceHereButton.addEventListener('click', practiceHere);
   returnWatchButton.addEventListener('click', () => returnToWatch(selected));
@@ -757,8 +760,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (event.isAd || event.playerState === 0) currentMs = null;
     else if (sampleMs !== null) {
       currentMs = sampleMs;
-      if (seekPending && isSeekConfirmed(sampleMs, seekOriginMs, seekTargetMs, seekTimedOut)) {
-        clearSeekPending();
+      if (seekPending) {
+        if (seekMustLeaveOrigin) {
+          if (seekOriginMs !== null && Math.abs(sampleMs - seekOriginMs) >= 1000) {
+            seekMustLeaveOrigin = false;
+            seekOriginMs = sampleMs;
+          }
+        } else if (isSeekConfirmed(sampleMs, seekOriginMs, seekTargetMs)) {
+          clearSeekPending();
+        }
       }
     }
     if (!event.isAd && !navigationPausePending && !playback.range && event.playerState === 1 && previousState !== 1) startPractice();
