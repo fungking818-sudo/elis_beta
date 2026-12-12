@@ -597,3 +597,36 @@ Chạy `python -X utf8 artifacts/local/verification/review_2b3.py` lần lượt
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`230 passed, 0 failed`** (`27.27s`).
   - Toàn màn hình thật (`Fullscreen API` + `elementFromPoint` qua Python CDP trên headless Chrome với cả 3 dòng trạng thái `saved-position-status`, `note-quick-status`, `watch-seek-status` đang hiện): **`3/3 PASS`** ở `1366×768`, `360×768`, `844×390` (`overflow: false`, `blocked: []`, mép dưới `#notes-panel` cách `#watch-bar` đúng `8px`).
 - **Phần chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với video YouTube thật và chưa dán thử prompt luyện Note sang AI ngoài Elis. Giữ nguyên quyền, CSP, prompt dịch, bộ phát, cách chấm Nghe chép và lịch ôn. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.36. Codex rà 2b.4 — cần vá trước khi push (13/12/2026)
+
+**Nền `64c1c01`.** Dist khớp mã nguồn. Neon báo 230/230 trên Chrome và Edge. Codex chạy Chrome với IndexedDB thật trong hồ sơ tạm, trình phát và clipboard mô phỏng. 4/4 ca của Neon và 3/9 ca bổ sung đạt, tổng 7/13. Thêm ca bấm chuột bằng Chrome DevTools Protocol bị mất focus. Chưa thử YouTube hoặc AI bên ngoài.
+
+**1. Bảo vệ Note trước dữ liệu cũ ở hai tab.** Hai giao dịch đồng thời thêm cùng câu và câu khác giữ đúng hai Note. Tuy nhiên, khi A mở xác nhận xóa, B xóa rồi tạo lại Note cùng khóa với cụm mới, A xác nhận sẽ xóa luôn bản mới. Khi A đang gõ, B đã lưu cụm mới, A bấm Lưu cụm sẽ ghi đè B mà không báo.
+
+- Trong `src/storage/library.js`, tách khóa chống trùng theo nguồn khỏi dấu phiên bản của bản ghi. Ví dụ dùng một mã mới tạo ngẫu nhiên khi tạo và mỗi lần sửa cụm, kể cả khi tạo lại đúng câu. Note cũ chưa có mã vẫn đọc được. Khi sửa/xóa từ giao diện truyền phiên bản người dùng đã thấy, đối chiếu ngay trong giao dịch trước khi ghi. Không dựa duy nhất vào mốc mili giây hay khóa có thể tái sử dụng.
+- Khi lệch, giữ dữ liệu mới, báo đã thay đổi, cho xem lại và chủ động quyết định. Không báo lưu/xóa thành công giả. Không làm mất cụm đang gõ khi báo xung đột. Giữ các thao tác không xung đột và chống trùng cũ.
+
+**2. Mở đoạn và hủy yêu cầu cũ.** Trong `src/study/learning.js`, rà `openNoteSegment`, `finishPendingNoteSeek`, `hideNotesPanel`, `setContext` và thao tác đổi chế độ.
+
+- Đang phát câu 1 ở 2,3 giây → mở Note câu 2 tại 4 giây → bấm Note trước khi trình phát phản hồi. Đã lưu nhầm câu 1. Cả đường tua ngay và đường chờ ready cần dùng cùng cơ chế chờ xác nhận như `armSeek`. Khóa Note và Luyện đoạn này tới khi xác nhận mốc mới, kiểm tra quá hạn và thử lại. Đừng báo đã đến câu khi mới gửi lệnh.
+- Bấm Mở đoạn rồi lập tức sang Nghe chép. Lần đọc cũ trả về kéo người học về Xem hiểu và gửi tua 4 giây. Tình huống khác, bấm Mở đoạn khi chưa ready, đóng sổ rồi phát ready vẫn gửi tua 4 giây. Hủy cả thao tác đang đợi đọc và thao tác đang chờ ready khi người học rời đi. So mã yêu cầu sau từng await, kể cả trước khi chuyển video/tập và trước khi tua. Phân biệt người học chủ động rời đi với đổi nguồn do chính Mở đoạn yêu cầu. Giữ ca mở khác video/tập hiện đạt. Bắt lỗi đọc để người học thử lại.
+
+**3. Ghi dấu ở bảng luyện.** Quảng cáo khi Nghe chép vẫn cho bấm và ghi thêm một Note. Dùng cùng điều kiện ở hiển thị và xử lý bấm, chặn quảng cáo hoặc tua chưa rõ đích, vẫn lưu được câu `selected` đã dừng hợp lệ. Không tiết lộ lời hay nghĩa. Nhấp chuột vào nút Note khi đang gõ làm `document.activeElement` chuyển sang `sidebar-note-save`. Giữ focus và vùng chọn trong ô nháp khi bấm bằng chuột từ ô đó. Không cướp focus sau await hoặc chặn truy cập bằng Tab/Enter.
+
+**Nghiệm thu.** Chạy `python -X utf8 artifacts/local/verification/review_2b4.py` và cùng lệnh thêm `--pointer` (Node, CDP). Script nằm ngoài Git, không sửa. Chạy lại sau build với `--check-dist`. Đưa ca hồi quy phù hợp vào `tests/m2b4_cases.js`, giữ các ca cũ. Nếu thiếu Node thì Codex kiểm lại `--pointer`. Chạy Chrome/Edge trên bản cuối. Không mở rộng sang Viewlog, API hoặc sửa prompt dịch. Cập nhật 9.37 và `docs/reviews/SONNET_REVIEW.md` có diff thật của các nhánh thay đổi. Neon commit local kèm mục này, Codex kiểm tra lại trước khi push.
+
+### 9.37. Nhật ký vá bảy vấn đề Đợt 2b.4 (13/12/2026, trên nền `64c1c01`)
+
+- **Đã làm:**
+  1. **Bảo vệ Note hai tab bằng `revision` ngẫu nhiên (`src/storage/library.js`, `src/study/notes.js`, `src/study/learning.js`):** Mỗi Note khi tạo mới hoặc sửa cụm được gán `revision: crypto.randomUUID()` mới (Note cũ thiếu `revision` vẫn đọc được với giá trị `null`). Giao diện gửi `expectedRevision` khi `Lưu cụm` và `Xác nhận xóa`; giao dịch IndexedDB kiểm tra khớp `(existing.revision ?? null) === expectedRevision`, từ chối bằng `NOTE_CONFLICT` khi lệch. Khi xung đột: giữ nguyên dữ liệu mới trong IndexedDB, tải lại danh sách, không báo thành công giả, và giữ nguyên cụm người dùng đang gõ (`notePhraseDrafts`) để đối chiếu trước khi quyết định.
+  2. **Khóa Note & Luyện đoạn này chờ xác nhận tua `Mở đoạn` (`src/study/learning.js`):** Hợp nhất đường tua ngay và đường chờ `ready` qua `dispatchConfirmedNoteSeek(note)` dùng chung `armSeek(currentMs, targetMs, false)`, khóa `#note-quick-save` và `#practice-here` tới khi trình phát xác nhận mốc mới và chỉ báo `"Đang mở đoạn…"` thay vì báo đã đến ngay khi vừa gửi `seekTo`.
+  3. **Hủy thao tác `Mở đoạn` khi người học rời đi (`src/study/learning.js`):** Bổ sung `cancelPendingNoteOpen()` và `activeNoteNavToken` để phân biệt chuyển nguồn do `Mở đoạn` với người học chủ động đổi chế độ (`#mode-dictation`/`#mode-review`/`#mode-prepare`), đóng sổ (`#notes-close`) hoặc chuyển video/tập; kiểm tra `token !== noteOpenToken` sau từng `await` và bọc `try / catch` để báo lỗi đọc thật.
+  4. **Chặn quảng cáo & giữ focus chuột ở bảng luyện (`src/study/learning.js`):** Áp dụng cùng điều kiện `player.isAd !== true && !seekPending` cho cả hiển thị lẫn xử lý bấm `#sidebar-note-save` (vẫn cho ghi dấu khi câu `selected` đã dừng hợp lệ); thêm listener `mousedown` gọi `event.preventDefault()` khi `document.activeElement === input` để giữ nguyên focus và vùng chọn trong `#learning-draft` mà không ảnh hưởng Tab/Enter.
+  5. **Bổ sung ca hồi quy (`tests/m2b4_cases.js`):** Thêm ca `Đợt 2b.4 vá` phủ sửa cụm lệch `revision`, xóa xác nhận lệch `revision`, khóa Note chờ xác nhận tua, hủy `Mở đoạn` khi sang Nghe chép hoặc đóng sổ trước `ready`, chặn quảng cáo ở bảng luyện, và giữ focus/selection khi `mousedown` trên `#sidebar-note-save`.
+- **Kiểm chứng trên bản cuối (`dist/`, 41 tệp):**
+  - `python scripts/build.py`: Exit `0` (`Built and validated 41 files in C:\Elis_Beta\dist`, `0.74s`).
+  - `python -X utf8 artifacts/local/verification/review_2b4.py --check-dist`: trước vá `7/13` → sau vá **`14/14 PASS`** (`4.44s`, gồm `9/9` ca Codex và `5/5` ca `tests/m2b4_cases.js`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`231 passed, 0 failed`** (`29.07s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`231 passed, 0 failed`** (`29.1s`).
+- **Phần chưa xác minh:** Chưa chạy `review_2b4.py --pointer` do máy thiếu `node.exe` trên `PATH` (để Codex kiểm tra lại `--pointer` trên bản này). Chưa kiểm tra trực quan trên YouTube thật hay AI ngoài Elis. Chờ Codex rà, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

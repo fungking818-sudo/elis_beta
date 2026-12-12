@@ -364,3 +364,103 @@ test('Đợt 2b.4 luyện đặt câu, clipboard thành công/từ chối/trễ,
       equal([byId('notes-practice-status').hidden, byId('notes-practice-fallback-box').hidden], [true, true]);
     }, { width: 360, height: 768 });
   }));
+
+test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note chờ xác nhận tua Mở đoạn, hủy mở khi rời đi, chặn quảng cáo & giữ focus khi bấm chuột', () =>
+  withStudy(async ({ library, dbName, open, emitPlayer, commands }) => {
+    const secondTab = createLibrary({ indexedDB, dbName });
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First cue.', 'Second cue.', 'Third cue.'])));
+    const ep = (await library.saveEpisode(VIDEO_A, { title: 'Notes', startCueId: 'cue-1', endCueId: 'cue-3' })).activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    const ref = { episodeId: ep, srtVersion: 1, cueId: 'cue-2' };
+    const { note } = await library.saveNote(VIDEO_A, ref);
+    const listNotes = async () => Object.values((await library.getVideo(VIDEO_A)).notes ?? {});
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (currentTime, extra = {}) => emitPlayer(page, {
+        event: 'infoDelivery', info: { currentTime, duration: 50, playerState: 1, videoData: { video_id: VIDEO_A }, ...extra },
+      });
+      time(2.3);
+
+      const openBook = async () => {
+        byId('notes-open').click();
+        await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').children.length > 0);
+      };
+      const clickNoteAction = (label) => [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === label).click();
+
+      // 1. Stale phrase edit cannot silently overwrite tab B's newer edit, and keeps user's typed draft.
+      await openBook();
+      const input = byId('notes-list').querySelector('input');
+      input.value = 'old in tab A';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      await secondTab.updateNotePhrase(VIDEO_A, { noteKey: note.noteKey, phrase: 'new in tab B' });
+      clickNoteAction('Lưu cụm');
+      await waitFor(doc, () => /thay đổi ở tab khác/i.test(byId('notes-status').textContent));
+      equal((await listNotes())[0].phrase, 'new in tab B');
+      equal(byId('notes-list').querySelector('input').value, 'old in tab A');
+
+      // 2. Stale delete confirmation cannot delete a re-created Note with a new revision.
+      clickNoteAction('Xóa');
+      await secondTab.deleteNote(VIDEO_A, { noteKey: note.noteKey });
+      await secondTab.saveNote(VIDEO_A, { ...ref, phrase: 'recreated in tab B' });
+      clickNoteAction('Xác nhận xóa');
+      await waitFor(doc, () => /tạo lại ở tab khác/i.test(byId('notes-status').textContent));
+      expect((await listNotes()).some(n => n.phrase === 'recreated in tab B'), 'Recreated note must survive stale delete');
+
+      // 3. Mở đoạn arms seek confirmation -> quick save & practice-here locked until destination confirms!
+      clickNoteAction('Mở đoạn');
+      await waitFor(doc, () => commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4) && byId('notes-panel').hidden);
+      equal([byId('note-quick-save').disabled, byId('practice-here').disabled], [true, true]);
+      byId('note-quick-save').click();
+      await nextTask(60);
+      expect(!(await listNotes()).some(n => n.cueId === 'cue-1'), 'Must not save old cue-1 before seek confirms');
+      time(4.1);
+      equal(byId('note-quick-save').disabled, false);
+
+      // 4. Leaving for Dictation cancels in-flight Mở đoạn navigation.
+      const seeksBefore = commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length;
+      await openBook();
+      clickNoteAction('Mở đoạn');
+      byId('mode-dictation').click();
+      await nextTask(100);
+      equal([byId('mode-dictation').getAttribute('aria-pressed'), commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length],
+        ['true', seeksBefore]);
+
+      // 5. Ad disables sidebar Note in Dictation; mouse mousedown on sidebar Note preserves draft focus!
+      time(2.5, { isAdPlaying: true });
+      byId('sidebar-note-save').click();
+      await nextTask(60);
+      equal([byId('sidebar-note-save').disabled, (await listNotes()).length], [true, 1]);
+
+      time(2.5, { isAdPlaying: false, playerState: 2 });
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+      const draft = byId('learning-draft');
+      draft.value = 'My draft';
+      draft.focus();
+      draft.setSelectionRange(3, 5);
+      const down = new page.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      byId('sidebar-note-save').dispatchEvent(down);
+      equal([down.defaultPrevented, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], [true, true, 3, 5]);
+    });
+
+    // 6. Closing a waiting Sổ Note before player ready cancels the delayed ready seek!
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    const seeksBeforeClose = commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length;
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').children.length > 0);
+      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('chờ trình phát'));
+      byId('notes-close').click();
+      emitPlayer(page, { event: 'onReady' });
+      await nextTask(80);
+      equal(commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length, seeksBeforeClose);
+    });
+  }));

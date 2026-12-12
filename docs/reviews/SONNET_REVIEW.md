@@ -1,74 +1,110 @@
-# SONNET_REVIEW — Triển khai Đợt 2b.4: Sổ Note một chạm (trên nền `45a42f1`)
+# SONNET_REVIEW — Vá bảy vấn đề Đợt 2b.4 mục 9.36 (trên nền `64c1c01`)
 
-**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
-**Phạm vi:** Triển khai trọn mục `9.34` (A–D) trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không thay quyền, CSP, prompt dịch, bộ phát, cách chấm Nghe chép hay lịch ôn cốt lõi.
+**Trạng thái:** Chờ review (đã commit local, chưa push — Codex chạy lại `--pointer` và push).  
+**Phạm vi:** Vá cả 7 vấn đề mục `9.36` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không sửa script kiểm tra của Codex, không mở rộng phạm vi.
 
 ---
 
-## 1. Tệp thay đổi & diff chính
+## 1. Diff thực tế các nhánh thay đổi
 
-- `src/study/notes.js` *(mới, 181 dòng)* — `buildNoteKey`, `buildNoteId`, `formatNoteTime`, `formatNoteMeta`, `flattenLibraryNotes`, `validateNoteSourceMatch`, `buildNotePracticePrompt`.
-- `src/storage/library.js` *(+91/-1 dòng)* — Thêm `saveNote` (chống trùng theo `episodeId/srtVersion/cueId` trong giao dịch, không ghi đè cụm đã nhập), `updateNotePhrase`, `deleteNote` trên trường tùy chọn `video.notes`.
-- `src/study.js` *(+11/-3 dòng)* — Truyền `noteStore` (`saveNote`, `updateNotePhrase`, `deleteNote`, `listVideos`, `getVideo`, `openVideo`) vào `createLearningView`.
-- `src/study/learning.js` *(+440/-6 dòng)* — Nút ghi dấu 1 chạm (`#note-quick-save`, `#sidebar-note-save`), Sổ Note (`#notes-panel`), `Mở đoạn` có kiểm tra nguồn lại sau mỗi lần chờ và hủy thao tác cũ khi chuyển đi, `Luyện đặt câu` + clipboard fallback.
-- `public/study.html` *(+39 dòng)* & `public/study.css` *(+73/-3 dòng)* — Tận dụng bố cục CSS Grid toàn màn hình của 2b.3 (`#study-workspace:fullscreen :is(#retell-panel, #retell-nudge, #notes-panel)`).
-- `tests/m2b4_cases.js` *(mới, 349 dòng)* & `scripts/test_m0.py` *(+1/-1 dòng)* — Đăng ký `m2b4` vào `CASE_FILES`.
-
-### Diff chính trong `public/study.css` & `src/storage/library.js`
+### `src/storage/library.js` — `revision` ngẫu nhiên & kiểm tra `expectedRevision` trong giao dịch
 
 ```diff
---- a/public/study.css
-+++ b/public/study.css
-@@ -435,19 +435,19 @@
--#study-workspace:fullscreen :is(#retell-panel, #retell-nudge) {
-+#study-workspace:fullscreen :is(#retell-panel, #retell-nudge, #notes-panel) {
-   grid-area: 1 / 1 / 2 / 2;
-   position: absolute;
-   z-index: 4;
-   bottom: 8px;
-   max-height: calc(100% - 72px);
-   overflow-y: auto;
-   margin-top: 0;
-   background: var(--background-secondary);
- }
--#study-workspace:fullscreen #retell-panel {
-+#study-workspace:fullscreen :is(#retell-panel, #notes-panel) {
-   inset-inline: 12px;
-   width: min(520px, calc(100% - 24px));
-   margin-inline-start: auto;
-   box-shadow: 0 8px 24px #0008;
- }
+--- a/src/storage/library.js
++++ b/src/storage/library.js
+@@ -917,6 +917,19 @@
++  function newNoteRevision() {
++    return typeof crypto?.randomUUID === 'function'
++      ? crypto.randomUUID()
++      : `rev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
++  }
++  function noteConflictError(message) {
++    const error = new Error(message);
++    error.code = 'NOTE_CONFLICT';
++    return error;
++  }
+...
+-      const note = { id: ..., noteKey, videoId: ... };
++      const note = { id: ..., noteKey, revision: newNoteRevision(), videoId: ... };
+...
+-  function updateNotePhrase(videoId, { noteKey, phrase }) {
++  function updateNotePhrase(videoId, { noteKey, phrase, expectedRevision }) {
+     return changeSavedVideo(videoId, (video) => {
+       const existing = video.notes?.[noteKey];
+-      if (!existing) throw new Error('Không tìm thấy Note này trong sổ.');
++      if (!existing) {
++        throw expectedRevision !== undefined
++          ? noteConflictError('Note này đã bị xóa ở tab khác.')
++          : new Error('Không tìm thấy Note này trong sổ.');
++      }
++      if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
++        throw noteConflictError('Note đã thay đổi ở tab khác. Hãy xem bản mới trước khi lưu.');
++      }
+-      const updated = { ...existing, updatedAt: Date.now() };
++      const updated = { ...existing, revision: newNoteRevision(), updatedAt: Date.now() };
+...
+-  function deleteNote(videoId, { noteKey }) {
++  function deleteNote(videoId, { noteKey, expectedRevision }) {
+     return changeSavedVideo(videoId, (video) => {
+       const existing = video.notes?.[noteKey];
+       if (!existing) return undefined;
++      if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
++        throw noteConflictError('Note đã thay đổi hoặc được tạo lại ở tab khác. Hãy xem lại trước khi xóa.');
++      }
 ```
 
-```js
-// src/storage/library.js — saveNote (trích lõi chống trùng trong giao dịch)
-const noteKey = buildNoteKey({ episodeId: episode.id, srtVersion: srt.version, cueId: cue.id });
-const existing = video.notes?.[noteKey];
-if (existing) {
-  outcome = { status: 'exists', note: existing };
-  return undefined;
-}
-// Lưu mới: giữ chính xác startMs, endMs, en, vi (nếu có) và videoTitle đã normalize
-return { notes: { ...video.notes, [noteKey]: note } };
+### `src/study/learning.js` — Chờ xác nhận tua `armSeek`, hủy mở khi rời đi, chặn quảng cáo & giữ focus chuột
+
+```diff
+--- a/src/study/learning.js
++++ b/src/study/learning.js
+@@ -470,6 +470,11 @@
++  function cancelPendingNoteOpen() {
++    noteOpenToken++;
++    activeNoteNavToken = null;
++    pendingNoteSeek = null;
++  }
+...
+-    const canSidebarNote = practicesCue() && Boolean(episode) && Boolean(selected) && Boolean(noteStore);
++    const canSidebarNote = practicesCue() && Boolean(episode) && Boolean(selected) && Boolean(noteStore)
++      && player.isAd !== true && !seekPending;
+...
++  function dispatchConfirmedNoteSeek(note) {
++    const targetMs = note.startMs;
++    if (!player.ready || player.isAd === true || !player.seekTo(targetMs / 1000)) return false;
++    if (currentMs === null || targetMs !== currentMs) {
++      armSeek(currentMs, targetMs, false);
++    }
++    hideNotesPanel(false);
++    if (noteQuickStatus) {
++      noteQuickStatus.textContent = `Đang mở đoạn: ${formatNoteMeta(note)}…`;
++      noteQuickStatus.hidden = false;
++    }
++    return true;
++  }
+...
++  sidebarNoteSaveButton?.addEventListener('mousedown', (event) => {
++    if (document.activeElement === input) event.preventDefault();
++  });
++  notesCloseButton?.addEventListener('click', () => hideNotesPanel(true, { cancelOpen: true }));
 ```
 
 ---
 
-## 2. Kết quả kiểm thử (mục `9.34.D`)
+## 2. Kết quả kiểm thử
 
-| Kiểm tra | Kết quả | Chi tiết |
+| Kiểm tra | Kết quả | Thời gian |
 |---|---|---|
-| Nhóm riêng Đợt 2b.4 (`tests/m2b4_cases.js`, 4 ca) | **4/4 PASS** | `1.87s`. |
-| `python scripts/build.py` | **Exit 0** | `41` tệp trong `dist/` (`0.82s`). |
-| Hồi quy Chrome (`scripts/test_m0.py`) | **230 passed, 0 failed** | `26.29s` (tăng từ mốc `226`). |
-| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **230 passed, 0 failed** | `27.27s`. |
-| Toàn màn hình thật (`Fullscreen API` + `elementFromPoint`, 3 kích thước + 3 dòng trạng thái) | **3/3 PASS** | `1366×768`, `360×768`, `844×390`: `overflow: false`, `blocked: []`, đáy `#notes-panel` cách `#watch-bar` đúng `8px`. |
+| `python scripts/build.py` | **Exit 0** (`41` tệp trong `dist/`) | `0.74s` |
+| `python -X utf8 artifacts/local/verification/review_2b4.py --check-dist` | **14/14 PASS** (trước vá `7/13`) | `4.44s` |
+| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **231 passed, 0 failed** | `29.07s` |
+| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **231 passed, 0 failed** | `29.1s` |
 
-- **Chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với video YouTube thật và chưa dán thử prompt luyện Note sang AI ngoài Elis.
+- **Chưa xác minh:** Chưa chạy `review_2b4.py --pointer` do máy thiếu `node.exe` trên `PATH` (để Codex kiểm lại `--pointer`). Chưa kiểm tra trực quan trên YouTube thật hay AI ngoài Elis.
 
 ---
 
 ## 3. Câu hỏi cần Claude rà nhanh
 
-1. Trong `openNoteSegment(note)` (`src/study/learning.js`), khi Note thuộc video khác và trình phát chưa `ready`, hàm đặt `pendingNoteSeek = { token, note }` và thực hiện tua trong `finishPendingNoteSeek()` khi `observe` nhận `ready`. Nếu người dùng chuyển sang `episode` khác trong cùng video đó trước khi `ready` tới, `setContext` có cần hủy thêm `pendingNoteSeek` khi `episode.id !== pendingNoteSeek.note.episodeId` không? (Hiện `finishPendingNoteSeek()` đã kiểm tra `episode?.id !== pending.note.episodeId` nên không tua nhầm, nhưng hủy sớm ở `setContext` có sạch hơn không?)
-2. Trong `quickSaveCurrentNote`, nếu người dùng bấm nhanh `📌 Note` 2 lần liên tiếp (click 1 đang chờ IndexedDB, click 2 chạy tiếp), `noteSaveToken` sẽ chỉ hiển thị kết quả của lần bấm sau (`Đã có trong Sổ Note`) và giao dịch IndexedDB chống trùng an toàn — có cần giữ trạng thái `"Đã ghi dấu"` nếu click 1 vừa tạo mới không?
+1. Khi người dùng sửa cụm ở Tab A bị xung đột `NOTE_CONFLICT` với Tab B, Tab A lưu tạm giá trị đang gõ vào `notePhraseDrafts` và tải lại danh sách Note mới (có `revision` mới của Tab B). Nếu sau đó người dùng quyết định bấm `Lưu cụm` lần nữa với giá trị đang gõ đó, nó sẽ gửi `expectedRevision` mới của Tab B và ghi đè theo chủ ý người dùng — luồng xác nhận lại này đã đủ rõ hay cần hiển thị thêm dòng cụm hiện lưu của Tab B ngay cạnh ô nhập?
+2. Trong `openNoteSegment`, khi chuyển sang video khác (`await noteStore.openVideo(...)`), `activeNoteNavToken` giữ không cho `renderMode()` tự hủy chính thao tác đang chạy trong lúc `study.js` tạm nạp `savedVideo = null`, trong khi bấm nút đổi chế độ (`modeButtons`) vẫn gọi thẳng `cancelPendingNoteOpen()`. Còn đường rời đi nào khác (ví dụ bấm chọn tập trong `#learning-episode` ngay lúc `openVideo` đang chạy) cần kiểm tra thêm không?

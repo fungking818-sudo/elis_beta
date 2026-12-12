@@ -14,6 +14,7 @@ import { normalizeYouTubeTitle } from '../video/url.js';
  * @typedef {{
  *   id: string,
  *   noteKey: string,
+ *   revision?: string,
  *   videoId: string,
  *   videoTitle?: string,
  *   episodeId: string,

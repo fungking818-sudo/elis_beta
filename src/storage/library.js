@@ -936,6 +936,19 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
    * @param {string} videoId
    * @param {{episodeId: string, srtVersion: number, cueId: string, phrase?: string}} input
    */
+  function newNoteRevision() {
+    return typeof crypto?.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `rev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  /** @param {string} message */
+  function noteConflictError(message) {
+    const error = new Error(message);
+    /** @type {any} */ (error).code = 'NOTE_CONFLICT';
+    return error;
+  }
+
   async function saveNote(videoId, { episodeId, srtVersion, cueId, phrase }) {
     /** @type {{status: 'created' | 'exists', note: import('../study/notes.js').StoredNote} | null} */
     let outcome = null;
@@ -970,6 +983,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       const note = {
         id: buildNoteId({ videoId: video.videoId, episodeId: episode.id, srtVersion: srt.version, cueId: cue.id }),
         noteKey,
+        revision: newNoteRevision(),
         videoId: video.videoId,
         ...(realVideoTitle ? { videoTitle: realVideoTitle } : {}),
         episodeId: episode.id,
@@ -990,27 +1004,38 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return { .../** @type {{status: 'created' | 'exists', note: import('../study/notes.js').StoredNote}} */ (outcome), video: saved };
   }
 
-  /** @param {string} videoId @param {{noteKey: string, phrase: string}} input */
-  function updateNotePhrase(videoId, { noteKey, phrase }) {
+  /** @param {string} videoId @param {{noteKey: string, phrase: string, expectedRevision?: string | null}} input */
+  function updateNotePhrase(videoId, { noteKey, phrase, expectedRevision }) {
     return changeSavedVideo(videoId, (video) => {
       if (typeof noteKey !== 'string' || !noteKey || typeof phrase !== 'string') {
         throw new Error('Dữ liệu cập nhật Note không hợp lệ.');
       }
       const existing = video.notes?.[noteKey];
-      if (!existing) throw new Error('Không tìm thấy Note này trong sổ.');
+      if (!existing) {
+        throw expectedRevision !== undefined
+          ? noteConflictError('Note này đã bị xóa ở tab khác.')
+          : new Error('Không tìm thấy Note này trong sổ.');
+      }
+      if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
+        throw noteConflictError('Note đã thay đổi ở tab khác. Hãy xem bản mới trước khi lưu.');
+      }
       const cleanPhrase = phrase.trim();
-      const updated = { ...existing, updatedAt: Date.now() };
+      const updated = { ...existing, revision: newNoteRevision(), updatedAt: Date.now() };
       if (cleanPhrase) updated.phrase = cleanPhrase;
       else delete updated.phrase;
       return { notes: { ...video.notes, [noteKey]: updated } };
     });
   }
 
-  /** @param {string} videoId @param {{noteKey: string}} input */
-  function deleteNote(videoId, { noteKey }) {
+  /** @param {string} videoId @param {{noteKey: string, expectedRevision?: string | null}} input */
+  function deleteNote(videoId, { noteKey, expectedRevision }) {
     return changeSavedVideo(videoId, (video) => {
       if (typeof noteKey !== 'string' || !noteKey) throw new Error('Mã Note không hợp lệ.');
-      if (!video.notes?.[noteKey]) return undefined;
+      const existing = video.notes?.[noteKey];
+      if (!existing) return undefined;
+      if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
+        throw noteConflictError('Note đã thay đổi hoặc được tạo lại ở tab khác. Hãy xem lại trước khi xóa.');
+      }
       const nextNotes = { ...video.notes };
       delete nextNotes[noteKey];
       return { notes: Object.keys(nextNotes).length ? nextNotes : undefined };

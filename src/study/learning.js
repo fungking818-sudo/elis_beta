@@ -220,9 +220,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let activePracticeNoteId = null;
   let practiceMeaningRevealed = false;
   let pendingDeleteNoteId = null;
+  const notePhraseDrafts = new Map();
   let noteSaveToken = 0;
   let noteCopyToken = 0;
   let noteOpenToken = 0;
+  let activeNoteNavToken = null;
   let pendingNoteSeek = null;
   let renderedTime;
   let currentMs = null;
@@ -360,12 +362,19 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     notesStatus.hidden = !message;
   }
 
-  function hideNotesPanel(restoreFocus = false) {
+  function cancelPendingNoteOpen() {
+    noteOpenToken++;
+    activeNoteNavToken = null;
+    pendingNoteSeek = null;
+  }
+
+  function hideNotesPanel(restoreFocus = false, { cancelOpen = false } = {}) {
     const wasOpen = notesOpen;
     notesOpen = false;
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
     pendingDeleteNoteId = null;
+    if (cancelOpen) cancelPendingNoteOpen();
     clearNotePracticeCopyFeedback();
     setNotesBanner('');
     if (notesPanel) notesPanel.hidden = true;
@@ -380,7 +389,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       && Boolean(playing) && canShowVideo && player.ready && player.isAd !== true && !seekPending;
     if (noteQuickSaveButton) noteQuickSaveButton.disabled = !canQuickUnderstand || !noteStore;
     if (notesOpenButton) notesOpenButton.disabled = mode !== 'understand' || !noteStore;
-    const canSidebarNote = practicesCue() && Boolean(episode) && Boolean(selected) && Boolean(noteStore);
+    const canSidebarNote = practicesCue() && Boolean(episode) && Boolean(selected) && Boolean(noteStore)
+      && player.isAd !== true && !seekPending;
     if (sidebarNoteSaveButton) sidebarNoteSaveButton.disabled = !canSidebarNote;
   }
 
@@ -458,23 +468,39 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       phraseRow.className = 'notes-phrase-row';
       const phraseInput = document.createElement('input');
       phraseInput.type = 'text';
-      phraseInput.value = note.phrase ?? '';
+      phraseInput.value = notePhraseDrafts.has(note.id) ? notePhraseDrafts.get(note.id) : (note.phrase ?? '');
       phraseInput.placeholder = 'Cụm quan tâm (tùy chọn)…';
       phraseInput.setAttribute('aria-label', 'Cụm quan tâm');
+      phraseInput.addEventListener('input', () => {
+        notePhraseDrafts.set(note.id, phraseInput.value);
+      });
       const savePhraseButton = document.createElement('button');
       savePhraseButton.type = 'button';
       savePhraseButton.textContent = 'Lưu cụm';
       savePhraseButton.addEventListener('click', async () => {
         if (!noteStore) return;
+        const draftValue = phraseInput.value;
         savePhraseButton.disabled = true;
         try {
-          await noteStore.updateNotePhrase(note.videoId, { noteKey: note.noteKey, phrase: phraseInput.value });
+          await noteStore.updateNotePhrase(note.videoId, {
+            noteKey: note.noteKey,
+            phrase: draftValue,
+            expectedRevision: note.revision ?? null,
+          });
+          notePhraseDrafts.delete(note.id);
           await refreshNotesList();
           setNotesBanner('Đã lưu cụm quan tâm.');
           renderNotesPanel();
-        } catch {
-          setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
-          savePhraseButton.disabled = false;
+        } catch (error) {
+          if (error?.code === 'NOTE_CONFLICT') {
+            notePhraseDrafts.set(note.id, draftValue);
+            await refreshNotesList();
+            setNotesBanner(`${error.message} Cụm bạn đang gõ vẫn được giữ để đối chiếu.`);
+            renderNotesPanel();
+          } else {
+            setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
+            savePhraseButton.disabled = false;
+          }
         }
       });
       phraseRow.append(phraseInput, savePhraseButton);
@@ -520,14 +546,25 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
           if (!noteStore) return;
           yes.disabled = true;
           try {
-            await noteStore.deleteNote(note.videoId, { noteKey: note.noteKey });
+            await noteStore.deleteNote(note.videoId, {
+              noteKey: note.noteKey,
+              expectedRevision: note.revision ?? null,
+            });
             pendingDeleteNoteId = null;
+            notePhraseDrafts.delete(note.id);
             await refreshNotesList();
             setNotesBanner('Đã xóa Note.');
             renderNotesPanel();
-          } catch {
-            setNotesBanner('Chưa xóa được Note. Hãy thử lại.');
-            yes.disabled = false;
+          } catch (error) {
+            pendingDeleteNoteId = null;
+            if (error?.code === 'NOTE_CONFLICT') {
+              await refreshNotesList();
+              setNotesBanner(error.message);
+              renderNotesPanel();
+            } else {
+              setNotesBanner('Chưa xóa được Note. Hãy thử lại.');
+              yes.disabled = false;
+            }
           }
         });
         const cancel = document.createElement('button');
@@ -568,7 +605,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const isWatch = sourceArea === 'watch';
     const targetCue = isWatch ? playing : selected;
     if (!targetCue) return;
-    if (isWatch && (!canShowVideo || !player.ready || player.isAd === true || seekPending)) return;
+    if (player.isAd === true || seekPending) return;
+    if (isWatch && (!canShowVideo || !player.ready)) return;
     const targetVideoId = video.videoId;
     const targetEpisodeId = episode.id;
     const targetSrtVersion = episode.srtVersion;
@@ -600,75 +638,92 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
+  function dispatchConfirmedNoteSeek(note) {
+    const targetMs = note.startMs;
+    if (!player.ready || player.isAd === true || !player.seekTo(targetMs / 1000)) return false;
+    if (currentMs === null || targetMs !== currentMs) {
+      armSeek(currentMs, targetMs, false);
+    }
+    hideNotesPanel(false);
+    if (noteQuickStatus) {
+      noteQuickStatus.textContent = `Đang mở đoạn: ${formatNoteMeta(note)}…`;
+      noteQuickStatus.hidden = false;
+    }
+    return true;
+  }
+
   async function finishPendingNoteSeek() {
     if (!pendingNoteSeek || !noteStore || !player.ready || player.isAd === true) return;
     const pending = pendingNoteSeek;
     pendingNoteSeek = null;
-    if (pending.token !== noteOpenToken || video?.videoId !== pending.note.videoId || episode?.id !== pending.note.episodeId) return;
-    const latestVideo = await noteStore.getVideo(pending.note.videoId);
-    if (pending.token !== noteOpenToken || video?.videoId !== pending.note.videoId || episode?.id !== pending.note.episodeId) return;
-    const check = validateNoteSourceMatch(pending.note, latestVideo);
-    if (!check.ok) {
-      setNotesBanner(check.message);
-      return;
-    }
-    if (!player.ready || player.isAd === true || !player.seekTo(pending.note.startMs / 1000)) return;
-    hideNotesPanel(false);
-    if (noteQuickStatus) {
-      noteQuickStatus.textContent = `Đã mở đoạn: ${formatNoteMeta(pending.note)}.`;
-      noteQuickStatus.hidden = false;
+    if (pending.token !== noteOpenToken || mode !== 'understand'
+      || video?.videoId !== pending.note.videoId || episode?.id !== pending.note.episodeId) return;
+    try {
+      const latestVideo = await noteStore.getVideo(pending.note.videoId);
+      if (pending.token !== noteOpenToken || mode !== 'understand'
+        || video?.videoId !== pending.note.videoId || episode?.id !== pending.note.episodeId) return;
+      const check = validateNoteSourceMatch(pending.note, latestVideo);
+      if (!check.ok) {
+        setNotesBanner(check.message);
+        return;
+      }
+      dispatchConfirmedNoteSeek(pending.note);
+    } catch {
+      if (pending.token === noteOpenToken) setNotesBanner('Không đọc được dữ liệu để mở đoạn. Hãy thử lại.');
     }
   }
 
   async function openNoteSegment(note) {
-    if (!noteStore || !note) return;
+    if (!noteStore || !note || mode !== 'understand') return;
     const token = ++noteOpenToken;
+    activeNoteNavToken = token;
     pendingNoteSeek = null;
     setNotesBanner('');
-    const initialVideo = await noteStore.getVideo(note.videoId);
-    if (token !== noteOpenToken) return;
-    const initialCheck = validateNoteSourceMatch(note, initialVideo);
-    if (!initialCheck.ok) {
-      setNotesBanner(initialCheck.message);
-      return;
-    }
-    if (video?.videoId !== note.videoId) {
-      await noteStore.openVideo(note.videoId);
-      if (token !== noteOpenToken || video?.videoId !== note.videoId) return;
-    }
-    const afterOpenVideo = await noteStore.getVideo(note.videoId);
-    if (token !== noteOpenToken || video?.videoId !== note.videoId) return;
-    const afterOpenCheck = validateNoteSourceMatch(note, afterOpenVideo);
-    if (!afterOpenCheck.ok) {
-      setNotesBanner(afterOpenCheck.message);
-      return;
-    }
-    if (episode?.id !== note.episodeId) {
-      await selectEpisode(note.episodeId);
-      if (token !== noteOpenToken || video?.videoId !== note.videoId || episode?.id !== note.episodeId) return;
-    }
-    const finalVideo = await noteStore.getVideo(note.videoId);
-    if (token !== noteOpenToken || video?.videoId !== note.videoId || episode?.id !== note.episodeId) return;
-    const finalCheck = validateNoteSourceMatch(note, finalVideo);
-    if (!finalCheck.ok) {
-      setNotesBanner(finalCheck.message);
-      return;
-    }
-    if (mode !== 'understand') {
-      mode = 'understand';
-      renderMode();
-      void persist({ mode: 'understand' });
-    }
-    if (player.ready && player.isAd !== true && player.seekTo(note.startMs / 1000)) {
-      hideNotesPanel(false);
-      if (noteQuickStatus) {
-        noteQuickStatus.textContent = `Đã mở đoạn: ${formatNoteMeta(note)}.`;
-        noteQuickStatus.hidden = false;
+    try {
+      const initialVideo = await noteStore.getVideo(note.videoId);
+      if (token !== noteOpenToken || mode !== 'understand') return;
+      const initialCheck = validateNoteSourceMatch(note, initialVideo);
+      if (!initialCheck.ok) {
+        setNotesBanner(initialCheck.message);
+        return;
       }
-      return;
+      if (video?.videoId !== note.videoId) {
+        await noteStore.openVideo(note.videoId);
+        if (token !== noteOpenToken || video?.videoId !== note.videoId) return;
+      }
+      const afterOpenVideo = await noteStore.getVideo(note.videoId);
+      if (token !== noteOpenToken || video?.videoId !== note.videoId) return;
+      const afterOpenCheck = validateNoteSourceMatch(note, afterOpenVideo);
+      if (!afterOpenCheck.ok) {
+        setNotesBanner(afterOpenCheck.message);
+        return;
+      }
+      if (episode?.id !== note.episodeId) {
+        await selectEpisode(note.episodeId);
+        if (token !== noteOpenToken || video?.videoId !== note.videoId || episode?.id !== note.episodeId) return;
+      }
+      const finalVideo = await noteStore.getVideo(note.videoId);
+      if (token !== noteOpenToken || video?.videoId !== note.videoId || episode?.id !== note.episodeId) return;
+      const finalCheck = validateNoteSourceMatch(note, finalVideo);
+      if (!finalCheck.ok) {
+        setNotesBanner(finalCheck.message);
+        return;
+      }
+      if (mode !== 'understand') {
+        mode = 'understand';
+        renderMode();
+        void persist({ mode: 'understand' });
+      }
+      if (dispatchConfirmedNoteSeek(note)) return;
+      pendingNoteSeek = { token, note };
+      setNotesBanner('Đang chờ trình phát sẵn sàng để mở đoạn…');
+    } catch {
+      if (token === noteOpenToken && mode === 'understand') {
+        setNotesBanner('Không đọc được dữ liệu để mở đoạn. Hãy thử lại.');
+      }
+    } finally {
+      if (activeNoteNavToken === token) activeNoteNavToken = null;
     }
-    pendingNoteSeek = { token, note };
-    setNotesBanner('Đang chờ trình phát sẵn sàng để mở đoạn…');
   }
 
   async function copyNotePracticePrompt() {
@@ -1037,8 +1092,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (mode !== 'understand') {
       if (retellNudge) retellNudge.hidden = true;
       hideRetellSurface(false);
-      hideNotesPanel(false);
-      pendingNoteSeek = null;
+      hideNotesPanel(false, { cancelOpen: activeNoteNavToken === null });
     }
     renderEditor();
     renderTasks();
@@ -1293,15 +1347,18 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         noteQuickStatus.hidden = true;
         noteQuickStatus.textContent = '';
       }
-      if (pendingNoteSeek && pendingNoteSeek.note.videoId !== nextVideo?.videoId) {
-        pendingNoteSeek = null;
-        noteOpenToken++;
+      if (activeNoteNavToken === null && pendingNoteSeek && pendingNoteSeek.note.videoId !== nextVideo?.videoId) {
+        cancelPendingNoteOpen();
       }
     }
     if (key !== scope) {
       scope = key;
       closeConfirm();
       clearSeekPending();
+      if (activeNoteNavToken === null && pendingNoteSeek
+        && (pendingNoteSeek.note.videoId !== video?.videoId || pendingNoteSeek.note.episodeId !== episode?.id)) {
+        cancelPendingNoteOpen();
+      }
       stopRetellTimerInterval();
       clearRetellCopyFeedback();
       if (sidebarNoteStatus) {
@@ -1613,6 +1670,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     if (mode === value) return;
+    if (value !== 'understand') cancelPendingNoteOpen();
     if (value === 'understand') {
       returnToWatch(selected);
       return;
@@ -1727,9 +1785,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   retellCopySpeakButton?.addEventListener('click', () => { void copyRetellPrompt('speak'); });
   retellCopyWriteButton?.addEventListener('click', () => { void copyRetellPrompt('write'); });
   noteQuickSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('watch'); });
+  sidebarNoteSaveButton?.addEventListener('mousedown', (event) => {
+    if (document.activeElement === input) event.preventDefault();
+  });
   sidebarNoteSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('sidebar'); });
   notesOpenButton?.addEventListener('click', () => { void openNotesPanel(notesOpenButton); });
-  notesCloseButton?.addEventListener('click', () => hideNotesPanel(true));
+  notesCloseButton?.addEventListener('click', () => hideNotesPanel(true, { cancelOpen: true }));
   notesPracticeBackButton?.addEventListener('click', () => {
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
