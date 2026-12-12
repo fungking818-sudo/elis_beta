@@ -1,5 +1,6 @@
 import { SegmentPlayback } from '../video/playback.js';
 import { formatTime } from '../video/time.js';
+import { normalizeYouTubeTitle } from '../video/url.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
@@ -215,6 +216,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showCaption();
   } });
   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
+  function syncWatchBarHeight() {
+    if (!watchBar || !workspace) return;
+    const height = watchBar.hidden ? 0 : Math.ceil(watchBar.getBoundingClientRect().height);
+    workspace.style.setProperty('--watch-bar-height', `${height}px`);
+  }
+  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
 
   const practicesCue = () => mode === 'dictation' || mode === 'review';
 
@@ -306,8 +313,21 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     renderRetell();
   }
 
+  function retellPromptInput(kind, state) {
+    return {
+      kind,
+      cues,
+      videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
+      episodeTitle: episode?.title ?? '',
+      startCueId: state.startCueId,
+      endCueId: state.endCueId,
+      writing: state.writing,
+    };
+  }
+
   function renderRetell() {
     if (!retellPanel) return;
+    syncWatchBarHeight();
     const available = mode === 'understand' && Boolean(episode) && cues.length > 0;
     if (retellOpenButton) retellOpenButton.disabled = !available;
     if (!available) {
@@ -347,15 +367,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (retellStartSelect.value !== activeStartId) retellStartSelect.value = activeStartId;
     if (retellEndSelect.value !== activeEndId) retellEndSelect.value = activeEndId;
 
-    const evalResult = evaluateRetellPrompt({
-      kind: state.tab,
-      cues,
-      videoTitle: video?.title ?? '',
-      episodeTitle: episode?.title ?? '',
-      startCueId: state.startCueId,
-      endCueId: state.endCueId,
-      writing: state.writing,
-    });
+    const evalResult = evaluateRetellPrompt(retellPromptInput(state.tab, state));
     if (evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range') {
       state.rangeOpen = true;
     }
@@ -388,15 +400,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   async function copyRetellPrompt(kind) {
     if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
     const state = currentRetellState();
-    const evalResult = evaluateRetellPrompt({
-      kind,
-      cues,
-      videoTitle: video?.title ?? '',
-      episodeTitle: episode?.title ?? '',
-      startCueId: state.startCueId,
-      endCueId: state.endCueId,
-      writing: state.writing,
-    });
+    const evalResult = evaluateRetellPrompt(retellPromptInput(kind, state));
     if (!evalResult.ok || !evalResult.prompt) {
       if (evalResult.reason === 'too-long') state.rangeOpen = true;
       clearRetellCopyFeedback();
@@ -597,6 +601,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
     });
     if (retellOpenButton) retellOpenButton.disabled = !watching;
+    syncWatchBarHeight();
     renderSavedPositionControls();
   }
 
@@ -1639,7 +1644,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       watched = true;
       renderTasks();
       void persist({ watched: true });
-      if (retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
+      const naturalEndStep = event.playerState === 1 && sampleMs - previousMs <= 5000;
+      if (naturalEndStep && retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
         retellNudgedScopes.add(scope);
         retellNudge.hidden = false;
       }

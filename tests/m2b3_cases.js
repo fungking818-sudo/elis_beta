@@ -350,3 +350,73 @@ test('Đợt 2b.3 clipboard từ chối/phản hồi trễ, ẩn khi Nghe chép/
       equal([byId('retell-panel').hidden, byId('retell-copy-status').hidden], [true, true]);
     }, { width: 360, height: 768 });
   }));
+
+test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, chặn gợi ý khi tua trình phát ở buffering, và đồng bộ --watch-bar-height', () =>
+  withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['One short line.', 'Another phrase.', 'The end.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Episode', startCueId: 'cue-1', endCueId: 'cue-3' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    const copied = [];
+    setClipboard(async (text) => { copied.push(text); });
+
+    // 1. Placeholder videoId title is omitted in both Speak and Write; native scrub 2.1 -> 110s (state=3) does NOT nudge.
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (currentTime, playerState = 1) => emitPlayer(page, {
+        event: 'infoDelivery', info: { currentTime, duration: 130, playerState, videoData: { video_id: VIDEO_A } },
+      });
+
+      // Dynamic --watch-bar-height is synced to actual watch-bar height at 360px.
+      const barHeight = Math.ceil(byId('watch-bar').getBoundingClientRect().height);
+      equal(byId('study-workspace').style.getPropertyValue('--watch-bar-height'), `${barHeight}px`);
+      expect(barHeight > 0, 'Expected positive watch-bar height');
+
+      // Speak prompt omits placeholder videoId.
+      byId('retell-open').click();
+      byId('retell-copy-speak').click();
+      await waitFor(doc, () => copied.length === 1);
+      const speakSource = JSON.parse(copied[0].split('SOURCE_DATA:\n').at(-1));
+      equal('videoTitle' in speakSource, false);
+
+      // Write prompt also omits placeholder videoId.
+      byId('retell-tab-write').click();
+      byId('retell-writing').value = 'My short summary.';
+      byId('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
+      byId('retell-copy-write').click();
+      await waitFor(doc, () => copied.length === 2);
+      const writeSource = JSON.parse(copied[1].split('SOURCE_DATA:\n')[1].split('\n\nLEARNER_WRITING:')[0]);
+      equal('videoTitle' in writeSource, false);
+      byId('retell-close').click();
+
+      // Native scrub 2.1s -> 110s (buffering) must NOT show nudge, while manual open stays enabled.
+      time(2.1, 1);
+      time(110, 3);
+      equal([byId('retell-nudge').hidden, byId('retell-open').disabled], [true, false]);
+    }, { width: 360, height: 768 });
+
+    // 2. Real video title IS preserved in both Speak and Write prompts.
+    await library.renameVideo(VIDEO_A, 'Real Science Talk');
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden);
+      byId('retell-open').click();
+      byId('retell-copy-speak').click();
+      await waitFor(doc, () => copied.length === 3);
+      const speakSource = JSON.parse(copied[2].split('SOURCE_DATA:\n').at(-1));
+      equal(speakSource.videoTitle, 'Real Science Talk');
+
+      byId('retell-tab-write').click();
+      byId('retell-writing').value = 'Short write.';
+      byId('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
+      byId('retell-copy-write').click();
+      await waitFor(doc, () => copied.length === 4);
+      const writeSource = JSON.parse(copied[3].split('SOURCE_DATA:\n')[1].split('\n\nLEARNER_WRITING:')[0]);
+      equal(writeSource.videoTitle, 'Real Science Talk');
+    }, { width: 1100, height: 768 });
+  }));

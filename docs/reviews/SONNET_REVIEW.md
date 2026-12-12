@@ -1,95 +1,160 @@
-# SONNET_REVIEW — Triển khai Đợt 2b.3: Kể lại bằng tiếng Anh (trên nền `b639c5c`)
+# SONNET_REVIEW — Vá ba vấn đề Đợt 2b.3 mục 9.29 (trên nền `eb0031f`)
 
 **Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
-**Phạm vi:** Triển khai trọn mục `9.27` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không thay đổi IndexedDB, `manifest.json`, CSP, quyền mic, prompt dịch, lịch ôn hay cơ chế phát video.
+**Phạm vi:** Vá đúng 3 vấn đề ở mục `9.29` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Giữ nguyên logic tiến độ 2a (`watched`), dữ liệu IndexedDB, prompt dịch, lịch ôn và phạm vi 2b.3.
 
 ---
 
-## 1. Tệp thay đổi & diff thực tế
-
-- `src/study/retell.js` *(mới, 224 dòng)* — Toàn bộ logic thuần: `evaluateRetellPrompt`, `buildSpeakPrompt`, `buildWritePrompt`, `resolveRetellRange`, `createRetellTimerState`, `startRetellTimer`, `readRetellTimer`, `resetRetellTimer`, `formatTimerClock` (`RETELL_MAX_CHARS = 24000`).
-- `public/study.html` *(+68 dòng)* — Nút `#retell-open` trong `#watch-bar`, gợi ý `#retell-nudge` và bảng `#retell-panel` đặt trong `.video-card`.
-- `public/study.css` *(+76 dòng)* — Kiểu gọn đồng bộ cửa sổ thường, `360px` và `#study-workspace:fullscreen`.
-- `src/study/learning.js` *(+337/-1 dòng)* — Kết nối trạng thái theo `scope` trong RAM, đồng hồ hạn tuyệt đối, gợi ý cuối tập 1 lần, clipboard + fallback, ẩn khi sang Nghe chép/Ôn tập.
-- `tests/m2b3_cases.js` *(mới, 309 dòng)* & `scripts/test_m0.py` *(+1/-1 dòng)* — Đăng ký `m2b3` vào `CASE_FILES`.
-
-### Diff chính trong `src/study/learning.js`
+## 1. Diff thực tế của bản vá (`public/study.css`, `src/study/learning.js`)
 
 ```diff
+diff --git a/public/study.css b/public/study.css
+index 0934701..920fddf 100644
+--- a/public/study.css
++++ b/public/study.css
+@@ -420,8 +420,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+ }
+ #study-workspace:fullscreen #retell-nudge {
+   position: absolute;
+-  z-index: 6;
+-  inset: auto 12px 64px auto;
++  z-index: 4;
++  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) auto;
+   max-width: min(460px, calc(100% - 24px));
+   margin-top: 0;
+   background: var(--background-secondary);
+@@ -429,11 +429,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+ }
+ #study-workspace:fullscreen #retell-panel {
+   position: absolute;
+-  z-index: 6;
+-  inset: auto 12px 64px 12px;
++  z-index: 4;
++  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) 12px;
+   width: min(520px, calc(100% - 24px));
+   margin: 0 0 0 auto;
+-  max-height: min(64vh, calc(100% - 130px));
++  max-height: calc(100% - var(--watch-bar-height, 64px) - 72px);
+   background: var(--background-secondary);
+   box-shadow: 0 8px 24px #0008;
+ }
+diff --git a/src/study/learning.js b/src/study/learning.js
+index 4562dd4..ebc4944 100644
 --- a/src/study/learning.js
 +++ b/src/study/learning.js
-@@ -1,6 +1,10 @@
- import {
-   buildReviewQueue, classifyReviewOutcome, isValidDateKey, localDateKey,
-   MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
- } from './review.js';
-+import {
-+  createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
-+  readRetellTimer, resetRetellTimer, resolveRetellRange, startRetellTimer,
-+} from './retell.js';
-@@ -645,8 +645,12 @@
-     if (key !== scope) {
-       scope = key;
-       closeConfirm();
-       clearSeekPending();
-+      stopRetellTimerInterval();
-+      clearRetellCopyFeedback();
-+      if (retellNudge) retellNudge.hidden = true;
-       if (!videoChanged && cancelPlayback('scope-change')) pauseForNavigation();
-       cues = nextCues;
-+      syncRetellRangeOptions();
-@@ -1304,6 +1304,10 @@
-     if (mode === 'understand' && !watched && !wasSeekPending && cues.length && !event.isAd && previousState === 1
-       && previousMs >= episode.startMs && previousMs < episode.endMs && sampleMs >= episode.endMs) {
+@@ -1,5 +1,6 @@
+ import { SegmentPlayback } from '../video/playback.js';
+ import { formatTime } from '../video/time.js';
++import { normalizeYouTubeTitle } from '../video/url.js';
+ import { renderLearningCaption, setupCaptionSettings } from './captions.js';
+ import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
+ import { createPracticeDrawer } from './drawer.js';
+@@ -215,6 +216,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     showCaption();
+   } });
+   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
++  function syncWatchBarHeight() {
++    if (!watchBar || !workspace) return;
++    const height = watchBar.hidden ? 0 : Math.ceil(watchBar.getBoundingClientRect().height);
++    workspace.style.setProperty('--watch-bar-height', `${height}px`);
++  }
++  if (watchBar) new document.defaultView.ResizeObserver(syncWatchBarHeight).observe(watchBar);
+ 
+   const practicesCue = () => mode === 'dictation' || mode === 'review';
+ 
+@@ -306,8 +313,21 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     renderRetell();
+   }
+ 
++  function retellPromptInput(kind, state) {
++    return {
++      kind,
++      cues,
++      videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
++      episodeTitle: episode?.title ?? '',
++      startCueId: state.startCueId,
++      endCueId: state.endCueId,
++      writing: state.writing,
++    };
++  }
++
+   function renderRetell() {
+     if (!retellPanel) return;
++    syncWatchBarHeight();
+     const available = mode === 'understand' && Boolean(episode) && cues.length > 0;
+     if (retellOpenButton) retellOpenButton.disabled = !available;
+     if (!available) {
+@@ -347,15 +367,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     if (retellStartSelect.value !== activeStartId) retellStartSelect.value = activeStartId;
+     if (retellEndSelect.value !== activeEndId) retellEndSelect.value = activeEndId;
+ 
+-    const evalResult = evaluateRetellPrompt({
+-      kind: state.tab,
+-      cues,
+-      videoTitle: video?.title ?? '',
+-      episodeTitle: episode?.title ?? '',
+-      startCueId: state.startCueId,
+-      endCueId: state.endCueId,
+-      writing: state.writing,
+-    });
++    const evalResult = evaluateRetellPrompt(retellPromptInput(state.tab, state));
+     if (evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range') {
+       state.rangeOpen = true;
+     }
+@@ -388,15 +400,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+   async function copyRetellPrompt(kind) {
+     if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
+     const state = currentRetellState();
+-    const evalResult = evaluateRetellPrompt({
+-      kind,
+-      cues,
+-      videoTitle: video?.title ?? '',
+-      episodeTitle: episode?.title ?? '',
+-      startCueId: state.startCueId,
+-      endCueId: state.endCueId,
+-      writing: state.writing,
+-    });
++    const evalResult = evaluateRetellPrompt(retellPromptInput(kind, state));
+     if (!evalResult.ok || !evalResult.prompt) {
+       if (evalResult.reason === 'too-long') state.rangeOpen = true;
+       clearRetellCopyFeedback();
+@@ -597,6 +601,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
+     });
+     if (retellOpenButton) retellOpenButton.disabled = !watching;
++    syncWatchBarHeight();
+     renderSavedPositionControls();
+   }
+ 
+@@ -1639,7 +1644,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
        watched = true;
        renderTasks();
        void persist({ watched: true });
-+      if (retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
-+        retellNudgedScopes.add(scope);
-+        retellNudge.hidden = false;
-+      }
-     }
-```
-
-### Trích đoạn lõi trong `src/study/retell.js`
-
-```js
-export const RETELL_MAX_CHARS = 24000;
-
-export function evaluateRetellPrompt({ kind, cues, videoTitle = '', episodeTitle = '', startCueId = null, endCueId = null, writing = '', maxChars = RETELL_MAX_CHARS }) {
-  const range = resolveRetellRange(cues, startCueId, endCueId);
-  if (!range.ok) return { ok: false, reason: range.reason, message: range.message, length: 0, maxChars, range: null, prompt: null };
-  if (kind === 'write' && (!writing || !writing.trim())) {
-    return { ok: false, reason: 'empty-writing', message: 'Hãy viết ít nhất một câu bằng tiếng Anh trước khi sao chép prompt nhận xét.', length: 0, maxChars, range, prompt: null };
-  }
-  const prompt = kind === 'write'
-    ? buildWritePrompt({ videoTitle, episodeTitle, range, writing })
-    : buildSpeakPrompt({ videoTitle, episodeTitle, range });
-  const length = prompt.length;
-  if (length > maxChars) {
-    return { ok: false, reason: 'too-long', message: `Prompt dài ${length.toLocaleString('vi-VN')} / ${maxChars.toLocaleString('vi-VN')} ký tự...`, length, maxChars, overBy: length - maxChars, range, prompt: null };
-  }
-  return { ok: true, reason: 'ok', message: '', length, maxChars, range, prompt };
-}
+-      if (retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
++      const naturalEndStep = event.playerState === 1 && sampleMs - previousMs <= 5000;
++      if (naturalEndStep && retellNudge && !retellNudgedScopes.has(scope) && !retellOpen) {
+         retellNudgedScopes.add(scope);
+         retellNudge.hidden = false;
+       }
 ```
 
 ---
 
-## 2. Nghiệm thu mục `9.27.F` & kết quả kiểm thử
+## 2. Kết quả kiểm thử
 
-| Kiểm tra | Kết quả | Thời gian |
+| Kiểm tra | Kết quả | Chi tiết |
 |---|---|---|
-| Nhóm riêng Đợt 2b.3 (`tests/m2b3_cases.js`, 4 ca) | **4/4 PASS** | `1.98s` |
-| `python scripts/build.py` | **Exit 0** (`40` tệp trong `dist/`) | `0.72s` |
-| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **225 passed, 0 failed** (mốc cũ 221) | `26.3s` |
-| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **225 passed, 0 failed** (mốc cũ 221) | `26.6s` |
+| `python -X utf8 artifacts/local/verification/review_2b3.py` | **9/9 PASS** | Trước vá `6 PASS, 2 FAIL`; sau vá `EXIT_BASE=0`. |
+| Toàn màn hình thật (`Fullscreen API` + `elementFromPoint`, 3 kích thước) | **3/3 PASS** | Chạy bằng Python CDP tương đương `review_2b3.cjs` (do máy thiếu `node.exe` trên PATH): `1366×768`, `360×768` (`bar=[0,655,360,113]`, `panel=[12,134,336,513]`), `844×390` (`bar=[0,329,844,61]`, `panel=[312,64,520,257]`); `blocked: []`, mở menu không che `#mode-dictation`, `#learning-episode`, `#learning-fullscreen`. |
+| `python scripts/build.py` | **Exit 0** | `40` tệp trong `dist/` (`0.77s`). |
+| Hồi quy Chrome (`scripts/test_m0.py`) | **226 passed, 0 failed** | `27.07s` (đã thêm `Đợt 2b.3 vá` vào `tests/m2b3_cases.js`). |
+| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **226 passed, 0 failed** | `27.48s`. |
 
-- **Đã phủ trong tự động:** Điểm vào (chỉ lời Anh, chưa có tập, nhắc đúng 1 lần khi phát qua cuối, không nhắc lại khi tua/quảng cáo/khôi phục, mở tay không đổi tiến độ), Nói/Viết (nội dung clipboard thật, escape JSON dấu nháy/xuống dòng/Unicode/HTML-like), Đồng hồ (3 & 5 phút giả lập, bấm đúp, chuyển tập/tab, hết giờ `00:00` giữ bài, `Viết lại`), Phạm vi (đúng `24.000` và `24.001` ký tự, 1 câu quá dài, đảo/ngoài tập, thu hẹp & `Toàn tập`, đổi tập `A→B→A`), Clipboard (thành công, từ chối hiện fallback, phản hồi trễ sau đổi chế độ/phạm vi, ẩn khi sang Nghe chép/Ôn tập), Giao diện (`360px` không tràn ngang, trả focus về nút mở, nằm trong `.video-card`).
-- **Chưa xác minh:** Chưa thử nói thật bằng giọng nói với Gemini/ChatGPT bên ngoài và chưa kiểm tra trực quan tay bảng `#retell-panel` ở toàn màn hình trên YouTube thật.
+- **Chưa xác minh:** Chưa chạy trực tiếp `review_2b3.py --fullscreen` qua `node.exe` (thiếu Node trên PATH), chưa kiểm tra chuỗi sự kiện tua trên YouTube thật và chưa thử nói thật với AI ngoài Elis.
 
 ---
 
 ## 3. Câu hỏi cần Claude rà nhanh
 
-1. Khi người dùng đang ở bảng `#retell-panel` (chế độ `Viết`), rồi đổi `episode` trên `#learning-episode` từ Tập A sang Tập B: hiện bảng vẫn mở và chuyển sang trạng thái của Tập B (giữ nguyên nháp + hạn đồng hồ của Tập A trong `retellStates`). Hành vi này hay việc tự đóng bảng khi đổi tập sẽ ít gây nhầm lẫn hơn?
-2. Khi prompt ở tab `Nói` vừa đủ dưới `24.000` ký tự, rồi người dùng chuyển sang tab `Viết` và gõ bài làm vượt `24.000` ký tự: `#retell-range-box` tự mở để cho thu hẹp đoạn nguồn hoặc sửa bài. Khi người dùng rút gọn bài viết xuống dưới `24.000` ký tự thì `#retell-range-box` vẫn giữ mở cho tiện kiểm tra (trừ khi bấm `Toàn tập` hoặc đóng bảng). Cách giữ mở này đã hợp lý chưa?
+1. Ngưỡng `naturalEndStep = event.playerState === 1 && sampleMs - previousMs <= 5000` giữ nguyên `watched` của 2a và chặn nhảy xa lúc buffering (`2.1 → 110s`, `state=3`). Với trường hợp người dùng đổi tốc độ phát `2x` trên YouTube (bước telemetry ~`1–2s`), ngưỡng `<= 5000ms` có đủ rộng mà vẫn chặn được tua tay không?
+2. Ở chế độ toàn màn hình, `#retell-panel` có `z-index: 4` nằm dưới `#video-controls` (`z-index: 5`) và trên `#learning-caption` (`z-index: 3`). Thứ tự này có cạnh biên nào khi cả `#retell-nudge` lẫn `#watch-seek-status` cùng xuất hiện ở `360×768` không?

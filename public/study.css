@@ -420,8 +420,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 #study-workspace:fullscreen #retell-nudge {
   position: absolute;
-  z-index: 6;
-  inset: auto 12px 64px auto;
+  z-index: 4;
+  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) auto;
   max-width: min(460px, calc(100% - 24px));
   margin-top: 0;
   background: var(--background-secondary);
@@ -429,11 +429,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 #study-workspace:fullscreen #retell-panel {
   position: absolute;
-  z-index: 6;
-  inset: auto 12px 64px 12px;
+  z-index: 4;
+  inset: auto 12px calc(var(--watch-bar-height, 64px) + 8px) 12px;
   width: min(520px, calc(100% - 24px));
   margin: 0 0 0 auto;
-  max-height: min(64vh, calc(100% - 130px));
+  max-height: calc(100% - var(--watch-bar-height, 64px) - 72px);
   background: var(--background-secondary);
   box-shadow: 0 8px 24px #0008;
 }
