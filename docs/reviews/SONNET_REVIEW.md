@@ -1,6 +1,6 @@
 # SONNET_REVIEW — Vá bốn ca bổ sung Đợt 2b.4 mục 9.38 (trên nền `d515830`)
 
-**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
+**Trạng thái** — Codex đã kiểm tra bản `510122d` và chốt Đợt 2b.4. Chờ nhận xét của Claude.
 **Phạm vi:** Vá trọn 4 ca mục `9.38` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không sửa prompt dịch, bộ phát, lịch ôn hay script kiểm tra cục bộ.
 
 ---
@@ -94,7 +94,8 @@
 | Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **232 passed, 0 failed** | `25.92s` |
 | Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **232 passed, 0 failed** | `30.5s` |
 
-- **Chưa xác minh:** Chưa chạy lại `review_2b4.py --pointer` do máy thiếu `node.exe` trên `PATH` (để Codex chạy lại `--pointer` nếu cần). Chưa kiểm tra trực quan trên YouTube thật hay AI ngoài Elis.
+- Codex đã chạy lại trên `510122d`. Nhóm kiểm tra riêng đạt 22/22, gồm ba ca bổ sung về dùng bản mới, ghi đè có xác nhận và chặn ghi đè nếu tab khác sửa lần nữa. Ca chuột `--pointer` đạt, giữ nguyên nội dung, vị trí nhập và vùng chọn.
+- Chưa kiểm tra trực quan trên YouTube thật hay AI ngoài Elis.
 
 ---
 

@@ -656,3 +656,10 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`232 passed, 0 failed`** (`25.92s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`232 passed, 0 failed`** (`30.5s`).
 - **Phần chưa xác minh:** Chưa chạy lại `review_2b4.py --pointer` do máy thiếu `node.exe` trên `PATH` (để Codex chạy lại `--pointer` nếu cần trước khi push). Chưa kiểm tra trực quan trên YouTube thật hay AI ngoài Elis. Chờ Codex rà, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.40. Chốt Đợt 2b.4 — Sổ Note một chạm (13/12/2026)
+
+- Codex rà `510122d` trong `src/study/learning.js` và `src/storage/library.js`. Bản đóng gói khớp từng tệp nguồn. Dùng lại kết quả Neon tại mục 9.39, Chrome và Edge cùng đạt 232/232.
+- Chạy `artifacts/local/verification/review_2b4.py --check-dist --followup --choices` đạt 22/22 trên Chrome với IndexedDB thật và trình phát mô phỏng. Ngoài 19 ca ban đầu, đã xác nhận cả hai lựa chọn khi xung đột. Nếu tab khác sửa lần nữa trước khi ghi đè, Elis giữ bản nháp, hiện bản mới và chặn ghi đè nhầm.
+- Ca `--check-dist --pointer` đạt với Node 24.24.0. Bấm 📌 bằng chuột giữ nguyên nội dung và vùng chọn [3, 5] trong ô Nghe chép, có báo đã ghi dấu. Ba ca bổ sung nằm trong script cục bộ.
+- Chưa thử với YouTube thật hay gửi prompt cho AI ngoài Elis. Gói `docs/reviews/SONNET_REVIEW.md` chờ Claude. Tiếp theo lập kế hoạch 2b.5 Viewlog theo mục 9.2.
