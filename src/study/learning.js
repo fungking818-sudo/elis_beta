@@ -628,7 +628,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   seekForwardButton.addEventListener('click', () => seekBy(SEEK_STEP_MS));
   watchSeekRetry?.addEventListener('click', () => {
     if (mode !== 'understand' || !seekPending || seekTargetMs === null || !player.ready || player.isAd === true) return;
-    if (player.seekTo(seekTargetMs / 1000)) armSeek(seekOriginMs, seekTargetMs, seekMustLeaveOrigin);
+    if (player.seekTo(seekTargetMs / 1000)) armSeek(seekOriginMs, seekTargetMs, false);
   });
   practiceHereButton.addEventListener('click', practiceHere);
   returnWatchButton.addEventListener('click', () => returnToWatch(selected));

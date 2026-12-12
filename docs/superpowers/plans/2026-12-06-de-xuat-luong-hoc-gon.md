@@ -220,3 +220,24 @@ Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2a.py --f
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`212 passed, 0 failed`** (`21.42s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`212 passed, 0 failed`** (`22.23s`).
 - **Phần chưa xác minh trên YouTube thật:** Chưa chạy bản `dist/` đã cài dưới origin `chrome-extension://` với video YouTube đang phát thật (lấy phụ đề thật, tua đảo chiều/quá hạn, trạng thái CC gốc và độ khớp mốc cuối ước tính). Chờ review Claude (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push.
+
+### 9.12. Rà độc lập bản vá `ada09ac` (12/12/2026)
+
+Build đạt 38 tệp, ba ca mục 9.10 đạt trên Chrome. Dùng lại kết quả hồi quy 212/212 Chrome và Edge của Neon trên cùng commit.
+
+**Ca mới, Thử lại có thể kẹt khi trình phát đang dừng.** Tại 3,2 giây, bấm +5 rồi −5. Trình phát mô phỏng chỉ báo đích cuối 3,2 giây và chưa từng gửi mẫu 8,2 giây. Hết hạn, bấm Thử lại và nhận lại 3,2 giây. Cờ `seekMustLeaveOrigin` được giữ ở `src/study/learning.js:631`, khiến bộ điều khiển chờ một mốc rời 3,2 giây rồi lặp hết hạn. Khôi phục phải dùng được kể cả khi trình phát chỉ báo đích của lệnh cuối. Giữ ca cũ có phản hồi 8,2 giây đến muộn để tránh mở nhầm câu.
+
+Tái hiện trên Chrome với `python -X utf8 artifacts/local/verification/review_2a.py --coalesced` (3 đạt, ca mới lỗi). Đây là kết quả trình phát mô phỏng. Chưa xác nhận tần suất xảy ra trên YouTube thật. Lượt này chỉ cập nhật Markdown và ca tái hiện cục bộ.
+
+**Đối chiếu điều kiện Claude.** `clearSeekPending()` xóa cờ và được gọi khi đổi video. Tuy nhiên, nhánh Thử lại truyền cờ hiện tại vào `armSeek()`. Đã chạy đúng ca Claude đề nghị trên Chrome tại `ada09ac`, từ mốc 3,2 giây bấm +5 rồi −5, hết hạn, Thử lại rồi nhận 3,3 giây. Ca vẫn lỗi và khóa lặp. Ba ca trước vẫn đạt. Lượt này giữ quyết định chờ vá ca Thử lại và giữ khóa trước phản hồi 8,2 giây đến muộn.
+
+### 9.13. Nhật ký vá nhánh Thử lại Đợt 2a (12/12/2026, trên nền `ada09ac`)
+
+- **Đã làm (`src/study/learning.js`):** Trong listener `watchSeekRetry`, đổi `armSeek(seekOriginMs, seekTargetMs, seekMustLeaveOrigin)` thành `armSeek(seekOriginMs, seekTargetMs, false)`. Sau khi `+5s` rồi `-5s` tại `3,2s` bị hết hạn, bấm `Thử lại` sẽ nhận `3,2s` / `3,3s` để mở `Luyện đoạn này`, trong khi phản hồi muộn `8,2s` của lệnh đầu vẫn bị `isSeekConfirmed` từ chối (`targetDelta === 0`, lệch `5000ms > 250ms`) nên giữ khóa an toàn.
+- **Kiểm chứng:**
+  - `python -X utf8 artifacts/local/verification/review_2a.py --coalesced`: trước vá `3 PASS / 1 FAIL` → sau vá **`4/4 PASS`** (`1.56s`).
+  - Thêm ca hồi quy `Đợt 2a vá 3` vào `tests/m2a_cases.js` (kiểm cả phản hồi muộn `8,2s` vẫn khóa và `3,3s` mở đúng câu `1 / 4`).
+  - Build bản cuối (`python scripts/build.py`): Exit `0` (`38` tệp trong `dist/`, `0.64s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`213 passed, 0 failed`** (`19.44s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`213 passed, 0 failed`** (`20.08s`).
+- **Phần chưa xác minh:** Chưa chạy bản cài từ `dist/` dưới origin `chrome-extension://` với video YouTube đang phát thật (lấy phụ đề thật, tua và trạng thái CC gốc). Chờ review Claude (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push.

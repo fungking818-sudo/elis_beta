@@ -573,3 +573,24 @@ test('Đợt 2a vá 2: double forward seek (+5s twice) ignores intermediate 8.2s
     time(13.6);
     equal(byId('mode-understand').dataset.taskState, 'done');
   }, ['First line.', 'Second line.', 'Third line.', 'Intermediate.', 'Fifth line.', 'Final destination.']));
+
+test('Đợt 2a vá 3: retry recovers on final target (3.3s) after coalesced +5s/-5s while still rejecting late 8.2s', () =>
+  withSeekHarness(async ({ byId, seeks, time }) => {
+    time(3.2);
+    byId('seek-forward').click();
+    byId('seek-back').click();
+    equal(seeks, [8.2, 3.2]);
+    // Player coalesces and only reports 3.2s, then times out.
+    time(3.2);
+    await new Promise(resolve => setTimeout(resolve, 65));
+    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
+    // Retry re-sends 3.2s; late 8.2s from earlier seek still stays locked; 3.3s confirms and unlocks.
+    byId('watch-seek-retry').click();
+    equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [3.2, true, true]);
+    time(8.2);
+    equal(byId('practice-here').disabled, true);
+    time(3.3);
+    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [true, false]);
+    byId('practice-here').click();
+    equal(byId('learning-position').textContent, '1 / 4');
+  }));
