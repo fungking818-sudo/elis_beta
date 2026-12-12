@@ -464,3 +464,86 @@ test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note
       equal(commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length, seeksBeforeClose);
     });
   }));
+
+test('Đợt 2b.4 vá 2: giữ revision gốc khi mở lại/tải lại sổ, hủy mở đoạn khi sang Kể lại và kết thúc thông báo khi tới đích', () =>
+  withStudy(async ({ library, dbName, open, emitPlayer, commands }) => {
+    const secondTab = createLibrary({ indexedDB, dbName });
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First cue.', 'Second cue.', 'Third cue.'])));
+    const ep = (await library.saveEpisode(VIDEO_A, { title: 'Notes', startCueId: 'cue-1', endCueId: 'cue-3' })).activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    const ref = { episodeId: ep, srtVersion: 1, cueId: 'cue-2' };
+    const { note } = await library.saveNote(VIDEO_A, ref);
+    const listNotes = async () => Object.values((await library.getVideo(VIDEO_A)).notes ?? {});
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (currentTime, extra = {}) => emitPlayer(page, {
+        event: 'infoDelivery', info: { currentTime, duration: 50, playerState: 1, videoData: { video_id: VIDEO_A }, ...extra },
+      });
+      time(2.3);
+
+      const openBook = async () => {
+        byId('notes-open').click();
+        await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').children.length > 0);
+      };
+      const clickNoteAction = (label) => [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === label)?.click();
+
+      // 1. Old phrase draft keeps its original baseRevision across closing & reopening Sổ Note -> conflict, no silent overwrite!
+      await openBook();
+      const input = byId('notes-list').querySelector('input');
+      input.value = 'draft A';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      byId('notes-close').click();
+      await secondTab.updateNotePhrase(VIDEO_A, { noteKey: note.noteKey, phrase: 'fresh B' });
+      await openBook();
+      equal(byId('notes-list').querySelector('input').value, 'draft A');
+      clickNoteAction('Lưu cụm');
+      await waitFor(doc, () => /thay đổi ở tab khác/i.test(byId('notes-status').textContent));
+      equal((await listNotes()).find(n => n.cueId === 'cue-2').phrase, 'fresh B');
+      // Explicit choice: "Dùng bản mới" loads fresh B without overwriting.
+      clickNoteAction('Dùng bản mới');
+      equal(byId('notes-list').querySelector('input').value, 'fresh B');
+
+      // 2. Stale delete confirmation is cancelled when a quick Note refreshes the list after B deleted & recreated cue-2.
+      clickNoteAction('Xóa');
+      await secondTab.deleteNote(VIDEO_A, { noteKey: note.noteKey });
+      await secondTab.saveNote(VIDEO_A, { ...ref, phrase: 'recreated in B' });
+      byId('note-quick-save').click();
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã ghi dấu');
+      const staleYes = [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Xác nhận xóa');
+      equal(Boolean(staleYes), false);
+      expect((await listNotes()).some(n => n.phrase === 'recreated in B'), 'Recreated note in B must remain intact');
+
+      // 3. Pending "Đang mở đoạn…" ends once arrival at 4.1s is confirmed and does not erase later Note notices.
+      const cue2Item = [...byId('notes-list').children].find(li => li.textContent.includes('Second cue.'));
+      [...cue2Item.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
+      await waitFor(doc, () => commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4) && byId('notes-panel').hidden);
+      expect(byId('note-quick-status').textContent.includes('Đang mở đoạn'), byId('note-quick-status').textContent);
+      time(4.1);
+      time(4.3);
+      equal(byId('note-quick-save').disabled, false);
+      expect(!byId('note-quick-status').textContent.includes('Đang mở đoạn'), byId('note-quick-status').textContent);
+    });
+
+    // 4. Switching to Kể lại cancels a waiting ready-seek from Mở đoạn!
+    const seeksBeforeRetell = commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length;
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').children.length > 0);
+      const cue2Item = [...byId('notes-list').children].find(li => li.textContent.includes('Second cue.'));
+      [...cue2Item.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('chờ trình phát'));
+      byId('retell-open').click();
+      equal([byId('retell-panel').hidden, byId('notes-panel').hidden], [false, true]);
+      emitPlayer(page, { event: 'onReady' });
+      await nextTask(100);
+      equal(commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length, seeksBeforeRetell);
+    });
+  }));

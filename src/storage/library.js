@@ -1032,7 +1032,12 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return changeSavedVideo(videoId, (video) => {
       if (typeof noteKey !== 'string' || !noteKey) throw new Error('Mã Note không hợp lệ.');
       const existing = video.notes?.[noteKey];
-      if (!existing) return undefined;
+      if (!existing) {
+        if (expectedRevision !== undefined) {
+          throw noteConflictError('Note này đã bị xóa ở tab khác.');
+        }
+        return undefined;
+      }
       if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
         throw noteConflictError('Note đã thay đổi hoặc được tạo lại ở tab khác. Hãy xem lại trước khi xóa.');
       }

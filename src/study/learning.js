@@ -219,13 +219,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let notesItems = [];
   let activePracticeNoteId = null;
   let practiceMeaningRevealed = false;
-  let pendingDeleteNoteId = null;
+  /** @type {{id: string, revision: string | null} | null} */
+  let pendingDeleteNote = null;
+  /** @type {Map<string, {value: string, baseRevision: string | null, conflict?: {latestPhrase: string, latestRevision: string | null, deleted?: boolean}}>} */
   const notePhraseDrafts = new Map();
   let noteSaveToken = 0;
   let noteCopyToken = 0;
   let noteOpenToken = 0;
   let activeNoteNavToken = null;
   let pendingNoteSeek = null;
+  let activeNoteSeekLabel = null;
+  let retryNoteSeekLabel = null;
   let renderedTime;
   let currentMs = null;
   let canShowVideo = false;
@@ -336,7 +340,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function openRetellPanel(tab, opener) {
     if (mode !== 'understand' || !episode || !cues.length || !retellPanel) return;
-    if (notesOpen) hideNotesPanel(false);
+    if (notesOpen) hideNotesPanel(false, { cancelOpen: true });
+    else cancelPendingNoteOpen();
     const state = currentRetellState();
     if (tab === 'speak' || tab === 'write') state.tab = tab;
     retellOpen = true;
@@ -368,12 +373,35 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     pendingNoteSeek = null;
   }
 
+  function finishNoteSeekStatus(kind) {
+    if (!activeNoteSeekLabel) {
+      if (kind !== 'timeout') retryNoteSeekLabel = null;
+      return;
+    }
+    const label = activeNoteSeekLabel;
+    const pendingText = `Đang mở đoạn: ${label}…`;
+    activeNoteSeekLabel = null;
+    if (kind === 'timeout') {
+      retryNoteSeekLabel = label;
+    } else {
+      retryNoteSeekLabel = null;
+    }
+    if (!noteQuickStatus || noteQuickStatus.textContent !== pendingText) return;
+    if (kind === 'arrived') {
+      noteQuickStatus.textContent = `Đã mở đoạn: ${label}.`;
+      noteQuickStatus.hidden = false;
+    } else {
+      noteQuickStatus.textContent = '';
+      noteQuickStatus.hidden = true;
+    }
+  }
+
   function hideNotesPanel(restoreFocus = false, { cancelOpen = false } = {}) {
     const wasOpen = notesOpen;
     notesOpen = false;
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
-    pendingDeleteNoteId = null;
+    pendingDeleteNote = null;
     if (cancelOpen) cancelPendingNoteOpen();
     clearNotePracticeCopyFeedback();
     setNotesBanner('');
@@ -398,6 +426,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (!noteStore) return [];
     const videos = await noteStore.listVideos();
     notesItems = flattenLibraryNotes(videos);
+    if (pendingDeleteNote) {
+      const current = notesItems.find(item => item.id === pendingDeleteNote.id);
+      if (!current || (current.revision ?? null) !== pendingDeleteNote.revision) {
+        pendingDeleteNote = null;
+        if (notesOpen) {
+          setNotesBanner(current
+            ? 'Note đã thay đổi hoặc được tạo lại ở tab khác — đã hủy xác nhận xóa cũ.'
+            : 'Note này đã bị xóa ở tab khác.');
+        }
+      }
+    }
     return notesItems;
   }
 
@@ -466,45 +505,106 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       }
       const phraseRow = document.createElement('div');
       phraseRow.className = 'notes-phrase-row';
+      const draftEntry = notePhraseDrafts.get(note.id);
       const phraseInput = document.createElement('input');
       phraseInput.type = 'text';
-      phraseInput.value = notePhraseDrafts.has(note.id) ? notePhraseDrafts.get(note.id) : (note.phrase ?? '');
+      phraseInput.value = draftEntry ? draftEntry.value : (note.phrase ?? '');
       phraseInput.placeholder = 'Cụm quan tâm (tùy chọn)…';
       phraseInput.setAttribute('aria-label', 'Cụm quan tâm');
       phraseInput.addEventListener('input', () => {
-        notePhraseDrafts.set(note.id, phraseInput.value);
+        const existingDraft = notePhraseDrafts.get(note.id);
+        if (existingDraft) {
+          existingDraft.value = phraseInput.value;
+        } else {
+          notePhraseDrafts.set(note.id, {
+            value: phraseInput.value,
+            baseRevision: note.revision ?? null,
+          });
+        }
       });
-      const savePhraseButton = document.createElement('button');
-      savePhraseButton.type = 'button';
-      savePhraseButton.textContent = 'Lưu cụm';
-      savePhraseButton.addEventListener('click', async () => {
+      const savePhraseWithRevision = async (expectedRevision, triggerButton) => {
         if (!noteStore) return;
         const draftValue = phraseInput.value;
-        savePhraseButton.disabled = true;
+        if (triggerButton) triggerButton.disabled = true;
         try {
-          await noteStore.updateNotePhrase(note.videoId, {
+          const savedVideo = await noteStore.updateNotePhrase(note.videoId, {
             noteKey: note.noteKey,
             phrase: draftValue,
-            expectedRevision: note.revision ?? null,
+            expectedRevision,
           });
-          notePhraseDrafts.delete(note.id);
+          const latestDraft = notePhraseDrafts.get(note.id);
+          const nextRevision = savedVideo?.notes?.[note.noteKey]?.revision ?? null;
+          if (!latestDraft || latestDraft.value === draftValue) {
+            notePhraseDrafts.delete(note.id);
+          } else {
+            notePhraseDrafts.set(note.id, { value: latestDraft.value, baseRevision: nextRevision });
+          }
           await refreshNotesList();
           setNotesBanner('Đã lưu cụm quan tâm.');
           renderNotesPanel();
         } catch (error) {
           if (error?.code === 'NOTE_CONFLICT') {
-            notePhraseDrafts.set(note.id, draftValue);
             await refreshNotesList();
-            setNotesBanner(`${error.message} Cụm bạn đang gõ vẫn được giữ để đối chiếu.`);
+            const latestNote = notesItems.find(item => item.id === note.id);
+            const currentDraft = notePhraseDrafts.get(note.id);
+            const preservedValue = currentDraft ? currentDraft.value : draftValue;
+            const preservedBase = currentDraft ? currentDraft.baseRevision : expectedRevision;
+            if (latestNote) {
+              notePhraseDrafts.set(note.id, {
+                value: preservedValue,
+                baseRevision: preservedBase,
+                conflict: {
+                  latestPhrase: latestNote.phrase ?? '',
+                  latestRevision: latestNote.revision ?? null,
+                },
+              });
+            } else {
+              notePhraseDrafts.delete(note.id);
+            }
+            setNotesBanner(latestNote
+              ? `${error.message} Bản đang lưu: "${latestNote.phrase || '(trống)'}". Cụm bạn đang gõ vẫn được giữ.`
+              : error.message);
             renderNotesPanel();
           } else {
             setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
-            savePhraseButton.disabled = false;
+            if (triggerButton) triggerButton.disabled = false;
           }
         }
+      };
+      const savePhraseButton = document.createElement('button');
+      savePhraseButton.type = 'button';
+      savePhraseButton.textContent = 'Lưu cụm';
+      savePhraseButton.addEventListener('click', () => {
+        const currentDraft = notePhraseDrafts.get(note.id);
+        const expectedRevision = currentDraft ? currentDraft.baseRevision : (note.revision ?? null);
+        void savePhraseWithRevision(expectedRevision, savePhraseButton);
       });
       phraseRow.append(phraseInput, savePhraseButton);
       li.append(phraseRow);
+
+      if (draftEntry?.conflict) {
+        const conflictBox = document.createElement('div');
+        conflictBox.className = 'notes-delete-confirm';
+        conflictBox.setAttribute('role', 'status');
+        const info = document.createElement('span');
+        info.textContent = `Bản mới nhất: ${note.phrase ? `"${note.phrase}"` : '(trống)'}`;
+        const useLatest = document.createElement('button');
+        useLatest.type = 'button';
+        useLatest.textContent = 'Dùng bản mới';
+        useLatest.addEventListener('click', () => {
+          notePhraseDrafts.delete(note.id);
+          setNotesBanner('Đã nạp bản cụm mới nhất.');
+          renderNotesPanel();
+        });
+        const overwrite = document.createElement('button');
+        overwrite.type = 'button';
+        overwrite.textContent = 'Ghi đè bằng bản nháp';
+        overwrite.addEventListener('click', () => {
+          void savePhraseWithRevision(note.revision ?? null, overwrite);
+        });
+        conflictBox.append(info, useLatest, overwrite);
+        li.append(conflictBox);
+      }
 
       const actions = document.createElement('div');
       actions.className = 'notes-item-actions';
@@ -516,6 +616,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       practiceBtn.type = 'button';
       practiceBtn.textContent = 'Luyện đặt câu';
       practiceBtn.addEventListener('click', () => {
+        cancelPendingNoteOpen();
         activePracticeNoteId = note.id;
         practiceMeaningRevealed = false;
         notesPracticeInput.value = '';
@@ -527,13 +628,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       delBtn.type = 'button';
       delBtn.textContent = 'Xóa';
       delBtn.addEventListener('click', () => {
-        pendingDeleteNoteId = note.id;
+        pendingDeleteNote = { id: note.id, revision: note.revision ?? null };
         renderNotesPanel();
       });
       actions.append(openBtn, practiceBtn, delBtn);
       li.append(actions);
 
-      if (pendingDeleteNoteId === note.id) {
+      if (pendingDeleteNote && pendingDeleteNote.id === note.id) {
+        const capturedDelete = { ...pendingDeleteNote };
         const confirmRow = document.createElement('div');
         confirmRow.className = 'notes-delete-confirm';
         confirmRow.setAttribute('role', 'alertdialog');
@@ -548,15 +650,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
           try {
             await noteStore.deleteNote(note.videoId, {
               noteKey: note.noteKey,
-              expectedRevision: note.revision ?? null,
+              expectedRevision: capturedDelete.revision,
             });
-            pendingDeleteNoteId = null;
+            pendingDeleteNote = null;
             notePhraseDrafts.delete(note.id);
             await refreshNotesList();
             setNotesBanner('Đã xóa Note.');
             renderNotesPanel();
           } catch (error) {
-            pendingDeleteNoteId = null;
+            pendingDeleteNote = null;
             if (error?.code === 'NOTE_CONFLICT') {
               await refreshNotesList();
               setNotesBanner(error.message);
@@ -571,7 +673,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         cancel.type = 'button';
         cancel.textContent = 'Hủy';
         cancel.addEventListener('click', () => {
-          pendingDeleteNoteId = null;
+          pendingDeleteNote = null;
           renderNotesPanel();
         });
         confirmRow.append(label, yes, cancel);
@@ -584,11 +686,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   async function openNotesPanel(opener) {
     if (mode !== 'understand' || !noteStore || !notesPanel) return;
     if (retellOpen) hideRetellSurface(false);
+    cancelPendingNoteOpen();
     notesOpen = true;
     notesOpener = opener ?? notesOpenButton;
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
-    pendingDeleteNoteId = null;
+    pendingDeleteNote = null;
     clearNotePracticeCopyFeedback();
     setNotesBanner('');
     try {
@@ -641,12 +744,22 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function dispatchConfirmedNoteSeek(note) {
     const targetMs = note.startMs;
     if (!player.ready || player.isAd === true || !player.seekTo(targetMs / 1000)) return false;
-    if (currentMs === null || targetMs !== currentMs) {
-      armSeek(currentMs, targetMs, false);
-    }
+    const label = formatNoteMeta(note);
     hideNotesPanel(false);
+    if (currentMs !== null && targetMs === currentMs) {
+      activeNoteSeekLabel = null;
+      retryNoteSeekLabel = null;
+      if (noteQuickStatus) {
+        noteQuickStatus.textContent = `Đã mở đoạn: ${label}.`;
+        noteQuickStatus.hidden = false;
+      }
+      return true;
+    }
+    armSeek(currentMs, targetMs, false);
+    activeNoteSeekLabel = label;
+    retryNoteSeekLabel = null;
     if (noteQuickStatus) {
-      noteQuickStatus.textContent = `Đang mở đoạn: ${formatNoteMeta(note)}…`;
+      noteQuickStatus.textContent = `Đang mở đoạn: ${label}…`;
       noteQuickStatus.hidden = false;
     }
     return true;
@@ -971,6 +1084,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function armSeek(originMs, targetMs, mustLeaveOrigin = false) {
+    finishNoteSeekStatus('cancelled');
     document.defaultView.clearTimeout(seekTimer);
     seekPending = true;
     seekTimedOut = false;
@@ -981,12 +1095,14 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       seekTimer = null;
       if (!seekPending) return;
       seekTimedOut = true;
+      finishNoteSeekStatus('timeout');
       renderWatchBar();
     }, seekTimeoutMs);
     renderWatchBar();
   }
 
-  function clearSeekPending() {
+  function clearSeekPending(reason = 'cancelled') {
+    finishNoteSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
     document.defaultView.clearTimeout(seekTimer);
     seekTimer = null;
     seekPending = false;
@@ -1702,7 +1818,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   seekForwardButton.addEventListener('click', () => seekBy(SEEK_STEP_MS));
   watchSeekRetry?.addEventListener('click', () => {
     if (mode !== 'understand' || !seekPending || seekTargetMs === null || !player.ready || player.isAd === true) return;
-    if (player.seekTo(seekTargetMs / 1000)) armSeek(seekOriginMs, seekTargetMs, false);
+    const retryLabel = retryNoteSeekLabel;
+    if (player.seekTo(seekTargetMs / 1000)) {
+      armSeek(seekOriginMs, seekTargetMs, false);
+      if (retryLabel) {
+        activeNoteSeekLabel = retryLabel;
+        if (noteQuickStatus) {
+          noteQuickStatus.textContent = `Đang mở đoạn: ${retryLabel}…`;
+          noteQuickStatus.hidden = false;
+        }
+      }
+    }
   });
   practiceHereButton.addEventListener('click', practiceHere);
   returnWatchButton.addEventListener('click', () => returnToWatch(selected));
@@ -2121,7 +2247,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
             seekOriginMs = sampleMs;
           }
         } else if (isSeekConfirmed(sampleMs, seekOriginMs, seekTargetMs)) {
-          clearSeekPending();
+          clearSeekPending('arrived');
         }
       }
     }
