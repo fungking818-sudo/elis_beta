@@ -1,7 +1,7 @@
 import { SegmentPlayback } from '../video/playback.js';
 import { formatTime } from '../video/time.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
-import { checkDictation } from './dictation.js';
+import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
 import {
   clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
@@ -87,6 +87,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const answer = byId('dictation-answer');
   const dictationActions = byId('dictation-actions');
   const dictationSummary = byId('dictation-summary');
+  const dictationHints = byId('dictation-hints');
+  const hintLetterButton = byId('dictation-hint-letter');
+  const hintWordButton = byId('dictation-hint-word');
+  const hintOutput = byId('dictation-hint-output');
   const confirmBox = byId('dictation-confirm');
   const confirmYesButton = byId('dictation-confirm-yes');
   const confirmNoButton = byId('dictation-confirm-no');
@@ -274,8 +278,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showCaption();
   }
 
+  function clearHintOutput() {
+    if (!hintOutput) return;
+    hintOutput.hidden = true;
+    hintOutput.textContent = '';
+  }
+
   function renderSelected(cue) {
     closeConfirm();
+    clearHintOutput();
     selected = cue ?? null;
     if (mode === 'dictation' && selected) dictationPositions.set(scope, selected.id);
     cuePosition.textContent = selected ? `${cues.indexOf(selected) + 1} / ${cues.length}` : '';
@@ -355,7 +366,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function renderDictationControls() {
     const dictating = mode === 'dictation';
     dictationActions.hidden = !dictating || !cues.length;
+    const canHint = dictating && Boolean(selected) && spokenSet.has(selected.id);
+    if (dictationHints) dictationHints.hidden = !dictating || !cues.length;
+    if (hintLetterButton) hintLetterButton.disabled = !canHint;
+    if (hintWordButton) hintWordButton.disabled = !canHint;
     if (!dictating || !cues.length) {
+      clearHintOutput();
       renderLookupLinks();
       return;
     }
@@ -435,6 +451,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
           ...(checkedValue !== undefined ? { checkedValue } : {}),
           ...(result ? { result } : {}),
           skipped: Boolean(item.skipped),
+          ...(item.attempts !== undefined ? { attempts: item.attempts } : {}),
+          ...(item.firstResult ? { firstResult: { ...item.firstResult } } : {}),
+          ...(item.lastResult ? { lastResult: { ...item.lastResult } } : {}),
+          ...(item.hints ? { hints: Object.fromEntries(Object.entries(item.hints).map(([k, v]) => [k, { ...v }])) } : {}),
           revealed: false,
         });
       }
@@ -491,6 +511,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         value: attempt.value ?? '',
         ...(attempt.checkedValue !== undefined ? { checkedValue: attempt.checkedValue } : {}),
         skipped: Boolean(attempt.skipped),
+        ...(attempt.attempts ? { attempts: attempt.attempts } : {}),
+        ...(attempt.firstResult ? { firstResult: { ...attempt.firstResult } } : {}),
+        ...(attempt.lastResult ? { lastResult: { ...attempt.lastResult } } : {}),
+        ...(attempt.hints && Object.keys(attempt.hints).length ? {
+          hints: Object.fromEntries(Object.entries(attempt.hints).map(([k, v]) => [k, { ...v }])),
+        } : {}),
       },
     }, `dictation:${cueId}`);
   }
@@ -653,8 +679,41 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     closeConfirm();
     replay();
   });
+  function applyHint(kind) {
+    if (mode !== 'dictation' || !selected || !spokenSet.has(selected.id)) return;
+    closeConfirm();
+    const prev = currentAttempt();
+    const hint = nextDictationHint(selected.text, input.value, prev?.hints ?? {}, kind);
+    if (!hint.ok) {
+      if (hintOutput) {
+        const messages = {
+          complete: 'Câu đã khớp hoàn toàn.',
+          'extra-only': 'Có từ thừa — không có từ nghe sai để gợi ý.',
+          'punctuation-only': 'Chỉ thiếu dấu chấm câu — không có từ nghe sai để gợi ý.',
+          'no-spoken-words': 'Đoạn này chưa có lời thoại để gợi ý.',
+        };
+        hintOutput.textContent = messages[hint.reason] ?? '';
+        hintOutput.hidden = !hintOutput.textContent;
+      }
+      return;
+    }
+    if (hintOutput) {
+      hintOutput.textContent = `Từ #${hint.wordNumber}: ${hint.hintText}`;
+      hintOutput.hidden = false;
+    }
+    updateAttempt({ value: input.value, hints: hint.hints, skipped: false });
+    persistDictationAttempt(selected.id);
+    renderSaveStatus();
+    renderTasks();
+    input.focus({ preventScroll: true });
+  }
+
+  hintLetterButton?.addEventListener('click', () => applyHint('letter'));
+  hintWordButton?.addEventListener('click', () => applyHint('word'));
+
   redoButton.addEventListener('click', () => {
     closeConfirm();
+    clearHintOutput();
     if (mode !== 'dictation' || !selected) return;
     const cueId = selected.id;
     dictationAttempts.get(scope)?.delete(cueId);
@@ -718,7 +777,20 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     } else if (mode === 'dictation' && selected) {
       event.preventDefault();
       closeConfirm();
-      updateAttempt({ value: input.value, checkedValue: input.value, result: checkDictation(selected.text, input.value), revealed: false, skipped: false });
+      const prev = currentAttempt();
+      const analysis = analyzeDictation(selected.text, input.value);
+      const nextAttempts = (prev?.attempts ?? 0) + 1;
+      const firstResult = prev?.firstResult ?? analysis.summary;
+      updateAttempt({
+        value: input.value,
+        checkedValue: input.value,
+        result: { tokens: analysis.tokens, expectedCount: analysis.expectedCount, complete: analysis.complete },
+        attempts: nextAttempts,
+        firstResult,
+        lastResult: analysis.summary,
+        revealed: false,
+        skipped: false,
+      });
       persistDictationAttempt(selected.id);
       renderDictationResult();
       renderTasks();

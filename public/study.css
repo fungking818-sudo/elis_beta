@@ -259,6 +259,34 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 #caption-settings > .tool-form { padding: 8px; }
 #learning-draft { field-sizing: content; min-height: 5.5rem; max-height: 10rem; }
+.dictation-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+}
+.dictation-hints {
+  display: grid;
+  gap: 6px;
+}
+.hint-icon-button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--background-primary);
+}
+.dictation-hint-output {
+  padding: 4px 8px;
+  border-inline-start: 3px solid var(--focus);
+  background: var(--background-primary);
+  font: .86rem/1.4 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
 .learning-icon-button { min-width: 44px; display: inline-grid; place-items: center; }
 .learning-icon { display: inline-flex; align-items: center; gap: 2px; }
 .learning-icon::before { content: ""; border-block: 6px solid transparent; border-left: 10px solid currentColor; }

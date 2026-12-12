@@ -3063,6 +3063,15 @@ test('Đợt 1 Luồng gọn: queued dictation save keeps video A ID and episode
       equal(savedA.studyProgress?.episodes?.[epA.id]?.dictation?.['cue-1'], {
         value: 'Alpha first line.',
         checkedValue: 'Alpha first line.',
+        attempts: 1,
+        firstResult: {
+          expectedWords: 3, matchedWords: 3, wrongWords: 0, missingWords: 0,
+          extraWords: 0, punctuationErrors: 0, complete: true,
+        },
+        lastResult: {
+          expectedWords: 3, matchedWords: 3, wrongWords: 0, missingWords: 0,
+          extraWords: 0, punctuationErrors: 0, complete: true,
+        },
       });
       equal(savedB.studyProgress, undefined);
     } finally {

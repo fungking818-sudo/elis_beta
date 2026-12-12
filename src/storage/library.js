@@ -32,12 +32,19 @@ import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js'
  *   characterRegistry?: CharacterRegistry, characterSourceChanged?: boolean,
  *   manualUndo?: import('./episode-edits.js').ManualUndo}} EpisodeTranslations
  * @typedef {'prepare' | 'understand' | 'translate' | 'dictation'} StudyMode
- * @typedef {{value?: string, checkedValue?: string, skipped?: boolean}} StoredDictationAttempt
+ * @typedef {{expectedWords: number, matchedWords: number, wrongWords: number, missingWords: number,
+ *   extraWords: number, punctuationErrors: number, complete: boolean}} DictationResultSummary
+ * @typedef {{letters: number, revealed?: boolean}} DictationWordHint
+ * @typedef {{value?: string, checkedValue?: string, skipped?: boolean, attempts?: number,
+ *   firstResult?: DictationResultSummary, lastResult?: DictationResultSummary,
+ *   hints?: Record<string, DictationWordHint>}} StoredDictationAttempt
  * @typedef {{srtVersion: number, cueId?: string, drafts: Record<string, string>, watchedRange?: string,
  *   dictationCueId?: string, dictation?: Record<string, StoredDictationAttempt>}} StudyEpisodeProgress
  * @typedef {{mode: StudyMode, episodes: Record<string, StudyEpisodeProgress>}} StudyProgress
  * @typedef {{mode?: StudyMode, episodeId?: string, srtVersion?: number, cueId?: string, draft?: string, watched?: true,
- *   dictationCueId?: string, dictationAttempt?: {cueId: string, value?: string, checkedValue?: string, skipped?: boolean}}} StudyProgressChange
+ *   dictationCueId?: string, dictationAttempt?: {cueId: string, value?: string, checkedValue?: string, skipped?: boolean,
+ *   attempts?: number, firstResult?: DictationResultSummary, lastResult?: DictationResultSummary,
+ *   hints?: Record<string, DictationWordHint>}}} StudyProgressChange
  * @typedef {{videoId: string, title: string, lastInput: string, createdAt: number, updatedAt: number,
  *   lastOpenedAt: number, srt: StoredSrt | null, episodes: Episode[], activeEpisodeId: string | null,
  *   translationNotes?: string, translationExports?: TranslationExport[], translations?: Record<string, EpisodeTranslations>,
@@ -481,9 +488,22 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         if (!dictationAttempt || typeof dictationAttempt !== 'object' || Array.isArray(dictationAttempt) || !hasCue(dictationAttempt.cueId)) {
           throw new Error('Dữ liệu nghe chép không hợp lệ hoặc nằm ngoài phạm vi tập.');
         }
+        const isNonNegInt = (v) => Number.isSafeInteger(v) && v >= 0;
+        const isResultSummary = (r) => isPlainRecord(r)
+          && isNonNegInt(r.expectedWords) && isNonNegInt(r.matchedWords)
+          && isNonNegInt(r.wrongWords) && isNonNegInt(r.missingWords)
+          && isNonNegInt(r.extraWords) && isNonNegInt(r.punctuationErrors)
+          && typeof r.complete === 'boolean';
+        const isValidHints = (h) => isPlainRecord(h) && Object.entries(h).every(([k, v]) =>
+          /^\d+$/.test(k) && isPlainRecord(v) && Number.isSafeInteger(v.letters) && v.letters > 0
+          && (v.revealed === undefined || typeof v.revealed === 'boolean'));
         if ((dictationAttempt.value !== undefined && typeof dictationAttempt.value !== 'string')
           || (dictationAttempt.checkedValue !== undefined && typeof dictationAttempt.checkedValue !== 'string')
-          || (dictationAttempt.skipped !== undefined && typeof dictationAttempt.skipped !== 'boolean')) {
+          || (dictationAttempt.skipped !== undefined && typeof dictationAttempt.skipped !== 'boolean')
+          || (dictationAttempt.attempts !== undefined && !isNonNegInt(dictationAttempt.attempts))
+          || (dictationAttempt.firstResult !== undefined && !isResultSummary(dictationAttempt.firstResult))
+          || (dictationAttempt.lastResult !== undefined && !isResultSummary(dictationAttempt.lastResult))
+          || (dictationAttempt.hints !== undefined && !isValidHints(dictationAttempt.hints))) {
           throw new Error('Dữ liệu nghe chép không hợp lệ.');
         }
       }
@@ -497,13 +517,27 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       }
       const dictation = { ...current?.dictation };
       if (dictationAttempt !== undefined) {
+        const cleanHints = dictationAttempt.hints
+          ? Object.fromEntries(Object.entries(dictationAttempt.hints).map(([k, v]) => [
+            k, { letters: v.letters, ...(v.revealed ? { revealed: true } : {}) },
+          ]))
+          : undefined;
+        const hasHints = Boolean(cleanHints && Object.keys(cleanHints).length);
         const entry = {
           ...(dictationAttempt.value ? { value: dictationAttempt.value } : {}),
           ...(dictationAttempt.checkedValue !== undefined ? { checkedValue: dictationAttempt.checkedValue } : {}),
           ...(dictationAttempt.skipped ? { skipped: true } : {}),
+          ...(dictationAttempt.attempts ? { attempts: dictationAttempt.attempts } : {}),
+          ...(dictationAttempt.firstResult ? { firstResult: { ...dictationAttempt.firstResult } } : {}),
+          ...(dictationAttempt.lastResult ? { lastResult: { ...dictationAttempt.lastResult } } : {}),
+          ...(hasHints ? { hints: cleanHints } : {}),
         };
-        if (!entry.value && entry.checkedValue === undefined && !entry.skipped) delete dictation[dictationAttempt.cueId];
-        else dictation[dictationAttempt.cueId] = entry;
+        if (!entry.value && entry.checkedValue === undefined && !entry.skipped
+          && !entry.attempts && !entry.firstResult && !entry.lastResult && !entry.hints) {
+          delete dictation[dictationAttempt.cueId];
+        } else {
+          dictation[dictationAttempt.cueId] = entry;
+        }
       }
       const nextCueId = cueId ?? current?.cueId;
       const nextDictationCueId = dictationCueId ?? current?.dictationCueId;

@@ -1,0 +1,248 @@
+import { createLibrary } from '../src/storage/library.js';
+import { analyzeDictation, formatHintWord, nextDictationHint } from '../src/study/dictation.js';
+import { parseSrt } from '../src/subtitles/srt.js';
+import { formatTime } from '../src/video/time.js';
+import { withFixturePage } from './m0_cases.js';
+import { createTranscriptFixture } from './m1_cases.js';
+
+const VIDEO_A = 'dQw4w9WgXcQ';
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual, expected) {
+  const received = JSON.stringify(actual);
+  const wanted = JSON.stringify(expected);
+  expect(received === wanted, `Expected ${wanted?.slice(0, 320)}, got ${received?.slice(0, 320)}`);
+}
+
+async function rejects(action, pattern) {
+  try {
+    await action();
+  } catch (error) {
+    expect(pattern.test(error.message), error.message);
+    return;
+  }
+  throw new Error(`Expected rejection matching ${pattern}`);
+}
+
+function waitFor(doc, condition) {
+  if (condition()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (!condition()) return;
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve();
+    });
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Timed out waiting for ${condition} on ${doc.location.href}`));
+    }, 2500);
+    observer.observe(doc.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
+}
+
+function makeSrt(texts) {
+  return texts.map((text, index) => {
+    const startMs = (index + 1) * 2000;
+    return [String(index + 1), [startMs, startMs + 1500].map(ms => formatTime(ms).replace('.', ',')).join(' --> '), text].join('\n');
+  }).join('\n\n');
+}
+
+async function withLibrary(callback) {
+  const dbName = `elis-m2b1-${crypto.randomUUID()}`;
+  try {
+    await callback(createLibrary({ indexedDB, dbName }), dbName);
+  } finally {
+    await new Promise((resolve, reject) => {
+      const deletion = indexedDB.deleteDatabase(dbName);
+      deletion.onsuccess = resolve;
+      deletion.onerror = () => reject(deletion.error);
+      deletion.onblocked = () => reject(new Error(`Database still open: ${dbName}`));
+    });
+  }
+}
+
+function withStudy(callback, transcriptOptions) {
+  return withLibrary(async (library, dbName) => {
+    const transcript = createTranscriptFixture(transcriptOptions);
+    const commands = [];
+    window.setupM0Study = (study) => {
+      const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
+      Object.defineProperty(study, 'indexedDB', {
+        value: { open: (_name, version) => openStudyDb(dbName, version) },
+      });
+      study.chrome = { ...transcript.chrome, runtime: { sendMessage: async () => {} } };
+      const { document } = study;
+      const createElement = document.createElement.bind(document);
+      document.createElement = (tag, options) => {
+        const element = createElement(tag === 'iframe' ? 'div' : tag, options);
+        if (tag === 'iframe') Object.defineProperty(element, 'contentWindow', {
+          value: { postMessage(data) { commands.push(JSON.parse(data)); } },
+        });
+        return element;
+      };
+    };
+    const open = (action, options = { width: 1100 }) =>
+      withFixturePage(`/study-fixture.html?v=${VIDEO_A}&source=popup`, action, options);
+    function emitPlayer(page, data) {
+      const event = new page.Event('message');
+      Object.defineProperties(event, {
+        origin: { value: 'https://www.youtube.com' },
+        source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+        data: { value: JSON.stringify(data) },
+      });
+      page.dispatchEvent(event);
+    }
+    try {
+      await callback({ library, dbName, open, transcript, commands, emitPlayer });
+    } finally {
+      delete window.setupM0Study;
+    }
+  });
+}
+
+async function waitForSaved(library, videoId, check, timeoutMs = 2000) {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const saved = await library.getVideo(videoId);
+    if (check(saved)) return saved;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error(`Timed out waiting for saved state on ${videoId}`);
+}
+
+test('Đợt 2b.1 dictation analysis: classifies wrong, missing, extra words and punctuation without leaking next word', () => {
+  // 1. Missing period is a punctuation error, NEVER a wrong spoken word, and never leaks next word.
+  const missingPeriod = analyzeDictation('I am fine. You are right.', 'i am fine you are right.');
+  equal(missingPeriod.summary, {
+    expectedWords: 6, matchedWords: 6, wrongWords: 0, missingWords: 0,
+    extraWords: 0, punctuationErrors: 1, complete: false,
+  });
+  equal(missingPeriod.firstIncorrectWord, null);
+  equal(nextDictationHint('I am fine. You are right.', 'i am fine you are right.', {}, 'letter').ok, false);
+  equal(nextDictationHint('I am fine. You are right.', 'i am fine you are right.', {}, 'word').reason, 'punctuation-only');
+
+  // 2. Extra word does NOT reveal the subsequent source word.
+  const extraOnly = analyzeDictation('Can you open the door?', 'Can you please open the door');
+  equal(extraOnly.summary, {
+    expectedWords: 5, matchedWords: 5, wrongWords: 0, missingWords: 0,
+    extraWords: 1, punctuationErrors: 0, complete: false,
+  });
+  equal(extraOnly.firstIncorrectWord, null);
+  equal(nextDictationHint('Can you open the door?', 'Can you please open the door', {}, 'word').reason, 'extra-only');
+
+  // 3. Extra word + missing period + later wrong word targets ONLY the wrong spoken word ('leave').
+  const mixed = analyzeDictation('I am fine. You leave now.', 'I am fine please You stay now.');
+  equal(mixed.summary.wrongWords, 1);
+  equal(mixed.summary.extraWords, 1);
+  equal(mixed.summary.punctuationErrors, 1);
+  equal(mixed.firstIncorrectWord, { wordIndex: 4, text: 'leave', status: 'wrong' });
+
+  // 4. Contractions / apostrophe rules preserved.
+  equal(analyzeDictation('I’m here. Don’t panic.', 'im here. dont panic.').summary.complete, true);
+  equal(analyzeDictation('we’re ready', 'were ready').summary.wrongWords, 1);
+
+  // 5. Progressive letter scaffolding and full-word reveal.
+  equal(formatHintWord('leave', 1), 'l____');
+  equal(formatHintWord('leave', 2), 'le___');
+  equal(formatHintWord("can't", 2), "ca_'_");
+  const h1 = nextDictationHint('Leave it alone.', '', {}, 'letter');
+  equal([h1.ok, h1.wordNumber, h1.hintText, h1.entry], [true, 1, 'L____', { letters: 1 }]);
+  const h2 = nextDictationHint('Leave it alone.', '', h1.hints, 'letter');
+  equal([h2.ok, h2.wordNumber, h2.hintText, h2.entry], [true, 1, 'Le___', { letters: 2 }]);
+  const hw = nextDictationHint('Leave it alone.', '', h2.hints, 'word');
+  equal([hw.ok, hw.wordNumber, hw.hintText, hw.entry], [true, 1, 'Leave', { letters: 5, revealed: true }]);
+  // Typing 'Leave' advances hint target to word #2 ('it').
+  const hNext = nextDictationHint('Leave it alone.', 'Leave', hw.hints, 'letter');
+  equal([hNext.ok, hNext.wordNumber, hNext.hintText], [true, 2, 'i_']);
+});
+
+test('Đợt 2b.1 UI & storage: 💡/👁 persist hints, first Enter error survives later fix, and legacy records load as unknown', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Leave it alone.', 'I am fine. You are right.'])));
+    const seeded = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const episodeId = seeded.activeEpisodeId;
+
+    // Seed a legacy dictation record on cue-2 with NO history fields (attempts/firstResult/lastResult/hints).
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: 'cue-1',
+      dictationAttempt: { cueId: 'cue-2', value: 'I am fine. You are right.', checkedValue: 'I am fine. You are right.' },
+    });
+
+    // Reject malformed 2b.1 history writes.
+    await rejects(() => library.saveStudyProgress(VIDEO_A, {
+      episodeId, srtVersion: 1,
+      dictationAttempt: { cueId: 'cue-1', attempts: -1 },
+    }), /không hợp lệ/i);
+    await rejects(() => library.saveStudyProgress(VIDEO_A, {
+      episodeId, srtVersion: 1,
+      dictationAttempt: { cueId: 'cue-1', hints: { bad: { letters: 1 } } },
+    }), /không hợp lệ/i);
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      byId('learning-drawer-toggle').click();
+
+      const hintLetter = byId('dictation-hint-letter');
+      const hintWord = byId('dictation-hint-word');
+      const hintOut = byId('dictation-hint-output');
+      const input = byId('learning-draft');
+      equal([byId('dictation-hints').hidden, hintLetter.disabled, hintWord.disabled], [false, false, false]);
+
+      // Progressive 💡 hints and 👁 full-word hint do NOT reveal full answer or lookup links.
+      hintLetter.click();
+      equal([hintOut.hidden, hintOut.textContent, byId('dictation-answer').hidden, byId('learning-lookup').hidden],
+        [false, 'Từ #1: L____', true, true]);
+      hintLetter.click();
+      equal(hintOut.textContent, 'Từ #1: Le___');
+      hintWord.click();
+      equal(hintOut.textContent, 'Từ #1: Leave');
+
+      // First Enter with wrong word -> records firstResult with wrongWords: 1.
+      const enter = text => {
+        input.value = text;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      };
+      enter('Leave is alone.');
+      // Second Enter fixes the word -> attempts: 2, firstResult STILL preserves the initial error!
+      enter('Leave it alone.');
+
+      await waitForSaved(library, VIDEO_A, saved => {
+        const entry = saved?.studyProgress?.episodes?.[episodeId]?.dictation?.['cue-1'];
+        return entry?.attempts === 2 && entry?.lastResult?.complete === true;
+      });
+
+      // Cue 2 (legacy record without history): edit to miss period -> hint must NOT leak 'You'.
+      byId('learning-next').click();
+      equal(hintOut.hidden, true);
+      input.value = 'i am fine you are right.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      hintWord.click();
+      expect(/dấu chấm/i.test(hintOut.textContent) && !hintOut.textContent.includes('You'),
+        `Punctuation-only hint must not leak next word: ${hintOut.textContent}`);
+    }, { width: 360, height: 768 });
+
+    const saved = await library.getVideo(VIDEO_A);
+    const cue1 = saved.studyProgress.episodes[episodeId].dictation['cue-1'];
+    const cue2 = saved.studyProgress.episodes[episodeId].dictation['cue-2'];
+    equal(cue1.attempts, 2);
+    equal(cue1.firstResult, {
+      expectedWords: 3, matchedWords: 2, wrongWords: 1, missingWords: 0,
+      extraWords: 0, punctuationErrors: 0, complete: false,
+    });
+    equal(cue1.lastResult, {
+      expectedWords: 3, matchedWords: 3, wrongWords: 0, missingWords: 0,
+      extraWords: 0, punctuationErrors: 0, complete: true,
+    });
+    equal(cue1.hints, { '0': { letters: 5, revealed: true } });
+    // Legacy cue-2 had no history fields -> remains undefined (unknown), not fabricated.
+    equal([cue2.attempts, cue2.firstResult, cue2.lastResult, cue2.hints], [undefined, undefined, undefined, undefined]);
+  }));

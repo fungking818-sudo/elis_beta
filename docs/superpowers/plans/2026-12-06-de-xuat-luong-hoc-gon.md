@@ -264,3 +264,17 @@ Tái hiện trên Chrome với `python -X utf8 artifacts/local/verification/revi
   2. **Lấy phụ đề YouTube thật qua `chrome.scripting`:** Hộp thoại cấp quyền tùy chọn `chrome.permissions.request` đòi bấm tay của người dùng nên chưa duyệt tự động được trong phiên này.
   3. **Hiển thị trực quan CC gốc bên trong iframe YouTube:** Do không đọc được DOM cross-origin và không chụp ảnh, chỉ xác nhận đã gửi lệnh tắt CC best-effort; cần kiểm tra mắt thường khi dùng thực tế.
 - **Trạng thái:** Kết quả Edge được ghi ở `d9803f7`, mã nguồn và test vẫn là của `095c56a`. Đủ bằng chứng chốt phạm vi 2a, với các giới hạn nghiệm thu nêu trên. Người dùng đã duyệt push.
+
+### 9.16. Nhật ký triển khai Đợt 2b.1 (12/12/2026, trên nền `a6b4335`)
+
+- **Phạm vi:** Dừng đúng ở 2b.1 (phân loại lỗi từ/dấu câu, 2 nút gợi ý 💡/👁 và lưu lịch sử Nghe chép); chưa làm lịch ôn (2b.2) hay API (2c).
+- **Đã làm:**
+  1. **`src/study/dictation.js`:** Thêm `analyzeDictation`, `nextDictationHint`, `formatHintWord`, `hintableLength` giữ nguyên hoàn toàn quy tắc chấm dấu chấm, dấu nháy và đầu ra của `checkDictation`. Phân biệt rõ `match` / `wrong` / `missing` / `extra` / `punctuation`; dấu chấm câu không bị tính là từ nghe sai; từ thừa hoặc chỉ thiếu dấu chấm trả `firstIncorrectWord = null` nên không làm lộ từ kế tiếp.
+  2. **`src/storage/library.js`:** Mở rộng `StoredDictationAttempt` và `saveStudyProgress` để xác thực và lưu bền `attempts`, `firstResult`, `lastResult` và `hints` (`{ letters, revealed? }` theo chỉ số từ) gắn đúng `videoId`, `episodeId`, `srtVersion`; bản ghi cũ thiếu lịch sử vẫn mở bình thường và giữ `undefined` (coi là chưa biết).
+  3. **`public/study.html`, `public/study.css`, `src/study/learning.js`:** Thêm 2 nút icon vuông (`28×28px`, SVG khác nhau) `#dictation-hint-letter` (💡 hé từng chữ `l____` → `le___`) và `#dictation-hint-word` (👁 hiện trọn từ đầu tiên chưa đúng) cùng `#dictation-hint-output` (chống lộ đáp án/link tra); lần Enter đầu ghi `firstResult` không bị ghi đè khi sửa đúng ở các lần Enter sau; `Làm lại` xóa sạch lịch sử của riêng câu hiện tại.
+- **File liên quan:** `src/study/dictation.js`, `src/storage/library.js`, `src/study/learning.js`, `public/study.html`, `public/study.css`, `scripts/test_m0.py`, `tests/m1_dot2_cases.js`, `tests/m2b1_cases.js` (mới), `docs/reviews/SONNET_REVIEW.md`.
+- **Kiểm chứng trên bản cuối (`dist/`, 38 tệp):**
+  - `python scripts/build.py`: Exit `0` (`Built and validated 38 files in C:\Elis_Beta\dist`, `0.69s`).
+  - Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`215 passed, 0 failed`** (`24.18s`), gồm 2 ca mới trong `tests/m2b1_cases.js` (đăng ký `CASE_FILES`) và 1 ca cập nhật kỳ vọng trong `tests/m1_dot2_cases.js` (`queued dictation save` bổ sung kiểm `attempts`, `firstResult`, `lastResult`).
+  - Edge (`M0_CHROME=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`): Exit `0` — **`215 passed, 0 failed`** (`23.81s`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay 2 nút icon 💡/👁 trên trình duyệt mở với tab YouTube thật ở cả chế độ thường và toàn màn hình. Đang chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
