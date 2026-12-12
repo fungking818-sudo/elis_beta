@@ -388,3 +388,8 @@ Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2b2.py`. 
 
 - Rà mã `309803f` và chạy lại `review_2b2.py` trên Chrome, đạt 4/4. Dùng lại kết quả 221/221 trên cả Chrome và Edge từ cùng mã nguồn. Trần ngày hiện áp dụng theo tập và phiên bản phụ đề. Chưa kiểm tra trực quan trên YouTube thật. Phản hồi Claude vẫn chờ.
 - Giữ `/anti` để làm trong một phiên. Bỏ báo cáo token, đếm lượt công cụ và đề xuất tiết kiệm bắt buộc khỏi quy trình bàn giao. Giữ kết quả kiểm thử và các giới hạn nghiệm thu trong Markdown.
+
+### 9.26. Kế hoạch sau Đợt 2b.2 (13/12/2026)
+
+- Cập nhật `AGENTS.md` trên nền `bd79c1d`. Codex phụ trách kế hoạch, tiêu chí nghiệm thu và mục **Kế hoạch tiếp theo** khi bàn giao. Anti báo kết quả phần được giao. Đã đối chiếu với mục 9.2. Chỉ sửa tài liệu.
+- Tiếp theo là 2b.3, cho chọn Nói hoặc Viết khi kết thúc tập. Kiểm tra prompt đúng phạm vi đã chọn, bài viết còn nguyên khi hết 3 hoặc 5 phút và phim không bị ngắt giữa chừng.
