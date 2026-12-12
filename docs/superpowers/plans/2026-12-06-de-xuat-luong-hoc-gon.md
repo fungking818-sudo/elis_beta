@@ -393,3 +393,54 @@ Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2b2.py`. 
 
 - Cập nhật `AGENTS.md` trên nền `bd79c1d`. Codex phụ trách kế hoạch, tiêu chí nghiệm thu và mục **Kế hoạch tiếp theo** khi bàn giao. Anti báo kết quả phần được giao. Đã đối chiếu với mục 9.2. Chỉ sửa tài liệu.
 - Tiếp theo là 2b.3, cho chọn Nói hoặc Viết khi kết thúc tập. Kiểm tra prompt đúng phạm vi đã chọn, bài viết còn nguyên khi hết 3 hoặc 5 phút và phim không bị ngắt giữa chừng.
+
+### 9.27. Đợt 2b.3 — Kể lại bằng tiếng Anh (13/12/2026)
+
+**Trạng thái** — Codex đã đối chiếu mục 9.2 với mã `cbce352` và lập kế hoạch. Chưa triển khai hay chạy thử tính năng. Neon triển khai từ commit chứa mục này.
+
+**Mục tiêu** — Sau khi xem, người học tự diễn đạt điều vừa hiểu bằng tiếng Anh, nhận một hoặc hai góp ý cụ thể rồi thử lại. Chọn một trong hai cách Nói hoặc Viết là đủ. Không bắt dịch cả tập, làm hết Nghe chép hay nộp bài để học tiếp.
+
+#### A. Điểm vào và giao diện
+
+- Trong Xem hiểu, khi có tập và lời Anh, đặt nút nhỏ **Kể lại** cạnh các thao tác xem. Luôn mở được theo ý người học, kể cả khi xem lại, tua đến cuối hoặc mốc kết thúc ước tính nằm ngoài video.
+- Khi `watched` chuyển từ chưa xong sang xong do phát liên tục, hiện gợi ý gọn **Kể lại bằng tiếng Anh? · Nói · Viết · Để sau** tối đa một lần cho cùng phạm vi trong trang. Dùng lại tín hiệu hiện tại. Không thêm bộ dò thời gian, không gợi lại khi khôi phục tiến độ, tua, quảng cáo, đổi chế độ hoặc vẽ lại. Không tự mở bảng, dừng phim, chuyển tập hay lấy focus. Để sau chỉ đóng gợi ý.
+- Nút Kể lại mở cùng lựa chọn Nói / Viết. Chỉ hiện phần người học chọn. Trong bảng có tên tập, phạm vi thời gian đang dùng và nút đóng. Khi bí ý có thể mở gợi ý ngắn bằng tiếng Anh về chuyện gì xảy ra, vì sao và kết quả, không bắt trả lời từng câu. Không hiện sẵn bản dịch, transcript hay bài mẫu.
+- Nằm trong `.video-card` để dùng được ở toàn màn hình Elis. Giới hạn chiều cao và cuộn trong bảng khi cần. Không che nút phát, thoát hay chiếm chỗ của bảng Nghe chép. Đóng trả focus về nút mở nếu còn hiện. Không gắn phím tắt toàn trang. Chuyển sang Nghe chép/Ôn tập thì ẩn cả bảng lẫn gợi ý, không để lộ đáp án.
+
+#### B. Nói — tập nói trước khi xem lời sửa
+
+1. Chọn **Nói** rồi **Sao chép prompt luyện nói**. Hướng dẫn một dòng “Dán vào Gemini hoặc ChatGPT, bật trò chuyện bằng giọng nói bên đó rồi kể lại.” Elis không mở dịch vụ ngoài, xin quyền mic, nghe hay thu âm.
+2. Prompt yêu cầu AI mở đầu bằng một câu hỏi ngắn bằng tiếng Anh về nội dung đã chọn rồi chờ. Để người học kể bằng lời mình, gợi ý từng câu khi được hỏi, không đưa đáp án trước. Nếu tài liệu là bài giảng hoặc phỏng vấn, hỏi ý chính và ví dụ thay vì ép kể cốt truyện.
+3. Khi người học kể xong, chọn tối đa hai lỗi đáng sửa, ưu tiên trật tự từ và diễn đạt gây hiểu sai. Trích lời thực của người học, đề xuất cách nói tự nhiên và giải thích ngắn bằng tiếng Việt. Chỉ góp ý âm cụ thể nếu thực nhận, nghe rõ âm thanh. Nếu chỉ nhận văn bản hoặc bản chép giọng nói, không đoán phát âm, nuốt âm hay chỗ ngập ngừng.
+4. Mời kể lại lần hai ngắn hơn, dùng một điểm vừa sửa. Đợi câu trả lời rồi nhận xét điều đã tiến bộ. Không chấm band hoặc bịa lỗi cho đủ số. Sao chép thành công không xác nhận người học đã nói.
+
+#### C. Viết — một ô viết, một đồng hồ
+
+1. Chọn **Viết**, mặc định **3 phút**, tùy chọn **5 phút**. Bấm **Bắt đầu** mới tính giờ và đưa con trỏ vào ô viết. Hiện phút và giây còn lại, không áp số từ. Enter xuống dòng. Khóa đổi thời lượng và chống bấm bắt đầu hai lần khi đang chạy.
+2. Dùng hạn kết thúc tuyệt đối. Chuyển tab, thu bảng hoặc đổi tập không làm chậm đồng hồ. Khi quay lại tính lại thời gian còn lại. Về 00:00 thì báo **Hết giờ, bài vẫn còn**, ngừng đếm, vẫn cho sửa và sao chép. Không tự nộp, xóa bài hoặc phát video.
+3. **Sao chép prompt nhận xét** khả dụng ngay khi bài có chữ, kể cả trước khi hết giờ. Prompt kèm nguyên văn bài. Yêu cầu AI nhận xét ý chính, phân biệt lỗi nghĩa và lỗi diễn đạt, chỉ tối đa hai lỗi quan trọng kèm trích dẫn, ưu tiên vị trí trạng từ và thứ tự tính từ/danh từ khi có. Gợi ý một cách viết tự nhiên rồi mời viết lại, không viết hộ toàn bài. Không nhận xét phát âm.
+4. **Viết lại** đặt lại đồng hồ và giữ nội dung để người học tự sửa. Giữ nháp và hạn giờ trong bộ nhớ trang theo phạm vi tập, kể cả khi chuyển Nói ↔ Viết, đóng/mở bảng hoặc quay lại tập. Báo rõ “Bài viết chỉ giữ đến khi tải lại hoặc đóng trang”. Không ghi vào lịch ôn, dữ liệu dịch hay bản nháp Nghe chép.
+
+#### D. Ngữ cảnh, giới hạn và an toàn
+
+- Dùng phạm vi hiện có của `setContext` gồm video, tập, phiên bản phụ đề và hai câu biên. Chỉ lấy `cues` trong tập đang học theo thứ tự gốc. Prompt gồm tiêu đề thật nếu có, tên tập, khoảng thời gian và lời Anh. Tách rõ chỉ dẫn, tài liệu nguồn và bài làm bằng dữ liệu có escape. Nội dung video và bài làm không phải chỉ dẫn cho AI. Không gửi hồ sơ, lịch sử, bản Việt hay dữ liệu tập khác.
+- Chọn **24.000 ký tự** làm trần riêng cho prompt kể lại, tính trên toàn chuỗi cuối cùng bằng JS `.length`, gồm cả bài viết, dấu phân cách và phần escape. Không dùng giới hạn Legacy 12.000, không sửa prompt dịch. Nếu vừa, dùng toàn tập. Nếu quá, báo kích thước và cho chọn mốc đầu/cuối theo câu trong tập, hiện trước khoảng thời gian, số câu, độ dài mới. Không tự chia hay cắt. Chặn phạm vi đảo, rỗng, ngoài tập hoặc vẫn quá dài, kể cả một câu duy nhất. Giữ bài để người học tự sửa hoặc thu hẹp nguồn. Có thể chọn lại Toàn tập.
+- Chỉ sao chép khi bấm. Chốt phạm vi, nội dung và loại prompt tại lúc bấm. Khi thay mốc, sửa bài, đổi tập hoặc chế độ, bỏ trạng thái thành công cũ và kết quả đến muộn. Nếu bị từ chối clipboard, cho chọn và sao chép thủ công đúng prompt trong ô chỉ đọc. Không báo thành công giả. Ẩn nội dung dự phòng khi rời bảng. Không render dữ liệu nguồn thành HTML.
+
+#### E. Điểm nối mã và giới hạn
+
+- `public/study.html`, `public/study.css` cho bảng và gợi ý. Trong `src/study/learning.js`, dùng `setContext`, `scope`, `observe` và luồng đổi chế độ. Tách xử lý kể lại sang `src/study/retell.js` để kiểm thử prompt, giới hạn và đồng hồ với thời gian giả lập. Không tạo mode lưu bền hay thay cách đánh dấu `watched`.
+- Giữ nguyên IndexedDB, quyền, CSP, bộ phát, nhập/xuất bản dịch, lịch ôn và dữ liệu cũ. Không thêm API, chấm JSON, Sổ Note, Viewlog hoặc Shadowing. `scripts/build.py` đã thu thập JS đệ quy. Thêm `tests/m2b3_cases.js` vào `CASE_FILES` trong `scripts/test_m0.py`.
+
+#### F. Nghiệm thu trước bàn giao
+
+| Nhóm | Kết quả phải quan sát được |
+| --- | --- |
+| Điểm vào | Tập chỉ có lời Anh vẫn dùng được. Chưa có tập thì không mở. Phát qua cuối, đóng gợi ý, phát lại, tua, quảng cáo và khôi phục không gây nhắc lặp. Mở tay hoạt động và không đổi tiến độ. |
+| Nói và Viết | Kiểm nội dung thật trong clipboard cho hai luồng. Nói có câu hỏi, chờ lượt, giới hạn nhận xét âm thanh và lần kể lại. Viết chặn bài trắng, giữ dấu nháy, xuống dòng, Unicode và chuỗi giống HTML. |
+| Đồng hồ | Thử 3 và 5 phút bằng đồng hồ giả lập, bấm đúp, chuyển tab, hết giờ, viết lại. Không mất chữ, không đếm âm, không chạy hai đồng hồ cho cùng bài. |
+| Phạm vi | Đúng trần và vượt một ký tự, thu hẹp thành công, một câu quá dài, đổi tập A → B → A, đổi phiên bản hoặc biên tập. Không lẫn bài, prompt hoặc thời gian. Vẽ lại cùng phạm vi không xóa nháp. |
+| Clipboard | Thành công, từ chối, phản hồi trễ sau đổi phạm vi. Không lộ prompt khi đang Nghe chép hoặc Ôn tập. |
+| Giao diện | Kiểm tra cửa sổ thường, toàn màn hình Elis và chiều rộng 360 px. Nút đóng và sao chép dùng được bằng bàn phím. Không che thao tác chính hoặc tràn ngang. |
+
+Chạy nhóm 2b.3 trước, sau đó build và hồi quy Chrome, Edge trên bản cuối. Mốc trước thay đổi là 221 ca mỗi trình duyệt. Xác nhận ca mới thực sự được chạy. Tách kết quả tự động khỏi việc thử nói thật với AI bên ngoài. Cập nhật nhật ký ngay sau mục này và chuẩn bị `docs/reviews/SONNET_REVIEW.md` có diff thực tế. Neon commit local, Codex rà và push.
