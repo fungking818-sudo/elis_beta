@@ -4,7 +4,8 @@ import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
 import {
-  buildReviewQueue, classifyReviewOutcome, isValidDateKey, localDateKey, scheduleReviewCard,
+  buildReviewQueue, classifyReviewOutcome, isValidDateKey, localDateKey,
+  MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
 } from './review.js';
 import {
   clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
@@ -249,7 +250,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function renderSavedPositionControls() {
     const hasPos = Boolean(savedPosition);
-    if (restorePositionButton) restorePositionButton.hidden = !hasPos;
+    if (restorePositionButton) {
+      restorePositionButton.hidden = !hasPos;
+      const stale = hasPos && (!video?.srt || savedPosition.srtVersion !== video.srt.version);
+      restorePositionButton.disabled = !hasPos || (!stale && (!player.ready || player.isAd === true));
+    }
     if (savePositionButton) savePositionButton.disabled = !episode || !cues.length;
     if (sidebarSavePositionButton) sidebarSavePositionButton.disabled = !episode || !selected;
   }
@@ -717,14 +722,19 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         () => saveProgress(targetVideoId, payload),
       );
       writeQueue = write.catch(() => {});
-      await write;
+      const saved = await write;
       if (attempt) attempt.status = 'Đã lưu';
+      if (attempt && targetScope === scope && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
+        renderSaveStatus();
+      }
+      return saved;
     } catch {
       if (attempt) attempt.status = 'Chưa lưu được. Hãy thử lại.';
     }
     if (attempt && targetScope === scope && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
       renderSaveStatus();
     }
+    return undefined;
   }
 
   function persistDictationDelta(cueId, delta) {
@@ -804,6 +814,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       }
       return;
     }
+    if (!player.ready || player.isAd === true) return;
     if (savedPosition.episodeId !== episode?.id) {
       await selectEpisode(savedPosition.episodeId);
     }
@@ -815,9 +826,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       }
       return;
     }
-    renderSelected(targetCue);
     const seekMs = savedPosition.timeMs ?? targetCue.startMs;
-    if (player.ready && !player.isAd) player.seekTo(seekMs / 1000);
+    if (!player.ready || player.isAd === true || !player.seekTo(seekMs / 1000)) return;
+    renderSelected(targetCue);
     if (savedPositionStatus) {
       savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${episode?.title ?? ''} · Câu ${cues.indexOf(targetCue) + 1}.`;
       savedPositionStatus.hidden = false;
@@ -988,7 +999,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   reviewReadyInputButton?.addEventListener('click', () => {
     if (mode !== 'review' || reviewPhase !== 'listen') return;
-    cancelPlayback('manual-reveal');
     reviewPhase = 'input';
     renderEditor();
     input.focus({ preventScroll: true });
@@ -1155,41 +1165,64 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       event.preventDefault();
       closeConfirm();
       clearHintOutput();
-      const analysis = analyzeDictation(selected.text, input.value);
+      const targetCue = selected;
+      const targetTurn = reviewTurn;
+      const targetScope = scope;
+      const targetEpisodeId = episode?.id;
+      const analysis = analyzeDictation(targetCue.text, input.value);
       const outcome = classifyReviewOutcome({
         complete: analysis.complete,
-        usedLetterHint: reviewTurn.usedLetterHint,
-        usedWordReveal: reviewTurn.usedWordReveal,
+        usedLetterHint: targetTurn.usedLetterHint,
+        usedWordReveal: targetTurn.usedWordReveal,
       });
       const today = getTodayKey();
       const state = currentReviewState();
-      const existingCard = state.cards[selected.id];
-      const alreadyReviewedToday = existingCard?.lastReviewedDay === today;
-      const wasNew = !existingCard?.nextDueDay;
-      const nextCard = scheduleReviewCard(existingCard, { outcome, today });
-      state.cards[selected.id] = nextCard;
-      if (!alreadyReviewedToday) {
-        const prevDay = state.daily[today] ?? { newCount: 0, reviewCount: 0 };
-        state.daily[today] = {
-          newCount: prevDay.newCount + (wasNew ? 1 : 0),
-          reviewCount: prevDay.reviewCount + (wasNew ? 0 : 1),
-        };
+      const existingCard = state.cards[targetCue.id];
+      targetTurn.value = input.value;
+      targetTurn.checkedValue = input.value;
+      targetTurn.result = { tokens: analysis.tokens, expectedCount: analysis.expectedCount, complete: analysis.complete };
+      targetTurn.revealed = false;
+      if (existingCard?.lastReviewedDay === today) {
+        targetTurn.submitted = true;
+        targetTurn.outcomeText = `Đã chốt lịch ôn lần đầu hôm nay (${existingCard.intervalDays} ngày · ${existingCard.nextDueDay}). Lần kiểm tra lại không đổi lịch.`;
+        renderEditor();
+        renderTasks();
+        return;
       }
-      reviewTurn.value = input.value;
-      reviewTurn.checkedValue = input.value;
-      reviewTurn.result = { tokens: analysis.tokens, expectedCount: analysis.expectedCount, complete: analysis.complete };
-      reviewTurn.revealed = false;
-      reviewTurn.submitted = true;
-      reviewTurn.outcomeText = outcome === 'pass'
-        ? `Đúng độc lập · Hẹn ôn lại sau ${nextCard.intervalDays} ngày (${nextCard.nextDueDay}).`
-        : outcome === 'hint'
-          ? `Đúng có gợi ý chữ cái · Giữ mốc ôn sau ${nextCard.intervalDays} ngày (${nextCard.nextDueDay}).`
-          : `Chưa khớp hoặc đã xem cả từ · Ôn sớm lại sau ${nextCard.intervalDays} ngày (${nextCard.nextDueDay}).`;
-      void persist({
-        reviewUpdate: { cueId: selected.id, outcome, today },
-      }, `review:${selected.id}`);
+      targetTurn.outcomeText = '';
       renderEditor();
       renderTasks();
+      void persist({
+        reviewUpdate: { cueId: targetCue.id, outcome, today },
+      }, `review:${targetCue.id}`).then((saved) => {
+        if (!saved || targetScope !== scope || !targetEpisodeId) return;
+        const storedReview = saved.studyProgress?.episodes?.[targetEpisodeId]?.review;
+        if (storedReview) {
+          const nextState = currentReviewState();
+          nextState.cards = Object.fromEntries(Object.entries(storedReview.cards ?? {}).map(([k, v]) => [k, { ...v }]));
+          nextState.daily = Object.fromEntries(Object.entries(storedReview.daily ?? {}).map(([k, v]) => [k, { ...v }]));
+        }
+        const storedCard = storedReview?.cards?.[targetCue.id];
+        const storedToday = storedReview?.daily?.[today] ?? { newCount: 0, reviewCount: 0 };
+        if (reviewTurn !== targetTurn) {
+          renderTasks();
+          return;
+        }
+        if (storedCard?.lastReviewedDay === today) {
+          targetTurn.submitted = true;
+          if (storedCard.lastOutcome === 'pass') {
+            targetTurn.outcomeText = `Đúng độc lập · Hẹn ôn lại sau ${storedCard.intervalDays} ngày (${storedCard.nextDueDay}).`;
+          } else if (storedCard.lastOutcome === 'hint') {
+            targetTurn.outcomeText = `Đúng có gợi ý chữ cái · Giữ mốc ôn sau ${storedCard.intervalDays} ngày (${storedCard.nextDueDay}).`;
+          } else {
+            targetTurn.outcomeText = `Chưa khớp hoặc đã xem cả từ · Ôn sớm lại sau ${storedCard.intervalDays} ngày (${storedCard.nextDueDay}).`;
+          }
+        } else {
+          targetTurn.outcomeText = `Đã đạt trần ôn hôm nay (${storedToday.reviewCount}/${MAX_REVIEW_PER_DAY} ôn · ${storedToday.newCount}/${MAX_NEW_PER_DAY} mới). Lượt này chưa ghi vào lịch.`;
+        }
+        renderEditor();
+        renderTasks();
+      });
     } else if (mode === 'dictation' && selected) {
       event.preventDefault();
       closeConfirm();

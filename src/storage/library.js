@@ -10,7 +10,7 @@ import {
 import { isVideoId, normalizeYouTubeTitle, parseVideoInput } from '../video/url.js';
 import { applyCharacterProposal, editCharacterProfile, editCueLine, mergeProfiles, undoManualEdit, writeManualEdit } from './episode-edits.js';
 import { parseEpisodeBackup, restoreBackupIntoVideo } from './episode-backup.js';
-import { isValidDateKey, scheduleReviewCard } from '../study/review.js';
+import { isValidDateKey, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY, scheduleReviewCard } from '../study/review.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../subtitles/srt.js').ParsedSrt | import('../subtitles/srt.js').SrtError} SrtResult */
@@ -631,14 +631,19 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         }
         if (reviewUpdate.outcome !== undefined && reviewUpdate.today !== undefined) {
           const alreadyReviewedToday = existingCard?.lastReviewedDay === reviewUpdate.today;
-          const wasNew = !existingCard?.nextDueDay;
-          nextCard = scheduleReviewCard(nextCard, { outcome: reviewUpdate.outcome, today: reviewUpdate.today });
           if (!alreadyReviewedToday) {
+            const wasNew = !existingCard?.nextDueDay;
             const prevDay = reviewDaily[reviewUpdate.today] ?? { newCount: 0, reviewCount: 0 };
-            reviewDaily[reviewUpdate.today] = {
-              newCount: prevDay.newCount + (wasNew ? 1 : 0),
-              reviewCount: prevDay.reviewCount + (wasNew ? 0 : 1),
-            };
+            const underCap = wasNew
+              ? prevDay.newCount < MAX_NEW_PER_DAY
+              : prevDay.reviewCount < MAX_REVIEW_PER_DAY;
+            if (underCap) {
+              nextCard = scheduleReviewCard(nextCard, { outcome: reviewUpdate.outcome, today: reviewUpdate.today });
+              reviewDaily[reviewUpdate.today] = {
+                newCount: prevDay.newCount + (wasNew ? 1 : 0),
+                reviewCount: prevDay.reviewCount + (wasNew ? 0 : 1),
+              };
+            }
           }
         }
         if (Object.keys(nextCard).length) reviewCards[reviewUpdate.cueId] = nextCard;

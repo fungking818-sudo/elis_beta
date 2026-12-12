@@ -357,3 +357,29 @@ Mã nguồn `3c35908` chỉ gửi các trường mà từng thao tác vừa đ�
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`220 passed, 0 failed`** (`25.09s`), cả 3 ca `Đợt 2b.2` xuất hiện và đạt.
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`220 passed, 0 failed`** (`25.41s`).
 - **Phần chưa xác minh:** Chưa kiểm tra trực quan tay chế độ `Ôn tập`, nút `Lưu vị trí` / `Mở vị trí đã lưu` và danh sách `Câu nghi sai phụ đề` trên trình duyệt mở với tab YouTube thật ở cả cửa sổ thường và toàn màn hình. Dừng ở 2b.2 (Luyện nói, Sổ Note, Viewlog và API thuộc lượt sau). Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.23. Rà độc lập Đợt 2b.2 trên `1645f80` (13/12/2026)
+
+Bốn ca bổ sung đều tái hiện trên Chrome với trình phát mô phỏng và IndexedDB thật.
+
+1. **Lịch ôn tăng khi sửa câu trong cùng lượt** (`src/study/learning.js:1167`, `src/storage/library.js:635`). Lần đầu sai được hẹn 1 ngày. Sửa đúng rồi Enter ngay làm lịch thành 3 ngày và số lượt tăng từ 1 lên 2. Giữ lịch và kết quả của lần nộp đầu trong ngày. Các lần kiểm tra lại vẫn có thể phản hồi để học. Bảo vệ cả khi hai tab gửi cùng câu.
+2. **Hai tab vượt trần ngày** (`src/storage/library.js:631`). Sau 4 câu mới của một tập, hai kết nối cùng gửi kết quả cho hai câu mới khác nhau. Cả hai được ghi, thành 6/5. Kiểm tra ngân sách và ghi thẻ trong cùng giao dịch, cho cả nhóm mới lẫn nhóm đến hạn. Bảng ôn cập nhật theo dữ liệu đã lưu khi câu trùng hoặc hết lượt, tránh báo đã lưu lịch cho lần bị từ chối.
+3. **Hiện ô điền sớm làm mất giới hạn đoạn** (`src/study/learning.js:989`). Bấm Hiện ô điền khi đang phát câu khiến vùng phát bị hủy mà không gửi dừng. Video tiếp tục qua cuối câu. Giữ cơ chế dừng cuối câu khi mở ô điền, hoặc dừng ngay theo hành vi giao diện đã chọn.
+4. **Mở vị trí báo thành công khi chưa tua** (`src/study/learning.js:818`). Bấm Mở vị trí đã lưu trước khi trình phát sẵn sàng. UI báo Đã mở nhưng không gửi tua tới 4,4 giây, kể cả sau khi nhận ready. Khóa nút đến khi tua được hoặc giữ yêu cầu chờ ready. Chỉ báo đã mở khi lệnh tua thực sự được gửi.
+
+Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2b2.py`. Bộ 220/220 Chrome và Edge là kết quả Neon trên cùng mã nguồn. Cần vá bốn ca này trước khi push. Chưa sửa mã nguồn hoặc thử trên YouTube thật.
+
+### 9.24. Nhật ký vá bốn ca Đợt 2b.2 (13/12/2026, trên nền `1645f80`)
+
+- **Đã làm:**
+  1. **Giữ lịch theo lần nộp đầu trong ngày (`src/storage/library.js`, `src/study/learning.js`):** Trong giao dịch `saveStudyProgress`, nếu `existingCard?.lastReviewedDay === reviewUpdate.today` thì giữ nguyên lịch và kết quả của lần nộp đầu trong ngày (chống đổi lịch khi bấm `Enter` lại hoặc hai tab nộp cùng câu). Ở UI (`learning.js`), các lần `Enter` sau vẫn chấm phản hồi `analyzeDictation` bình thường nhưng báo rõ lịch lần đầu đã chốt và không đổi lịch.
+  2. **Kiểm tra trần 5 câu mới / 10 câu đến hạn nguyên tử trong giao dịch (`src/storage/library.js`, `src/study/learning.js`):** Trong cùng giao dịch IndexedDB, kiểm tra `prevDay.newCount < MAX_NEW_PER_DAY` (5) và `prevDay.reviewCount < MAX_REVIEW_PER_DAY` (10) trước khi lên lịch và cộng lượt. `persist()` trả về bản ghi thực sự đã lưu; UI đồng bộ lại `cards`/`daily` từ bản ghi đã lưu và hiển thị đúng kết quả (hoặc thông báo đã đạt trần hôm nay nếu lượt bị từ chối).
+  3. **Giữ giới hạn dừng cuối câu khi bấm `Hiện ô điền` (`src/study/learning.js`):** Bỏ `cancelPlayback('manual-reveal')` khi mở ô điền sớm để `SegmentPlayback` tiếp tục giữ mốc dừng `endMs` và gọi `pauseVideo` ở cuối câu.
+  4. **Chờ trình phát sẵn sàng khi `Mở vị trí đã lưu` (`src/study/learning.js`):** Khóa `#restore-position` khi `!player.ready || player.isAd === true` (trừ trường hợp vị trí đã lỗi thời do đổi `srtVersion` để vẫn báo cảnh báo), và chỉ báo `"Đã mở vị trí đã lưu"` sau khi `player.seekTo(...)` thực sự được gửi thành công.
+  5. **Bổ sung bốn ca hồi quy (`tests/m2b2_cases.js`):** Thêm ca `Đợt 2b.2 vá` phủ cả 4 tình huống mục 9.23 (gồm cả đua hai tab cho trần `5` câu mới lẫn trần `10` câu đến hạn).
+- **Kiểm chứng trên bản cuối (`dist/`, 39 tệp):**
+  - `python -X utf8 artifacts/local/verification/review_2b2.py`: trước vá `4/4 FAIL` → sau vá **`4/4 PASS`** (`1.88s`).
+  - `python scripts/build.py`: Exit `0` (`Built and validated 39 files in C:\Elis_Beta\dist`, `0.71s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`221 passed, 0 failed`** (`25.49s`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`221 passed, 0 failed`** (`25.58s`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với tab YouTube thật. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

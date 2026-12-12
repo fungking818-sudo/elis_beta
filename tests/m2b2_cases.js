@@ -238,7 +238,7 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       input.value = 'Leave it alone.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      expect(byId('review-outcome-status').textContent.includes('3 ngày'), byId('review-outcome-status').textContent);
+      await waitFor(doc, () => byId('review-outcome-status').textContent.includes('3 ngày'));
 
       // Next -> cue-2: reveal input manually, use 👁 word reveal then Enter -> shortens to 1 day (2026-12-14).
       byId('learning-next').click();
@@ -247,7 +247,7 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       input.value = 'Hold on tight.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      expect(byId('review-outcome-status').textContent.includes('1 ngày'), byId('review-outcome-status').textContent);
+      await waitFor(doc, () => byId('review-outcome-status').textContent.includes('1 ngày'));
 
       // Next -> cue-3: mark as nghi sai phụ đề -> separated out of normal queue into suspect list!
       byId('learning-next').click();
@@ -349,4 +349,100 @@ test('Đợt 2b.2 lưu vị trí & đổi phiên bản phụ đề: mở lại �
       byId('restore-position').click();
       expect(/phiên bản mới/i.test(byId('saved-position-status').textContent), byId('saved-position-status').textContent);
     }, { width: 1100, today: '2026-12-13' });
+  }));
+
+test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần 5 mới/10 ôn hai tab, giữ dừng cuối câu khi hiện ô điền, chờ ready khi mở vị trí', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    const TODAY = '2026-12-13';
+    await library.upsertVideo(VIDEO_A);
+    const texts = ['Leave it alone.', ...Array.from({ length: 16 }, (_, i) => `Example number ${i + 2}.`)];
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(texts)));
+    const seeded = await library.saveEpisode(VIDEO_A, { title: 'Review', startCueId: 'cue-1', endCueId: 'cue-17' });
+    const scope = { episodeId: seeded.activeEpisodeId, srtVersion: 1 };
+    const cardOf = v => v?.studyProgress?.episodes?.[scope.episodeId]?.review?.cards?.['cue-1'];
+
+    // 1. Repeat Enter on the same turn keeps first-submission schedule while still showing grading feedback.
+    await library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: 'cue-1', starred: true } });
+    await open(async (page) => {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (currentTime, playerState) => emitPlayer(page, {
+        event: 'infoDelivery', info: { currentTime, duration: 40, playerState, videoData: { video_id: VIDEO_A } },
+      });
+      time(0, 5);
+      byId('mode-review').click();
+      time(2.2, 1);
+      equal(byId('dictation-input-wrap').hidden, true);
+
+      // 3. Revealing input early preserves end-of-cue pauseVideo stop.
+      const pausesBefore = commands.filter(c => c.func === 'pauseVideo').length;
+      byId('review-ready-input').click();
+      equal(byId('dictation-input-wrap').hidden, false);
+      time(3.6, 1);
+      expect(commands.filter(c => c.func === 'pauseVideo').length > pausesBefore,
+        'Expected pauseVideo at end of cue after early input reveal');
+
+      // First Enter wrong -> fail (1 day, reviewCount 1).
+      const input = byId('learning-draft');
+      const enter = val => {
+        input.value = val;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      };
+      enter('Leave is alone.');
+      await waitForSaved(library, VIDEO_A, v => cardOf(v)?.lastOutcome === 'fail');
+      // Second Enter corrected -> feedback says matched, but schedule stays locked to first submission!
+      enter('Leave it alone.');
+      expect(byId('dictation-status').textContent.includes('Khớp'), byId('dictation-status').textContent);
+      expect(byId('review-outcome-status').textContent.includes('không đổi lịch'), byId('review-outcome-status').textContent);
+      const current = cardOf(await library.getVideo(VIDEO_A));
+      equal([current.lastOutcome, current.intervalDays, current.reviewCount], ['fail', 1, 1]);
+    }, { width: 1100, today: TODAY });
+
+    // 2. Two-tab atomic daily cap enforcement (both 5 new AND 10 due) inside IndexedDB transaction.
+    for (let i = 2; i <= 6; i++) {
+      await library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: `cue-${i}`, starred: true } });
+    }
+    for (let i = 2; i <= 4; i++) {
+      await library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: `cue-${i}`, outcome: 'pass', today: TODAY } });
+    }
+    // Now newCount === 4 (cue-1..cue-4). Race cue-5 and cue-6 -> capped at 5!
+    await Promise.allSettled([
+      library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: 'cue-5', outcome: 'pass', today: TODAY } }),
+      library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: 'cue-6', outcome: 'pass', today: TODAY } }),
+    ]);
+    const afterNewRace = (await library.getVideo(VIDEO_A)).studyProgress.episodes[scope.episodeId].review;
+    equal([afterNewRace.daily[TODAY].newCount, Object.values(afterNewRace.cards).filter(c => c.lastReviewedDay === TODAY).length], [5, 5]);
+
+    // Seed 11 due cues (cue-7..cue-17) across 3 prior days (<=5 new/day), complete 9 today, then race 10th & 11th -> capped at 10!
+    for (let i = 7; i <= 17; i++) {
+      const seedDay = i <= 10 ? '2026-12-10' : i <= 14 ? '2026-12-11' : '2026-12-12';
+      await library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: `cue-${i}`, outcome: 'fail', today: seedDay } });
+    }
+    for (let i = 7; i <= 15; i++) {
+      await library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: `cue-${i}`, outcome: 'pass', today: TODAY } });
+    }
+    await Promise.allSettled([
+      library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: 'cue-16', outcome: 'pass', today: TODAY } }),
+      library.saveStudyProgress(VIDEO_A, { ...scope, reviewUpdate: { cueId: 'cue-17', outcome: 'pass', today: TODAY } }),
+    ]);
+    const afterDueRace = (await library.getVideo(VIDEO_A)).studyProgress.episodes[scope.episodeId].review;
+    equal(afterDueRace.daily[TODAY].reviewCount, 10);
+
+    // 4. Restore saved position stays disabled until player is ready and only reports opened after seekTo is sent.
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand', savedPosition: { ...scope, cueId: 'cue-2', timeMs: 4400 } });
+    await open(async (page) => {
+      const byId = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !byId('restore-position').hidden);
+      const restore = byId('restore-position');
+      equal(restore.disabled, true);
+      expect(!byId('saved-position-status').textContent.includes('Đã mở'), 'Must not report opened before ready');
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 0, duration: 40, playerState: 5, videoData: { video_id: VIDEO_A } } });
+      equal(restore.disabled, false);
+      restore.click();
+      await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Đã mở'));
+      expect(commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4.4), 'Expected seekTo(4.4) on restore');
+    }, { width: 1100, today: TODAY });
   }));
