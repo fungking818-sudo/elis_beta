@@ -541,3 +541,35 @@ Chạy `python -X utf8 artifacts/local/verification/review_2b3.py` lần lượt
 - Ở hai kích thước nhỏ, menu điều khiển mở phía trên nút Đóng của bảng Viết. Đóng menu trước khi đóng bảng. Chưa thử trực tiếp trên YouTube thật hoặc nói với AI bên ngoài. Chưa có phản hồi Claude cho bản vá cuối.
 
 **Kế hoạch tiếp theo** — 2b.4, Sổ Note một chạm. Chốt cách lưu đúng câu và mốc đang phát, mở lại đúng tập và phiên bản phụ đề, không lộ đáp án Nghe chép và không trừ suất ôn chính.
+
+### 9.34. Đợt 2b.4 — Sổ Note một chạm (13/12/2026)
+
+**Kế hoạch của Codex, chưa triển khai.** Đối chiếu mã `3272133` và mục 9.2. Khi nghe thấy một cách nói hay, người học bấm một lần để giữ lại câu đó. Cuối buổi, họ nhớ lại nghĩa và thử dùng trong tình huống mới. Không yêu cầu bôi đen, nhập cụm hay mở AI trong khi xem.
+
+#### A. Lưu ngay, xem lại sau
+
+- Đặt một nút **📌 Note** có nhãn truy cập được ở thanh Xem hiểu và trong bảng Nghe chép/Ôn tập. Xem hiểu lấy câu đang hiện (`playing`), kể cả khi tạm dừng trên câu. Khi luyện lấy câu đang làm (`selected`), cả khi âm thanh đã dừng. Không lấy câu đầu thay thế. Khóa khi chưa có câu hợp lệ, đang quảng cáo, đang chờ tua hoặc chưa xác định được đúng nguồn.
+- Bấm một lần lưu cả câu Anh, nghĩa Việt nếu đã có và hai mốc gốc. Không dừng phim, giật focus, mở bảng hoặc thay đổi nháp, đồng hồ, vị trí và tiến độ. Chỉ báo **Đã ghi dấu** sau khi ghi thành công. Bấm lại cùng câu báo **Đã có trong Sổ Note**, không tạo trùng, xóa hay ghi đè cụm đã nhập.
+- Khi Nghe chép/Ôn tập, chỉ cho ghi dấu. Không để lộ chữ, nghĩa hay gợi ý trong thông báo, tooltip, nhãn đọc màn hình hoặc clipboard. Đóng và ẩn sổ khi chuyển sang luyện. Mở Sổ Note từ Xem hiểu khi muốn xem lại. Phân biệt Note cá nhân với đánh sao ưu tiên ôn hoặc Lưu vị trí.
+
+#### B. Sổ Note và bài đặt câu
+
+- Sổ thu gọn, mở theo yêu cầu, danh sách cuộn riêng, mới nhất trước. Hiện tên video/tập, mốc ngắn, câu Anh, nghĩa nếu có. Cho gõ hoặc sửa cụm quan tâm ngay trong sổ, để trống vẫn hợp lệ. Có thể xóa riêng một Note sau xác nhận. Không hiển thị ID kỹ thuật.
+- **Mở đoạn** dùng nguồn của Note, chọn đúng video và tập, chờ trình phát sẵn sàng rồi về đầu câu. Kiểm tra lại sau mỗi lần chờ. Nếu phụ đề đã đổi phiên bản, tập không còn chứa câu, nội dung hoặc mốc khác, giữ bản đã ghi để đọc và báo không thể mở đúng đoạn. Không tự gán lại theo ID giống nhau. Khi người học đã chuyển đi, hủy thao tác cũ.
+- **Luyện đặt câu** hiện cụm quan tâm hoặc câu Anh nếu để trống, cho tự nhớ nghĩa trước khi bấm **Xem nghĩa**. Có một ô nhập câu tiếng Anh mới. Chỉ bật **Sao chép prompt nhận xét** khi có chữ. Không ép số câu hay lịch ôn, không tự ghép câu sai. Luyện Note tách khỏi trần 5 mới/10 ôn.
+- Prompt chỉ dùng Note được chọn và nguyên văn câu tự đặt. Tách dữ liệu đã escape khỏi chỉ dẫn. Nhờ AI giải thích ngắn bằng tiếng Việt về ngữ pháp và trật tự từ, độ phù hợp trong tình huống mới, cách nói tự nhiên hơn nếu cần và ngữ cảnh dùng cụm gốc kèm một ví dụ ngắn. Không bịa lỗi. Khi chưa chọn cụm, không đoán cụm đích. Sao chép thủ công được nếu clipboard bị từ chối. Không hiện kết quả muộn sau đổi Note, đổi chế độ hay sửa bài.
+
+#### C. Điểm nối và bảo vệ dữ liệu
+
+- `src/study/learning.js` chọn đúng câu, `src/study.js` nối thư viện, `openVideo` và chọn tập. Tách logic Note và prompt sang `src/study/notes.js`. Dùng `public/study.html`, `public/study.css` và bố cục toàn màn hình đã chốt ở 2b.3. Không để bảng Note chồng lên Kể lại hoặc che thanh xem.
+- Trong `src/storage/library.js`, ưu tiên trường tùy chọn riêng trên video, dữ liệu cũ đọc như sổ trống. Không dùng `translationNotes`, `savedPosition` hay hàng ôn. Chốt `videoId, episodeId, srtVersion, cueId` lúc bấm. Trong giao dịch đọc-ghi, đối chiếu nguồn, chống trùng theo bộ khóa đó, chỉ sửa đúng Note trên bản ghi mới nhất. Lưu mốc, lời và nghĩa tại thời điểm ghi. Chuyển tập, sửa phụ đề hoặc ghi từ hai tab không được làm mất dữ liệu khác. Báo lỗi ghi thật và cho thử lại.
+- Không đổi schema JSON dịch, quyền, CSP, bộ phát, lịch ôn hoặc cách chấm. Không thêm API, Viewlog, tự lấy cụm bằng AI hay tự động gửi dữ liệu.
+
+#### D. Nghiệm thu và bàn giao
+
+1. Xem hiểu đang phát/tạm dừng, khoảng trống, tua, quảng cáo, Nghe chép đã dừng và Ôn tập chưa nộp. Kiểm tra đúng câu, không lộ đáp án, không mất nháp hay focus.
+2. Có/không có nghĩa Việt. Bấm đúp, hai tab, ghi lỗi, chuyển video khi đang lưu, mở lại trang, sửa cụm và xóa có xác nhận. Dữ liệu cũ và lịch ôn không thay đổi.
+3. Mở đoạn khác tập/video, phụ đề đổi phiên bản nhưng trùng ID, phản hồi muộn. Không phát nhầm câu.
+4. Câu tự đặt trống, Unicode, dấu nháy, xuống dòng, dữ liệu giống HTML, clipboard thành công/từ chối/trả muộn. Chỉ đưa đúng Note đang luyện vào prompt.
+5. Kiểm tra cửa sổ thường và toàn màn hình 1366×768, 360×768, 844×390, kể cả hai thông báo ở mục 9.31. Kiểm tra nút thực sự bấm được và không tràn ngang.
+6. Đăng ký `tests/m2b4_cases.js` trong `CASE_FILES` của `scripts/test_m0.py`. Chạy ca riêng trước, build rồi hồi quy Chrome và Edge trên bản cuối. Mốc cũ 226 ca mỗi trình duyệt. Ghi kết quả thật và phần còn thiếu vào mục 9.35, cập nhật `docs/reviews/SONNET_REVIEW.md` kèm diff liên quan để Claude đọc độc lập. Neon commit local, Codex rà và push.
