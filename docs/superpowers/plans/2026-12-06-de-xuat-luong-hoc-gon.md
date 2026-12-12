@@ -383,3 +383,8 @@ Tái hiện bằng `python -X utf8 artifacts/local/verification/review_2b2.py`. 
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`221 passed, 0 failed`** (`25.49s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`221 passed, 0 failed`** (`25.58s`).
 - **Phần chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với tab YouTube thật. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.25. Chốt kiểm thử Đợt 2b.2 (13/12/2026)
+
+- Rà mã `309803f` và chạy lại `review_2b2.py` trên Chrome, đạt 4/4. Dùng lại kết quả 221/221 trên cả Chrome và Edge từ cùng mã nguồn. Trần ngày hiện áp dụng theo tập và phiên bản phụ đề. Chưa kiểm tra trực quan trên YouTube thật. Phản hồi Claude vẫn chờ.
+- Giữ `/anti` để làm trong một phiên. Bỏ báo cáo token, đếm lượt công cụ và đề xuất tiết kiệm bắt buộc khỏi quy trình bàn giao. Giữ kết quả kiểm thử và các giới hạn nghiệm thu trong Markdown.

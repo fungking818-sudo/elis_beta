@@ -489,7 +489,7 @@ Nghiệm thu Chrome và Edge, gồm quay lại trước/sau, Play trong player, 
 - Neon High dùng `agy-orchestrator` để điều phối và `ui-ux-pro-max` khi xử lý giao diện. Đọc diff tại repo chung. Dùng `understand-diff` khi cần lần theo ảnh hưởng giữa các mô-đun. Dùng Chrome DevTools MCP khi kết nối được hoặc dùng Chrome CDP khi phù hợp. Tra Context7 hoặc Firecrawl khi cần tài liệu cụ thể.
 - Áp dụng cách phân việc trong `AGENTS.md`. Khi cần Sol, dùng một job mới qua `codex exec` với `gpt-6.2-sol`, reasoning high và `$codex-62-sol`. Người triển khai chạy test logic liên quan. Neon kiểm tra thay đổi và phụ trách các ca Chrome/Edge của đợt. Nếu CLI bị chặn, lưu brief gọn trong `SOL_BRIEF.md`.
 - Sau mỗi lượt sửa code hoặc giao diện, chuẩn bị `SONNET_REVIEW.md` theo `AGENTS.md`. Người dùng tự copy qua Claude và dán phản hồi về. Neon đối chiếu phản hồi với mã và test trước khi chốt hoặc giao vá.
-- Khi bàn giao, cập nhật mục của đợt và gửi `TOKEN_REPORT` theo `AGENTS.md`. Với job Sol, thêm mã job, session mới hay resume và ghi rõ usage theo job hay tích lũy. Khi dừng giữa chừng, ghi bước tiếp theo và bằng chứng còn thiếu trong `HANDOFF.md`.
+- Khi bàn giao, cập nhật mục của đợt theo `AGENTS.md`. Khi dừng giữa chừng, ghi bước tiếp theo và bằng chứng còn thiếu trong `HANDOFF.md`.
 
 ## Prompt Đợt 1 đã dùng (lưu tham khảo)
 

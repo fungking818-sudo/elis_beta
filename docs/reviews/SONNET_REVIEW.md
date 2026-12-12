@@ -1,6 +1,6 @@
 # SONNET_REVIEW — Vá bốn ca Đợt 2b.2 mục 9.23 (trên nền `1645f80`)
 
-**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
+**Trạng thái** — Codex đã rà `309803f` và chạy lại bốn ca Chrome, cả bốn đạt. Chờ phản hồi Claude.
 **Phạm vi:** Vá 4 ca mục `9.23` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`.
 
 ---
