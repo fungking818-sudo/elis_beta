@@ -799,20 +799,23 @@ test('M1 context title: automatic subtitle import sets only the placeholder titl
   equal((await library.saveVideoSrt(VIDEO_A, parsed, options)).title, 'Tên mới');
 }));
 
-test('M1 Study: long YouTube transcript opens episode selection and closes its temporary tab', () => withStudyLibrary(async ({ library, open, transcript }) => {
+test('M1 Study: long YouTube transcript creates default full-video episode and closes its temporary tab', () => withStudyLibrary(async ({ library, open, transcript }) => {
   await library.upsertVideo(VIDEO_A, { title: 'Tên video bạn đặt' });
   transcript.read = (id) => ({ id, englishConfirmed: true, rows: [0, 1000, 2000].map((start_ms, index) => ({
     start_ms, text: `Line ${index + 1}. ` + 'A long caption sentence. '.repeat(260),
   })) });
   await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
-    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled);
+    await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
     const saved = await library.getVideo(VIDEO_A);
-    equal([saved.srt.cueCount, saved.activeEpisodeId, saved.episodes], [3, null, []]);
+    const active = saved.episodes.find(({ id }) => id === saved.activeEpisodeId);
+    equal([saved.srt.cueCount, saved.episodes.length, active?.title, active?.startCueId, active?.endCueId],
+      [3, 1, 'Toàn bộ video', 'cue-1', 'cue-3']);
+    equal(saved.studyProgress?.mode, 'understand');
     equal([saved.title, doc.querySelector('#video-title').value], ['Tên video bạn đặt', 'Tên video bạn đặt']);
+    equal(doc.querySelector('#mode-understand').getAttribute('aria-pressed'), 'true');
     equal(doc.querySelector('#step-srt').open, false);
-    equal(doc.querySelector('#step-episode').open, true);
-    equal(doc.querySelector('#step-translate').open, false);
-    equal(doc.querySelector('#copy-translation-prompt').disabled, true);
+    equal(doc.querySelector('#step-episode').open, false);
+    equal(doc.querySelector('#step-translate').open, true);
     equal(doc.querySelector(MANUAL_SRT), null);
   });
   equal(transcript.opened, [{ url: YOUTUBE_WATCH + VIDEO_A, active: false }]);
@@ -1155,9 +1158,11 @@ test('M1 Study: previews and restores disjoint episodes from saved subtitles and
     const { document: doc } = page;
     const status = doc.querySelector('#srt-status');
     const buttons = () => [...doc.querySelectorAll('#episode-list button strong')].map(({ textContent }) => textContent);
-    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled);
+    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled && buttons().includes('Toàn bộ video'));
     equal(status.textContent, 'english.srt · v1 · 5 câu · 01:12:03.000');
-
+    doc.querySelector('#mode-prepare').click();
+    doc.querySelector('#step-episode').open = true;
+    doc.querySelector('#episode-title').value = 'Tập 1';
     changeSelect(page, 'episode-end', 'cue-2');
     const preview = doc.querySelector('#episode-preview');
     equal(preview.querySelector('p').textContent, '2 câu · 01:05:12.340 → 01:05:15.000');

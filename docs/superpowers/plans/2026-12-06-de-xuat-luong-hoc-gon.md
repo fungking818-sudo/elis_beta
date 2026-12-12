@@ -1,70 +1,166 @@
-# Đề xuất luồng học gọn (06/12/2026) — Đợt 1 đã xong (chờ review)
+# Đề xuất luồng học gọn (chốt 12/12/2026) — Đợt 1 đã xong, chốt lộ trình Đợt 2a → 2b → 2c
 
-Người học: đọc khá, nghe phim Mỹ (Gumball) không kịp vì nuốt âm, nói khựng do dịch trong đầu. Trọng tâm: cụm/câu.
+**Mục tiêu gốc của Elis:** Học tiếng Anh giao tiếp đời thật (nghe – nói – đọc – viết tự nhiên). Người học đọc hiểu ý chính khá, nhưng nghe phim Mỹ (ví dụ *Gumball*) không kịp vì tốc độ và nuốt âm, nói hay khựng do dịch trong đầu và vướng trật tự từ (trạng từ, tính từ–danh từ), khó hyperfocus và dễ nản nếu nhiều thao tác tay hoặc bị ép KPI. *(Các mốc thi như IELTS nếu dùng chỉ là thước đo tham khảo bên ngoài, không chi phối thiết kế Elis.)*
 
-**Hiện trạng code (cập nhật sau Đợt 1):** `src/study/learning.js` có 4 mode `prepare | understand | translate | dictation`; thêm `buildExternalLookupUrls`, nút `#dictation-skip` (`Bỏ qua câu này` / `Hủy bỏ qua`), bộ đếm `#dictation-summary` (`x làm / y bỏ qua / tổng`), 4 link tra ngoài `#learning-lookup` (Oxford Learner's, Cambridge, YouGlish, DeepL) tuân thủ chống lộ đáp án, và `writeQueue` tuần tự hóa lưu bền sang `src/storage/library.js` (`studyProgress.mode`, `dictationCueId`, `dictation`). Còn lại cho đợt sau: mục 4 (ẩn `translate`, ô tóm tắt tùy chọn), mục 5 (ôn giãn cách 2 chiều), mục 6 (shadowing + ghi âm).
+**Hiện trạng code (sau Đợt 1 — nền `d9e911a`):** `src/study/learning.js` có 4 mode `prepare | understand | translate | dictation`; đã hoàn thành `buildExternalLookupUrls`, nút `#dictation-skip`, bộ đếm `#dictation-summary`, 4 link tra ngoài `#learning-lookup` (Oxford Learner's, Cambridge, YouGlish, DeepL) tuân thủ chống lộ đáp án, và `writeQueue` tuần tự hóa lưu bền (đã chốt `videoId`, `episodeId`, `srtVersion` lúc gọi `persist()`) sang `src/storage/library.js`.
 
-## 1. Luồng mới cho 1 cảnh (4 bước)
+## 1. Luồng học đời thật (6 Task đã chốt theo khoa học & logic)
 
-| # | Bước | Mục đích | Bằng chứng |
+| Task | Bước học | Cách hoạt động đã chốt | Căn cứ khoa học / Logic |
 | --- | --- | --- | --- |
-| 1 | Xem Vietsub | Hiểu cốt truyện trước để dồn sức cho âm thanh | Wi & Boers 2023 (10.1002/tesq.3243); Yuan & Tang 2025 (10.1111/bjep.12740) |
-| 2 | Xem Engsub, tóm 1–2 câu (tuỳ chọn, ô tự do) | Nối nghĩa với chữ Anh; kể lại giữa 2 lần xem thay cho "lượt 4" | Nguyen & Boers 2019 (10.1002/tesq.441) |
-| 3 | Nghe chép trọn câu (có nút Skip) | Tập nhận diện nuốt âm, reduced forms; Skip tránh kẹt câu quá khó | Wong et al. 2017 (10.1002/tesq.273); phản hồi so từ: Lyster & Saito 2010 (10.1017/S0272263109990520) |
-| 4 | Shadowing câu đã chép (tắt chữ ở lượt cuối) | Giảm khựng khi nói, bám nhịp tự nhiên | Whitworth & Rose 2025 (10.1080/29984475.2025.2546827) |
+| **Task 01** | Xem liền mạch (mặc định **`Engsub`**) + tua `-5s / +5s` + icon soi Song ngữ | Mặc định bật **`Engsub`** theo câu đang phát (`playing`). Không phân khúc video phức tạp: đặt nút tua **`-5s`** / **`+5s`** như YouTube và **1 nút icon bật/tắt** ngay sát dưới video (không che giữa khung hình) — bấm vào hiện **Engsub bên trên + Vietsub bên dưới**, bấm lại thì tắt về `Engsub`. Gắn thêm 1 link gọn học nền IPA tại [BBC Learning English – The Sounds of English](https://www.bbc.co.uk/learningenglish/english/features/pronunciation) (không code bài tập IPA vào Elis). | `Mitterer & McQueen (2009)` (*Engsub* giúp thích nghi âm lạ, *L1 sub* gây cản trở); `Bisson et al. (2014)`; `Wi & Boers (2023)`; *Orthographic Depth Hypothesis* (học IPA qua video khẩu hình thật tốt hơn giọng máy). |
+| **Task 02** | Bấm **`Luyện đoạn này`** → `Nghe chép` (ẩn đáp án) | Chỉ luyện đúng câu nghe hụt. Ẩn đáp án trước khi kiểm tra; **bỏ nút `Skip`**, dùng thanh **`|<` · `↻ Làm lại` · `>|`** — bấm `>|` khi chưa hoàn thành sẽ hỏi **`Are you sure? (Yes / No)`** để tránh bấm nhầm nhưng vẫn có lối thoát. Có **2 nút icon vuông khác nhau (`24–28px`)** cạnh ô nhập: **💡** (hé từng chữ cái `l____` → `le___`) và **👁️** (hiện cả từ `leave`). Không có nút `Lưu ôn sau`. | `Wong et al. (2017)` (nhận diện dạng rút gọn/nuốt âm); `Karpicke & Roediger (2008)`; *Progressive Letter Scaffolding* (giảm kẹt từ mới mà không mở toang cả câu). |
+| **Task 03** | Kể lại cuối tập — chọn **Nói** hoặc **Viết** (1 lần cuối tập, không cắt giữa phim) | **Chế độ Nói (không code mic/thu âm vào Elis):** 1 nút **`Sao chép prompt luyện nói`** tự nhồi tên phim + ngữ cảnh/phụ đề tập + kịch bản hướng dẫn AI dẫn từng bước (*hỏi mở → nghe giọng nói, chỉ rõ đoạn có tiếng nhưng không ra từ + sửa 1–2 lỗi trật tự từ → nói lại lần 2 gọn hơn*) để dán sang Gemini/ChatGPT bật mic nói thẳng.<br>**Chế độ Viết:** Có nút **`Start`** + đồng hồ bấm giờ **`3p / 5p`** để ép não nghĩ nhanh, xong bấm `Copy prompt` hoặc gửi `Google AI API`. | *Levelt's Speech Production Model* (giảm tải nghĩ ý nhờ cốt truyện video); *Swain's Output Hypothesis*; `de Jong & Perfetti`; `Lyster & Saito (2010)`; `Larsson et al. (2020)`. |
+| **Task 04** | Ôn giãn cách tự động từ câu sai (phát âm trước + chống nổ hàng ôn) | Bấm **`Save`** chốt tập/phim/sub để hôm sau mở đúng đoạn ôn (khóa phiên 20p / hỏi xác nhận 2 bước khi muốn đổi tập). Sắp xếp ưu tiên theo **`% sai / % chữ dùng gợi ý`** từ cao xuống thấp; câu có **dấu `*` cạnh mốc thời gian** (do bạn tự đánh dấu) luôn lên đầu. **Trần chống nổ 90% video:** tối đa **`5–8 câu cốt lõi mới/ngày`** (ưu tiên cho **Google AI API** lọc từ danh sách câu sai kèm lập luận + xem trước prompt; có fallback JS theo `% sai`) và trần **`10–15 câu ôn/ngày`**. Khi ôn: phát âm thanh gốc trước → điền từ (`______`) với 2 nút 💡 / 👁️. **JS tự tính lịch ôn tại máy** theo `% gợi ý` (không nút `Nhớ/Quên` thủ công, không gọi API cộng ngày). | `Kim & Webb (2022)` (48 thí nghiệm, 3.411 người); `Terai et al. (2021)`; cơ chế *Daily New/Review Cap* chống *Review Overload / Backlog Wall*. |
+| **Task 05** | **`Note từ vựng`** & Luyện đặt câu phân tích sắc thái ngữ cảnh (Tùy chọn) | Lúc xem/nghe chép gặp từ/cụm thích → bấm **1 nút `📌 Note`** (không cần bôi đen; có thể gõ nhanh 2–3 chữ hoặc để trống để lưu cả câu + nghĩa Việt + mốc giây) vào **`Sổ Note`**. Khi luyện cuối buổi: **Note là phần cộng thêm (bonus), KHÔNG làm giảm số câu cốt lõi** (VD: vẫn giữ đủ `5 câu cốt lõi` từ câu sai, cộng thêm `1–3 câu Note` nếu bạn có Note; nếu mở riêng luyện Note mà Note ít thì tự ghép thêm cụm từ câu sai gần đây). Người học tự nhớ nghĩa và đặt câu hoàn chỉnh → bấm Enter → **Google API** (hoặc `Copy prompt` gửi AI ngoài) phân tích: *(1) đúng ngữ pháp/trật tự từ chưa; (2) tình huống câu bạn viết thực tế người bản xứ hay dùng từ nào khác; (3) từ gốc này đúng ra dùng cho ngữ cảnh nào + 1 ví dụ ngắn*. | `Schmitt & Zimmerman (2002)` & `González-Fernández & Schmitt (2020)` (độ sâu từ vựng & sắc thái ngữ cảnh); `Slamecka & Graf (1978)` (*Generation Effect*). |
+| **Task 06** | `Viewlog` đo thời gian học thật + Đánh giá cuối ngày | Đo `active` khi `!document.hidden` VÀ *(video đang `playing` HOẶC có thao tác chuột/phím trong 60s)*. Tính `outlog/idle` khi ẩn tab HOẶC *(video `paused/ended` VÀ quá 60s không thao tác)* để không cắt nhầm lúc xem liền mạch. Cuối ngày tổng hợp phút theo chế độ, câu làm/💡/👁️, lần `outlog` + ô ghi chú ngắn → xuất 1 prompt copy hoặc gọi Google AI API đánh giá ngày. | *External Brain* (ghi nhận khách quan chống quên & bóp méo ký ức); khớp nhịp `60p sáng + 60p chiều` (`20–5–20–5–10`, không học bù). |
 
-Sau buổi: câu đã Skip/sai vào hàng **ôn giãn cách**, thẻ Anh→Việt rồi Việt→Anh (Kim & Webb 2022, 10.1111/lang.12479; Terai et al. 2021, 10.1017/S0272263121000346). Tra từ/IPA: link ngoài Oxford Learner's, Cambridge, YouGlish, DeepL.
+Tra từ/âm đọc nhanh: giữ 4 link ngoài Oxford Learner's, Cambridge, YouGlish, DeepL + link học IPA của BBC. Dịch cả tập: giữ copy–paste sang AI chat mạnh khi cần, **không bắt buộc** dịch cả tập mới được xem `Engsub` hay `Nghe chép`.
 
-## 2. Giữ / bỏ / gộp so với M2–M4
+## 2. Giữ / bỏ / gộp so với kế hoạch cũ
 
-| Hạng mục kế hoạch cũ | Quyết định | Lý do |
+| Hạng mục | Quyết định | Lý do |
 | --- | --- | --- |
-| 4 mức Easy/Normal/Hard/Hell (ĐX-01, P4) | Bỏ | Người dùng đã chốt; một luồng cố định đơn giản hơn |
-| Tự dịch Việt cả tập (mode `translate`) | Bỏ bắt buộc; đổi thành ô tóm tắt tuỳ chọn ở bước 2 | Đã chốt bỏ; giữ chỗ cho kể lại ngắn |
-| Xem Vietsub (`understand`) | Giữ | Có bằng chứng, code đã có |
-| Nghe chép (`dictation`) | Giữ + thêm Skip | Đã chốt; code đã có `checkDictation` |
-| Nộp bài thiếu/đủ, **Quay lại/Vẫn nộp** (P4) | Gộp: câu Skip = trống, không cần hộp thoại nộp riêng | Bớt một màn hình |
-| Chấm qua AI + sổ lỗi (P5) | Gộp thành "sổ câu sai" = nguồn ôn giãn cách; prompt AI để sau | Nghe chép so từ tại chỗ đã đủ phản hồi |
-| Bước nhặt 3–5 chunks riêng | Bỏ | Người dùng thấy không quan trọng; câu sai/Skip tự là cụm cần học |
-| Lượt 4 (chip 5W1H, luật 2 giây, kể lại 2 lần, AI hỏi đáp) | Bỏ; thay bằng ô tóm tắt tuỳ chọn bước 2 | Người dùng thấy phức tạp |
-| Từ điển, IPA, âm mẫu trong app (P6 `lookup`) | Bỏ; thay link ngoài | Đã chốt |
-| Shadowing + ghi âm (P6 `record`) | Giữ, bản tối giản: thu/nghe lại/so mẫu | Có bằng chứng; không cần chấm |
-| Chấm giọng tự động (P7) | Hoãn | Chi phí, quyền riêng tư, chưa duyệt công cụ |
+| Đợt 3 · Shadowing + ghi âm `MediaRecorder` / xin quyền mic | **Xóa khỏi lộ trình** | Người học tự nhại miệng khi xem; phần luyện nói chuyển sang **1 nút copy prompt** gửi Gemini/ChatGPT bật mic nói trực tiếp cho nhẹ extension |
+| 4 mức Easy/Normal/Hard/Hell (ĐX-01, P4) | Bỏ | Một luồng tự do theo hứng, không ép cấp độ |
+| Code bài tập IPA / ôn IPA `15–30p` trong Elis | Bỏ (thay bằng **1 link BBC Sounds of English**) | Video khẩu hình giáo viên thật tốt hơn giọng máy và chỉ cần học nền 1 lần trong 2 tuần đầu |
+| Tự dịch Việt cả tập (mode `translate`) | Ẩn khỏi UI chính ở Đợt 2a; giữ đọc dữ liệu cũ | Tránh phá dữ liệu M1 và 203 ca test cũ; dọn hẳn ở đợt sau |
+| Nút `Skip`, nút `Lưu ôn sau`, nút thủ công `Nhớ / Quên` | **Bỏ** | Thay `Skip` bằng thanh `|< · ↻ Làm lại · >|` + hỏi `Are you sure?`; bỏ `Lưu ôn sau` chống trì hoãn; JS tự tính lịch ôn theo `% dùng gợi ý` |
+| Khung câu cứng `Guided Transformation` & bảng `V/N/Adj/Adv` rời rạc | **Bỏ** (thay bằng **Note từ vựng + phân tích sắc thái ngữ cảnh**) | Tự nhiên, đúng ngữ cảnh dùng từ thực tế, cộng thêm vào phần cốt lõi chứ không làm giảm câu ôn chính |
+| Cài 2 nhà cung cấp API (Google + Qwen) | Bỏ Qwen, **chỉ dùng Google AI API** | 1 người học ~5–10 request/ngày; dùng 1 provider Google với 2 ô tên model (mạnh/nhẹ) gọn quyền mạng, key và test |
+| Tua `-5s / +5s` + icon bật/tắt Song ngữ + 2 icon gợi ý 💡/👁️ + dấu `*` + `Viewlog` | **Thêm mới (Đợt 2a/2b)** | Gọn UI, sát thói quen YouTube, chống nổ hàng ôn 90% video và tự động hóa ghi chép |
 
 ## 3. Thứ tự triển khai
 
-| Ưu tiên | Mục | Độ phức tạp | Ghi chú dựa trên code |
+| Đợt | Mục | Độ phức tạp | Ghi chú dựa trên code (`public/`, `src/`, `scripts/`, `tests/`) |
 | --- | --- | --- | --- |
-| 1 | Nút Skip trong nghe chép | Thấp | Thêm trạng thái `skipped` vào attempt trong `learning.js`; tính "done" cho mode khi mọi câu đã làm hoặc Skip |
-| 2 | Link tra ngoài cho câu/từ đang chọn | Thấp | Chỉ dựng URL (encode câu); không phụ thuộc player |
-| 3 | Lưu bền kết quả nghe chép (nếu đúng là chưa lưu) | Vừa | Hiện là `Map`; dùng lại lối lưu tiến độ `saveProgress`/`src/storage/library.js` |
-| 4 | Gọn luồng: ẩn `translate`, đổi thành ô tóm tắt tuỳ chọn ở bước Engsub | Thấp–vừa | Sửa danh sách mode + `renderMode`; giữ dữ liệu cũ đọc được |
-| 5 | Ôn giãn cách 2 chiều từ câu sai/Skip | Vừa | Module mới + lưu lịch ôn; khoảng mặc định 1–3–7 ngày (cần chốt) |
-| 6 | Shadowing + ghi âm | Cao | Mic, MediaRecorder, IndexedDB blob, tạm dừng player khi thu |
+| **Đợt 1** *(đã xong)* | Nút `Skip` (bản cũ), 4 link tra ngoài, lưu bền Nghe chép (`writeQueue`) | Thấp–vừa | Đã commit `0a22c22`, `a14e965`, tổ chức lại thư mục ở `d9e911a` |
+| **Đợt 2a** *(ưu tiên tiếp)* | Mặc định `Engsub` theo `playing`, nút `-5s / +5s` + 1 icon bật/tắt Song ngữ (Anh trên / Việt dưới), link `Học IPA (BBC)`, ẩn `Tự dịch`, nút `Luyện đoạn này` vào `Nghe chép` (đổi sang thanh `|< · ↻ Làm lại · >|` + hỏi `Are you sure?` khi bỏ dở), kiểm tay Chrome với YouTube thật | Thấp–vừa | Sửa `public/study.html`, `public/study.css`, `src/study/learning.js`, `src/study/captions.js`, `tests/`; chưa đụng `scripts/build.py` hay API |
+| **Đợt 2b** | 2 nút icon gợi ý khác nhau (**💡** 1 chữ `l____` / **👁️** cả từ `leave`, `24–28px`); dấu `*` ưu tiên cạnh mốc thời gian; nút **`Save`** chốt tập/sub để mai mở ôn; Hàng ôn tự động bằng JS (`% sai` + trần `5–8` mới / `10–15` ôn/ngày + phát âm trước khi hiện khung điền); nút `📌 Note` & `Sổ Note` (cộng thêm vào lượt ôn, không trừ câu cốt lõi); Task 03 chế độ 0-API (`Sao chép prompt luyện nói` + Viết bấm giờ `Start` `3p/5p` + copy prompt); `Viewlog` (`!document.hidden` + `playing` hoặc thao tác trong `60s`) + xuất prompt tổng kết ngày | Vừa | Module ôn + Note + `viewlog` mới, lưu bền trong `src/storage/library.js` (chốt `videoId`, `episodeId`, `srtVersion` lúc enqueue); 0 API |
+| **Đợt 2c** | **Google AI API duy nhất** (tùy chọn, bấm mới gọi): (1) Lọc `5–8` câu đáng ôn nhất từ danh sách câu sai kèm lập luận (có xem trước prompt), (2) Chấm bài Viết Task 03 (trật tự từ + câu tự nhiên), (3) Luyện Task 05 từ `Sổ Note` + câu sai (phân tích sắc thái ngữ cảnh: nên dùng từ nào khác vs từ gốc dùng khi nào), (4) Đánh giá `viewlog` cuối ngày | Vừa–cao | Thêm `https://generativelanguage.googleapis.com/*` vào `optional_host_permissions` (`public/manifest.json`) + cập nhật `scripts/build.py` (giữ `script-src 'self'`); lưu key ở `chrome.storage.local` (không `storage.sync`, không export, có nút xóa key), gửi qua header `x-goog-api-key`, 2 ô tên model mạnh/nhẹ cấu hình được, xử lý `429/400`, validate JSON/cueId, luôn có fallback 0-API |
 
 ## 4. Tiêu chí nghiệm thu
 
-1. **Skip:** Skip 2 câu → con trỏ sang câu kế; bộ đếm ghi "x làm / y bỏ qua / tổng"; mode nghe chép thành done khi không còn câu chưa xử lý; Skip không lộ đáp án trừ khi bấm xem.
-2. **Link ngoài:** 4 link mở tab mới đúng câu/từ; ký tự `'`, `?`, dấu nháy được encode; không có tra cứu trong mode nghe chép trước khi nộp câu đó.
-3. **Lưu bền:** chép nửa tập, đóng/mở Chrome thấy đúng câu đã chép/Skip và vị trí.
-4. **Luồng gọn:** chỉ còn 3–4 nút bước; dữ liệu bản dịch cũ (M1) vẫn mở được; ca xuất–nhập JSON trong `scripts/m1_dot2_cases.js` vẫn đạt.
-5. **Ôn giãn cách:** câu sai/Skip xuất hiện trong hàng ôn đúng hạn; thẻ Anh→Việt trước, Việt→Anh sau; đánh "nhớ" dời hạn, "quên" đặt lại.
-6. **Shadowing:** xin mic chỉ khi bấm thu; từ chối mic có thông báo; thu 2 câu, tải lại vẫn nghe đúng bản thu từng câu; bản cũ giữ đến khi bản mới lưu xong.
+1. **Đợt 1 (đã xong):** 4 link ngoài encode đúng và không lộ đáp án trước khi nộp; đóng/mở Chrome giữ đúng tiến độ và không ghi nhầm khi đổi video giữa chừng (`203 passed, 0 failed`).
+2. **Đợt 2a (UI phụ đề, `-5s/+5s`, thanh `Nghe chép` & `Luyện đoạn này`):**
+   - Mặc định hiển thị **`Engsub`** bám đúng câu đang phát (`playing`); nhớ lựa chọn gần nhất sau khi mở lại trang.
+   - Có nút `-5s` / `+5s` sát dưới video và **1 nút icon bật/tắt Song ngữ** (bật hiện Engsub trên + Vietsub dưới, bấm lại tắt về `Engsub`, không che giữa khung hình); có link `Học IPA (BBC)`.
+   - `Nghe chép` luôn ẩn phụ đề/đáp án; bỏ nút `Skip`, dùng thanh `|< · ↻ Làm lại · >|` và hiện hộp thoại xác nhận `Are you sure? (Yes / No)` khi bấm `>|` mà chưa xong câu.
+   - Ẩn nút `Tự dịch` khỏi luồng chính nhưng dữ liệu bản dịch cũ (M1) và ca xuất–nhập JSON trong `tests/m1_dot2_cases.js` vẫn đọc/đạt bình thường.
+   - Bấm `Luyện đoạn này` khi đang xem sẽ mở `Nghe chép` đúng câu đang phát; có 1 lượt kiểm tra tay trên Chrome với video YouTube thật.
+3. **Đợt 2b (Gợi ý 💡/👁️, Ôn tự động, `Sổ Note`, Task 03 0-API & `Viewlog`):**
+   - 2 nút icon vuông (`24–28px`) khác hẳn nhau: **💡** hé dần từng chữ cái (`l____` → `le___`) và **👁️** hiện cả từ; không có nút `Lưu ôn sau`.
+   - Nút `Save` chốt tập/sub để hôm sau tự mở đúng đoạn ôn (hỏi xác nhận 2 bước nếu đổi giữa phiên); dấu `*` cạnh mốc thời gian đẩy câu lên đầu hàng ôn; hàng ôn giới hạn `5–8` câu cốt lõi mới/ngày và `10–15` câu ôn/ngày, phát âm gốc trước khi hiện khung điền, JS tự tính lịch theo `% gợi ý` (không nút tay `Nhớ/Quên`).
+   - Nút `📌 Note` lưu 1 chạm vào `Sổ Note`; khi luyện, câu Note **cộng thêm** vào số câu cốt lõi (không làm giảm câu cốt lõi); Task 03 có nút `Sao chép prompt luyện nói` (đủ ngữ cảnh tập) và chế độ Viết bấm giờ `Start` (`3p/5p`).
+   - `Viewlog` đếm đúng `active` khi video `playing` (không cắt nhầm sau 60s), chỉ tính `outlog/idle` khi ẩn tab hoặc video dừng > 60s không thao tác; xuất được prompt tổng kết ngày.
+4. **Đợt 2c (Google AI API tùy chọn):**
+   - Chỉ dùng Google AI API; khi chưa dán key hoặc từ chối quyền host, toàn bộ Đợt 1 + 2a + 2b vẫn chạy bình thường (fallback 0-API).
+   - Quyền `https://generativelanguage.googleapis.com/*` chỉ xin khi người dùng tự bật AI; key lưu ở `chrome.storage.local`, gửi qua header `x-goog-api-key`, không xuất hiện trong log hay file backup/export, có nút xóa key và 2 ô tên model mạnh/nhẹ.
+   - API lọc câu ôn có xem trước prompt; chấm Viết Task 03 & phân tích sắc thái ngữ cảnh Note Task 05 trả kết quả đúng cấu trúc; lỗi `429/400` báo rõ, không retry vô hạn, đầu ra lệch cấu trúc/cueId bị loại bỏ an toàn.
 
-## 5. Rủi ro / chưa có bằng chứng
+## 5. Rủi ro / điều kiện cần lưu ý
 
-- Chưa có bằng chứng Skip thủ công tốt hơn/tệ hơn lọc tự động; theo dõi tỉ lệ Skip.
-- Ô tóm tắt tuỳ chọn là phiên bản nhẹ của Nguyen & Boers 2019 (nghiên cứu dùng kể lại có cấu trúc); hiệu quả bản rút gọn chưa được kiểm chứng.
-- Khoảng ôn 1–3–7 ngày là giả định, không lấy trực tiếp từ Kim & Webb 2022.
-- Video Gumball có thể có chữ gắn trong hình → lộ đáp án nghe chép (rủi ro đã ghi ở M0).
-- Chưa xác minh `dictationAttempts` có được lưu ở nơi khác hay không; cần đọc `study.js`/`library.js` trước khi làm mục 3.
-- Link ngoài phụ thuộc cấu trúc URL bên thứ ba, có thể đổi.
+- Video *Gumball* có thể có chữ gắn sẵn trong hình → lộ đáp án `Nghe chép` (rủi ro đã ghi ở M0).
+- Link tra ngoài (Oxford, Cambridge, YouGlish, DeepL, BBC Pronunciation) phụ thuộc cấu trúc URL bên thứ ba, có thể đổi.
+- Ngưỡng trần hàng ôn (`5–8` câu cốt lõi mới, `10–15` câu ôn/ngày) và các bước dãn ngày của JS là ngưỡng thực hành chống quá tải, cần điều chỉnh theo dữ liệu `viewlog` thực tế sau 2 tuần dùng thử.
+- Ở Đợt 2c, API văn bản chỉ nhận chữ nên chỉ đánh giá tốt trật tự từ và sắc thái dùng từ; phần sửa phát âm/dính âm của Task 03 dựa vào việc dán prompt sang Gemini/ChatGPT và bật mic nói trực tiếp.
 
 ## 6. Nhật ký triển khai Đợt 1 (06/12/2026)
 
 - **Đã làm:** Hoàn thành mục **1** (nút `Bỏ qua câu này` / `Hủy bỏ qua` + bộ đếm `x làm / y bỏ qua / tổng` ở Nghe chép), mục **2** (`buildExternalLookupUrls` và 4 link Oxford Learner's, Cambridge, YouGlish, DeepL ẩn khi chưa kiểm tra/mở đáp án ở Nghe chép), và mục **3** (lưu bền `studyProgress.mode = 'dictation'`, `dictationCueId`, `dictation` qua `saveStudyProgress` + hàng đợi `writeQueue` trong `learning.js`).
-- **File liên quan:** `src/storage/library.js`, `src/study/learning.js`, `study.html`, `study.css`, `scripts/m1_cases.js`, `scripts/m1_dot2_cases.js`, `SONNET_REVIEW.md`.
+- **File liên quan:** `src/storage/library.js`, `src/study/learning.js`, `public/study.html`, `public/study.css`, `tests/m1_cases.js`, `tests/m1_dot2_cases.js`, `docs/reviews/SONNET_REVIEW.md`.
 - **Kiểm chứng trên bản build `dist/`:** `python scripts/build.py` (37 file, Exit `0`); `python -X utf8 scripts/test_m0.py` đạt **`202 passed, 0 failed`** (gồm các ca mới `M2 storage`, `Đợt 1 Luồng gọn: dictation Skip...`, `Đợt 1 Luồng gọn: external lookup URLs...` và ca cập nhật `M02 Nghe chép`).
 - **Phần thiếu bằng chứng:** Chưa kiểm tra thủ công trên Chrome/Edge với tab YouTube thật ngoài trình kiểm thử tự động `test_m0.py`.
-- **Vá sau rà `0a22c22` (06/12/2026):** Tái hiện lỗi hàng đợi `writeQueue` trong `src/study/learning.js` đọc `video.videoId` tại thời điểm chạy lệnh thay vì lúc đưa vào hàng đợi (khi chuyển từ video A sang video B, lệnh lưu Nghe chép của A ghi nhầm sang B). Đã chốt `targetVideoId`, `targetScope`, `savedMode`, `payload` (`episodeId`, `srtVersion`) ngay lúc gọi `persist()`; chuẩn hóa chờ bản ghi IndexedDB (`waitForDictationSaved`) trước khi đóng/mở lại trang trong `scripts/m1_dot2_cases.js`. Chạy ca riêng 2 lượt (`1.28s` tái hiện FAIL → `1.11s` PASS), build `dist/` (`0.79s`, 37 file), chạy cả suite 1 lượt (`18.87s`, **`203 passed, 0 failed`**).
-- **Còn lại cho đợt sau:** Mục 4 (ẩn `translate`, ô tóm tắt tùy chọn), mục 5 (ôn giãn cách 2 chiều), mục 6 (shadowing + ghi âm).
+- **Vá sau rà `0a22c22` (06/12/2026):** Tái hiện lỗi hàng đợi `writeQueue` trong `src/study/learning.js` đọc `video.videoId` tại thời điểm chạy lệnh thay vì lúc đưa vào hàng đợi (khi chuyển từ video A sang video B, lệnh lưu Nghe chép của A ghi nhầm sang B). Đã chốt `targetVideoId`, `targetScope`, `savedMode`, `payload` (`episodeId`, `srtVersion`) ngay lúc gọi `persist()`; chuẩn hóa chờ bản ghi IndexedDB (`waitForDictationSaved`) trước khi đóng/mở lại trang trong `tests/m1_dot2_cases.js`. Chạy ca riêng 2 lượt (`1.28s` tái hiện FAIL → `1.11s` PASS), build `dist/` (`0.79s`, 37 file), chạy cả suite 1 lượt (`18.87s`, **`203 passed, 0 failed`**).
+- **Sắp xếp lại cấu trúc repo (`d9e911a`, 11/12/2026):** Gom giao diện/manifest vào `public/`, test vào `tests/`, gói review vào `docs/reviews/` và tệp cục bộ vào `artifacts/local/`.
+
+## 7. Ghi chú nguyên tắc học (10–12/12/2026)
+
+- **Tiếp thu tự nhiên, không ép KPI số từ:** Học qua video/nội dung mình thật sự thích để tạo trạng thái tò mò và muốn tiếp thu, không đặt chỉ tiêu cứng kiểu "hôm nay phải học 10–20 từ".
+- **IPA & hệ chữ viết (*Orthographic Depth*):** Tiếng Việt là chữ viết nông (viết sao đọc vậy), tiếng Anh là chữ viết sâu (một chữ nhiều cách đọc). Không code bài IPA hay nhồi 15–30p trước mỗi tập phim trong Elis; học nền 1 lần trong 2 tuần đầu qua [BBC Learning English – The Sounds of English](https://www.bbc.co.uk/learningenglish/english/features/pronunciation) (~5p/ngày, video khẩu hình thật).
+- **Dùng đúng ngữ cảnh (*Note + Sắc thái*):** `Note` là phần tự muốn làm thêm (cộng vào số câu cốt lõi, không làm giảm câu cốt lõi); khi luyện tập trung phân biệt ngữ cảnh thực tế (*tình huống này nên dùng từ X thay vì từ này, từ này dùng khi nào*).
+- **Điều kiện nền cho luyện nghe nối âm:** Cần **phụ đề chuẩn** (đúng chính tả, đúng từ bị nuốt/nối và khớp thời điểm); phụ đề tự động lệch hoặc sai chữ sẽ làm học sai mẫu âm.
+
+## 8. Rà soát trước 2a (12/12/2026, d9e911a)
+
+M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. Các ý dưới đây là đề xuất chờ chốt.
+
+- **2a · Điều kiện vào học.** `src/study.js` hiện có thể bỏ qua tạo tập nếu prompt dài. Đề nghị tạo tập toàn video khi có phụ đề hợp lệ và chưa có tập nào, độc lập với giới hạn dịch. Tôn trọng tập đã chọn, không tự thay tập cũ hết hiệu lực. Có tập mới thì vào Xem hiểu với Engsub, thiếu bản Việt vẫn hiện Anh. Tách lựa chọn Song ngữ khỏi chế độ học. Giữ đường vào Chuẩn bị, khôi phục Nghe chép, chuyển chế độ Tự dịch cũ về Xem hiểu và giữ nháp.
+- **2a · Chuyển cảnh.** Trong `src/study/learning.js`, tách Luyện đoạn này khỏi tiếp tục bài cũ. Chốt câu đang phát, mở bảng, ẩn đáp án, phát một lượt đến hết câu rồi dừng. Trở lại xem từ cuối câu đã luyện. Khóa luyện lúc quảng cáo, sau tua đang chờ thời gian mới, ngoài tập và khi câu không có lời. Tua ±5 giây chỉ khi xem. Phân biệt nghe lại với xóa bài làm. Xác nhận bỏ qua phải ghi nhận riêng, không tính là đúng, có đường thoát ở câu cuối.
+- **Nghiệm thu đề xuất.** Sửa kỳ vọng đổi hành vi trong `tests/m1_cases.js` và `tests/m1_dot2_cases.js`. Thử video dài chưa dịch, câu đang xem khác câu đã lưu, hủy/xác nhận, tải lại, toàn màn hình, không lộ đáp án qua liên kết. Giữ kiểm tra lưu và nhập/xuất cũ. Thử YouTube thật vì lệnh tắt CC chỉ là yêu cầu và mốc cuối có thể là ước tính.
+- **2b.** Ưu tiên lưu kết quả lần đầu và vị trí từ cần gợi ý trước khi xếp lịch. `src/study/dictation.js` đang dùng chung ** cho lỗi thiếu, thừa và sai. `src/storage/library.js` chỉ giữ lần kiểm tra gần nhất mỗi câu. Tách Note, kể lại và Viewlog thành các lượt sau. Đếm thời gian trong Elis riêng với luyện nói ngoài tab.
+- **2c.** Thử chấm Viết trước, giữ đường sao chép. Chỉ xin quyền Google khi bật, mặc định giữ khóa theo phiên. Cập nhật danh sách quyền trong `public/manifest.json`, `scripts/build.py` và thử cả quyền hợp lệ lẫn quyền thừa trong `scripts/test_m0.py`. Loại phản hồi sai hoặc về muộn sau đổi tập.
+
+Đã đối chiếu tĩnh mã, giao diện và test. Chưa sửa code, chưa build, chưa chạy test hay thử trên trình duyệt. 203 ca đạt là kết quả Đợt 1.
+
+## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
+
+**Trạng thái** — Đợt 2a (2a.1 → 2a.4) đã triển khai xong tại local (chờ review Claude & người dùng duyệt trước khi push). Đợt 2b, 2c và mục 9.4 chưa triển khai.
+
+### 9.1. Đợt 2a — Xem và luyện đúng câu
+
+| Thứ tự | Thay đổi và phạm vi | Nghiệm thu trước khi chuyển bước |
+| --- | --- | --- |
+| 2a.1 | Trong `src/study.js`, tách tạo tập học mặc định khỏi tính độ dài prompt. Khi đã có phụ đề và chưa từng có tập, tạo một tập toàn video kể cả khi mở lại video cũ. Kiểm tra lại trước khi lưu để tránh tạo trùng. Giữ nguyên luồng chia prompt lúc xuất dịch. | Video ngắn và dài chưa dịch đều xem được. Mở lại không nhân đôi tập. Tập tự chọn vẫn giữ nguyên. Nếu phụ đề đổi làm tập mất hiệu lực, yêu cầu chọn lại. Thiếu phụ đề thì vẫn xem được video và thử lấy lại. |
+| 2a.2 | Trong `public/study.html`, `public/study.css`, `src/study/learning.js` và `captions.js`, thêm Engsub mặc định, công tắc Song ngữ, tua ±5 giây và link BBC. Giữ Chuẩn bị, ẩn Tự dịch và mục Shadowing cũ. Nhớ kiểu phụ đề riêng với tiến độ. | Anh trên, Việt dưới, giữ màu tên và không tạo tên khi thiếu bằng chứng. Thiếu bản Việt vẫn hiện Anh. Không hiện chữ trong khoảng trống hoặc quảng cáo. Tua không vượt đầu/cuối video. Mở lại vẫn vào đúng bài Nghe chép đang dở. Chế độ Tự dịch cũ mở về Xem hiểu, không xóa nháp. |
+| 2a.3 | Trong `learning.js` và `drawer.js`, tách hai đường vào Nghe chép. **Luyện đoạn này** lấy câu tại thời điểm bấm. **Tiếp tục** lấy câu đã lưu. Dùng lại bộ phát giới hạn theo câu. Khi đang chờ mốc sau tua, quảng cáo hoặc ngoài lời thoại, khóa Luyện đoạn này. | Đang xem câu 42, bài cũ ở câu 5. Bấm luyện mở bảng tại 42, giấu phụ đề Elis và link tra, phát một lần rồi dừng. Nghe lại giữ nguyên chữ đã gõ. Trở về Xem hiểu phát tiếp từ cuối câu 42, không nhảy về câu 5. Đổi video giữa lúc phát không làm dừng nhầm video mới. |
+| 2a.4 | Thay nút Skip bằng Trước / Làm lại / Sau. Tách Làm lại khỏi nút phát. Dùng lại trạng thái bỏ qua đã lưu. Câu cuối có nút Kết thúc. Đồng bộ điều khiển toàn màn hình trong `src/study.js`. | Bấm Sau hoặc Kết thúc khi chưa xong thì hỏi xác nhận theo mục 4. Hủy giữ nguyên câu, chữ và vị trí. Đồng ý ghi bỏ qua riêng với đúng. Quay lại làm được. Làm lại xóa lần nhập của câu hiện tại và ẩn đáp án, không xóa câu khác, bản dịch hay hồ sơ nhân vật. |
+
+**Kiểm tra khi bàn giao 2a** — Chạy ca riêng trước. Cập nhật kỳ vọng về video dài, Vietsub mặc định, Tự dịch, Shadowing và Skip trong `tests/m1_cases.js`, `tests/m1_dot2_cases.js`. Giữ bảo vệ nhập/xuất, lưu nháp cũ, chuyển video và khôi phục sau tải lại. Build một lần trên bản cuối, chạy toàn bộ Chrome/Edge và thử YouTube thật trên Chrome ở cửa sổ thường lẫn toàn màn hình. Ghi rõ trường hợp CC gốc còn bật và mốc cuối ước tính. Báo số ca thay đổi cùng lý do. Không thêm quyền mạng ở 2a.
+
+### 9.2. Đợt 2b — Năm lượt độc lập, dùng được khi chưa có API
+
+| Lượt | Việc làm | Ca chứng minh |
+| --- | --- | --- |
+| 2b.1 | Mở rộng `src/study/dictation.js` để phân biệt từ sai, thiếu, thừa và dấu câu. 💡 hé từng chữ của từ chưa đúng đầu tiên, 👁 hiện từ đó. Lưu kết quả Enter đầu tiên, số lần thử, mức gợi ý từng từ và kết quả cuối trong `src/storage/library.js`. | Sai rồi sửa đúng vẫn còn lỗi ban đầu. Từ thừa không làm lộ từ kế tiếp. Không chấm dấu chấm như một từ nghe sai. Dữ liệu cũ thiếu lịch sử được coi là chưa biết. |
+| 2b.2 | Dùng dữ liệu 2b.1 để lập hàng ôn tại máy. Ưu tiên câu đánh sao, câu đến hạn, rồi câu mới theo lỗi lần đầu và gợi ý. Tách câu nghi sai nguồn để kiểm tra. Save ghi nhớ tập và vị trí. | Thử trần 5 câu mới, 10 câu ôn mỗi ngày. Nghe trước, sau đó điền. Đúng độc lập thì giãn ngày, sai hoặc xem cả từ thì ôn sớm hơn. Mở lại, đổi ngày hay đổi phiên bản phụ đề không nhân đôi lượt hoặc ôn nhầm câu. |
+| 2b.3 | Cuối tập có lựa chọn Nói hoặc Viết. Sao chép prompt kèm ngữ cảnh trong phạm vi tập. Viết có hẹn giờ 3 hoặc 5 phút. Với tập quá dài, cho chọn đoạn và báo phạm vi gửi. | Không ngắt giữa phim. Hết giờ không mất bài. Không yêu cầu mic trong Elis. Không kết luận lỗi phát âm khi AI chỉ nhận văn bản. |
+| 2b.4 | Note một chạm lưu câu, mốc và nghĩa nếu có. Có thể gõ cụm quan tâm. Khi Nghe chép chưa nộp, chỉ báo đã ghi dấu. Luyện đặt câu và sao chép prompt nhận xét. | Không cần bôi đen. Không lộ đáp án. Note không chiếm suất ôn cốt lõi. Mở lại đúng video, tập, phiên bản và câu. |
+| 2b.5 | Viewlog cộng thời gian theo chế độ và tổng hợp theo ngày, lưu theo đợt khi đổi trạng thái. Tách thời gian ra ngoài tab khỏi thời gian trong Elis. | Xem liên tục không bị ngắt sau 60 giây. Dừng và không thao tác quá 60 giây thì ngừng đếm. Không cộng hai lần khi mở hai cửa sổ. Không tự suy ra số phút nói ở ứng dụng khác. |
+
+Sau hai tuần dùng thử, đối chiếu số câu tồn, tỷ lệ đúng ngay lần đầu không cần gợi ý và số lần bỏ dở. Điều chỉnh trần ôn theo kết quả. Không lấy số phút mở tab làm điểm tiến bộ.
+
+### 9.3. Đợt 2c — Google AI tùy chọn
+
+1. **2c.1** — Chuẩn bị quyền Google duy nhất và thử trên bài Viết. Sửa đồng bộ `public/manifest.json`, `scripts/build.py` và `scripts/test_m0.py`. Giữ CSP hiện tại, xin quyền khi bấm bật AI, xem trước nội dung gửi, xóa khóa được, không để khóa vào log, bản sao lưu hoặc prompt.
+2. **2c.2** — Dùng lại cơ chế gửi cho Note. Chỉ nhận kết quả đúng bài và đúng phiên bản. Không tự thay văn bản nguồn.
+3. **2c.3** — Thử AI chọn câu ôn từ danh sách lỗi và đánh giá Viewlog. So với cách chọn tại máy trên cùng dữ liệu. Khi AI lỗi hoặc người học từ chối, vẫn ôn được tại máy và copy prompt như 2b.
+
+**Điều kiện bàn giao** — Thử thiếu khóa, từ chối và thu hồi quyền, lỗi mạng, 400/429, phản hồi sai cấu trúc, ID ngoài danh sách và phản hồi muộn sau đổi bài. Không gửi lại tự động gây phí. Phân biệt rõ kết quả mô phỏng và lần gọi API thật.
+
+### 9.4. Các thay đổi so với yêu cầu đã chốt cần duyệt riêng
+
+- **2a** — Đề xuất thêm Tắt phụ đề trong cài đặt và chỉ hỏi khi bỏ câu đã nhập dở. Nếu giữ nguyên mục 4 thì chỉ có Engsub/Song ngữ và hỏi mọi câu chưa hoàn thành.
+- **2b** — Đề xuất Save chỉ ghim tập, không khóa 20 phút hay hỏi hai lần khi đổi tập. Cho luyện riêng Note mà không tự thêm câu sai.
+- **2c** — Đề xuất mặc định giữ khóa theo phiên, chỉ nhớ lâu dài khi người dùng chọn. Quyết định này không ảnh hưởng 2a.
+
+Sau mỗi lượt triển khai, cập nhật mục tương ứng với kết quả test, giới hạn còn lại và gói review Claude. Lượt lập kế hoạch này chỉ cập nhật Markdown.
+
+### 9.5. Bàn giao Neon theo đợt (12/12/2026)
+
+Đã rà cấu trúc ở `d9e911a`. Dùng một phiên `/anti` cho 2a.1–2a.4 vì các bước dùng chung trạng thái xem, phát và lưu câu. Dùng mục 4 và 9.1 để nghiệm thu. Mục 9.4 còn chờ duyệt. Chạy tại thư mục làm việc có bản kế hoạch này và `AGENTS.md` mới nhất.
+
+- **2a** dùng cấu trúc hiện có. Kiểm tra cả đường mở lại video đã có phụ đề. Trong `src/storage/library.js`, `onlyIfNoCurrentEpisode` chỉ kiểm tra tập hiện hành khớp phiên bản. Khi tự tạo tập cần kiểm tra trong giao dịch rằng danh sách tập còn trống. Trong `src/study/drawer.js`, cho phép mở bảng chủ động khi bấm Luyện đoạn này. Kiểm tra ca 42/5 ở mục 9.1.
+- **2b** tách theo mục 9.2, làm 2b.1 trước 2b.2. Thêm mô-đun vào `src/study/` và `src/storage/` khi cần. Giữ `learning.js` phụ trách kết nối giao diện với trạng thái bài học. **2c** làm riêng theo mục 9.3 khi bài Viết đã dùng được qua clipboard.
+- **Kiểm thử** — `scripts/build.py` lấy các tệp JS trong `src/` đệ quy. `scripts/test_m0.py` chỉ nạp các bộ được khai báo trong `CASE_FILES`. Nếu thêm bộ mới, đăng ký và xác nhận tên ca xuất hiện trong kết quả. Chạy Chrome mặc định, sau đó đặt `M0_CHROME` trỏ tới Edge và chạy lại. Mốc 203/203 là kết quả cũ, lượt này chỉ đối chiếu tĩnh.
+
+### 9.6. Nhật ký triển khai Đợt 2a (12/12/2026, nền `d9e911a`)
+
+- **Trạng thái:** Hoàn thành trọn `2a.1 → 2a.4`, build bản cuối và chạy hồi quy Chrome + Edge đạt; đang chờ Claude review (`docs/reviews/SONNET_REVIEW.md`) và người dùng duyệt trước khi push. Chưa triển khai 2b, 2c hay đề xuất mục 9.4.
+- **Đã làm:**
+  1. **2a.1 (`src/storage/library.js`, `src/study.js`):** Thêm `onlyIfNoEpisodes` trong giao dịch `saveEpisode` để chống tạo trùng tập; tách `saveDefaultYouTubeEpisode` khỏi giới hạn độ dài prompt dịch và gọi cả ở đường mở lại video đã có phụ đề nhưng chưa có tập (`loadLibrary`); khi tạo tập mặc định mới và chưa có `studyProgress`, tự vào `Xem hiểu` (`understand`); giữ nguyên tập tự chọn, cờ stale khi đổi SRT và luồng chia prompt khi dịch.
+  2. **2a.2 (`src/study/view-controls.js`, `src/study/captions.js`, `public/study.html`, `public/study.css`, `src/study/learning.js`):** Tách module độc lập `src/study/view-controls.js` (`SUBTITLE_DISPLAY_KEY`, `clampSeekTarget`, `isPracticeHereAvailable`, `setupSubtitleDisplay`); mặc định `Engsub` bám `playing`, 1 nút icon bật/tắt `Song ngữ` (`Anh trên / Việt dưới`, giữ màu tên, không bịa tên khi thiếu bằng chứng, thiếu bản Việt vẫn hiện Anh, lưu tách khỏi `studyProgress`), nút tua `-5s / +5s` giới hạn trong `[0, duration]` chỉ khi xem, link `Học IPA (BBC)`; ẩn `#mode-translate` và `#mode-shadowing`, chuyển mode `translate` cũ về `understand` và bảo toàn toàn bộ `drafts`.
+  3. **2a.3 (`src/study/learning.js`, `src/study/drawer.js`):** Xuất `setOpen` / `isOpen` từ `drawer.js`; tách `Luyện đoạn này` (`#practice-here`, chốt câu đang phát, tự mở bảng, ẩn phụ đề Elis và link tra, phát một lượt rồi dừng, nút `Quay lại xem` tiếp từ `endMs` của câu vừa luyện) khỏi `Tiếp tục` (`#mode-dictation`, lấy câu đã lưu); khóa `Luyện đoạn này` lúc quảng cáo, đang chờ mốc sau tua, ngoài tập hoặc câu không lời thoại; không gọi `pauseForNavigation()` lên video mới khi đổi video giữa lúc phát.
+  4. **2a.4 (`public/study.html`, `public/study.css`, `src/study/learning.js`, `src/study.js`):** Bỏ `#dictation-skip`, thay bằng thanh `Trước / Làm lại / Sau` (câu cuối là `Kết thúc`), giữ `#learning-replay` tách biệt với `#learning-redo` (`Làm lại` chỉ xóa lần nhập của câu hiện tại, ẩn đáp án/link tra, giữ nguyên câu khác, bản dịch và hồ sơ nhân vật); bấm `Sau` / `Kết thúc` khi câu chưa xong hiện hộp xác nhận `Are you sure? (Yes / No)` (phím `Escape` hủy xác nhận mà không thoát toàn màn hình); đồng bộ `#watch-bar` sát dưới `#player` ở cả cửa sổ thường và toàn màn hình.
+- **File liên quan:** `src/study/view-controls.js` (mới), `src/storage/library.js`, `src/study.js`, `src/study/captions.js`, `src/study/drawer.js`, `src/study/learning.js`, `public/study.html`, `public/study.css`, `scripts/test_m0.py`, `tests/m1_cases.js`, `tests/m1_dot2_cases.js`, `tests/m2a_cases.js` (mới), `docs/reviews/SONNET_REVIEW.md`.
+- **Kiểm chứng trên bản cuối (`dist/`, 38 tệp):**
+  - `python scripts/build.py`: Exit `0` (`Built and validated 38 files in C:\Elis_Beta\dist`, `0.6s`).
+  - Chrome mặc định (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`207 passed, 0 failed`** (`21.15s`), cả 4 ca mới trong `tests/m2a_cases.js` đều xuất hiện và đạt.
+  - Edge (`M0_CHROME=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`): Exit `0` — **`207 passed, 0 failed`** (`21.57s`).
+  - **Số ca cũ cập nhật kỳ vọng (11 ca) và lý do:**
+    - `tests/m1_cases.js` (2 ca): cập nhật ca transcript dài (nay tự tạo `Toàn bộ video` và vào `understand`) và ca tập rời nhau (mở video đã có SRT tự tạo tập mặc định trước khi đổi tên/tạo tập rời).
+    - `tests/m1_dot2_cases.js` (9 ca): cập nhật kỳ vọng Vietsub mặc định → Engsub mặc định + công tắc Song ngữ (`M01 Đợt 3A`, `The Downer`, `fullscreen`), ẩn `Tự dịch`/`Shadowing` (`Study upgrade`, `M01 Đợt 3B` đổi sang kiểm bảo toàn nháp cũ khi mở về `Xem hiểu`, `external lookup URLs` thêm kiểm tra link BBC IPA), bỏ `Skip` → `Trước / Làm lại / Sau / Kết thúc` + xác nhận (`M02 Nghe chép`, `Đợt 2a.4 Luồng gọn`), và ca `M1 Đợt 2 study` cập nhật việc transcript dài tự tạo tập mặc định.
+  - **Kiểm tra Chrome thật với YouTube thật (`M7lc1UVf-VE`, phục vụ từ `dist/` qua HTTP loopback, không chụp ảnh):** Xác nhận nhúng YouTube thật sẵn sàng (`Trình phát đã sẵn sàng.`, thời lượng `00:22:24.000`, `errorHidden: true`), mở lại tự tạo `Toàn bộ video · 3 câu` và vào `Xem hiểu` (`Engsub`), ẩn `Tự dịch`/`Shadowing`, không còn `dictation-skip`, có link BBC IPA; vào `requestFullscreen()` thật trên `#study-workspace` (`isFullscreen: true`, `#watch-bar` nằm dưới `#player` cao `61px`, `overflowX: false`), bật/tắt `Song ngữ`, mở/đóng `Tùy chọn học`, mở bảng `Nghe chép`, bấm `Escape` trên `Are you sure?` hủy xác nhận mà vẫn giữ toàn màn hình, bấm `Quay lại xem` và thoát toàn màn hình bình thường.
+- **Phần chưa xác minh:**
+  1. Chrome ổn định trên Windows bỏ cờ `--load-extension` qua CLI nên chưa nạp trực tiếp `dist/` dưới origin `chrome-extension://` trong phiên tự động; cần tự bấm **Load unpacked** từ `dist/` trên `chrome://extensions` để xác minh thực tế luật `declarativeNetRequest` Referer và luồng `chrome.scripting` lấy phụ đề YouTube thật.
+  2. Trong hồ sơ Chrome trắng chưa đăng nhập, trình phát YouTube nhúng giữ trạng thái `Đã nạp` (`CUED`, `00:00:00.000`) chưa tự chạy nên chưa quan sát trực tiếp lúc video đang phát thật: trạng thái CC gốc của YouTube có còn bật sau lệnh `setOption('captions','track',{})` (chỉ là yêu cầu best-effort) và độ khớp thực tế của mốc cuối ước tính từ phụ đề YouTube.

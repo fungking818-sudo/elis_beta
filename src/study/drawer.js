@@ -65,5 +65,5 @@ export function createPracticeDrawer(document) {
     renderWidth();
   });
 
-  return { setAvailable };
+  return { setAvailable, setOpen, isOpen: () => !panel.hidden };
 }

@@ -384,13 +384,14 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
   /**
    * @param {string} videoId
    * @param {EpisodeInput} input
-   * @param {{onlyIfNoCurrentEpisode?: boolean, isCurrent?: () => boolean}} [options]
+   * @param {{onlyIfNoCurrentEpisode?: boolean, onlyIfNoEpisodes?: boolean, isCurrent?: () => boolean}} [options]
    */
-  function saveEpisode(videoId, input, { onlyIfNoCurrentEpisode = false, isCurrent } = {}) {
+  function saveEpisode(videoId, input, { onlyIfNoCurrentEpisode = false, onlyIfNoEpisodes = false, isCurrent } = {}) {
     return changeSavedVideo(videoId, (video) => {
       if (isCurrent?.() === false) return;
       const srt = video.srt;
       if (!srt) throw new Error('Nạp phụ đề SRT tiếng Anh trước khi chọn tập.');
+      if (onlyIfNoEpisodes && video.episodes.length > 0) return;
       if (onlyIfNoCurrentEpisode && video.episodes.some(({ id, srtVersion }) =>
         id === video.activeEpisodeId && srtVersion === srt.version)) return;
       if (input.srtVersion !== undefined && input.srtVersion !== srt.version) {

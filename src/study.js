@@ -2,7 +2,7 @@
 
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
-  acceptCharacterProposal, backfillVideoTitle, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles, nextExportId,
+  acceptCharacterProposal, backfillVideoTitle, createTranslationExport, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles,
   renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, undoEpisodeEdit,
   saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
@@ -21,7 +21,7 @@ import { buildEpisodeBackup, MAX_BACKUP_BYTES, parseEpisodeBackup } from './stor
 import { buildVietnameseAss, buildVietnameseSrt } from './subtitles/export.js';
 import { planV121Prompt, protectedPromptProfile } from './translation/prompt-v121.js';
 import {
-  buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart, splitCuesIntoParts,
+  buildTranslationPrompt, collectTranslationContext, DEFAULT_PROMPT_CHAR_LIMIT, findPendingTranslationPart,
 } from './translation/prompt.js';
 import { classifyPlayerError } from './video/errors.js';
 import { fetchYouTubeVideoTitle } from './video/metadata.js';
@@ -210,7 +210,7 @@ fullscreenControlsToggle.addEventListener('click', () => {
   const open = videoControls.hidden;
   setFullscreenControlsOpen(open);
   if (open) {
-    const activeTask = videoControls.querySelector('#learning-modes:not([hidden]) [aria-pressed="true"]');
+    const activeTask = videoControls.querySelector('#learning-modes:not([hidden]) [aria-pressed="true"]:not([hidden])');
     (activeTask instanceof HTMLElement ? activeTask : captionsButton).focus({ preventScroll: true });
   }
 });
@@ -1107,11 +1107,21 @@ function renderSavedVideo(preserveEpisodeEditor = false, focusedBeforeSave = nul
 async function loadLibrary(request, id) {
   try {
     let openError = '';
-    const video = id ? await upsertVideo(`https://www.youtube.com/watch?v=${id}`).catch((error) => {
+    let video = id ? await upsertVideo(`https://www.youtube.com/watch?v=${id}`).catch((error) => {
       openError = error instanceof Error ? error.message : 'Không thể lưu video. Hãy thử lại.';
       return null;
     }) : null;
     if (request !== openRequest) return;
+    if (video?.srt && video.episodes.length === 0 && requestedVideoId === video.videoId) {
+      const isCurrent = () => request === openRequest && requestedVideoId === video.videoId;
+      try {
+        video = await saveDefaultYouTubeEpisode(video, isCurrent);
+      } catch (error) {
+        if (isCurrent()) showInlineError('episode-error', error instanceof Error ? error.message : 'Chưa thể tạo tập mặc định.');
+        video = await getVideo(video.videoId).catch(() => null) ?? video;
+      }
+      if (request !== openRequest) return;
+    }
     const videos = await listVideos();
     if (request !== openRequest) return;
     libraryVideos = videos;
@@ -1168,27 +1178,16 @@ async function tryMetadataFallback(id, request) {
 }
 
 /** @param {Video} video @param {() => boolean} isCurrent */
-function saveDefaultYouTubeEpisode(video, isCurrent) {
+async function saveDefaultYouTubeEpisode(video, isCurrent) {
   const { srt } = video;
-  const active = activeEpisode(video);
-  if (!srt || srt.fileName !== YOUTUBE_TRANSCRIPT_LABEL || active?.srtVersion === srt.version) return video;
+  if (!srt?.cues.length || video.episodes.length > 0) return video;
   const { cues } = srt;
-  const metadata = {
-    exportId: nextExportId(video.translationExports ?? []),
-    episodeId: `ep-${video.episodes.length + 1}`,
-    episodeTitle: FULL_VIDEO_EPISODE_TITLE,
-    videoTitle: video.title,
-    videoNotes: video.translationNotes,
-  };
-  const overheadChars = buildTranslationPrompt({
-    ...metadata, part: 1, totalParts: 1, cues: [], cueCount: cues.length,
-  }).length;
-  if (splitCuesIntoParts(cues, { overheadChars }).length !== 1
-    || buildTranslationPrompt({ ...metadata, part: 1, totalParts: 1, cues }).length > DEFAULT_PROMPT_CHAR_LIMIT) return video;
-  return saveEpisode(video.videoId, {
+  const saved = await saveEpisode(video.videoId, {
     title: FULL_VIDEO_EPISODE_TITLE, startCueId: cues[0].id, endCueId: cues[cues.length - 1].id,
     srtVersion: srt.version,
-  }, { onlyIfNoCurrentEpisode: true, isCurrent });
+  }, { onlyIfNoEpisodes: true, isCurrent });
+  if (!isCurrent() || saved.episodes.length === 0 || saved.studyProgress) return saved;
+  return saveStudyProgress(video.videoId, { mode: 'understand' }, { isCurrent });
 }
 
 /** @param {string} id @param {{requestPermission?: boolean}} [options] */

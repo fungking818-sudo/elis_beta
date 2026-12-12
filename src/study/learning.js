@@ -3,12 +3,15 @@ import { formatTime } from '../video/time.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { checkDictation } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
+import {
+  clampSeekTarget, isPracticeHereAvailable, SEEK_STEP_MS, setupSubtitleDisplay,
+} from './view-controls.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
 /** @typedef {import('../storage/library.js').Video} Video */
 /** @typedef {import('../storage/library.js').Episode} Episode */
 /** @typedef {import('../video/player.js').PlayerEvent} PlayerEvent */
-/** @typedef {'prepare' | 'understand' | 'translate' | 'dictation'} Mode */
+/** @typedef {'prepare' | 'understand' | 'dictation'} Mode */
 
 /** The most recently started active cue wins if source cues overlap. */
 export function cueAt(cues, currentMs) {
@@ -37,6 +40,11 @@ export function buildExternalLookupUrls(rawQuery) {
   };
 }
 
+function normalizeMode(value) {
+  if (value === 'translate') return 'understand';
+  return value === 'understand' || value === 'dictation' ? value : 'prepare';
+}
+
 function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
@@ -48,16 +56,24 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const episodeSelect = byId('learning-episode');
   const caption = byId('learning-caption');
   const captionStatus = byId('learning-caption-status');
+  const watchBar = byId('watch-bar');
+  const seekBackButton = byId('seek-back');
+  const seekForwardButton = byId('seek-forward');
+  const bilingualButton = byId('toggle-bilingual');
+  const practiceHereButton = byId('practice-here');
   const drawer = createPracticeDrawer(document);
   const sidebarHeading = byId('learning-heading');
+  const returnWatchButton = byId('learning-return-watch');
   const input = byId('learning-draft');
   const inputLabel = byId('learning-input-label');
   const enterHint = byId('learning-enter-hint');
   const source = byId('learning-source');
   const saveStatus = byId('learning-save-status');
   const previousButton = byId('learning-previous');
+  const redoButton = byId('learning-redo');
   const replayButton = byId('learning-replay');
   const nextButton = byId('learning-next');
+  const nextLabel = byId('learning-next-label');
   const cuePosition = byId('learning-position');
   const cueClock = byId('learning-clock');
   const cueProgress = byId('learning-progress');
@@ -67,8 +83,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const showAnswer = byId('dictation-show-answer');
   const answer = byId('dictation-answer');
   const dictationActions = byId('dictation-actions');
-  const skipButton = byId('dictation-skip');
   const dictationSummary = byId('dictation-summary');
+  const confirmBox = byId('dictation-confirm');
+  const confirmYesButton = byId('dictation-confirm-yes');
+  const confirmNoButton = byId('dictation-confirm-no');
   const lookupNav = byId('learning-lookup');
   const lookupLinks = {
     oxford: byId('lookup-oxford'),
@@ -80,7 +98,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const draftWrites = new Map();
   const dictationAttempts = new Map();
   const dictationPositions = new Map();
-  const modeButtons = new Map(['prepare', 'understand', 'translate', 'dictation'].map(mode => [mode, byId(`mode-${mode}`)]));
+  const modeButtons = new Map(['prepare', 'understand', 'dictation'].map(name => [name, byId(`mode-${name}`)]));
   /** @type {Mode} */
   let mode = 'prepare';
   /** @type {Video | null} */
@@ -91,13 +109,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let cues = [];
   let scope = '';
   let selected = null;
-  let translationCue;
   let playing = null;
   let renderedTime;
   let currentMs = null;
   let canShowVideo = false;
   let waitingForCueStart = false;
-  let drafts = {};
+  let seekPending = false;
+  let seekOriginMs = null;
+  let seekTargetMs = null;
+  /** @type {'next' | 'finish' | null} */
+  let pendingConfirmAction = null;
   let spokenCues = [];
   let spokenSet = new Set();
   let watched = false;
@@ -108,12 +129,39 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let writeQueue = Promise.resolve();
   const captionSettings = setupCaptionSettings({ controls: byId('caption-settings'), caption, onChange: () => {
     showCaption();
-    renderSource();
     updateCaptionOverflow();
+  } });
+  const subtitleDisplay = setupSubtitleDisplay({ button: bilingualButton, onChange: () => {
+    showCaption();
   } });
   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
 
-  const practicesCue = () => mode === 'translate' || mode === 'dictation';
+  const practicesCue = () => mode === 'dictation';
+
+  function isCueCompleted(cue) {
+    if (!cue || !spokenSet.has(cue.id)) return true;
+    const attempt = dictationAttempts.get(scope)?.get(cue.id);
+    return Boolean(attempt?.result?.complete && attempt.value === attempt.checkedValue && !attempt?.skipped);
+  }
+
+  function openConfirm(action) {
+    pendingConfirmAction = action;
+    confirmBox.hidden = false;
+    confirmNoButton.focus({ preventScroll: true });
+  }
+
+  function closeConfirm(restoreFocus = false) {
+    const wasOpen = !confirmBox.hidden;
+    pendingConfirmAction = null;
+    confirmBox.hidden = true;
+    if (restoreFocus && wasOpen) nextButton.focus({ preventScroll: true });
+  }
+
+  function clearSeekPending() {
+    seekPending = false;
+    seekOriginMs = null;
+    seekTargetMs = null;
+  }
 
   function showCaption() {
     if (currentMs !== renderedTime) {
@@ -121,11 +169,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       playing = currentMs === null ? null : cueAt(cues, currentMs);
     }
     const translation = episode && video?.translations?.[episode.id];
-    const cue = mode === 'translate' ? selected : playing;
-    const vi = cue ? translation?.lines?.[cue.id]?.vi : undefined;
-    const language = mode === 'understand' ? 'vi' : 'en';
-    const text = canShowVideo && !player.isAd
-      ? (mode === 'understand' ? vi : mode === 'translate' ? cue?.text : '') ?? '' : '';
+    const bilingual = subtitleDisplay.isBilingual();
+    const showing = mode === 'understand' && canShowVideo && !player.isAd && Boolean(playing);
+    const vi = showing ? translation?.lines?.[playing.id]?.vi : undefined;
+    const language = bilingual ? 'bilingual' : 'en';
+    const text = showing ? playing.text ?? '' : '';
     const registry = translation?.characterRegistry;
     const colorNames = captionSettings.colorNames;
     if (renderedCaption?.text !== text || renderedCaption.language !== language || renderedCaption.vi !== vi
@@ -136,7 +184,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       caption.scrollTop = 0;
       updateCaptionOverflow();
     }
-    captionStatus.hidden = !(mode === 'understand' && playing && !vi);
+    captionStatus.hidden = !(showing && bilingual && !vi?.trim());
+    renderWatchBar();
   }
 
   function updateCaptionOverflow() {
@@ -145,16 +194,26 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     caption.tabIndex = scrollable ? 0 : -1;
   }
 
+  function renderWatchBar() {
+    const watching = mode === 'understand' && cues.length > 0;
+    watchBar.hidden = !watching;
+    const canSeek = watching && canShowVideo && player.ready && player.isAd !== true && currentMs !== null;
+    seekBackButton.disabled = !canSeek;
+    seekForwardButton.disabled = !canSeek;
+    practiceHereButton.disabled = !isPracticeHereAvailable({
+      mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
+    });
+  }
+
   function renderTasks() {
     const finished = {
       understand: watched,
-      translate: cues.length > 0 && cues.every(cue => !!drafts[cue.id]?.trim()),
       dictation: spokenCues.length > 0 && spokenCues.every(id => {
         const attempt = dictationAttempts.get(scope)?.get(id);
         return Boolean(attempt?.skipped || (attempt?.result?.complete && attempt.value === attempt.checkedValue));
       }),
     };
-    for (const name of ['understand', 'translate', 'dictation']) {
+    for (const name of ['understand', 'dictation']) {
       const button = modeButtons.get(name);
       const state = finished[name] ? 'done' : mode === name ? 'active' : 'missing';
       button.dataset.taskState = state;
@@ -166,14 +225,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const dictating = mode === 'dictation';
     workspace.dataset.learningMode = cues.length ? mode : 'prepare';
     modes.hidden = !cues.length;
-    drawer.setAvailable(practicesCue() && cues.length > 0);
-    sidebarHeading.textContent = dictating ? 'Nghe chép' : 'Tự dịch';
-    source.hidden = dictating;
-    inputLabel.textContent = dictating ? 'Lời thoại tiếng Anh' : 'Bản dịch của bạn';
-    input.placeholder = dictating ? 'Gõ những gì bạn nghe được…' : 'Viết bản dịch của bạn…';
+    drawer.setAvailable(dictating && cues.length > 0);
+    sidebarHeading.textContent = 'Nghe chép';
+    returnWatchButton.hidden = !dictating || !cues.length;
+    source.hidden = true;
+    source.textContent = '';
+    inputLabel.textContent = 'Lời thoại tiếng Anh';
+    input.placeholder = 'Gõ những gì bạn nghe được…';
     enterHint.hidden = !dictating;
-    input.setAttribute('aria-describedby', dictating ? 'learning-enter-hint dictation-status' : 'learning-source');
-    input.enterKeyHint = dictating ? 'done' : 'enter';
+    input.setAttribute('aria-describedby', 'learning-enter-hint dictation-status');
+    input.enterKeyHint = 'done';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
     renderEditor();
     renderTasks();
@@ -181,9 +242,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   }
 
   function renderSelected(cue) {
-    selected = cue;
-    if (mode === 'dictation') dictationPositions.set(scope, cue?.id);
-    else translationCue = cue?.id;
+    closeConfirm();
+    selected = cue ?? null;
+    if (mode === 'dictation' && selected) dictationPositions.set(scope, selected.id);
     cuePosition.textContent = selected ? `${cues.indexOf(selected) + 1} / ${cues.length}` : '';
     renderCueClock(0);
     renderEditor();
@@ -201,33 +262,25 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function renderEditor() {
     const dictating = mode === 'dictation';
-    const value = (dictating ? currentAttempt()?.value : drafts[selected?.id]) ?? '';
-    renderSource();
+    const value = (dictating ? currentAttempt()?.value : '') ?? '';
     if (input.value !== value) input.value = value;
     renderSaveStatus();
     renderDictationResult();
     const index = cues.indexOf(selected);
+    const isLast = index >= 0 && index >= cues.length - 1;
     previousButton.disabled = index <= 0;
-    nextButton.disabled = index < 0 || index >= cues.length - 1;
+    redoButton.disabled = !selected || !dictating;
+    nextButton.disabled = index < 0;
+    nextButton.dataset.action = isLast ? 'finish' : 'next';
+    nextLabel.textContent = isLast ? 'Kết thúc' : 'Sau';
+    nextButton.setAttribute('aria-label', isLast ? 'Kết thúc' : 'Câu sau');
+    nextButton.title = isLast ? 'Kết thúc' : 'Câu sau';
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
-  }
-
-  function renderSource() {
-    const translation = episode && video?.translations?.[episode.id];
-    renderLearningCaption(source, {
-      language: 'en',
-      text: mode === 'translate' ? selected?.text ?? '' : '',
-      vi: selected ? translation?.lines?.[selected.id]?.vi : undefined,
-      registry: translation?.characterRegistry,
-      colorNames: captionSettings.colorNames,
-    });
   }
 
   function renderSaveStatus() {
     let status = '';
-    if (mode === 'translate') {
-      status = draftWrites.get(`translate:${selected?.id}`)?.status ?? (input.value ? 'Đã lưu nháp' : '');
-    } else if (mode === 'dictation') {
+    if (mode === 'dictation') {
       const attempt = currentAttempt();
       status = draftWrites.get(`dictation:${selected?.id}`)?.status
         ?? (attempt?.value || attempt?.checkedValue !== undefined || attempt?.skipped ? 'Đã lưu' : '');
@@ -249,17 +302,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const selection = document.defaultView?.getSelection?.();
     const text = selection?.toString().trim();
     if (!text) return selected?.text ?? '';
-    const inAllowed = node => Boolean(node && (source.contains(node) || answer.contains(node)));
+    const inAllowed = node => Boolean(node && answer.contains(node));
     if (inAllowed(selection.anchorNode) && inAllowed(selection.focusNode)) return text;
     return selected?.text ?? '';
   }
 
   function renderLookupLinks() {
     const attempt = currentAttempt();
-    const allowed = Boolean(selected?.text?.trim()) && (
-      mode === 'translate'
-      || (mode === 'dictation' && (Boolean(attempt?.result) || Boolean(attempt?.revealed)))
-    );
+    const allowed = mode === 'dictation' && Boolean(selected?.text?.trim())
+      && (Boolean(attempt?.result) || Boolean(attempt?.revealed));
     const urls = allowed ? buildExternalLookupUrls(selectedLookupText()) : null;
     lookupNav.hidden = !urls;
     for (const [key, link] of Object.entries(lookupLinks)) {
@@ -275,10 +326,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       renderLookupLinks();
       return;
     }
-    const attempt = currentAttempt();
-    const canSkip = Boolean(selected) && spokenSet.has(selected.id);
-    skipButton.hidden = !canSkip;
-    skipButton.textContent = attempt?.skipped ? 'Hủy bỏ qua' : 'Bỏ qua câu này';
     const scopedAttempts = dictationAttempts.get(scope);
     let doneCount = 0;
     let skipCount = 0;
@@ -315,13 +362,26 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function setContext(nextVideo, nextEpisode, nextCues) {
     const videoChanged = video?.videoId !== nextVideo?.videoId;
-    if (videoChanged) mode = nextVideo?.studyProgress?.mode ?? 'prepare';
+    const nextSavedMode = normalizeMode(nextVideo?.studyProgress?.mode);
+    if (videoChanged || (!cues.length && nextCues.length > 0 && mode === 'prepare' && nextSavedMode !== 'prepare')) {
+      mode = nextSavedMode;
+    }
     video = nextVideo;
     episode = nextEpisode;
     const key = nextCues.length ? `${video.videoId}/${episode.id}/${episode.srtVersion}/${episode.startCueId}/${episode.endCueId}` : '';
+    if (videoChanged) {
+      cancelPlayback('video-change');
+      navigationPausePending = false;
+      clearSeekPending();
+      currentMs = null;
+      renderedTime = undefined;
+      playing = null;
+    }
     if (key !== scope) {
       scope = key;
-      if (cancelPlayback('scope-change')) pauseForNavigation();
+      closeConfirm();
+      clearSeekPending();
+      if (!videoChanged && cancelPlayback('scope-change')) pauseForNavigation();
       cues = nextCues;
       spokenCues = cues.filter(cue => checkDictation(cue.text, '').expectedCount).map(cue => cue.id);
       spokenSet = new Set(spokenCues);
@@ -330,7 +390,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       const saved = video?.studyProgress?.episodes?.[episode?.id];
       const resume = saved?.srtVersion === episode?.srtVersion ? saved : undefined;
       watched = !!resume?.watchedRange && resume.watchedRange === `${episode.startCueId}:${episode.endCueId}`;
-      drafts = { ...resume?.drafts };
       draftWrites.clear();
       const restoredDictation = new Map();
       for (const [id, item] of Object.entries(resume?.dictation ?? {})) {
@@ -349,8 +408,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       dictationAttempts.set(scope, restoredDictation);
       if (resume?.dictationCueId) dictationPositions.set(scope, resume.dictationCueId);
       else dictationPositions.delete(scope);
-      translationCue = resume?.cueId;
-      const cueId = mode === 'dictation' ? dictationPositions.get(scope) ?? translationCue : translationCue;
+      const cueId = dictationPositions.get(scope);
       renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
     }
     if (video?.srt) {
@@ -366,7 +424,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (!video) return;
     const targetVideoId = video.videoId;
     const targetScope = scope;
-    const savedMode = mode;
     const needsEpisode = Boolean(change.cueId || change.watched || change.dictationCueId || change.dictationAttempt);
     if (needsEpisode && !episode) return;
     const payload = needsEpisode ? { episodeId: episode.id, srtVersion: episode.srtVersion, ...change } : { ...change };
@@ -382,7 +439,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       );
       writeQueue = write.catch(() => {});
       await write;
-      if (attempt) attempt.status = savedMode === 'dictation' ? 'Đã lưu' : 'Đã lưu nháp';
+      if (attempt) attempt.status = 'Đã lưu';
     } catch {
       if (attempt) attempt.status = 'Chưa lưu được. Hãy thử lại.';
     }
@@ -391,8 +448,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
-  function persistDictationAttempt(cueId) {
-    const attempt = dictationAttempts.get(scope)?.get(cueId);
+  function persistDictationAttempt(cueId, overrideAttempt) {
+    const attempt = overrideAttempt ?? dictationAttempts.get(scope)?.get(cueId);
     if (!episode || !video || !attempt) return;
     void persist({
       dictationCueId: cueId,
@@ -407,12 +464,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function selectCue(cue) {
     if (!cue) return;
+    closeConfirm();
     const running = cancelPlayback('manual-seek');
     if (running || [1, 3].includes(player.playerState)) pauseForNavigation();
     renderSelected(cue);
     if (player.ready && !player.isAd) player.seekTo(cue.startMs / 1000);
-    if (mode === 'translate') void persist({ cueId: cue.id });
-    else if (mode === 'dictation') void persist({ dictationCueId: cue.id });
+    if (mode === 'dictation') void persist({ dictationCueId: cue.id });
   }
 
   function replay() {
@@ -458,19 +515,73 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     return true;
   }
 
+  function seekBy(deltaMs) {
+    if (mode !== 'understand' || !canShowVideo || !player.ready || player.isAd === true || currentMs === null) return;
+    const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
+    const targetMs = clampSeekTarget(currentMs, deltaMs, durationMs);
+    if (targetMs === null) return;
+    if (!player.seekTo(targetMs / 1000)) return;
+    if (targetMs !== currentMs) {
+      seekPending = true;
+      seekOriginMs = currentMs;
+      seekTargetMs = targetMs;
+      renderWatchBar();
+    }
+  }
+
+  function practiceHere() {
+    if (practiceHereButton.disabled || !playing || !spokenSet.has(playing.id)) return;
+    const targetCue = playing;
+    closeConfirm();
+    clearSeekPending();
+    mode = 'dictation';
+    cancelPlayback('mode-change');
+    player.hideCaptions();
+    renderSelected(targetCue);
+    renderMode();
+    drawer.setOpen(true);
+    startPractice();
+    input.focus({ preventScroll: true });
+    void persist({ mode: 'dictation', dictationCueId: targetCue.id });
+  }
+
+  function returnToWatch(resumeCue = selected) {
+    closeConfirm();
+    clearSeekPending();
+    const wasDictating = mode === 'dictation';
+    mode = 'understand';
+    cancelPlayback('mode-change');
+    navigationPausePending = false;
+    player.hideCaptions();
+    renderMode();
+    void persist({ mode: 'understand' });
+    if (wasDictating && resumeCue && player.ready && !player.isAd) {
+      const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
+      const resumeMs = durationMs ? Math.min(resumeCue.endMs, durationMs) : resumeCue.endMs;
+      if (player.playSegment(resumeMs / 1000) && resumeMs !== currentMs) {
+        seekPending = true;
+        seekOriginMs = currentMs;
+        seekTargetMs = resumeMs;
+        renderWatchBar();
+      }
+    }
+  }
+
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     if (mode === value) return;
+    if (value === 'understand') {
+      returnToWatch(selected);
+      return;
+    }
+    closeConfirm();
+    clearSeekPending();
     const wasPracticing = practicesCue();
-    const currentCue = mode === 'understand' && value === 'translate' ? playing : null;
-    const switchingExercise = mode === 'dictation' || value === 'dictation';
     mode = value;
     const running = cancelPlayback('mode-change');
     if (running || (wasPracticing || practicesCue()) && [1, 3].includes(player.playerState)) pauseForNavigation();
     if (mode !== 'prepare') player.hideCaptions();
-    if (currentCue) {
-      renderSelected(currentCue);
-    } else if (switchingExercise) {
-      const cueId = mode === 'dictation' ? dictationPositions.get(scope) ?? translationCue : translationCue;
+    if (mode === 'dictation') {
+      const cueId = dictationPositions.get(scope);
       renderSelected(cues.find(cue => cue.id === cueId) ?? cues[0]);
     }
     renderMode();
@@ -478,9 +589,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       const targetId = dictationPositions.get(scope) ?? selected?.id;
       void persist(targetId ? { mode, dictationCueId: targetId } : { mode });
     } else {
-      void persist(currentCue ? { mode, cueId: currentCue.id } : { mode });
+      void persist({ mode });
     }
   });
+
+  seekBackButton.addEventListener('click', () => seekBy(-SEEK_STEP_MS));
+  seekForwardButton.addEventListener('click', () => seekBy(SEEK_STEP_MS));
+  practiceHereButton.addEventListener('click', practiceHere);
+  returnWatchButton.addEventListener('click', () => returnToWatch(selected));
+
   episodeSelect.addEventListener('change', async () => {
     episodeSelect.disabled = true;
     await selectEpisode(episodeSelect.value);
@@ -488,42 +605,62 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     episodeSelect.value = episode?.id ?? '';
   });
   input.addEventListener('input', () => {
-    if (!selected) return;
-    if (mode === 'dictation') {
-      updateAttempt({ value: input.value, revealed: false, skipped: false });
-      persistDictationAttempt(selected.id);
-      if (!answer.hidden) renderDictationResult();
-      else renderDictationControls();
-      renderTasks();
-      return;
-    }
-    drafts[selected.id] = input.value;
-    void persist({ cueId: selected.id, draft: input.value }, `translate:${selected.id}`);
+    if (!selected || mode !== 'dictation') return;
+    closeConfirm();
+    updateAttempt({ value: input.value, revealed: false, skipped: false });
+    persistDictationAttempt(selected.id);
+    if (!answer.hidden) renderDictationResult();
+    else renderDictationControls();
     renderTasks();
   });
   previousButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) - 1]));
-  replayButton.addEventListener('click', replay);
-  nextButton.addEventListener('click', () => selectCue(cues[cues.indexOf(selected) + 1]));
-  skipButton.addEventListener('click', () => {
-    if (mode !== 'dictation' || !selected || !spokenSet.has(selected.id)) return;
-    const wasSkipped = Boolean(currentAttempt()?.skipped);
-    if (wasSkipped) {
-      updateAttempt({ skipped: false });
-      persistDictationAttempt(selected.id);
-      renderDictationResult();
-      renderSaveStatus();
-      renderTasks();
+  replayButton.addEventListener('click', () => {
+    closeConfirm();
+    replay();
+  });
+  redoButton.addEventListener('click', () => {
+    closeConfirm();
+    if (mode !== 'dictation' || !selected) return;
+    const cueId = selected.id;
+    dictationAttempts.get(scope)?.delete(cueId);
+    persistDictationAttempt(cueId, { value: '', skipped: false });
+    input.value = '';
+    renderEditor();
+    renderTasks();
+    input.focus({ preventScroll: true });
+  });
+  nextButton.addEventListener('click', () => {
+    if (mode !== 'dictation' || !selected) return;
+    const index = cues.indexOf(selected);
+    const isLast = index >= cues.length - 1;
+    if (isCueCompleted(selected)) {
+      closeConfirm();
+      if (isLast) returnToWatch(selected);
+      else selectCue(cues[index + 1]);
       return;
     }
-    const index = cues.indexOf(selected);
-    const skippedId = selected.id;
-    updateAttempt({ skipped: true, revealed: false });
-    persistDictationAttempt(skippedId);
+    openConfirm(isLast ? 'finish' : 'next');
+  });
+  confirmNoButton.addEventListener('click', () => closeConfirm(true));
+  confirmYesButton.addEventListener('click', () => {
+    const action = pendingConfirmAction;
+    closeConfirm();
+    if (mode !== 'dictation' || !selected || !action) return;
+    const skippedCue = selected;
+    const index = cues.indexOf(skippedCue);
+    if (spokenSet.has(skippedCue.id)) {
+      updateAttempt({ skipped: true, revealed: false });
+      persistDictationAttempt(skippedCue.id);
+    }
     renderTasks();
-    if (index >= 0 && index < cues.length - 1) selectCue(cues[index + 1]);
-    else {
-      renderDictationResult();
-      renderSaveStatus();
+    renderDictationControls();
+    if (action === 'finish' || index >= cues.length - 1) returnToWatch(skippedCue);
+    else selectCue(cues[index + 1]);
+  });
+  confirmBox.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      closeConfirm(true);
     }
   });
   showAnswer.addEventListener('click', () => {
@@ -534,12 +671,18 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (!lookupNav.hidden) renderLookupLinks();
   });
   input.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !confirmBox.hidden && !event.isComposing) {
+      event.preventDefault();
+      closeConfirm(true);
+      return;
+    }
     if (event.key !== 'Enter' || event.isComposing) return;
     if (event.ctrlKey) {
       event.preventDefault();
       replay();
     } else if (mode === 'dictation' && selected) {
       event.preventDefault();
+      closeConfirm();
       updateAttempt({ value: input.value, checkedValue: input.value, result: checkDictation(selected.text, input.value), revealed: false, skipped: false });
       persistDictationAttempt(selected.id);
       renderDictationResult();
@@ -550,6 +693,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function resetPlayback() {
     currentMs = null;
     canShowVideo = false;
+    closeConfirm();
+    clearSeekPending();
     cancelPlayback('reset');
     lastPlayerState = null;
     navigationPausePending = false;
@@ -567,14 +712,27 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     canShowVideo = player.ready;
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
-    if (event.type !== 'telemetry' && event.type !== 'state') return;
+    if (event.type !== 'telemetry' && event.type !== 'state') {
+      renderWatchBar();
+      return;
+    }
     const sampleMs = event.type === 'telemetry' && event.currentTime !== null ? Math.round(event.currentTime * 1000) : null;
     const previousMs = currentMs;
     const previousState = lastPlayerState;
     if (event.playerState !== null && !event.isAd) lastPlayerState = event.playerState;
     if (!event.isAd && (event.playerState === 0 || event.playerState === 2)) navigationPausePending = false;
     if (event.isAd || event.playerState === 0) currentMs = null;
-    else if (sampleMs !== null) currentMs = sampleMs;
+    else if (sampleMs !== null) {
+      currentMs = sampleMs;
+      if (seekPending) {
+        const targetDelta = seekOriginMs !== null && seekTargetMs !== null ? Math.abs(seekTargetMs - seekOriginMs) : Infinity;
+        const nearTarget = seekTargetMs !== null && Math.abs(sampleMs - seekTargetMs) <= Math.min(2000, Math.max(250, targetDelta / 2));
+        const movedTowardTarget = seekOriginMs !== null && seekTargetMs !== null
+          && Math.sign(sampleMs - seekOriginMs) === Math.sign(seekTargetMs - seekOriginMs)
+          && Math.abs(sampleMs - seekOriginMs) >= Math.min(1000, targetDelta / 2);
+        if (nearTarget || movedTowardTarget) clearSeekPending();
+      }
+    }
     if (!event.isAd && !navigationPausePending && !playback.range && event.playerState === 1 && previousState !== 1) startPractice();
     if (mode === 'understand' && !watched && cues.length && !event.isAd && previousState === 1
       && previousMs >= episode.startMs && previousMs < episode.endMs && sampleMs >= episode.endMs) {

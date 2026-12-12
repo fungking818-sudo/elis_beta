@@ -44,7 +44,10 @@
               <div id="learning-drawer-resize" role="separator" aria-label="Chỉnh độ rộng bảng bài tập"
                 aria-orientation="vertical" aria-controls="learning-sidebar" tabindex="0"
                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
-              <h2 id="learning-heading">Tự dịch</h2>
+              <div class="learning-sidebar-header">
+                <h2 id="learning-heading">Nghe chép</h2>
+                <button id="learning-return-watch" type="button" hidden>Quay lại xem</button>
+              </div>
               <div class="tool-form">
                 <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
                   <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
@@ -61,7 +64,6 @@
                   <span id="learning-enter-hint" class="secondary" hidden><kbd>Enter</kbd> để kiểm tra</span>
                 </div>
                 <div id="dictation-actions" class="row" hidden>
-                  <button id="dictation-skip" type="button">Bỏ qua câu này</button>
                   <span id="dictation-summary" class="secondary" role="status"></span>
                 </div>
                 <section id="dictation-feedback" hidden>
@@ -76,14 +78,49 @@
                   <a id="lookup-youglish" target="_blank" rel="noopener noreferrer">YouGlish</a>
                   <a id="lookup-deepl" target="_blank" rel="noopener noreferrer">DeepL</a>
                 </nav>
-                <div class="learning-navigate" role="group" aria-label="Chọn câu luyện tập">
-                  <button id="learning-previous" class="learning-icon-button" type="button" aria-label="Câu trước" title="Câu trước"><span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span></button>
+                <div id="dictation-confirm" class="dictation-confirm" role="alertdialog" aria-labelledby="dictation-confirm-text" hidden>
+                  <p id="dictation-confirm-text">Are you sure?</p>
+                  <div class="row">
+                    <button id="dictation-confirm-yes" type="button">Yes</button>
+                    <button id="dictation-confirm-no" class="primary" type="button">No</button>
+                  </div>
+                </div>
+                <div class="learning-navigate" role="group" aria-label="Điều hướng câu luyện tập">
+                  <button id="learning-previous" class="learning-nav-button" type="button" aria-label="Câu trước" title="Câu trước">
+                    <span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span>
+                    <span>Trước</span>
+                  </button>
+                  <button id="learning-redo" class="learning-nav-button" type="button" aria-label="Làm lại câu này" title="Làm lại câu này">
+                    <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4 9a6 6 0 1 1 1.6 4.1"/>
+                      <path d="M4 4.5V9h4.5"/>
+                    </svg>
+                    <span>Làm lại</span>
+                  </button>
+                  <button id="learning-next" class="learning-nav-button" type="button" aria-label="Câu sau" title="Câu sau" data-action="next">
+                    <span id="learning-next-label">Sau</span>
+                    <span class="learning-icon learning-icon--step" aria-hidden="true"></span>
+                  </button>
                   <span id="learning-position"></span>
-                  <button id="learning-next" class="learning-icon-button" type="button" aria-label="Câu sau" title="Câu sau"><span class="learning-icon learning-icon--step" aria-hidden="true"></span></button>
                 </div>
               </div>
             </section>
           </div>
+        </div>
+        <div id="watch-bar" class="watch-bar" role="toolbar" aria-label="Điều khiển khi xem" hidden>
+          <div class="watch-bar-group">
+            <button id="seek-back" class="watch-button" type="button" aria-label="Tua lùi 5 giây" title="Tua lùi 5 giây" disabled>-5s</button>
+            <button id="seek-forward" class="watch-button" type="button" aria-label="Tua tới 5 giây" title="Tua tới 5 giây" disabled>+5s</button>
+            <button id="toggle-bilingual" class="watch-button watch-icon-button" type="button" aria-pressed="false" aria-label="Bật phụ đề song ngữ (Anh trên, Việt dưới)" title="Bật phụ đề song ngữ (Anh trên, Việt dưới)">
+              <svg class="ui-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
+                <path d="M5.5 8.5h9"/>
+                <path d="M5.5 12h6.5"/>
+              </svg>
+              <span>Song ngữ</span>
+            </button>
+          </div>
+          <button id="practice-here" class="watch-button primary" type="button" disabled>Luyện đoạn này</button>
         </div>
         <p id="player-status" role="status">Mở popup Elis để nạp video</p>
         <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
@@ -91,16 +128,17 @@
         <div id="video-controls">
           <div id="learning-modes" class="learning-modes" hidden>
             <div class="row" role="group" aria-label="Nhiệm vụ học">
-              <button id="mode-understand" class="task-button" type="button" aria-pressed="false">Task 1 · Xem hiểu <span class="task-state"></span></button>
-              <button id="mode-translate" class="task-button" type="button" aria-pressed="false">Task 2 · Tự dịch <span class="task-state"></span></button>
-              <button id="mode-dictation" class="task-button" type="button" aria-pressed="false">Task 3 · Nghe chép <span class="task-state"></span></button>
-              <button id="mode-shadowing" class="task-button" type="button" disabled>Task 4 · Shadowing <span class="task-state">Chưa có</span></button>
+              <button id="mode-understand" class="task-button" type="button" aria-pressed="false">Xem hiểu <span class="task-state"></span></button>
+              <button id="mode-translate" class="task-button" type="button" aria-pressed="false" hidden>Tự dịch <span class="task-state"></span></button>
+              <button id="mode-dictation" class="task-button" type="button" aria-pressed="false" title="Tiếp tục bài Nghe chép đã lưu">Nghe chép <span class="task-state"></span></button>
+              <button id="mode-shadowing" class="task-button" type="button" disabled hidden>Shadowing <span class="task-state">Chưa có</span></button>
             </div>
             <label>Tập đang học <select id="learning-episode"></select></label>
           </div>
           <div class="row captions">
             <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị nội dung</button>
             <button id="hide-captions" type="button" disabled>Tắt CC</button>
+            <a id="link-bbc-ipa" class="button" href="https://www.bbc.co.uk/learningenglish/english/features/pronunciation" target="_blank" rel="noopener noreferrer">Học IPA (BBC)</a>
             <p id="captions-status" role="status"></p>
             <details id="caption-settings">
               <summary>Phụ đề Elis</summary>

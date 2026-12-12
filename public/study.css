@@ -109,7 +109,54 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 #player #learning-caption.caption-scrollable { pointer-events: auto; overscroll-behavior: contain; }
 #player #learning-caption[data-placement="high"] { inset: 4% 8% auto; }
+#player .caption-line { display: block; }
+#player .caption-vi {
+  margin-top: .22em;
+  padding-top: .18em;
+  border-top: 1px solid rgb(255 255 255 / 22%);
+  color: #E2E8F0;
+  font-size: .92em;
+}
 #player .subtitle-speaker-list { font-size: .82em; }
+.watch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+}
+.watch-bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.watch-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+}
+.watch-icon-button[aria-pressed="true"] {
+  background: var(--action-primary);
+  color: var(--action-text);
+  border-color: var(--action-primary);
+  font-weight: 600;
+}
+.ui-icon { flex: none; display: block; }
+.learning-sidebar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#learning-return-watch { min-height: 36px; padding: 4px 10px; font-size: .84rem; }
 #learning-drawer {
   position: absolute;
   z-index: 2;
@@ -155,21 +202,39 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .learning-input-footer:not(:has(> :not([hidden]))) { display: none; }
 #learning-enter-hint { margin-inline-start: auto; }
 #learning-enter-hint kbd { padding-inline: 4px; border: 1px solid var(--card-border); border-radius: 4px; }
+.dictation-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--status-warning);
+  border-radius: 8px;
+  background: var(--background-primary);
+}
+.dictation-confirm p { font-weight: 600; font-size: .9rem; }
+.dictation-confirm button { min-height: 36px; padding: 4px 12px; font-size: .86rem; }
 .learning-navigate {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding-top: 8px;
   border-top: 1px solid var(--card-border);
 }
-.learning-navigate .learning-icon-button {
-  min-width: 36px;
-  min-height: 36px;
-  padding: 6px 7px;
+.learning-nav-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 38px;
+  padding: 6px 8px;
   border-color: var(--card-border);
-  background: transparent;
+  background: var(--background-primary);
+  font-size: .84rem;
 }
+#learning-next[data-action="finish"] .learning-icon { display: none; }
+#learning-position { margin-inline-start: auto; font-size: .84rem; }
 #learning-position, #learning-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #learning-progress { width: 100%; accent-color: var(--focus); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -230,6 +295,13 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
 #study-workspace:fullscreen .video-card { position: relative; align-self: stretch; padding: 0; border: 0; border-radius: 0; background: #000; }
 #study-workspace:fullscreen #player { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 0; background: #000; }
+#study-workspace:fullscreen #watch-bar {
+  margin-top: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  padding: 8px 12px;
+  background: var(--background-secondary);
+}
 #study-workspace:fullscreen #learning-caption[data-placement="high"] { inset-block-start: max(58px, 4%); }
 #study-workspace:fullscreen #learning-drawer { inset-block-start: max(54px, 6%); }
 #study-workspace:fullscreen #video-controls {

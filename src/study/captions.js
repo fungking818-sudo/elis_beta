@@ -93,10 +93,25 @@ function markedEnglishTurns(text) {
 
 /**
  * @param {HTMLElement} target
- * @param {{language: 'vi' | 'en', text: string, vi?: string, registry?: CharacterRegistry, colorNames?: boolean}} caption
+ * @param {{language: 'vi' | 'en' | 'bilingual', text: string, vi?: string, registry?: CharacterRegistry, colorNames?: boolean}} caption
  */
 export function renderLearningCaption(target, { language, text, vi = '', registry = {}, colorNames = true }) {
   target.replaceChildren();
+  if (language === 'bilingual') {
+    if (text.trim()) {
+      const englishLine = target.ownerDocument.createElement('span');
+      englishLine.className = 'caption-line caption-en';
+      renderLearningCaption(englishLine, { language: 'en', text, vi, registry, colorNames });
+      target.append(englishLine);
+    }
+    if (vi.trim()) {
+      const vietnameseLine = target.ownerDocument.createElement('span');
+      vietnameseLine.className = 'caption-line caption-vi';
+      appendSubtitle(vietnameseLine, vi, registry, colorNames, false);
+      target.append(vietnameseLine);
+    }
+    return;
+  }
   const hasEnglishLabel = language === 'en' && parseSubtitleTurns(normalizeSubtitleSpeakerLabels(text), registry).some((turn) => turn.kind === 'speech');
   if (language === 'vi' || hasEnglishLabel) {
     appendSubtitle(target, text, registry, colorNames, hasEnglishLabel);

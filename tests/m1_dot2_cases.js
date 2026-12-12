@@ -138,9 +138,9 @@ test('Study upgrade: compact drawer, task states and caption settings', () =>
       emitPlayer(page, { event: 'onReady' });
       expect(!byId('toggle-fullscreen'), 'Elis fullscreen button should be removed');
       equal(byId('mode-understand').dataset.taskState, 'missing');
-      equal(byId('mode-shadowing').disabled, true);
-      byId('mode-translate').click();
-      equal(byId('mode-translate').dataset.taskState, 'active');
+      equal([byId('mode-translate').hidden, byId('mode-shadowing').hidden], [true, true]);
+      byId('mode-dictation').click();
+      equal(byId('mode-dictation').dataset.taskState, 'active');
       const frame = byId('player-embed').firstElementChild;
       const width = byId('player').getBoundingClientRect().width;
       equal(toggle.getAttribute('aria-expanded'), 'false');
@@ -148,12 +148,13 @@ test('Study upgrade: compact drawer, task states and caption settings', () =>
       expect(byId('player').contains(byId('learning-sidebar')), 'The drawer must overlay the player');
       equal([toggle.getAttribute('aria-expanded'), byId('player').getBoundingClientRect().width], ['true', width]);
       const input = byId('learning-draft');
-      input.value = 'Một câu Việt';
+      input.value = ENGLISH[2];
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
-      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
       toggle.click();
       toggle.click();
-      equal([input.value, byId('learning-sidebar').hidden], ['Một câu Việt', false]);
+      equal([input.value, byId('learning-sidebar').hidden], [ENGLISH[2], false]);
       expect(byId('player-embed').firstElementChild === frame, 'Toggling reloaded the player');
       expect(!byId('learning-cue-picker'), 'Drawer must not show a timestamp list');
       const resize = byId('learning-drawer-resize');
@@ -161,12 +162,13 @@ test('Study upgrade: compact drawer, task states and caption settings', () =>
       const before = resize.getAttribute('aria-valuenow');
       resize.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
       expect(Number(resize.getAttribute('aria-valuenow')) > Number(before), 'Resize should enlarge the drawer');
-      for (const text of ['Hai', 'Ba']) {
+      for (const text of [ENGLISH[3], ENGLISH[4]]) {
         byId('learning-next').click();
         input.value = text;
         input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       }
-      equal(byId('mode-translate').dataset.taskState, 'done');
+      equal(byId('mode-dictation').dataset.taskState, 'done');
       byId('learning-previous').click();
       byId('learning-previous').click();
       const commandCount = name => commands.filter(command => command.func === name).length;
@@ -192,7 +194,7 @@ test('Study upgrade: compact drawer, task states and caption settings', () =>
     });
   }));
 
-test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pause in the selected episode', () =>
+test('M01 Đợt 3A: Engsub default and bilingual toggle follow content time, gaps, seek and pause in the selected episode', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     const video = await library.createTranslationExport(VIDEO, { episodeId: episodeB });
@@ -211,25 +213,34 @@ test('M01 Đợt 3A: Vietnamese captions follow content time, gaps, seek and pau
       emitPlayer(page, { event: 'onReady' });
       byId('mode-understand').click();
       const overlay = byId('learning-caption');
+      const bilingual = byId('toggle-bilingual');
       expect(overlay.closest('#player'), 'Caption must be inside the player');
+      equal(bilingual.getAttribute('aria-pressed'), 'false');
       time(6.2);
-      equal([overlay.hidden, overlay.textContent], [false, 'Câu đầu tập B.']);
+      equal([overlay.hidden, overlay.textContent, byId('learning-caption-status').hidden], [false, ENGLISH[2], true]);
+      bilingual.click();
+      equal(bilingual.getAttribute('aria-pressed'), 'true');
+      equal(overlay.querySelector('.caption-en')?.textContent, ENGLISH[2]);
+      equal(overlay.querySelector('.caption-vi')?.textContent, 'Câu đầu tập B.');
       time(6.3, { playerState: 2 });
-      equal(overlay.textContent, 'Câu đầu tập B.');
+      equal(overlay.querySelector('.caption-vi')?.textContent, 'Câu đầu tập B.');
       time(7.8);
-      equal(overlay.hidden, true);
+      equal([overlay.hidden, byId('learning-caption-status').hidden], [true, true]);
       time(8.2);
-      equal([overlay.hidden, byId('learning-caption-status').hidden], [true, false]);
+      equal([overlay.hidden, overlay.querySelector('.caption-en')?.textContent, overlay.querySelector('.caption-vi'),
+        byId('learning-caption-status').hidden], [false, ENGLISH[3], null, false]);
       time(6.2, { isAd: true });
       equal(overlay.hidden, true);
       time(6.2, { isAd: false });
-      equal([overlay.hidden, overlay.textContent], [false, 'Câu đầu tập B.']);
+      equal([overlay.hidden, overlay.querySelector('.caption-vi')?.textContent], [false, 'Câu đầu tập B.']);
+      bilingual.click();
+      equal([bilingual.getAttribute('aria-pressed'), overlay.textContent], ['false', ENGLISH[2]]);
       time(6.3, { videoData: { video_id: OTHER_VIDEO } });
       equal(overlay.hidden, true);
     });
   }));
 
-test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the drawer and the cue clock', () =>
+test('Study corrections: switching watch and dictation in fullscreen keeps captions, watch-bar, drawer and cue clock', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
     const english = 'Someone asked first. Does anyone remember?';
     const vietnamese = 'Anais: Có người nhờ trước.\nDarwin: Có ai còn nhớ không?';
@@ -264,29 +275,29 @@ test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the
       button.click();
       const controlsToggle = byId('fullscreen-controls-toggle');
       const controls = byId('video-controls');
-      equal([controlsToggle.hidden, controls.hidden], [false, true]);
+      equal([controlsToggle.hidden, controls.hidden, byId('watch-bar').hidden], [false, true, false]);
       time(8.5);
       const caption = byId('learning-caption');
-      equal([caption.hidden, caption.textContent], [false, vietnamese]);
-      controlsToggle.click();
-      equal([controlsToggle.getAttribute('aria-expanded'), controls.hidden], ['true', false]);
-      byId('mode-translate').click();
-      const source = byId('learning-source');
-      equal([caption.hidden, caption.textContent, source.textContent], [false, `Anais · Darwin\n${english}`, `Anais · Darwin\n${english}`]);
+      equal([caption.hidden, caption.textContent], [false, `Anais · Darwin\n${english}`]);
       equal(caption.querySelector('.subtitle-speaker-list')?.textContent, 'Anais · Darwin');
-      expect(controls.hidden && doc.activeElement === controlsToggle, 'Selecting a task must close the fullscreen controls and return focus');
-      byId('learning-drawer-toggle').click();
-      equal(byId('learning-position').textContent, '2 / 3');
+      byId('toggle-bilingual').click();
+      equal([caption.querySelector('.caption-en')?.textContent, caption.querySelector('.caption-vi')?.textContent],
+        [`Anais · Darwin\n${english}`, vietnamese]);
+      byId('toggle-bilingual').click();
+      byId('practice-here').click();
+      equal([byId('learning-sidebar').hidden, caption.hidden, byId('learning-position').textContent], [false, true, '2 / 3']);
       equal(byId('learning-clock').textContent, '0:00 / 0:02');
       const progress = byId('learning-progress');
-      time(9.25);
+      time(8.3, 1);
+      time(9.25, 1);
       equal([byId('learning-clock').textContent, progress.value, progress.max], ['0:01 / 0:02', 1125, 1500]);
-      time(9.75);
-      equal([progress.value, caption.hidden], [1500, false]);
+      time(9.75, 1);
+      equal([progress.value, caption.hidden], [1500, true]);
       time(1, 1, true);
       equal([progress.value, caption.hidden], [1500, true]);
       byId('learning-draft').value = 'Câu đang làm';
-      expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')), 'Fullscreen must contain the whole study area');
+      expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')) && active.contains(byId('watch-bar')),
+        'Fullscreen must contain the whole study area');
       equal([button.textContent, byId('learning-sidebar').hidden], ['Thoát toàn màn hình', false]);
       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
@@ -294,11 +305,11 @@ test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the
       time(8.5);
       button.click();
       controlsToggle.click();
+      equal([controlsToggle.getAttribute('aria-expanded'), controls.hidden], ['true', false]);
+      byId('mode-understand').click();
+      expect(controls.hidden && doc.activeElement === controlsToggle, 'Selecting a task must close the fullscreen controls and return focus');
+      controlsToggle.click();
       byId('mode-dictation').click();
-      byId('learning-drawer-toggle').click();
-      equal([byId('learning-sidebar').hidden, caption.hidden, source.textContent], [true, true, '']);
-      byId('learning-drawer-toggle').click();
-      equal(byId('learning-sidebar').hidden, false);
       const replay = byId('learning-replay');
       const input = byId('learning-draft');
       const previous = byId('learning-previous');
@@ -306,6 +317,8 @@ test('Study corrections: switching Tasks 1–3 in fullscreen keeps captions, the
       expect(input.compareDocumentPosition(previous) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Navigation must follow the editor');
       equal([input.placeholder, byId('learning-enter-hint').hidden, replay.classList.contains('primary')], ['Gõ những gì bạn nghe được…', false, true]);
       byId('learning-next').click();
+      equal(byId('dictation-confirm').hidden, false);
+      byId('dictation-confirm-yes').click();
       equal([byId('learning-clock').textContent, byId('learning-position').textContent, progress.value], ['0:00 / 0:02', '3 / 3', 0]);
       expect(byId('player-embed').firstElementChild === frame, 'Fullscreen recreated the YouTube iframe');
     });
@@ -333,21 +346,23 @@ test('Study corrections: The Downer shows both named turns without truncating th
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 6.3, playerState: 1, videoData: { video_id: VIDEO } } });
       const overlay = byId('learning-caption');
       const names = node => [...node.querySelectorAll('.subtitle-speaker')].map(span => span.textContent);
-      equal([overlay.hidden, names(overlay), overlay.textContent], [false, ['Anais', 'Darwin'], vietnamese.replaceAll('**', '')]);
+      const expectedEn = `Anais: ${english.replace(' Hey,', '\nDarwin: Hey,')}`;
+      equal([overlay.hidden, names(overlay), overlay.textContent], [false, ['Anais', 'Darwin'], expectedEn]);
       equal([...overlay.querySelectorAll('.subtitle-speaker')].map(span => span.style.color), ['rgb(238, 167, 203)', 'rgb(253, 162, 103)']);
       equal(page.getComputedStyle(overlay).webkitLineClamp, 'none');
       equal(page.getComputedStyle(overlay).overflowY, 'auto');
+      byId('toggle-bilingual').click();
+      equal(overlay.querySelector('.caption-en')?.textContent, expectedEn);
+      equal(overlay.querySelector('.caption-vi')?.textContent, vietnamese.replaceAll('**', ''));
+      equal(names(overlay), ['Anais', 'Darwin', 'Anais', 'Darwin']);
       const savedSize = byId('caption-size').value;
       try {
         setText(page, 'caption-size', '150');
         expect(overlay.scrollHeight > overlay.clientHeight && overlay.tabIndex === 0, 'A long caption at 150% must be keyboard-scrollable');
       } finally {
         setText(page, 'caption-size', savedSize);
+        byId('toggle-bilingual').click();
       }
-      byId('mode-translate').click();
-      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 6.35, playerState: 2, videoData: { video_id: VIDEO } } });
-      const expected = `Anais: ${english.replace(' Hey,', '\nDarwin: Hey,')}`;
-      equal([names(overlay), overlay.textContent, byId('learning-source').textContent], [['Anais', 'Darwin'], expected, expected]);
       byId('mode-dictation').click();
       equal([overlay.hidden, byId('learning-source').textContent], [true, '']);
     }, { width: 360 });
@@ -381,10 +396,6 @@ test('M02 Nghe chép: step controls select only episode cues, Enter checks and p
       const next = byId('learning-next');
       const previous = byId('learning-previous');
       equal([previous.disabled, next.disabled], [true, false]);
-      next.click();
-      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 8.125), 'Next did not seek to the next cue');
-      previous.click();
-      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 6.125), 'Previous did not seek to the previous cue');
       emitPlayer(page, { event: 'infoDelivery', info: {
         videoData: { video_id: VIDEO }, currentTime: 6.25, playerState: 1,
       } });
@@ -401,10 +412,14 @@ test('M02 Nghe chép: step controls select only episode cues, Enter checks and p
       enter('only episode B opens here.');
       equal(byId('dictation-words').querySelectorAll('.dictation-match').length, 6);
       next.click();
+      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 8.125), 'Next did not seek to the next cue');
+      previous.click();
+      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 6.125), 'Previous did not seek to the previous cue');
+      next.click();
       equal(input.value, '');
       enter(ENGLISH[3]);
       next.click();
-      equal(next.disabled, true);
+      equal([next.disabled, byId('learning-next-label').textContent, next.dataset.action], [false, 'Kết thúc', 'finish']);
       enter(ENGLISH[4]);
       equal(mode.dataset.taskState, 'done');
       await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
@@ -437,67 +452,44 @@ test('M02 Nghe chép: step controls select only episode cues, Enter checks and p
     });
   }));
 
-test('M01 Đợt 3B: English captions, focused draft editor, replay and restored episode/cue', () =>
-  withStudy(async ({ library, open, emitPlayer, commands }) => {
+test('M01 Đợt 3B: legacy translate mode opens in Xem hiểu with Engsub without deleting saved drafts', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
     const { episodeA, episodeB } = await loadTwoEpisodes(library);
+    await library.saveStudyProgress(VIDEO, {
+      mode: 'translate', episodeId: episodeB, srtVersion: 1, cueId: 'cue-4', draft: 'Bản nháp riêng.',
+    });
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
-      expect(byId('learning-modes'), 'Missing study modes');
       await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
       emitPlayer(page, { event: 'onReady' });
-      byId('mode-translate').click();
-      byId('learning-drawer-toggle').click();
-      const input = byId('learning-draft');
-      equal(byId('learning-previous').disabled, true);
-      byId('learning-next').click();
-      equal(byId('learning-source').textContent, ENGLISH[3]);
-      input.focus();
-      input.value = 'Bản nháp riêng.';
-      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      equal(byId('mode-translate').hidden, true);
+      equal(byId('mode-understand').getAttribute('aria-pressed'), 'true');
+      equal(byId('learning-drawer').hidden, true);
       emitPlayer(page, { event: 'infoDelivery', info: {
         videoData: { video_id: VIDEO }, currentTime: 8.25, playerState: 1,
       } });
       equal(byId('learning-caption').textContent, ENGLISH[3]);
-      equal(doc.activeElement, input);
       equal(page.getComputedStyle(byId('cue-card')).display, 'none');
-      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
-      expect(commands.some(command => command.func === 'seekTo' && command.args[0] === 8.125), 'Replay did not seek to the selected cue');
-      const timestamp = currentTime => emitPlayer(page, { event: 'infoDelivery', info: {
-        videoData: { video_id: VIDEO }, currentTime, playerState: 1,
-      } });
-      timestamp(8.3);
-      timestamp(9.7);
-      expect(commands.some(command => command.func === 'pauseVideo'), 'Replay did not stop at the cue boundary');
       expect(doc.documentElement.scrollWidth <= page.innerWidth, 'Study view overflows the narrow layout');
-      equal(doc.activeElement, input);
-      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
-      byId('learning-previous').click();
-      equal([input.value, byId('learning-source').textContent, byId('dictation-feedback').hidden], ['', ENGLISH[2], true]);
-      byId('learning-next').click();
-      equal([input.value, byId('learning-source').textContent], ['Bản nháp riêng.', ENGLISH[3]]);
+      const select = byId('learning-episode');
+      select.value = episodeA;
+      select.dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => !select.disabled && select.value === episodeA);
+      select.value = episodeB;
+      select.dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => !select.disabled && select.value === episodeB);
+      emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime: 11.5, playerState: 1,
+      } });
+      emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO }, currentTime: 11.7, playerState: 1,
+      } });
+      await waitForDictationSaved(library, VIDEO, saved => Boolean(saved?.studyProgress?.episodes?.[episodeB]?.watchedRange));
     }, { width: 360, height: 768 });
     const saved = await library.getVideo(VIDEO);
     equal(saved.activeEpisodeId, episodeB);
     equal(saved.studyProgress.episodes[episodeB].drafts['cue-4'], 'Bản nháp riêng.');
-    await open(async (page) => {
-      const { document: doc } = page;
-      const input = doc.getElementById('learning-draft');
-      await waitFor(doc, () => input.value === 'Bản nháp riêng.');
-      equal(doc.getElementById('mode-translate').getAttribute('aria-pressed'), 'true');
-      equal(doc.getElementById('learning-source').textContent, ENGLISH[3]);
-      const select = doc.getElementById('learning-episode');
-      const switchTo = (id) => {
-        select.value = id;
-        select.dispatchEvent(new page.Event('change', { bubbles: true }));
-      };
-      switchTo(episodeA);
-      await waitFor(doc, () => !select.disabled && doc.getElementById('learning-source').textContent === ENGLISH[0]);
-      equal(input.value, '');
-      switchTo(episodeB);
-      await waitFor(doc, () => !select.disabled && input.value === 'Bản nháp riêng.');
-      equal(doc.getElementById('learning-source').textContent, ENGLISH[3]);
-    });
   }));
 
 function withLegacyStudy(callback, transcriptOptions) {
@@ -661,24 +653,26 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
 
       grant.focus();
       grant.click();
-      await waitFor(doc, () => !byId('episode-fields').disabled);
-      equal(openSteps(), [false, true, false]);
+      await waitFor(doc, () => !byId('copy-translation-prompt').disabled);
+      equal(openSteps(), [false, false, true]);
       const subtitleSummary = `${YOUTUBE_TRANSCRIPT_LABEL} · v1 · 5 câu · 00:00:14.500`;
-      equal(summaries(), [subtitleSummary, 'Chưa chọn tập', 'Cần chọn tập trước']);
-      expect(doc.activeElement === steps[1].querySelector('summary'), 'Import must focus the episode summary');
-      equal([episodeLocked.hidden, translateLocked.hidden], [true, false]);
-      equal([episodeBody.hidden, translateBody.hidden], [false, true]);
-      equal(cueCard.hidden, true);
+      equal(summaries(), [subtitleSummary, 'Toàn bộ video · 5 câu', 'Đã dịch 0/5 câu']);
+      equal(byId('mode-understand').getAttribute('aria-pressed'), 'true');
+      byId('mode-prepare').click();
+      steps[1].open = true;
+      equal([episodeLocked.hidden, translateLocked.hidden], [true, true]);
+      equal([episodeBody.hidden, translateBody.hidden], [false, false]);
+      equal(cueCard.hidden, false);
 
       setText(page, 'episode-title', 'Hội thoại buổi sáng');
       saveEpisode.focus();
       expect(doc.activeElement === saveEpisode, 'The episode save button must have focus before saving');
       saveEpisode.click();
       const copy = byId('copy-translation-prompt');
-      await waitFor(doc, () => !copy.disabled);
+      await waitFor(doc, () => summaries()[1] === 'Hội thoại buổi sáng · 5 câu');
+      steps[1].open = false;
       equal(openSteps(), [false, false, true]);
       equal(summaries(), [subtitleSummary, 'Hội thoại buổi sáng · 5 câu', 'Đã dịch 0/5 câu']);
-      expect(doc.activeElement === steps[2].querySelector('summary'), 'Saving an episode must focus the translation summary');
       equal(translateLocked.hidden, true);
       equal(translateBody.hidden, false);
       equal(cueCard.hidden, false);
@@ -2869,7 +2863,7 @@ test('M1 Đợt 2 study: restores the missing prompt after leaving a partial pre
     });
   }));
 
-test('Đợt 1 Luồng gọn: dictation Skip advances, updates summary, avoids spoiler and persists across reload', () =>
+test('Đợt 2a.4 Luồng gọn: Trước / Làm lại / Sau / Kết thúc confirm unfinished skip, keep data isolated and persist across reload', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
     const { episodeB } = await loadTwoEpisodes(library);
     await open(async (page) => {
@@ -2880,22 +2874,39 @@ test('Đợt 1 Luồng gọn: dictation Skip advances, updates summary, avoids s
       byId('mode-dictation').click();
       byId('learning-drawer-toggle').click();
 
-      const skip = byId('dictation-skip');
       const summary = byId('dictation-summary');
       const answer = byId('dictation-answer');
       const lookup = byId('learning-lookup');
-      equal([byId('dictation-actions').hidden, skip.hidden, summary.textContent], [false, false, '0 làm / 0 bỏ qua / 3']);
+      const confirm = byId('dictation-confirm');
+      const next = byId('learning-next');
+      const input = byId('learning-draft');
+      equal([byId('dictation-skip'), byId('dictation-actions').hidden, summary.textContent, confirm.hidden],
+        [null, false, '0 làm / 0 bỏ qua / 3', true]);
 
-      // Skip cue 1 -> advances to cue 2 without revealing answer or lookup links.
-      skip.click();
-      equal([byId('learning-position').textContent, summary.textContent, answer.hidden, lookup.hidden], ['2 / 3', '0 làm / 1 bỏ qua / 3', true, true]);
-      // Skip cue 2 -> advances to cue 3.
-      skip.click();
-      equal([byId('learning-position').textContent, summary.textContent, answer.hidden, lookup.hidden], ['3 / 3', '0 làm / 2 bỏ qua / 3', true, true]);
-      equal(byId('mode-dictation').dataset.taskState, 'active');
+      // Clicking Sau on unfinished cue asks confirmation; No keeps cue, text and position.
+      input.value = 'half typed';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      next.click();
+      equal([confirm.hidden, byId('dictation-confirm-text').textContent], [false, 'Are you sure?']);
+      byId('dictation-confirm-no').click();
+      equal([confirm.hidden, byId('learning-position').textContent, input.value, summary.textContent],
+        [true, '1 / 3', 'half typed', '0 làm / 0 bỏ qua / 3']);
+
+      // Confirming Yes records skipped separately from done and advances without revealing answer or lookup links.
+      next.click();
+      byId('dictation-confirm-yes').click();
+      equal([byId('learning-position').textContent, summary.textContent, answer.hidden, lookup.hidden],
+        ['2 / 3', '0 làm / 1 bỏ qua / 3', true, true]);
+
+      // Skip cue 2 via confirmation -> advances to cue 3 (last cue shows Kết thúc).
+      next.click();
+      byId('dictation-confirm-yes').click();
+      equal([byId('learning-position').textContent, summary.textContent, answer.hidden, lookup.hidden],
+        ['3 / 3', '0 làm / 2 bỏ qua / 3', true, true]);
+      equal([byId('learning-next-label').textContent, next.dataset.action, byId('mode-dictation').dataset.taskState],
+        ['Kết thúc', 'finish', 'active']);
 
       // Complete cue 3 -> mode becomes done; summary reads 1 làm / 2 bỏ qua / 3.
-      const input = byId('learning-draft');
       input.value = ENGLISH[4];
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -2916,15 +2927,26 @@ test('Đợt 1 Luồng gọn: dictation Skip advances, updates summary, avoids s
       await waitFor(doc, () => !byId('learning-modes').hidden && byId('mode-dictation').getAttribute('aria-pressed') === 'true');
       equal([byId('learning-position').textContent, byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
         ['3 / 3', '1 làm / 2 bỏ qua / 3', 'done']);
+      // Return to skipped cue 2 and complete it -> skipped turns into done.
       byId('learning-previous').click();
-      equal([byId('dictation-skip').textContent, byId('dictation-answer').hidden], ['Hủy bỏ qua', true]);
-      byId('dictation-skip').click();
-      equal([byId('dictation-skip').textContent, byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
-        ['Bỏ qua câu này', '1 làm / 1 bỏ qua / 3', 'active']);
+      equal([byId('learning-position').textContent, byId('dictation-answer').hidden], ['2 / 3', true]);
+      const input = byId('learning-draft');
+      input.value = ENGLISH[3];
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal([byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
+        ['2 làm / 1 bỏ qua / 3', 'done']);
+      // Làm lại clears only cue 2 and hides feedback/answer/lookup without touching cue 1 or cue 3.
+      byId('dictation-show-answer').click();
+      equal(byId('dictation-answer').hidden, false);
+      byId('learning-redo').click();
+      equal([input.value, byId('dictation-feedback').hidden, byId('dictation-answer').hidden, byId('learning-lookup').hidden,
+        byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
+        ['', true, true, true, '1 làm / 1 bỏ qua / 3', 'active']);
     });
   }));
 
-test('Đợt 1 Luồng gọn: external lookup URLs encode special characters and obey anti-spoiler rules', () =>
+test('Đợt 1 Luồng gọn: external lookup URLs encode special characters, obey anti-spoiler rules and expose BBC IPA link', () =>
   withStudy(async ({ library, open, emitPlayer }) => {
     const specialCue = `Why'd he say "what?"`;
     const urls = buildExternalLookupUrls(`  ${specialCue}  `);
@@ -2944,17 +2966,16 @@ test('Đợt 1 Luồng gọn: external lookup URLs encode special characters and
       await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
       emitPlayer(page, { event: 'onReady' });
 
+      const bbc = byId('link-bbc-ipa');
+      equal([bbc.getAttribute('href'), bbc.getAttribute('target')],
+        ['https://www.bbc.co.uk/learningenglish/english/features/pronunciation', '_blank']);
+
       const lookup = byId('learning-lookup');
       const ids = ['lookup-oxford', 'lookup-cambridge', 'lookup-youglish', 'lookup-deepl'];
 
-      // Translate mode exposes encoded lookup links in new tabs.
-      byId('mode-translate').click();
-      equal(lookup.hidden, false);
-      for (const id of ids) {
-        const link = byId(id);
-        equal(link.getAttribute('target'), '_blank');
-        expect(link.getAttribute('href').includes(encoded), `${id} must encode special characters`);
-      }
+      // Watching mode hides dictation lookup links.
+      byId('mode-understand').click();
+      equal(lookup.hidden, true);
 
       // Dictation mode hides lookup links until the user checks or reveals the answer.
       byId('mode-dictation').click();
@@ -2966,6 +2987,11 @@ test('Đợt 1 Luồng gọn: external lookup URLs encode special characters and
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       equal(lookup.hidden, false);
+      for (const id of ids) {
+        const link = byId(id);
+        equal(link.getAttribute('target'), '_blank');
+        expect(link.getAttribute('href').includes(encoded), `${id} must encode special characters`);
+      }
       equal(byId('lookup-youglish').getAttribute('href'), `https://youglish.com/pronounce/${encoded}/english`);
     });
   }));
