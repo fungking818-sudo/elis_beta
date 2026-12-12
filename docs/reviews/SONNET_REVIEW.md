@@ -1,6 +1,6 @@
 # SONNET_REVIEW — Vá hai ca lưu hai tab Đợt 2b.1 (trên nền `38275d3`)
 
-**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
+**Trạng thái** — Codex đã rà `3c35908` và chạy lại bốn ca riêng trên Chrome, cả bốn đạt. Chờ phản hồi Claude.
 **Phạm vi:** Sửa theo mục `9.19` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`.
 
 ---

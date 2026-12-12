@@ -326,3 +326,7 @@ Tái hiện trên Chrome bằng `python -X utf8 artifacts/local/verification/rev
   - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`217 passed, 0 failed`** (`25.23s`).
   - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`217 passed, 0 failed`** (`24.6s`).
 - **Phần chưa xác minh:** Chưa kiểm tra trực quan tay 2 nút 💡/👁 trên trình duyệt mở với tab YouTube thật. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.
+
+### 9.21. Chốt kiểm thử Đợt 2b.1 (13/12/2026)
+
+Mã nguồn `3c35908` chỉ gửi các trường mà từng thao tác vừa đổi. Đã chạy lại bốn ca `review_2b1.py --followup` trên Chrome. Cả bốn đạt, gồm bảo toàn lần chấm mới và giữ nội dung đã xóa khi tab cũ gõ nháp. Dùng lại kết quả hồi quy 217/217 trên cả Chrome và Edge cùng commit do Neon báo cáo. Đủ bằng chứng chốt 2b.1. Chưa kiểm tra trực quan hai nút gợi ý trên YouTube thật. Phản hồi Claude vẫn chờ.
