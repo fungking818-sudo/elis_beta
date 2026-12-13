@@ -1594,3 +1594,139 @@ test('Đợt 2c.review: dấu thu hồi bền qua khởi động lại khi local
     await deleteDb(dbName);
   }
 });
+
+test('Đợt 2c.review: lỗi đọc IndexedDB vẫn tắt được AI và xóa được khóa', async () => {
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const localKey = 'elis_google_ai_remembered_key_v1';
+  const sessionKey = 'elis_google_ai_api_key_v1';
+  for (const action of ['disable', 'clearKey']) {
+    const local = createMemoryStorageArea();
+    const session = createMemoryStorageArea();
+    let mark = false;
+    let failRead = false;
+    const revocationStore = {
+      async needsEnable() {
+        if (failRead) throw new Error('Cannot read IndexedDB');
+        return mark;
+      },
+      async markRevoked() { mark = true; },
+      async clear() { mark = false; },
+    };
+    const create = () => createGeminiConnector({
+      window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+      chromeApi: { storage: { local, session }, permissions: { contains: async () => true } },
+      revocationStore,
+    });
+    const a = create();
+    await a.init();
+    await a.enable();
+    await a.setApiKey(SECRET_KEY, { remember: true });
+    failRead = true;
+
+    const b = create();
+    const status = await b.init();
+    equal([status.storageUnavailable, status.ready], [true, false]);
+    const sent = await b.sendStructured({
+      systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+      validate: validateWriteRetellResponse,
+    });
+    equal(sent.code, 'storage-unavailable');
+    equal((await b[action]()).ok, true);
+    equal(status.hasKey, true);
+    if (action === 'disable') {
+      equal(local.raw.get(settingsKey).enabled, false);
+      equal(local.raw.has(localKey), true);
+    } else {
+      equal([local.raw.has(localKey), session.raw.has(sessionKey)], [false, false]);
+    }
+  }
+});
+
+test('Đợt 2c.review: ghi lại dấu bền khi trước đó chỉ lưu được ở phiên', async () => {
+  const { registerGeminiPermissionRevocation } = await import('../src/ai/gemini.js');
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const sessionMarker = 'elis_google_ai_permission_reenable_v1';
+  const local = createMemoryStorageArea();
+  const session = createMemoryStorageArea();
+  const removed = new Set();
+  const added = new Set();
+  const scopes = [GEMINI_ORIGIN_PATTERN];
+  let granted = true;
+  let mark = false;
+  let failMark = false;
+  let writes = 0;
+  const revocationStore = {
+    async needsEnable() { return mark; },
+    async markRevoked() {
+      writes++;
+      if (failMark) throw new Error('Cannot write to IndexedDB');
+      mark = true;
+    },
+    async clear() { mark = false; },
+  };
+  const chromeApi = {
+    storage: { local, session },
+    permissions: {
+      contains: async () => granted,
+      onRemoved: { addListener: fn => removed.add(fn) },
+      onAdded: { addListener: fn => added.add(fn) },
+    },
+  };
+  const create = () => createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+    chromeApi, revocationStore,
+  });
+  const drain = () => navigator.locks.request('elis-gemini-settings', () => {});
+  const a = create();
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY, { remember: true });
+  const set = local.set;
+  local.set = async input => {
+    if (input[settingsKey]?.enabled === false) throw new Error('Cannot persist disabled setting');
+    await set(input);
+  };
+  removed.clear();
+  added.clear();
+  registerGeminiPermissionRevocation(chromeApi, navigator.locks, revocationStore);
+  failMark = true;
+  granted = false;
+  removed.forEach(fn => fn({ origins: scopes }));
+  await drain();
+  equal([mark, session.raw.get(sessionMarker)], [false, true]);
+
+  const b = create();
+  await b.init();
+  const priorWrites = writes;
+  await b.refreshPermission();
+  await b.refreshPermission();
+  const repeatedWrites = writes - priorWrites;
+
+  failMark = false;
+  granted = true;
+  added.forEach(fn => fn({ origins: scopes }));
+  await drain();
+  equal([mark, local.raw.get(settingsKey).enabled, repeatedWrites], [true, true, 0]);
+  session.raw.clear();
+  equal((await create().init()).enabled, false);
+
+  // All writes fail on a later revoke. A delayed grant event must not undo a newer explicit enable.
+  await b.enable();
+  removed.clear();
+  added.clear();
+  registerGeminiPermissionRevocation(chromeApi, navigator.locks, revocationStore);
+  failMark = true;
+  const setSession = session.set;
+  session.set = async () => { throw new Error('Cannot write the session mark'); };
+  granted = false;
+  removed.forEach(fn => fn({ origins: scopes }));
+  await drain();
+  equal([mark, session.raw.has(sessionMarker)], [false, false]);
+  failMark = false;
+  session.set = setSession;
+  granted = true;
+  equal((await b.enable()).ok, true);
+  added.forEach(fn => fn({ origins: scopes }));
+  await drain();
+  equal([mark, session.raw.has(sessionMarker), (await create().init()).ready], [false, false, true]);
+});

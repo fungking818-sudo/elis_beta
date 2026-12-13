@@ -62,27 +62,35 @@ function withSettingsLock(locks, callback, mode = 'exclusive') {
   return locks ? locks.request(GEMINI_SETTINGS_LOCK, { mode }, callback) : callback();
 }
 
-async function persistDisabledSetting(chromeApi) {
-  const local = chromeApi.storage.local;
-  const current = (await local.get(SETTINGS_STORAGE_KEY))[SETTINGS_STORAGE_KEY];
-  if (current?.enabled === true) {
-    await local.set({
+async function readGeminiSettings(chromeApi) {
+  const current = (await chromeApi.storage.local.get(SETTINGS_STORAGE_KEY))[SETTINGS_STORAGE_KEY];
+  return isPlainObject(current) ? current : {};
+}
+
+async function persistDisabledSetting(chromeApi, current) {
+  if (current.enabled === true) {
+    await chromeApi.storage.local.set({
       [SETTINGS_STORAGE_KEY]: { ...current, enabled: false, settingsRevision: globalThis.crypto.randomUUID() },
     });
   }
 }
 
 async function recordPermissionRevocation(chromeApi, revocationStore) {
-  // Record the loss before touching local settings. The two marks can survive
-  // independently, and the session write notifies other open study tabs.
-  const marks = await Promise.allSettled([
+  // The session mark wakes open tabs, while IndexedDB and local survive a restart.
+  const [durableMark] = await Promise.allSettled([
     Promise.resolve().then(() => revocationStore.markRevoked()),
     Promise.resolve().then(() => chromeApi.storage.session.set({ [PERMISSION_REENABLE_KEY]: true })),
   ]);
+  let current;
   try {
-    await persistDisabledSetting(chromeApi);
-  } catch (error) {
-    if (marks.every(result => result.status === 'rejected')) throw error;
+    current = await readGeminiSettings(chromeApi);
+    await persistDisabledSetting(chromeApi, current);
+    return { recordedDurably: true };
+  } catch {
+    return {
+      recordedDurably: durableMark.status === 'fulfilled',
+      observedActivation: current && { revision: current.activationRevision },
+    };
   }
 }
 
@@ -92,25 +100,36 @@ export function registerGeminiPermissionRevocation(
   locks = globalThis.navigator?.locks,
   revocationStore = createGeminiPermissionStore(),
 ) {
-  let unrecorded = false;
-  function recordLoss(origins, retry = false) {
-    if (!(origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
-    if (!retry) unrecorded = true;
-    void withSettingsLock(locks, async () => {
-      if (!retry || unrecorded) {
-        await recordPermissionRevocation(chromeApi, revocationStore);
-        unrecorded = false;
-        return;
-      }
-      const session = chromeApi.storage.session;
-      const markedForSession = (await session.get(PERMISSION_REENABLE_KEY))[PERMISSION_REENABLE_KEY] === true;
-      if (markedForSession || await revocationStore.needsEnable()) await persistDisabledSetting(chromeApi);
-    }).catch(() => {
-      // If every store failed, keep the loss in this worker and retry on re-grant.
-    });
+  let pendingLoss = null;
+  async function recordLoss() {
+    const result = await recordPermissionRevocation(chromeApi, revocationStore);
+    pendingLoss = result.recordedDurably ? null : result;
   }
-  chromeApi?.permissions?.onRemoved?.addListener?.((removed) => recordLoss(removed?.origins));
-  chromeApi?.permissions?.onAdded?.addListener?.((added) => recordLoss(added?.origins, true));
+  chromeApi?.permissions?.onRemoved?.addListener?.((removed) => {
+    if (!(removed?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+    void withSettingsLock(locks, recordLoss).catch(() => {});
+  });
+  chromeApi?.permissions?.onAdded?.addListener?.((added) => {
+    if (!(added?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+    void withSettingsLock(locks, async () => {
+      const session = chromeApi.storage.session;
+      const sessionMarked = (await session.get(PERMISSION_REENABLE_KEY))[PERMISSION_REENABLE_KEY] === true;
+      if (pendingLoss && !sessionMarked && pendingLoss.observedActivation) {
+        const current = await readGeminiSettings(chromeApi);
+        // A late grant notification can arrive after an explicit enable completed.
+        if (current.activationRevision !== pendingLoss.observedActivation.revision) {
+          pendingLoss = null;
+        }
+      }
+      if (sessionMarked || pendingLoss) {
+        await recordLoss();
+      } else if (await revocationStore.needsEnable()) {
+        await persistDisabledSetting(chromeApi, await readGeminiSettings(chromeApi));
+      }
+    }).catch(() => {
+      // An unsuccessful retry leaves any existing marks and the in-memory retry intact.
+    });
+  });
 }
 
 /** @param {unknown} modelId */
@@ -619,6 +638,7 @@ export function createGeminiConnector({
   let permissionGranted = false;
   let permissionVersion = 0;
   let permissionLossVersion = 0;
+  let handledMissingPermission = false;
   let requiresEnable = false;
   let revocationUnrecorded = false;
   let enabling = false;
@@ -657,6 +677,7 @@ export function createGeminiConnector({
   let settings = {};
   let trustedPersistenceAvailable = false;
   let syncingFailed = false;
+  let permissionStoreUnavailable = false;
   let pendingChanges = 0;
   let mutationQueue = Promise.resolve();
   let syncQueue = Promise.resolve(false);
@@ -697,12 +718,20 @@ export function createGeminiConnector({
       }
     }
     const markedForSession = await readStorage(session, PERMISSION_REENABLE_KEY) === true;
-    const reenable = markedForSession || (next.enabled === true && await revocationStore.needsEnable());
+    let reenable = markedForSession;
+    let unavailable = false;
+    if (!reenable && next.enabled === true) {
+      try {
+        reenable = await revocationStore.needsEnable();
+      } catch {
+        unavailable = true;
+      }
+    }
     if (!locks) {
       const after = await readStorage(local, SETTINGS_STORAGE_KEY);
       if (JSON.stringify(stored) !== JSON.stringify(after)) throw new Error('Settings changed while reading');
     }
-    return { settings: next, key, reenable };
+    return { settings: next, key, reenable, permissionStoreUnavailable: unavailable };
   }
 
   function useSharedState(state) {
@@ -710,11 +739,17 @@ export function createGeminiConnector({
     const nextModel = normalizeGeminiModel(next.model);
     const nextEnabled = next.enabled === true;
     const nextRemember = next.rememberKey === true && trustedPersistenceAvailable;
-    const changed = syncingFailed || enabled !== nextEnabled || model !== nextModel
+    const changed = syncingFailed || permissionStoreUnavailable !== state.permissionStoreUnavailable
+      || enabled !== nextEnabled || model !== nextModel
       || requiresEnable !== state.reenable
       || memoryKey !== state.key || rememberKey !== nextRemember
       || settings.keyRevision !== next.keyRevision || settings.settingsRevision !== next.settingsRevision;
+    if (typeof next.activationRevision === 'string' && next.activationRevision !== settings.activationRevision
+      && !state.reenable && !state.permissionStoreUnavailable) {
+      revocationUnrecorded = false;
+    }
     syncingFailed = false;
+    permissionStoreUnavailable = state.permissionStoreUnavailable;
     settings = next;
     enabled = nextEnabled;
     requiresEnable = state.reenable;
@@ -733,7 +768,7 @@ export function createGeminiConnector({
         const state = await withSettingsLock(locks, readSharedState, 'shared');
         if (epoch !== sessionEpoch || pendingChanges) return false;
         if (useSharedState(state)) notify();
-        return true;
+        return !permissionStoreUnavailable;
       } catch {
         if (epoch !== sessionEpoch || pendingChanges) return false;
         if (!syncingFailed) {
@@ -770,6 +805,7 @@ export function createGeminiConnector({
       if (!(added?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
       permissionVersion += 1;
       permissionGranted = true;
+      handledMissingPermission = false;
       notify();
     });
 
@@ -794,14 +830,15 @@ export function createGeminiConnector({
       rememberKey,
       hasKey: Boolean(memoryKey),
       keyCleanupPending: keyCleanupPending(),
-      storageUnavailable: syncingFailed,
-      storageMessage: syncingFailed ? GEMINI_STORAGE_UNAVAILABLE_MESSAGE
+      storageUnavailable: syncingFailed || permissionStoreUnavailable,
+      storageMessage: syncingFailed || permissionStoreUnavailable ? GEMINI_STORAGE_UNAVAILABLE_MESSAGE
         : keyCleanupPending() ? GEMINI_KEY_CLEANUP_MESSAGE : '',
       permissionGranted,
       trustedPersistenceAvailable,
       sessionEpoch,
       busy: pendingChanges > 0,
-      ready: active && Boolean(memoryKey) && !pendingChanges && !syncingFailed && !keyCleanupPending(),
+      ready: active && Boolean(memoryKey) && !pendingChanges
+        && !syncingFailed && !permissionStoreUnavailable && !keyCleanupPending(),
     };
   }
 
@@ -812,7 +849,10 @@ export function createGeminiConnector({
     const granted = await hasGeminiPermission(chromeApi);
     if (enabling || version !== permissionVersion) return permissionGranted;
     if (!granted) await markPermissionLost();
-    else permissionGranted = true;
+    else {
+      permissionGranted = true;
+      handledMissingPermission = false;
+    }
     notify();
     return permissionGranted;
   }
@@ -824,15 +864,17 @@ export function createGeminiConnector({
     permissionGranted = false;
     // On startup, a known disabled installation may never have granted permission.
     const settingsUnknown = syncingFailed && typeof local?.get === 'function';
-    if (!(observedRevocation || wasGranted || enabled || enabling || settingsUnknown)) {
+    const knownLoss = handledMissingPermission && requiresEnable && !observedRevocation && !wasGranted && !enabling;
+    if (knownLoss || !(observedRevocation || wasGranted || enabled || enabling || settingsUnknown)) {
       notify();
       return;
     }
+    handledMissingPermission = true;
     revocationUnrecorded = true;
     await runSettingsMutation(async () => {
-      await recordPermissionRevocation(chromeApi, revocationStore);
-      revocationUnrecorded = false;
-      return { ok: true };
+      const result = await recordPermissionRevocation(chromeApi, revocationStore);
+      revocationUnrecorded = !result.recordedDurably;
+      return { ok: result.recordedDurably };
     }, 'Google AI cần được bật lại sau khi quyền bị thu hồi.');
   }
 
@@ -882,6 +924,7 @@ export function createGeminiConnector({
       return { ok: false, message: 'Cài đặt Google AI đã thay đổi. Hãy thử bật lại.' };
     }
     permissionGranted = granted;
+    if (granted) handledMissingPermission = false;
     if (!granted) {
       notify();
       return {
@@ -890,15 +933,17 @@ export function createGeminiConnector({
         message: 'Chưa cấp quyền kết nối generativelanguage.googleapis.com. Bạn vẫn có thể học tại máy hoặc sao chép prompt.',
       };
     }
-    return changeSettings(async ({ settings: current, reenable }) => {
+    return changeSettings(async ({ settings: current, reenable, permissionStoreUnavailable }) => {
+      if (permissionStoreUnavailable) {
+        return { ok: false, message: GEMINI_STORAGE_UNAVAILABLE_MESSAGE };
+      }
       if (lossVersion !== permissionLossVersion) {
         return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
       }
       // Keep the durable mark until all other writes succeed.
       await revocationStore.markRevoked();
-      if (current.enabled !== true || reenable || revocationUnrecorded) {
-        await writeSettings({ ...current, enabled: true, settingsRevision: globalThis.crypto.randomUUID() });
-      }
+      const activationRevision = globalThis.crypto.randomUUID();
+      await writeSettings({ ...current, enabled: true, settingsRevision: activationRevision, activationRevision });
       if (reenable) await session.remove(PERMISSION_REENABLE_KEY);
       if (lossVersion !== permissionLossVersion) {
         return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
@@ -910,7 +955,8 @@ export function createGeminiConnector({
   }
 
   function disable() {
-    return changeSettings(async ({ settings: current }) => {
+    return runSettingsMutation(async () => {
+      const current = await readGeminiSettings(chromeApi);
       if (current.enabled === true) {
         await writeSettings({ ...current, enabled: false, settingsRevision: globalThis.crypto.randomUUID() });
       }
@@ -987,7 +1033,8 @@ export function createGeminiConnector({
 
   function clearKey() {
     const observedRevision = settings.keyRevision;
-    return changeSettings(async ({ settings: current }) => {
+    return runSettingsMutation(async () => {
+      const current = await readGeminiSettings(chromeApi);
       if (current.keyRevision !== observedRevision) {
         return { ok: false, message: 'Khóa đã đổi ở tab khác. Hãy kiểm tra và bấm Xóa khóa lần nữa nếu cần.' };
       }
@@ -1032,7 +1079,7 @@ export function createGeminiConnector({
       message: 'Phiên Google AI đã thay đổi. Hãy xem trước nội dung rồi xác nhận lại.',
     };
     const synced = await syncState();
-    if (!synced && syncingFailed) {
+    if (!synced && (syncingFailed || permissionStoreUnavailable)) {
       return { ok: false, code: 'storage-unavailable', message: GEMINI_STORAGE_UNAVAILABLE_MESSAGE };
     }
     if (!synced || signal?.aborted) return staleResult;

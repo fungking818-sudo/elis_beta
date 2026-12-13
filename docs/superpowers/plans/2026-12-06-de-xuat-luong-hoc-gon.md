@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đạt hồi quy và kiểm tra lưu dấu thu hồi qua lần khởi động lại Edge tại mục 9.51. Còn nghiệm thu Gemini và hộp thoại quyền trên bản cài.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đạt hồi quy cho cả bản vá tắt/xóa khóa khi kho quyền lỗi và kiểm tra khởi động lại Edge tại mục 9.52. Còn nghiệm thu Gemini và hộp thoại quyền trên bản cài.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -867,3 +867,13 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 **Kiểm chứng trên bản cuối.** Build 47 tệp. Ca 2c **18/18 Chrome và Edge**. Hồi quy đầy đủ **253/253 mỗi trình duyệt**, chạy lần lượt. Đã khởi động lại Edge thật trong hồ sơ tạm nạp `dist` dưới `chrome-extension://`. Sau khi khởi động lại, kho phiên trống, marker bền còn, 0 yêu cầu đến khi Bật lại. Sự kiện quyền được mô phỏng và dữ liệu dùng khóa giả. Lượt smoke Chrome headless không tìm được target extension. Chưa thử hộp thoại quyền thật hoặc gọi Gemini thật.
 
 **Bàn giao.** Ghi đè `docs/reviews/SONNET_REVIEW.md` kèm diff. Không tạo gói Markdown mới.
+
+### 9.52. Tắt AI và xóa khóa khi IndexedDB lỗi (13/12/2026)
+
+- Nền `9d53676`. Giữ thông tin khóa và cấu hình local khi IndexedDB chỉ bị lỗi đọc. Gửi vẫn bị chặn. Đường Tắt và Xóa dùng dữ liệu cài đặt tối thiểu, giữ Web Lock và kiểm revision khi xóa.
+- Chỉ đánh dấu thu hồi đã ghi bền khi IndexedDB ghi được hoặc local đã tắt. Nếu chỉ còn dấu phiên, giữ yêu cầu thử lại và ghi lại khi Chrome cấp quyền. Kiểm tra sự kiện tới trễ sau lần Bật chủ động và kiểm quyền lặp.
+- Nghiệm thu lỗi IndexedDB với khóa đã nhớ, lần thử ghi bền sau cấp lại quyền và sau xóa kho phiên. Giới hạn còn lại là cả hai kho bền không ghi được và context bị đóng trước khi thử lại.
+
+**Kết quả.** Hai ca mới lỗi trên nền và đạt sau vá. `src/ai/gemini.js` giữ metadata khóa khi kho quyền IndexedDB đọc lỗi, chặn gửi và cho Tắt/Xóa dùng dữ liệu local dưới khóa. Lần ghi dấu phiên mà hai kho bền chưa ghi được sẽ được thử lại khi Chrome cấp quyền. Ca thông báo đến muộn sau một lần Bật đã hoàn tất và ca kiểm quyền lặp đều đạt.
+
+**Kiểm chứng.** Build 47 tệp. Ca 2c **20/20 mỗi trình duyệt**. Hồi quy **255/255 Edge và 255/255 Chrome**, chạy lần lượt. Smoke Edge dưới `chrome-extension://` xác nhận dấu bền còn sau lần khởi động lại với sự kiện thu hồi mô phỏng. Edge headless chờ xác nhận khi thử cấp quyền thật trong hồ sơ tạm. Không gọi Gemini bằng khóa thử thật. Dùng lại `docs/reviews/SONNET_REVIEW.md` kèm diff.
