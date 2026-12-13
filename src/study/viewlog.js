@@ -32,7 +32,7 @@ export const VIEWLOG_NOTE_MAX_CHARS = 500;
 
 /**
  * @typedef {'understand' | 'dictation' | 'review' | 'retell_speak' | 'retell_write' | 'notes'} ViewlogActivity
- * @typedef {{tabId: string, activity: ViewlogActivity, startMs: number, endMs: number, priorityMs: number}} ViewlogSegment
+ * @typedef {{tabId: string, activity: ViewlogActivity, startMs: number, endMs: number, priorityMs: number, interactionMs?: number}} ViewlogSegment
  * @typedef {{id: string, tabId: string, atMs: number}} ViewlogLeaveEvent
  * @typedef {{
  *   day: string,
@@ -108,6 +108,7 @@ export function compactSegments(segments) {
     .sort((a, b) =>
       a.tabId.localeCompare(b.tabId)
       || a.activity.localeCompare(b.activity)
+      || (a.interactionMs ?? 0) - (b.interactionMs ?? 0)
       || a.priorityMs - b.priorityMs
       || a.startMs - b.startMs
       || a.endMs - b.endMs);
@@ -116,6 +117,7 @@ export function compactSegments(segments) {
   for (const seg of sorted) {
     const prev = merged[merged.length - 1];
     if (prev && prev.tabId === seg.tabId && prev.activity === seg.activity
+      && (prev.interactionMs ?? 0) === (seg.interactionMs ?? 0)
       && prev.priorityMs === seg.priorityMs && seg.startMs <= prev.endMs) {
       prev.endMs = Math.max(prev.endMs, seg.endMs);
     } else {
@@ -260,10 +262,22 @@ export function aggregateViewlogDay(record, day) {
       let winner = null;
       for (const seg of segments) {
         if (seg.startMs <= a && seg.endMs >= b) {
-          if (!winner
-            || seg.priorityMs > winner.priorityMs
-            || (seg.priorityMs === winner.priorityMs && seg.startMs > winner.startMs)
-            || (seg.priorityMs === winner.priorityMs && seg.startMs === winner.startMs && seg.tabId > winner.tabId)) {
+          if (!winner) {
+            winner = seg;
+            continue;
+          }
+          const segInter = Number.isFinite(seg.interactionMs) && seg.interactionMs > 0 ? seg.interactionMs : 0;
+          const winInter = Number.isFinite(winner.interactionMs) && winner.interactionMs > 0 ? winner.interactionMs : 0;
+          const beatsWinner = (segInter > 0) !== (winInter > 0)
+            ? segInter > 0
+            : segInter !== winInter
+              ? segInter > winInter
+              : seg.priorityMs !== winner.priorityMs
+                ? seg.priorityMs > winner.priorityMs
+                : seg.startMs !== winner.startMs
+                  ? seg.startMs > winner.startMs
+                  : seg.tabId > winner.tabId;
+          if (beatsWinner) {
             winner = seg;
           }
         }
@@ -420,9 +434,12 @@ export function createViewlogTracker({
   /** @type {ViewlogActivity | null} */
   let activity = null;
   let sourceKey = '';
+  let sourceIneligible = false;
   let playingValid = false;
   /** @type {number | null} */
   let lastTelemetryWallMs = null;
+  /** @type {number | null} */
+  let lastHeartbeatWallMs = null;
   /** @type {number | null} */
   let graceUntilMs = null;
   /** @type {number | null} */
@@ -430,6 +447,7 @@ export function createViewlogTracker({
   /** @type {ViewlogActivity | null} */
   let activeActivity = null;
   let activePriorityMs = 0;
+  let activeInteractionMs = 0;
   let batchSeq = 0;
   let eventSeq = 0;
 
@@ -456,8 +474,8 @@ export function createViewlogTracker({
     return entry;
   }
 
-  /** @param {ViewlogActivity} segActivity @param {number} startMs @param {number} endMs @param {number} priorityMs */
-  function queueSegment(segActivity, startMs, endMs, priorityMs) {
+  /** @param {ViewlogActivity} segActivity @param {number} startMs @param {number} endMs @param {number} priorityMs @param {number} [interactionMs] */
+  function queueSegment(segActivity, startMs, endMs, priorityMs, interactionMs = 0) {
     if (!segActivity || endMs <= startMs) return;
     for (const part of splitIntervalByLocalDay(startMs, endMs)) {
       const entry = ensurePending(part.day);
@@ -467,8 +485,19 @@ export function createViewlogTracker({
         startMs: part.startMs,
         endMs: part.endMs,
         priorityMs,
+        ...(interactionMs > 0 ? { interactionMs } : {}),
       });
     }
+  }
+
+  function clearActiveState() {
+    activeStartMs = null;
+    activeActivity = null;
+    playingValid = false;
+    graceUntilMs = null;
+    lastTelemetryWallMs = null;
+    lastHeartbeatWallMs = null;
+    activeInteractionMs = 0;
   }
 
   /**
@@ -479,62 +508,67 @@ export function createViewlogTracker({
     if (activeStartMs === null || activeActivity === null) return;
     if (nowMs <= activeStartMs) return;
 
+    // Detect machine sleep / suspended JS timers across BOTH playing and paused/interaction grace windows.
+    if (lastHeartbeatWallMs !== null && nowMs - lastHeartbeatWallMs > MAX_PLAYING_GAP_MS) {
+      let capEnd = Math.max(activeStartMs, lastHeartbeatWallMs);
+      if (playingValid && lastTelemetryWallMs !== null) {
+        capEnd = Math.max(activeStartMs, Math.min(capEnd, lastTelemetryWallMs));
+      }
+      if (graceUntilMs !== null) {
+        capEnd = Math.min(capEnd, graceUntilMs);
+      }
+      queueSegment(activeActivity, activeStartMs, capEnd, activePriorityMs, activeInteractionMs);
+      clearActiveState();
+      return;
+    }
+
     if (playingValid) {
-      // Detect machine sleep or stalled telemetry (> MAX_PLAYING_GAP_MS without fresh heartbeat).
+      // Machine stayed awake, check whether video telemetry stalled (> MAX_PLAYING_GAP_MS without fresh player=1 signal).
       if (lastTelemetryWallMs !== null && nowMs - lastTelemetryWallMs > MAX_PLAYING_GAP_MS) {
         if (graceUntilMs !== null && graceUntilMs > activeStartMs) {
-          // Learner interacted explicitly (e.g. typing in Dictation/Retell/Note) even though video telemetry stopped.
+          // Learner interacted explicitly while awake even though video telemetry stopped.
           playingValid = false;
           lastTelemetryWallMs = null;
         } else {
           const capEnd = Math.max(activeStartMs, lastTelemetryWallMs);
-          queueSegment(activeActivity, activeStartMs, capEnd, activePriorityMs);
-          activeStartMs = null;
-          activeActivity = null;
-          playingValid = false;
-          graceUntilMs = null;
-          lastTelemetryWallMs = null;
+          queueSegment(activeActivity, activeStartMs, capEnd, activePriorityMs, activeInteractionMs);
+          clearActiveState();
           return;
         }
       } else {
-        queueSegment(activeActivity, activeStartMs, nowMs, activePriorityMs);
+        queueSegment(activeActivity, activeStartMs, nowMs, activePriorityMs, activeInteractionMs);
         activeStartMs = nowMs;
+        lastHeartbeatWallMs = nowMs;
         return;
       }
     }
 
-    // In 60s grace window (paused after real playback or after explicit learner interaction).
+    // In 60s grace window (paused after real playback or after explicit learner interaction while awake).
     if (graceUntilMs !== null) {
       if (nowMs >= graceUntilMs) {
         if (graceUntilMs > activeStartMs) {
-          queueSegment(activeActivity, activeStartMs, graceUntilMs, activePriorityMs);
+          queueSegment(activeActivity, activeStartMs, graceUntilMs, activePriorityMs, activeInteractionMs);
         }
         const expireDay = localDateKey(new Date(graceUntilMs));
         ensurePending(expireDay).idleDelta += 1;
-        activeStartMs = null;
-        activeActivity = null;
-        graceUntilMs = null;
+        clearActiveState();
         return;
       }
       if (nowMs > activeStartMs) {
-        queueSegment(activeActivity, activeStartMs, nowMs, activePriorityMs);
+        queueSegment(activeActivity, activeStartMs, nowMs, activePriorityMs, activeInteractionMs);
         activeStartMs = nowMs;
+        lastHeartbeatWallMs = nowMs;
       }
       return;
     }
 
-    activeStartMs = null;
-    activeActivity = null;
+    clearActiveState();
   }
 
   /** @param {number} nowMs */
   function stopActive(nowMs) {
     settle(nowMs);
-    activeStartMs = null;
-    activeActivity = null;
-    playingValid = false;
-    graceUntilMs = null;
-    lastTelemetryWallMs = null;
+    clearActiveState();
   }
 
   /**
@@ -553,6 +587,7 @@ export function createViewlogTracker({
       stopActive(nowMs);
       sourceKey = next.sourceKey;
       activity = next.activity;
+      sourceIneligible = false;
       return true;
     }
 
@@ -571,19 +606,36 @@ export function createViewlogTracker({
   }
 
   /**
+   * Clear playback evidence (e.g. on player reset) without clearing an active wrong-source/ad block.
+   * @param {number} [nowMs]
+   */
+  function resetPlayback(nowMs = getNow()) {
+    const hadActive = playingValid || activeStartMs !== null;
+    stopActive(nowMs);
+    return hadActive;
+  }
+
+  /**
    * Observe player state / telemetry for real playback tracking.
-   * @param {{matchesVideo: boolean, isAd: boolean, seekPending: boolean, playerState: number | null, isTelemetry?: boolean}} ev
+   * @param {{matchesVideo: boolean, videoConfirmed?: boolean, isAd: boolean, seekPending: boolean, playerState: number | null, isTelemetry?: boolean}} ev
    * @param {number} [nowMs]
    */
   function observePlayer(ev, nowMs = getNow()) {
     settle(nowMs);
+    if (!ev.matchesVideo || ev.isAd) {
+      sourceIneligible = true;
+      if (playingValid || activeStartMs !== null) {
+        stopActive(nowMs);
+        return true;
+      }
+      return false;
+    }
     if (!visible || activity === null || !sourceKey) {
       if (playingValid) stopActive(nowMs);
       return false;
     }
-    const invalidSource = !ev.matchesVideo || ev.isAd || ev.seekPending;
-    if (invalidSource) {
-      // Ads, wrong video, or pending seeks immediately stop playback and do NOT grant 60s grace.
+    if (ev.seekPending) {
+      // Pending seeks stop active playback and do NOT grant 60s grace.
       if (playingValid || activeStartMs !== null) {
         stopActive(nowMs);
         return true;
@@ -591,15 +643,26 @@ export function createViewlogTracker({
       return false;
     }
 
+    const confirmed = ev.videoConfirmed ?? ev.matchesVideo;
+    if (confirmed) {
+      sourceIneligible = false;
+    } else if (sourceIneligible) {
+      return false;
+    }
+
     if (ev.playerState === 1) {
+      // Playback signal lacking confirmed current-video evidence must NOT auto-start the clock.
+      if (!confirmed) return false;
       const wasPlaying = playingValid;
       playingValid = true;
       lastTelemetryWallMs = nowMs;
+      lastHeartbeatWallMs = nowMs;
       graceUntilMs = null;
       if (activeStartMs === null) {
         activeStartMs = nowMs;
         activeActivity = activity;
         activePriorityMs = nowMs;
+        activeInteractionMs = 0;
       } else if (!wasPlaying) {
         activeActivity = activity;
       }
@@ -611,6 +674,7 @@ export function createViewlogTracker({
       if (playingValid) {
         playingValid = false;
         lastTelemetryWallMs = null;
+        lastHeartbeatWallMs = nowMs;
         graceUntilMs = nowMs + IDLE_GRACE_MS;
         return true;
       }
@@ -620,20 +684,7 @@ export function createViewlogTracker({
     // Buffering (3), ended (0), unstarted (-1), cued (5), or error: NOT playing, no grace extension.
     if (ev.playerState === 3 || ev.playerState === 0 || ev.playerState === -1 || ev.playerState === 5) {
       if (playingValid) {
-        playingValid = false;
-        lastTelemetryWallMs = null;
-        if (ev.playerState === 0) {
-          // Natural video end after real playback can grant thinking grace? No: stop cleanly or grace?
-          // 9.41.A.2: "Chờ tải, chờ xác nhận tua, lỗi và dừng không phải phát."
-          activeStartMs = null;
-          activeActivity = null;
-          graceUntilMs = null;
-        } else {
-          // Buffering / unstarted / cued stops playback without extending via stale playing state.
-          activeStartMs = null;
-          activeActivity = null;
-          graceUntilMs = null;
-        }
+        clearActiveState();
         return true;
       }
     }
@@ -643,13 +694,15 @@ export function createViewlogTracker({
   /**
    * Record an explicit learner interaction in the active learning region
    * (typing, clicking learning controls, hints, navigation, Enter, retell/note practice).
-   * Extends 60s grace and bumps window priorityMs for multi-window arbitration.
+   * Extends 60s grace and bumps window interactionMs/priorityMs for multi-window arbitration.
    * @param {number} [nowMs]
    */
   function recordInteraction(nowMs = getNow()) {
     settle(nowMs);
-    if (!visible || activity === null || !sourceKey) return false;
+    if (!visible || activity === null || !sourceKey || sourceIneligible) return false;
     activePriorityMs = nowMs;
+    activeInteractionMs = nowMs;
+    lastHeartbeatWallMs = nowMs;
     if (activeStartMs === null) {
       activeStartMs = nowMs;
       activeActivity = activity;
@@ -793,6 +846,7 @@ export function createViewlogTracker({
       visible,
       activity,
       sourceKey,
+      sourceIneligible,
       playingValid,
       activeStartMs,
       activeActivity,
@@ -804,6 +858,7 @@ export function createViewlogTracker({
   return {
     tabId,
     setContext,
+    resetPlayback,
     observePlayer,
     recordInteraction,
     setVisible,

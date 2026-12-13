@@ -3,7 +3,7 @@ import { createViewlogStorage } from '../src/storage/viewlog.js';
 import { localDateKey } from '../src/study/review.js';
 import {
   aggregateViewlogDay, buildDailySummaryPrompt, createViewlogTracker, formatDurationVi,
-  splitIntervalByLocalDay,
+  mergeViewlogDayBatch, splitIntervalByLocalDay,
 } from '../src/study/viewlog.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { formatTime } from '../src/video/time.js';
@@ -151,8 +151,10 @@ test('Đợt 2b.5 logic đo thời gian: phát 120s + nghỉ 90s + gõ, ẩn 5 p
       t1.observePlayer({ matchesVideo: true, isAd: false, seekPending: false, playerState: 1 }, now);
     }
     t1.observePlayer({ matchesVideo: true, isAd: false, seekPending: false, playerState: 2 }, now); // pause at 120s
-    now = day1Base + 210 * 1000; // 90s later (late timer check still clamps at 180s!)
-    t1.tick(now);
+    for (let s = 130; s <= 210; s += 10) {
+      now = day1Base + s * 1000; // awake heartbeats every 10s during 90s pause -> clamps grace at 180s
+      t1.tick(now);
+    }
     await t1.flush(now);
     let sum = await storage.getDaySummary(day1Key);
     equal([sum.totalMs, sum.byActivityMs.understand, sum.idleTimeouts], [180_000, 180_000, 1]);
@@ -260,9 +262,13 @@ test('Đợt 2b.5 hai cửa sổ, ghi đảo thứ tự, gửi lại cùng lô &
       },
     });
 
-    // Tab B writes FIRST (out of order) and hides at 60s!
+    // Tab B writes FIRST (out of order) with awake heartbeats and hides at 60s!
     tabB.setContext({ activity: 'dictation', sourceKey: 'v1/ep1' }, base + 30_000);
     tabB.recordInteraction(base + 30_000);
+    for (let s = 35; s < 60; s += 5) {
+      nowB = base + s * 1000;
+      tabB.tick(nowB);
+    }
     nowB = base + 60_000;
     tabB.setVisible(false, nowB);
     await tabB.flush(nowB);
@@ -335,10 +341,10 @@ test('Đợt 2b.5 chuyển chế độ/bảng, câu kiểm tra & 💡/👁, hai 
         input.dispatchEvent(new page.Event('input', { bubbles: true }));
         input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       };
-      enter('Leave is alone.');
-      byId('dictation-hint-letter').click(); // 💡 #1 (word #2 'i_')
-      byId('dictation-hint-letter').click(); // 💡 #2 (word #2 'it')
-      byId('dictation-hint-word').click();   // 👁 #1 (word #2 'it')
+      enter('Leave it there.');
+      byId('dictation-hint-letter').click(); // 💡 #1 (word #3 'a____')
+      byId('dictation-hint-letter').click(); // 💡 #2 (word #3 'al___')
+      byId('dictation-hint-word').click();   // 👁 #1 (word #3 'alone')
       advanceNow(10_000);
       enter('Leave it alone.');
       byId('dictation-hint-letter').click(); // already complete -> MUST NOT increment hints!
@@ -441,6 +447,7 @@ test('Đợt 2b.5 giao diện 360px, đổi ngày giữ nháp riêng, clipboard 
       equal(byId('viewlog-note').value, '');
       byId('viewlog-today').click();
       equal(byId('viewlog-note').value, trickyNote);
+      await waitFor(doc, () => !byId('viewlog-copy').disabled);
 
       // Copy succeeds with escaped JSON and zero internal IDs or cue text.
       const copied = [];
@@ -491,3 +498,133 @@ test('Đợt 2b.5 giao diện 360px, đổi ngày giữ nháp riêng, clipboard 
     equal(preserved.studyProgress.episodes[ep].review.cards['cue-1'].starred, true);
     equal(Object.keys(preserved.notes).length, 1);
   }));
+
+test('Vá 2b.5: ngủ khi tạm dừng, quảng cáo/lệch video/thiếu xác nhận, phát thụ động không cướp ưu tiên, bấm lặp gợi ý và ẩn số cũ khi đổi ngày', async () => {
+  // Part A: Pure tracker + arbiter regression for the 4 logic cases in 9.43.
+  const start = new Date(2026, 11, 13, 10, 0, 0, 0).getTime();
+  const day = localDateKey(new Date(start));
+  const playing = { matchesVideo: true, isAd: false, seekPending: false, playerState: 1, isTelemetry: true };
+
+  async function runScenario(exercise) {
+    let row;
+    function makeTab(tabId, activity) {
+      const tracker = createViewlogTracker({
+        tabId,
+        getNow: () => start,
+        onBatchReady: async (batches) => {
+          const batch = batches.get(day);
+          if (batch) row = mergeViewlogDayBatch(row, day, batch);
+        },
+      });
+      tracker.setContext({ activity, sourceKey: 'video/episode/1' }, start);
+      return tracker;
+    }
+    return exercise(makeTab, () => aggregateViewlogDay(row, day));
+  }
+
+  // 1a. Sleep while paused after typing: 5s evidence kept, 120s sleep NOT credited, no auto-resume on wake.
+  const sleepTypingMs = await runScenario(async (tab, summary) => {
+    const tracker = tab('A', 'dictation');
+    tracker.recordInteraction(start);
+    tracker.tick(start + 5_000);
+    tracker.tick(start + 125_000);
+    tracker.tick(start + 130_000);
+    await tracker.flush(start + 130_000);
+    return [summary().totalMs, summary().idleTimeouts];
+  });
+  equal(sleepTypingMs, [5_000, 0]);
+
+  // 1b. Sleep while paused after playback: 10s play + pause + 5s awake + 120s sleep -> 15s kept.
+  const sleepPausedMs = await runScenario(async (tab, summary) => {
+    const tracker = tab('A', 'understand');
+    tracker.observePlayer(playing, start);
+    tracker.observePlayer(playing, start + 10_000);
+    tracker.observePlayer({ ...playing, playerState: 2 }, start + 10_000);
+    tracker.tick(start + 15_000);
+    tracker.tick(start + 135_000);
+    await tracker.flush(start + 135_000);
+    return summary().totalMs;
+  });
+  equal(sleepPausedMs, 15_000);
+
+  // 2. Ad, wrong source, unconfirmed playback signal, and resetPlayback.
+  for (const signal of [{ isAd: true }, { matchesVideo: false }]) {
+    const blockedMs = await runScenario(async (tab, summary) => {
+      const tracker = tab('A', 'dictation');
+      tracker.observePlayer({ ...playing, ...signal }, start);
+      tracker.recordInteraction(start + 1_000);
+      tracker.tick(start + 6_000);
+      // Unconfirmed state=1 must neither clear block nor start playback clock.
+      tracker.observePlayer({ ...playing, videoConfirmed: false }, start + 7_000);
+      tracker.recordInteraction(start + 8_000);
+      tracker.tick(start + 12_000);
+      // Confirmed valid source restores eligibility, and resetPlayback stops playback immediately.
+      tracker.observePlayer(playing, start + 12_000);
+      tracker.observePlayer(playing, start + 15_000);
+      tracker.resetPlayback(start + 15_000);
+      tracker.tick(start + 20_000);
+      await tracker.flush(start + 20_000);
+      return summary().totalMs;
+    });
+    equal(blockedMs, 3_000);
+  }
+
+  // 3. Passive playback in B cannot steal time from explicit learner interaction in A.
+  const passiveVsActive = await runScenario(async (tab, summary) => {
+    const a = tab('A', 'dictation');
+    const b = tab('B', 'understand');
+    a.recordInteraction(start);
+    b.observePlayer(playing, start + 5_000);
+    await a.flush(start + 10_000);
+    await b.flush(start + 10_000);
+    const res = summary();
+    return [res.totalMs, res.byActivityMs.dictation, res.byActivityMs.understand];
+  });
+  equal(passiveVsActive, [10_000, 10_000, 0]);
+
+  // Part B: UI integration for repeat hints and synchronous hiding on day switch.
+  await withViewlogEnv(async ({ library, viewlogStorage, open, emitPlayer, getNow, advanceNow }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Leave it alone.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Hints & Day Switch', startCueId: 'cue-1', endCueId: 'cue-1' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const doc = page.document;
+      const el = (id) => doc.getElementById(id);
+      await waitFor(doc, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+
+      // Unconfirmed state=1 before any video_id telemetry must not start playback clock.
+      emitPlayer(page, { event: 'onStateChange', info: 1 });
+      advanceNow(5_000);
+      await viewlogStorage.getDaySummary(localDateKey(new Date(getNow())));
+
+      // Confirmed telemetry starts session; repeat 👁 twice then 💡 once on already-revealed 'it' -> [1, 0].
+      emitPlayer(page, {
+        event: 'infoDelivery',
+        info: { currentTime: 2.2, duration: 40, playerState: 1, videoData: { video_id: VIDEO_A } },
+      });
+      el('mode-dictation').click();
+      el('learning-drawer-toggle').click();
+      const input = el('learning-draft');
+      input.value = 'Leave is alone.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      el('dictation-hint-word').click();
+      el('dictation-hint-word').click();
+      el('dictation-hint-letter').click();
+
+      el('viewlog-toggle').click();
+      await waitFor(doc, () => !el('viewlog-metrics').hidden);
+      const todayKey = localDateKey(new Date(getNow()));
+      const summary = await viewlogStorage.getDaySummary(todayKey);
+      equal([summary.wordHints, summary.letterHints], [1, 0]);
+
+      // Day switch synchronously hides stale metrics/status and disables copy until target day loads.
+      el('viewlog-prev-day').click();
+      expect(el('viewlog-date').value !== todayKey, 'Date must switch immediately');
+      equal([el('viewlog-metrics').hidden, el('viewlog-copy').disabled], [true, true]);
+      await waitFor(doc, () => !el('viewlog-empty').hidden && !el('viewlog-copy').disabled);
+    });
+  });
+});

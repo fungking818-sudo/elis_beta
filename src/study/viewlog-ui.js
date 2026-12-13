@@ -166,11 +166,24 @@ export function createViewlogController({ document, storage }) {
     if (copyButton) copyButton.disabled = false;
   }
 
-  async function loadSelectedDay({ flushFirst = true } = {}) {
+  function enterDayLoadingState({ preserveCopyToken = false } = {}) {
+    currentSummary = null;
+    if (!preserveCopyToken) clearCopyFeedback();
+    if (metricsBox) metricsBox.hidden = true;
+    if (emptyBox) emptyBox.hidden = true;
+    if (errorBox) {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
+    }
+    if (copyButton) copyButton.disabled = true;
+  }
+
+  async function loadSelectedDay({ flushFirst = true, preserveCopyToken = false } = {}) {
     if (!panel) return null;
     const targetDay = selectedDay;
     const token = ++loadToken;
     syncDateControls();
+    enterDayLoadingState({ preserveCopyToken });
     if (flushFirst) await flushNow();
     if (token !== loadToken || targetDay !== selectedDay) return null;
     try {
@@ -207,7 +220,7 @@ export function createViewlogController({ document, storage }) {
     const today = getTodayKey();
     if (!isValidDateKey(day) || day > today) return;
     selectedDay = day;
-    clearCopyFeedback();
+    enterDayLoadingState();
     if (panel && !panel.hidden) {
       void loadSelectedDay({ flushFirst: true });
     } else {
@@ -221,7 +234,7 @@ export function createViewlogController({ document, storage }) {
     const token = ++copyToken;
     if (fallbackBox) fallbackBox.hidden = true;
     if (fallbackText) fallbackText.value = '';
-    const summary = await loadSelectedDay({ flushFirst: true });
+    const summary = await loadSelectedDay({ flushFirst: true, preserveCopyToken: true });
     if (token !== copyToken || targetDay !== selectedDay || !summary || panel.hidden) return;
     const note = dayNotes.get(targetDay) ?? '';
     const prompt = buildDailySummaryPrompt({ summary, note });
@@ -311,6 +324,10 @@ export function createViewlogController({ document, storage }) {
     syncActivity({ activity, sourceKey }) {
       const changed = tracker.setContext({ activity, sourceKey }, getNowMs());
       if (changed) void flushNow();
+    },
+    resetPlayback() {
+      const stopped = tracker.resetPlayback(getNowMs());
+      if (stopped) void flushNow();
     },
     observePlayer(ev) {
       const transitioned = tracker.observePlayer(ev, getNowMs());

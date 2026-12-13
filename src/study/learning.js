@@ -2044,12 +2044,18 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       }
       return;
     }
+    const prevEntry = prevHints?.[String(hint.wordIndex)];
+    const prevLetters = Number.isInteger(prevEntry?.letters) && prevEntry.letters > 0 ? prevEntry.letters : 0;
+    const nextLetters = Number.isInteger(hint.entry?.letters) && hint.entry.letters > 0 ? hint.entry.letters : 0;
+    const revealedNewInfo = !prevEntry?.revealed && nextLetters > prevLetters;
     if (hintOutput) {
       hintOutput.textContent = `Từ #${hint.wordNumber}: ${hint.hintText}`;
       hintOutput.hidden = false;
     }
     viewlog?.recordInteraction();
-    viewlog?.recordHint(kind);
+    if (revealedNewInfo) {
+      viewlog?.recordHint(kind);
+    }
     if (mode === 'review') {
       reviewTurn.hints = hint.hints;
       if (kind === 'word' || hint.entry?.revealed) reviewTurn.usedWordReveal = true;
@@ -2263,6 +2269,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
 
   function resetPlayback() {
+    viewlog?.resetPlayback?.();
     currentMs = null;
     canShowVideo = false;
     closeConfirm();
@@ -2275,12 +2282,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showCaption();
   }
 
-  /** @param {PlayerEvent} event */
-  function observe(event, matchesVideo = true) {
+  /** @param {PlayerEvent} event @param {boolean} [matchesVideo] @param {boolean} [videoConfirmed] */
+  function observe(event, matchesVideo = true, videoConfirmed = matchesVideo) {
     if (event.type === 'ready' && mode !== 'prepare') player.hideCaptions();
     if (event.type === 'error' || !matchesVideo) {
       viewlog?.observePlayer({
         matchesVideo: false,
+        videoConfirmed: false,
         isAd: Boolean(event.isAd),
         seekPending: false,
         playerState: -1,
@@ -2342,6 +2350,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showCaption();
     viewlog?.observePlayer({
       matchesVideo,
+      videoConfirmed,
       isAd: Boolean(event.isAd ?? player.isAd),
       seekPending,
       playerState: event.playerState,

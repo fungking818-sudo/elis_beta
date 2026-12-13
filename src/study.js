@@ -1413,7 +1413,13 @@ function onPlayerEvent(event) {
       void savePlayerTitle(event.videoId, event.videoTitle);
     }
   }
-  learning.observe(event, !reportedAnotherVideo && (event.type !== 'telemetry' || event.videoId === requestedVideoId));
+  const matchesVideo = !reportedAnotherVideo && (event.type !== 'telemetry' || event.videoId === requestedVideoId);
+  const videoConfirmed = !reportedAnotherVideo && (
+    event.type === 'telemetry'
+      ? event.videoId === requestedVideoId
+      : Boolean(reportedVideoId) && reportedVideoId === requestedVideoId
+  );
+  learning.observe(event, matchesVideo, videoConfirmed);
   renderTransport();
 }
 
