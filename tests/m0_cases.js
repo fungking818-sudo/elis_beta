@@ -1576,6 +1576,63 @@ test('Bridge: state events carry the current ad flag and keep cached content tim
   });
 });
 
+test('Bridge: synchronizes playback rates two-way, validates commands, ignores ads and resets on video switch', () => {
+  return withPlayer(({ player, outbound, receive, events, load }) => {
+    player.open(VIDEO_ID);
+    load();
+    equal(player.playbackRate, null);
+    equal(player.availablePlaybackRates, null);
+    // Cannot set rate before player is ready.
+    equal(player.setPlaybackRate(0.75), false);
+
+    receive({ event: 'onReady', id: outbound[0].id, channel: 'widget' });
+    equal(outbound.some(c => c.func === 'addEventListener' && c.args?.[0] === 'onPlaybackRateChange'), true);
+
+    receive({
+      event: 'initialDelivery',
+      id: outbound[0].id,
+      channel: 'widget',
+      info: {
+        videoData: { video_id: VIDEO_ID },
+        playbackRate: 1,
+        availablePlaybackRates: [2, 0.5, 1, 0.75, 1.5, 0.25, 1.25, 1.75, 'bad', 1],
+      },
+    });
+    equal(player.playbackRate, 1);
+    sequence(player.availablePlaybackRates, [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
+
+    // Unsupported rate is rejected; valid rate sends ONLY setPlaybackRate without optimistic mutation or play/pause.
+    equal(player.setPlaybackRate(1.1), false);
+    const beforeSet = outbound.length;
+    equal(player.setPlaybackRate(0.75), true);
+    sequence(outbound.slice(beforeSet).map(c => [c.func, c.args]), [['setPlaybackRate', [0.75]]]);
+    equal(player.playbackRate, 1);
+
+    // Wrong origin / widget ID onPlaybackRateChange is ignored; matching event confirms rate.
+    receive({ event: 'onPlaybackRateChange', info: 0.75, id: outbound[0].id }, PRIVACY_ORIGIN);
+    receive({ event: 'onPlaybackRateChange', info: 0.75, id: outbound[0].id + 1 });
+    equal(player.playbackRate, 1);
+    receive({ event: 'onPlaybackRateChange', info: 0.75, id: outbound[0].id, channel: 'widget' });
+    equal(player.playbackRate, 0.75);
+    equal(events.at(-1).type, 'playbackRate');
+    equal(events.at(-1).playbackRate, 0.75);
+
+    // Ad blocks setPlaybackRate and does not overwrite confirmed content speed or available rates.
+    receive({ event: 'infoDelivery', info: { isAdPlaying: true, playbackRate: 2, availablePlaybackRates: [1] } });
+    equal(player.isAd, true);
+    equal(player.playbackRate, 0.75);
+    sequence(player.availablePlaybackRates, [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
+    equal(player.setPlaybackRate(1), false);
+    receive({ event: 'onPlaybackRateChange', info: 2 });
+    equal(player.playbackRate, 0.75);
+
+    // Opening a new video resets playback rate state completely.
+    player.open(OTHER_VIDEO_ID);
+    equal(player.playbackRate, null);
+    equal(player.availablePlaybackRates, null);
+  });
+});
+
 test('Study: has no video-form and shows "Mở popup Elis để nạp video" when empty', async () => {
   await withFixturePage('/study.html', (study) => {
     const doc = study.document;

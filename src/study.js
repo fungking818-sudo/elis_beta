@@ -221,7 +221,14 @@ function renderTransport() {
 function syncLearningFullscreen() {
   const active = document.fullscreenElement === studyWorkspace;
   const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình học';
-  if (learningFullscreen.textContent !== label) learningFullscreen.textContent = label;
+  learningFullscreen.dataset.fullscreenState = active ? 'on' : 'off';
+  learningFullscreen.setAttribute('aria-label', label);
+  learningFullscreen.setAttribute('aria-pressed', String(active));
+  learningFullscreen.title = label;
+  const enterIcon = learningFullscreen.querySelector('.icon-fullscreen-enter');
+  const exitIcon = learningFullscreen.querySelector('.icon-fullscreen-exit');
+  if (enterIcon instanceof SVGElement) enterIcon.toggleAttribute('hidden', active);
+  if (exitIcon instanceof SVGElement) exitIcon.toggleAttribute('hidden', !active);
   learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
   if (fullscreenControlsToggle.hidden === active) {
     fullscreenControlsToggle.hidden = !active;
@@ -256,6 +263,8 @@ learningFullscreen.addEventListener('click', async () => {
     else await studyWorkspace.requestFullscreen();
   } catch {
     showInlineError('learning-fullscreen-error', 'Trình duyệt chưa cho chuyển chế độ toàn màn hình.');
+  } finally {
+    syncLearningFullscreen();
   }
 });
 studyWorkspace.addEventListener('keydown', (event) => {
@@ -1427,7 +1436,9 @@ function onPlayerEvent(event) {
       void savePlayerTitle(event.videoId, event.videoTitle);
     }
   }
-  const matchesVideo = !reportedAnotherVideo && (event.type !== 'telemetry' || event.videoId === requestedVideoId);
+  const matchesVideo = !reportedAnotherVideo
+    && (event.type !== 'telemetry' || event.videoId === requestedVideoId)
+    && (event.type !== 'playbackRate' || !event.videoId || event.videoId === requestedVideoId);
   const videoConfirmed = !reportedAnotherVideo && (
     event.type === 'telemetry'
       ? event.videoId === requestedVideoId

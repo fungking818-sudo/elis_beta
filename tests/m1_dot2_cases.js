@@ -300,10 +300,42 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
       byId('learning-draft').value = 'Câu đang làm';
       expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')) && active.contains(byId('watch-bar')),
         'Fullscreen must contain the whole study area');
-      equal([button.textContent, byId('learning-sidebar').hidden], ['Thoát toàn màn hình', false]);
+      const enterIcon = button.querySelector('.icon-fullscreen-enter');
+      const exitIcon = button.querySelector('.icon-fullscreen-exit');
+      equal([
+        button.getAttribute('aria-label'),
+        button.title,
+        button.getAttribute('aria-pressed'),
+        button.dataset.fullscreenState,
+        enterIcon?.hasAttribute('hidden'),
+        exitIcon?.hasAttribute('hidden'),
+        byId('learning-sidebar').hidden,
+      ], ['Thoát toàn màn hình', 'Thoát toàn màn hình', 'true', 'on', true, false, false]);
       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
+      equal([
+        doc.fullscreenElement,
+        button.getAttribute('aria-label'),
+        button.title,
+        button.getAttribute('aria-pressed'),
+        button.dataset.fullscreenState,
+        enterIcon?.hasAttribute('hidden'),
+        exitIcon?.hasAttribute('hidden'),
+        byId('learning-draft').value,
+      ], [null, 'Toàn màn hình học', 'Toàn màn hình học', 'false', 'off', false, true, 'Câu đang làm']);
       equal([controlsToggle.hidden, controls.hidden], [true, false]);
+
+      // Rejected fullscreen request shows error and keeps icon/accessibility state synchronized.
+      const originalRequest = workspace.requestFullscreen;
+      workspace.requestFullscreen = async () => { throw new Error('blocked'); };
+      button.click();
+      await waitFor(doc, () => !byId('learning-fullscreen-error').hidden);
+      equal([
+        button.getAttribute('aria-label'),
+        button.dataset.fullscreenState,
+        enterIcon?.hasAttribute('hidden'),
+        exitIcon?.hasAttribute('hidden'),
+      ], ['Toàn màn hình học', 'off', false, true]);
+      workspace.requestFullscreen = originalRequest;
       time(8.5);
       button.click();
       controlsToggle.click();

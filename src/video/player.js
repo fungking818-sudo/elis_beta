@@ -14,9 +14,12 @@ let nextWidgetId = 0;
 /**
  * @typedef {{type: 'ready'} | {type: 'autoplayBlocked'}
  *  | {type: 'state', playerState: number, currentTime: number | null, isAd: boolean | null}
+ *  | {type: 'playbackRate', playbackRate: number, availablePlaybackRates: number[] | null,
+ *     videoId: string | null, isAd: boolean | null}
  *  | {type: 'error', code: number | null, reason: 'youtube' | 'handshake-timeout' | 'playability', detail?: string}
  *  | {type: 'telemetry', currentTime: number | null, duration: number | null,
- *     playerState: number | null, videoId: string | null, videoTitle?: string, isAd: boolean | null}} PlayerEvent
+ *     playerState: number | null, playbackRate: number | null, availablePlaybackRates: number[] | null,
+ *     videoId: string | null, videoTitle?: string, isAd: boolean | null}} PlayerEvent
  */
 
 /** @param {unknown} value @returns {Record<string, unknown> | null} */
@@ -39,6 +42,25 @@ function asState(value) {
 function asErrorCode(value) {
   const code = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   return typeof code === 'number' && Number.isSafeInteger(code) && code > 0 ? code : null;
+}
+
+/** @param {unknown} value */
+function asPlaybackRate(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 4) return null;
+  return Number(value.toFixed(4));
+}
+
+/** @param {unknown} value @returns {number[] | null} */
+function asPlaybackRates(value) {
+  if (!Array.isArray(value)) return null;
+  /** @type {Set<number>} */
+  const unique = new Set();
+  for (const item of value) {
+    const rate = asPlaybackRate(item);
+    if (rate !== null) unique.add(rate);
+  }
+  if (!unique.size) return null;
+  return [...unique].sort((a, b) => a - b);
 }
 
 /** @param {unknown} data */
@@ -68,6 +90,10 @@ export class YouTubePlayer {
   #duration = null;
   /** @type {number | null} */
   #playerState = null;
+  /** @type {number | null} */
+  #playbackRate = null;
+  /** @type {number[] | null} */
+  #availablePlaybackRates = null;
   /** @type {string | null} */
   #videoId = null;
   /** @type {boolean | null} */
@@ -83,6 +109,8 @@ export class YouTubePlayer {
   get currentTime() { return this.#currentTime; }
   get duration() { return this.#duration; }
   get playerState() { return this.#playerState; }
+  get playbackRate() { return this.#playbackRate; }
+  get availablePlaybackRates() { return this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null; }
   get isAd() { return this.#isAd; }
 
   /** @param {string} videoId @param {{privacyEnhanced?: boolean}} [options] */
@@ -132,6 +160,8 @@ export class YouTubePlayer {
     this.#currentTime = null;
     this.#duration = null;
     this.#playerState = null;
+    this.#playbackRate = null;
+    this.#availablePlaybackRates = null;
     this.#videoId = null;
     this.#isAd = null;
   }
@@ -158,6 +188,14 @@ export class YouTubePlayer {
   hideCaptions() {
     // Track selection is a best-effort iframe command. YouTube's CC control stays available.
     return this.#ready && this.#sendCommand('setOption', ['captions', 'track', {}]);
+  }
+
+  /** @param {number} rate */
+  setPlaybackRate(rate) {
+    const valid = asPlaybackRate(rate);
+    if (!this.#ready || this.#isAd === true || valid === null) return false;
+    if (this.#availablePlaybackRates && !this.#availablePlaybackRates.includes(valid)) return false;
+    return this.#sendCommand('setPlaybackRate', [valid]);
   }
 
   #stopHandshake() {
@@ -201,7 +239,7 @@ export class YouTubePlayer {
         if (this.#ready) return;
         this.#ready = true;
         this.#stopHandshake();
-        for (const name of ['onStateChange', 'onError', 'onAutoplayBlocked']) {
+        for (const name of ['onStateChange', 'onPlaybackRateChange', 'onError', 'onAutoplayBlocked']) {
           this.#sendCommand('addEventListener', [name]);
         }
         this.onEvent({ type: 'ready' });
@@ -215,6 +253,19 @@ export class YouTubePlayer {
         if (playerState === null) return;
         this.#playerState = playerState;
         this.onEvent({ type: 'state', playerState, currentTime: this.#currentTime, isAd: this.#isAd });
+        break;
+      }
+      case 'onPlaybackRateChange': {
+        const playbackRate = asPlaybackRate(message.info);
+        if (playbackRate === null) return;
+        if (!this.#isAd) this.#playbackRate = playbackRate;
+        this.onEvent({
+          type: 'playbackRate',
+          playbackRate,
+          availablePlaybackRates: this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null,
+          videoId: this.#videoId,
+          isAd: this.#isAd,
+        });
         break;
       }
       case 'onAutoplayBlocked':
@@ -261,9 +312,15 @@ export class YouTubePlayer {
     if (currentTime !== null) this.#currentTime = currentTime;
     const duration = this.#isAd ? null : asTime(info.duration);
     if (duration !== null && duration > 0) this.#duration = duration;
+    const playbackRate = this.#isAd ? null : asPlaybackRate(info.playbackRate);
+    if (playbackRate !== null) this.#playbackRate = playbackRate;
+    const availablePlaybackRates = this.#isAd ? null : asPlaybackRates(info.availablePlaybackRates);
+    if (availablePlaybackRates !== null) this.#availablePlaybackRates = availablePlaybackRates;
 
     this.onEvent({
       type: 'telemetry', currentTime, duration: this.#duration, playerState: this.#playerState,
+      playbackRate: this.#playbackRate,
+      availablePlaybackRates: this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null,
       videoId: this.#videoId, isAd: this.#isAd, ...(videoTitle ? { videoTitle } : {}),
     });
   }

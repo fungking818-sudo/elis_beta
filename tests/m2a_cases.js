@@ -269,9 +269,10 @@ test('Đợt 2a.3: Luyện đoạn này opens cue 42 while Tiếp tục keeps cu
       byId('learning-replay').click();
       equal(input.value, 'Cue number 42');
 
-      // Returning to Xem hiểu resumes from end of cue 42 (85.5s), NOT jumping back to cue 5.
+      // Returning to Xem hiểu via mode-understand resumes from end of cue 42 (85.5s), NOT jumping back to cue 5.
+      equal(byId('learning-return-watch'), null);
       const beforeReturn = commands.length;
-      byId('learning-return-watch').click();
+      byId('mode-understand').click();
       equal([byId('mode-understand').getAttribute('aria-pressed'), byId('learning-drawer').hidden], ['true', true]);
       const returnSeek = commands.slice(beforeReturn).find(c => c.func === 'seekTo');
       equal(returnSeek?.args, [85.5, true]);
@@ -409,8 +410,8 @@ test('Đợt 2a vá: forward seek waits for destination, does not mark watched o
       byId('practice-here').click();
       equal(byId('learning-position').textContent, '4 / 4');
 
-      // Return to watch and verify forward seek past episode end (9.5s) does NOT mark watch task done.
-      byId('learning-return-watch').click();
+      // Return to watch via mode-understand and verify forward seek past episode end (9.5s) does NOT mark watch task done.
+      byId('mode-understand').click();
       time(9.5);
       time(4.6);
       equal(byId('mode-understand').dataset.taskState, 'active');
@@ -850,3 +851,230 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
     equal(events.filter(e => e.func === 'pause').length, pausesBeforeSwitch);
   });
 });
+
+test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/vùng chọn/focus, Enter không chấm, Fix 01, không lưu DB, bỏ Quay lại xem và đo DOM 1366/360/844 + sidebar 240px', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    await library.upsertVideo(VIDEO_A);
+    const ytSrt = parseSrt([
+      '1\n00:00:02,000 --> 00:00:04,000\nFirst line.',
+      '2\n00:00:10,000 --> 00:00:14,000\nToday I\'m very happy.',
+      '3\n00:00:16,000 --> 00:00:20,000\nFinal line.',
+    ].join('\n\n'));
+    await library.saveVideoSrt(VIDEO_A, ytSrt, { fileName: YOUTUBE_TRANSCRIPT_LABEL });
+    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập Speed', startCueId: 'cue-1', endCueId: 'cue-3' });
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'understand',
+      episodeId: saved.activeEpisodeId,
+      srtVersion: 1,
+      dictationCueId: 'cue-2',
+      reviewUpdate: { cueId: 'cue-2', starred: true },
+    });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      const hostFrame = [...document.querySelectorAll('iframe')].find(f => f.contentWindow === page);
+      expect(Boolean(hostFrame), 'Fixture host iframe must exist');
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      equal(byId('learning-return-watch'), null);
+
+      const watchSpeed = byId('watch-speed');
+      const learningSpeed = byId('learning-speed');
+      expect(Boolean(watchSpeed && learningSpeed), 'Both speed selects must exist');
+      equal([watchSpeed.disabled, learningSpeed.disabled], [true, true]);
+
+      emitPlayer(page, { event: 'onReady' });
+      // Video supporting only 1x keeps speed controls disabled.
+      emitPlayer(page, {
+        event: 'initialDelivery',
+        info: {
+          currentTime: 2.5,
+          duration: 30,
+          playerState: 2,
+          playbackRate: 1,
+          availablePlaybackRates: [1],
+          videoData: { video_id: VIDEO_A },
+        },
+      });
+      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [true, true, '1', '1']);
+
+      // Full rate list arrives -> both selects enable and show exact player options.
+      emitPlayer(page, {
+        event: 'infoDelivery',
+        info: {
+          currentTime: 2.5,
+          duration: 30,
+          playerState: 2,
+          playbackRate: 1,
+          availablePlaybackRates: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
+          videoData: { video_id: VIDEO_A },
+        },
+      });
+      equal([watchSpeed.disabled, learningSpeed.disabled], [false, false]);
+      equal([...watchSpeed.options].map(o => o.textContent), ['0.25×', '0.5×', '0.75×', '1×', '1.25×', '1.5×', '1.75×', '2×']);
+
+      // Request 0.75x while paused -> sends ONLY setPlaybackRate(0.75) (stays paused!), keeps confirmed '1' until player confirms.
+      const beforeRateCmd = commands.length;
+      watchSpeed.value = '0.75';
+      watchSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+      const rateCmds = commands.slice(beforeRateCmd);
+      equal(rateCmds.map(c => [c.func, c.args]), [['setPlaybackRate', [0.75]]]);
+      equal([watchSpeed.value, learningSpeed.value, watchSpeed.getAttribute('aria-busy')], ['1', '1', 'true']);
+
+      // Periodic telemetry repeating old rate 1 keeps pending until player confirms 0.75.
+      emitPlayer(page, {
+        event: 'infoDelivery',
+        info: { currentTime: 2.5, duration: 30, playerState: 2, playbackRate: 1, videoData: { video_id: VIDEO_A } },
+      });
+      equal([watchSpeed.value, watchSpeed.getAttribute('aria-busy')], ['1', 'true']);
+
+      // Player confirms 0.75 via onPlaybackRateChange -> BOTH controls sync to 0.75.
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
+      equal([watchSpeed.value, learningSpeed.value, watchSpeed.getAttribute('aria-busy'), learningSpeed.getAttribute('aria-busy')],
+        ['0.75', '0.75', 'false', 'false']);
+
+      // Changing speed while playing sends ONLY setPlaybackRate (does NOT pause!).
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.0, duration: 30, playerState: 1, playbackRate: 0.75, videoData: { video_id: VIDEO_A } } });
+      const beforePlayingRate = commands.length;
+      watchSpeed.value = '1.25';
+      watchSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+      equal(commands.slice(beforePlayingRate).map(c => [c.func, c.args]), [['setPlaybackRate', [1.25]]]);
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.25 });
+      equal([watchSpeed.value, learningSpeed.value], ['1.25', '1.25']);
+
+      // Native YouTube menu change to 1.5x syncs both Elis controls without sending commands back.
+      const beforeNative = commands.length;
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.5 });
+      equal([watchSpeed.value, learningSpeed.value, commands.length], ['1.5', '1.5', beforeNative]);
+
+      // Ad disables controls and preserves confirmed 1.5x when ad ends.
+      emitPlayer(page, { event: 'infoDelivery', info: { isAdPlaying: true, playbackRate: 1 } });
+      equal([watchSpeed.disabled, learningSpeed.disabled], [true, true]);
+      emitPlayer(page, { event: 'infoDelivery', info: { isAdPlaying: false, currentTime: 2.6, playerState: 1, videoData: { video_id: VIDEO_A } } });
+      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [false, false, '1.5', '1.5']);
+
+      // Switch to Nghe chép -> keeps 1.5x, drawer opens/closes independently.
+      byId('mode-dictation').click();
+      byId('learning-drawer-toggle').click();
+      equal([byId('learning-sidebar').hidden, learningSpeed.value], [false, '1.5']);
+      byId('learning-drawer-toggle').click();
+      equal([byId('learning-sidebar').hidden, byId('mode-dictation').getAttribute('aria-pressed')], [true, 'true']);
+      byId('learning-drawer-toggle').click();
+      equal(byId('learning-sidebar').hidden, false);
+
+      // Typing & selecting text in draft -> changing speed to 0.5x preserves text, selection, returns focus, and Enter on select does NOT grade!
+      const draft = byId('learning-draft');
+      draft.focus();
+      draft.value = "Today I'm very";
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+      draft.setSelectionRange(6, 9);
+      draft.dispatchEvent(new page.Event('select', { bubbles: true }));
+
+      learningSpeed.dispatchEvent(new page.Event('mousedown', { bubbles: true }));
+      learningSpeed.focus();
+      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal(byId('dictation-feedback').hidden, true);
+
+      const beforeDictRate = commands.length;
+      learningSpeed.value = '0.5';
+      learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+      equal(commands.slice(beforeDictRate).map(c => [c.func, c.args]), [['setPlaybackRate', [0.5]]]);
+      equal([draft.value, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], ["Today I'm very", true, 6, 9]);
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
+      equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
+
+      // Replay at 0.5x keeps 0.5x and stops at Fix 01 padded range (9.7s -> 14.5s) with clock on original 10s -> 14s!
+      emitPlayer(page, { event: 'onStateChange', info: 2 });
+      const beforeReplay = commands.length;
+      byId('learning-replay').click();
+      equal(commands.slice(beforeReplay).find(c => c.func === 'seekTo')?.args, [9.7, true]);
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 9.8, duration: 30, playerState: 1, playbackRate: 0.5, videoData: { video_id: VIDEO_A } } });
+      equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:00 / 0:04', 0]);
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 14.2, duration: 30, playerState: 1, playbackRate: 0.5, videoData: { video_id: VIDEO_A } } });
+      equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:04 / 0:04', 4000]);
+      const pausesBeforeEnd = commands.filter(c => c.func === 'pauseVideo').length;
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 14.5, duration: 30, playerState: 1, playbackRate: 0.5, videoData: { video_id: VIDEO_A } } });
+      equal(commands.filter(c => c.func === 'pauseVideo').length, pausesBeforeEnd + 1);
+      emitPlayer(page, { event: 'onStateChange', info: 2 });
+      equal(learningSpeed.value, '0.5');
+
+      // Switch to Review keeps 0.5x; return to Xem hiểu keeps draft & seeks to original cue end (14s).
+      byId('mode-review').click();
+      equal(learningSpeed.value, '0.5');
+      byId('mode-dictation').click();
+      equal(draft.value, "Today I'm very");
+      const beforeBack = commands.length;
+      byId('mode-understand').click();
+      equal(commands.slice(beforeBack).find(c => c.func === 'seekTo')?.args, [14, true]);
+      equal(watchSpeed.value, '0.5');
+
+      // DOM layout checks across 1366x768, 360x768, 844x390 and narrow 240px sidebar.
+      for (const [width, height] of [[1366, 768], [360, 768], [844, 390]]) {
+        hostFrame.style.width = `${width}px`;
+        hostFrame.style.height = `${height}px`;
+        if (byId('mode-understand').getAttribute('aria-pressed') !== 'true') byId('mode-understand').click();
+        expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+          `Horizontal overflow at ${width}x${height}: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
+        const watchSpeedRect = watchSpeed.getBoundingClientRect();
+        expect(watchSpeedRect.width > 0 && watchSpeedRect.height > 0, `watch-speed visible at ${width}x${height}`);
+        const fsRect = byId('learning-fullscreen').getBoundingClientRect();
+        expect(fsRect.width >= 32 && fsRect.width <= 48 && fsRect.height >= 32 && fsRect.height <= 48,
+          `Fullscreen icon button compact at ${width}x${height}: ${fsRect.width}x${fsRect.height}`);
+
+        byId('mode-dictation').click();
+        if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+        const sidebar = byId('learning-sidebar');
+        sidebar.style.setProperty('--drawer-width', '240px');
+        const playerHeightBefore = byId('player').getBoundingClientRect().height;
+        const draftTopBefore = draft.getBoundingClientRect().top;
+        const replayRect = byId('learning-replay').getBoundingClientRect();
+        const clockRect = byId('learning-clock').getBoundingClientRect();
+        const speedRect = learningSpeed.getBoundingClientRect();
+        expect(speedRect.width > 0 && replayRect.right <= clockRect.left + 1 && clockRect.right <= speedRect.left + 1,
+          `Transport layout overlap at ${width}x${height}: replay=${replayRect.right}, clock=${clockRect.left}-${clockRect.right}, speed=${speedRect.left}`);
+        expect(sidebar.scrollWidth <= sidebar.clientWidth + 1,
+          `Sidebar horizontal overflow at 240px (${width}x${height}): ${sidebar.scrollWidth} > ${sidebar.clientWidth}`);
+        learningSpeed.value = '0.75';
+        learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+        emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
+        equal(Math.round(byId('player').getBoundingClientRect().height), Math.round(playerHeightBefore));
+        equal(Math.round(draft.getBoundingClientRect().top), Math.round(draftTopBefore));
+        emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
+      }
+    }, { width: 1366, height: 768 });
+
+    // Speed must NOT be persisted in IndexedDB.
+    const stored = await library.getVideo(VIDEO_A);
+    expect(!JSON.stringify(stored).includes('playbackRate'), 'Playback speed must not be stored in IndexedDB');
+
+    // Ignored command timeout rolls back pending indicator and wrong video / video switch resets speed controls.
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const doc = frame.contentWindow.document;
+      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+      const byId = id => doc.getElementById(id);
+      const stubPlayer = {
+        ready: true, isAd: false, playerState: 2, duration: 30, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5],
+        hideCaptions() {}, pause() { return true; }, seekTo() { return true; }, playSegment() { return true; },
+        setPlaybackRate() { return true; },
+      };
+      const learning = createLearningView({
+        document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {}, speedTimeoutMs: 20,
+      });
+      const ep = { id: 'ep-1', title: 'A', startCueId: 'cue-1', endCueId: 'cue-3', startMs: 2000, endMs: 20000, srtVersion: 1 };
+      learning.setContext({ videoId: VIDEO_A, srt: { version: 1, cues: ytSrt.cues }, episodes: [ep], studyProgress: { mode: 'understand', episodes: {} } }, ep, ytSrt.cues);
+      learning.observe({ type: 'telemetry', currentTime: 2.5, duration: 30, playerState: 2, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5], videoId: VIDEO_A, isAd: false }, true);
+      byId('watch-speed').value = '1.5';
+      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
+      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'true']);
+      await new Promise(resolve => setTimeout(resolve, 35));
+      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'false']);
+
+      // Wrong video resets speed controls cleanly.
+      learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [1, 1.5], videoId: VIDEO_B, isAd: false }, false);
+      equal([byId('watch-speed').disabled, byId('learning-speed').disabled], [true, true]);
+    } finally {
+      frame.remove();
+    }
+  }));

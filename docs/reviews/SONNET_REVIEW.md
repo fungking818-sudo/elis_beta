@@ -1,378 +1,1091 @@
-# Review Fix 01 — khoảng phát và đồng hồ Nghe chép
+# Gói Review Claude — Elis: Tốc độ phát + Điều hướng học + Khảo sát Fix 02
 
-**Trạng thái** · Claude đã phản hồi về `3e4fa42`. Codex đã đối chiếu với mã và vá đồng hồ. Gói này chứa diff đầy đủ gồm mã và test để kiểm lại nếu cần.
+- **Trạng thái:** Chờ review (đã commit local, chưa push).
+- **Commit nền local:** `445276e` (mã nguồn nền `8c32aa4`).
+- **Kế hoạch đối chiếu:** `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md` (mục 9.62, 9.63, 9.64) và `docs/Bugreport.md` (mục 7, 8, 10).
+- **Phạm vi sửa:**
+  - Mã sản phẩm (5 tệp): `src/video/player.js`, `src/study.js`, `src/study/learning.js`, `public/study.html`, `public/study.css`
+  - Kiểm thử (3 tệp): `tests/m0_cases.js`, `tests/m1_dot2_cases.js`, `tests/m2a_cases.js`
+  - Tài liệu (2 tệp): `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`, `docs/reviews/SONNET_REVIEW.md`
+  - **Không sửa:** `src/video/playback.js`, `src/storage/`, `src/subtitles/`, `src/translation/`, `src/ai/`, `public/manifest.json`, CSP, `scripts/build.py`, `scripts/test_m0.py`, nút tua ±5s, cài đặt phụ đề và 3 tệp kế hoạch khác đang chưa commit.
 
-**Nền Fix 01** · `0356c6f`. **Nền vá đồng hồ** · `3e4fa42`. Phạm vi sản phẩm chỉ trong `src/study/learning.js`.
+```text
+public/study.css       |  68 ++++++++++++--
+ public/study.html      |  22 ++++-
+ src/study.js           |  15 +++-
+ src/study/learning.js  | 200 ++++++++++++++++++++++++++++++++++++++++-
+ src/video/player.js    |  61 ++++++++++++-
+ tests/m0_cases.js      |  57 ++++++++++++
+ tests/m1_dot2_cases.js |  36 +++++++-
+ tests/m2a_cases.js     | 236 ++++++++++++++++++++++++++++++++++++++++++++++++-
+ 8 files changed, 674 insertions(+), 21 deletions(-)
+```
 
-## Kết quả đối chiếu
+## 1. Tóm tắt thay đổi theo tiêu chí nghiệm thu
 
-- Hai dòng liền nhau có thể phát chồng 800 ms. Đã kiểm với mốc giả 14,0 giây. Trong ca này, video tiếp tục qua mốc gốc đến 14,5 và đoạn được chọn không đổi. Chưa đo mức lẫn lời trên âm thanh thật. Giữ đệm thử 300/500 ms để so trên video thật trước khi chốt.
-- Tập hợp lệ lấy mốc từ câu đầu đến mốc kết thúc lớn nhất của các câu trong tập. Ví dụ cue nằm ngoài biên tập của Claude dùng mốc không khớp dữ liệu chuẩn. Vẫn cần giữ giới hạn thời lượng video khi đã biết.
-- `SegmentPlayback` trong màn hình này chỉ nhận khoảng phát của câu được chọn. Ôn tập và SRT khác nhận mốc gốc. Kiểm test bên dưới, mục 4 và 5.
-- Ca cuối video cho thấy `onStateChange(ENDED)` có thể đến trước mẫu cuối. `currentMs` bị xóa, sau đó `playback.range` kết thúc. Đồng hồ từng giữ 3.800/4.000 ms hoặc 0. Bản vá cập nhật đồng hồ khi sự kiện kết thúc của lượt Nghe chép YouTube xác nhận mốc đã đạt cuối câu. Nếu mẫu cuối còn thiếu thì không báo đầy.
+### Nhiệm vụ 1 — Tốc độ video (`1× ▾`)
+- **Cầu nối (`src/video/player.js`, `src/study.js`):**
+  - Thêm trạng thái `#playbackRate` và `#availablePlaybackRates` (reset trong `destroy()`), đăng ký `'onPlaybackRateChange'` khi `onReady`, cập nhật từ `initialDelivery` / `infoDelivery` và `onPlaybackRateChange`, bỏ qua sự kiện khi đang phát quảng cáo (`#isAd`).
+  - `setPlaybackRate(rate)` kiểm tra `ready`, `!isAd` và `rate` nằm trong `#availablePlaybackRates`; chỉ gửi lệnh `setPlaybackRate`, không gán trước giá trị lạc quan và không phát/tạm dừng/tua.
+  - `src/study.js` lọc thêm `event.type === 'playbackRate'` sai `videoId` trong `matchesVideo`.
+- **Giao diện & trải nghiệm (`public/study.html`, `public/study.css`, `src/study/learning.js`):**
+  - Thêm hai `<select>` gốc gọn `#watch-speed` (trong `#watch-bar`, cạnh `Song ngữ`) và `#learning-speed` (bên phải `.learning-timeline` trong `.learning-transport`), dùng chung một nguồn trạng thái tốc độ trong `learning.js`.
+  - Chỉ xác nhận tốc độ sau phản hồi thực từ trình phát; bỏ qua tick `telemetry` lặp lại tốc độ cũ trong lúc chờ phản hồi (`pendingRate`); tự hoàn tác `aria-busy` nếu quá hạn (`speedTimeoutMs = 2500`, có thể tiêm khi test).
+  - Vô hiệu hóa khi chưa sẵn sàng, đang quảng cáo hoặc video chỉ hỗ trợ `1×`; reset khi đổi video hoặc lỗi; không lưu tốc độ vào IndexedDB.
+  - Giữ trạng thái phát/dừng khi đổi tốc độ; giữ tốc độ khi Replay, Trước/Sau, đổi chế độ trong cùng video; giữ nguyên `#learning-draft`, vùng chọn và trả tiêu điểm về ô nhập; chặn `Enter` trên `<select>` không kích hoạt chấm bài; đồng hồ và điểm dừng giữ theo mốc video gốc + đệm Fix 01 (`-300 ms / +500 ms`).
+  - Tối ưu `.learning-transport` (`#learning-replay` 44×44 px, `#learning-clock` 0.8 rem, `.learning-speed` min-width 52 px, `gap: 6px`) để không chồng lấn ngay cả khi khung `360×768` và sidebar thu hẹp `240px`.
 
-## Kiểm thử và câu hỏi
+### Nhiệm vụ 2 — Icon toàn màn hình (`#learning-fullscreen`)
+- Thay chữ trên `#learning-fullscreen` bằng hai SVG 4 góc (`.icon-fullscreen-enter` / `.icon-fullscreen-exit`) trong `.frame-icon-button` nền tối bán trong suốt viền sáng để rõ trên cả video sáng và tối.
+- `syncLearningFullscreen()` trong `src/study.js` đồng bộ icon, `aria-label`, `aria-pressed`, `title`, `data-fullscreen-state` qua `fullscreenchange`, kể cả nhấn `Esc` và khi `requestFullscreen()` bị từ chối.
 
-- Trước vá, ca Chrome mô phỏng xác nhận đồng hồ dừng ở 3.800 hoặc 0. Sau vá, nhóm Đợt 2a + Fix 01 đạt 12/12. Test dưới đây chứa đủ ba nhánh kết thúc, gồm video kết thúc sớm hơn mốc dòng và Nghe lại sau khi kết thúc.
-- Build 47 tệp, hồi quy bản cuối 257/257 trên từng trình duyệt Chrome và Edge. Chi tiết ở mục 9.60 của kế hoạch. Fixture xác nhận luồng lệnh và trạng thái. Chất lượng âm thanh vẫn cần nghiệm thu trên đoạn thật.
-- Nếu rà tiếp, chỉ báo lỗi tái hiện được về sự kiện `ended`, biên tập hoặc tác động tới mode khác. Khi xem phạm vi test, đọc cả diff `tests/m2a_cases.js`.
+### Nhiệm vụ 3 — Bỏ nút `Quay lại xem` (`#learning-return-watch`)
+- Xóa nút `#learning-return-watch`, CSS và listener riêng; giữ nguyên `returnToWatch(selected)` cho `#mode-understand`, `Tùy chọn học → Xem hiểu` trong toàn màn hình và lúc kết thúc Nghe chép; đóng/mở sidebar `«` hoạt động độc lập, không lỗi null reference.
 
-## Diff từ nền 0356c6f
+## 2. Kết quả build, kiểm thử và bằng chứng YouTube thật
+
+| Hạng mục | Kết quả | Chi tiết |
+| --- | --- | --- |
+| `python scripts/build.py` | **PASS** | `Built and validated 47 files in C:\Elis_Beta\dist` |
+| Nhóm liên quan (`m0` speed + `m1_dot2` fullscreen + `m2a` Đợt 2a/Fix 01/NV 1–3 & DOM) | **16/16 PASS** | Đo DOM không tràn ngang, không chồng `.learning-transport`, không tăng chiều cao `#player`, không đẩy `#learning-draft` tại `1366×768`, `360×768`, `844×390` và sidebar `240px`. |
+| Hồi quy **Chrome** (`python -X utf8 scripts/test_m0.py` nguyên bản) | **259/259 PASS** | Exit `0`, tổng thời gian `33s` (mốc cũ 257 + 2 ca mới). |
+| Hồi quy **Edge** (`M0_CHROME=...\msedge.exe`) | **259/259 PASS** *(nới timeout)* | Lệnh nguyên bản `scripts/test_m0.py` chạm hạn cứng 30s của harness trên máy này (không sửa `scripts/test_m0.py` theo giới hạn phạm vi). Chạy cùng bộ 259 ca với ngưỡng chờ nới rộng trên Edge: **`259 passed, 0 failed`** trong **`33.23s`**. |
+| **YouTube thật (`M7lc1UVf-VE`)** từ `dist/` dưới `chrome-extension://` (Edge) | **PASS** | Nhận đủ 8 mức `0.25×`–`2×`, `#learning-return-watch === null`, `#learning-fullscreen` có `aria-label="Toàn màn hình học"`. Trên cùng đoạn `cue-2` (`10.0s→13.0s`, đệm Fix 01 `9.7s→13.5s`, đồng hồ `0:03 / 0:03`):<br>• `0.75×`: yêu cầu `0.75` → xác nhận `0.75` (đồng bộ cả 2 select), dừng tại **`13.582s`** (`state=2`).<br>• `1×`: yêu cầu `1` → xác nhận `1`, dừng tại **`13.626s`** (`state=2`).<br>• `1.5×`: yêu cầu `1.5` → xác nhận `1.5`, dừng tại **`13.579s`** (`state=2`). |
+
+### Phần chưa xác minh
+- Chưa bấm trực tiếp menu bánh răng của YouTube bên trong iframe cross-origin, chưa gặp quảng cáo thật hoặc video YouTube thật chỉ hỗ trợ `1×` (đã phủ bằng unit test cầu nối và fixture).
+- Chưa kiểm mắt trực quan / chụp ảnh độ tương phản icon toàn màn hình và popup dropdown gốc trong chế độ toàn màn hình thật (không chụp ảnh theo quy định).
+- `scripts/test_m0.py` nguyên bản trên Edge chạm hạn cứng 30s (vì toàn bộ 259 ca chạy mất ~33.2s trên Edge ở máy này).
+
+## 3. Tóm tắt khảo sát Fix 02 (chỉ nghiên cứu, chưa viết mã)
+
+### Mẫu dữ liệu đã đối chiếu
+- **Mẫu thật có sẵn trong dự án:**
+  1. `artifacts/local/prompts/THU_PROMPT_THE_WEB_M01.md` (*The Amazing World of Gumball — The Web*, 20 cue auto-caption YouTube): **hoàn toàn thiếu dấu câu**, có nhiều nhân vật chung 1 cue (`cue-1`, `cue-2`, `cue-16`, `cue-18`) và lỗi lặp âm ASR (`"were were're"`, `"an an ER"`).
+  2. `artifacts/local/prompts/ELIS_THE_DOWNER_METADATA_PROMPT.txt` (*The Downer*, 98 cue): có dấu câu nhưng nhiều cue dài `8–16s` đã chứa 2–3 nhân vật hoặc nhiều câu (`cue-4`, `cue-5`, `cue-18`), đồng thời có câu bị cắt ngang giữa cue (`cue-27` `"...and now for the"` → `cue-28` `"weather well today..."`).
+  3. `artifacts/local/prompts/THU_PROMPT_WE_BARE_BEARS_M01.md` (*We Bare Bears — Burrito*, 8 cue): hội thoại đổi người nói liên tục, câu ngắn và ngắt lời.
+- **Dữ liệu mô phỏng (chưa đo âm thật):** các ca cue ngắn 2–4 giây chia câu điều kiện như `cue-1: If I had known / cue-2: you were coming / cue-3: I would have waited for you.`
+
+### Đánh giá 3 phương án và trả lời 8 câu hỏi
+- **Phương án A (chỉ ghép theo dấu câu):** Loại. Gãy hoàn toàn trên auto-caption thiếu dấu câu (*The Web* sẽ bị gộp thành một khối khổng lồ không chép nổi) và dễ gộp nhầm hai nhân vật không có dấu kết thúc.
+- **Phương án B (ghép theo quy tắc ngôn ngữ + khoảng lặng + thời lượng/số từ tại máy):** Phù hợp nhất làm nền mặc định ngoại tuyến, xác định, 0 chi phí API, bảo vệ skeleton.
+- **Phương án C (Gemini đề xuất ranh giới nhóm bằng danh sách `cueId`):** Chỉ nên làm lớp nâng cấp tùy chọn sau khi B đã chạy ổn (dùng lại kết nối 2c, xác thực nghiêm danh sách ID liên tiếp không bỏ sót/trùng, rơi về B khi tắt AI hoặc lỗi).
+
+1. **Phù hợp kiến trúc nhất:** **Phương án B làm lõi mặc định**, tùy chọn nâng cấp **Phương án C** sau (có fallback về B).
+2. **Nhóm câu luyện tạm thời giữ nguyên phụ đề/bản dịch/ID gốc?** **Có.** Tạo đối tượng ảo chỉ dùng trong lớp luyện Nghe chép (`{ groupId, anchorCueId: cueIds[0], cueIds, startMs, endMs, text }`); tuyệt đối không sửa `video.srt.cues`, `cue.id`, `translations`, hay biên tập `episode`.
+3. **Nhiều nhân vật trong cùng câu/cue:** Dừng ghép khi thấy chuyển nhân vật từ `translations` (`speaker`/`character`) nếu đã có bản dịch, hoặc ký hiệu hội thoại (`- `, `>>`, dấu `:` đổi vai), hoặc khoảng lặng giữa hai cue vượt ngưỡng (ví dụ `> 500–700 ms`). Với 1 cue gốc đã chứa 2 người nói (*The Downer* `cue-4`, *The Web* `cue-1`), giữ nguyên cue đó như 1 đơn vị không gộp thêm với cue kế tiếp.
+4. **Transcript thiếu dấu câu:** Dùng bộ tín hiệu kết hợp của Phương án B: khoảng lặng giữa hai cue (`next.startMs - prev.endMs`), khởi đầu mệnh đề/lời nói mới, trần thời lượng (`~6–8s`) và trần số từ (`~14–18` từ). Không bao giờ gộp vô hạn khi thiếu dấu câu.
+5. **Câu dài & từ bị lặp:**
+   - *Câu dài:* Chặn trần cứng theo thời lượng (`<= 7–8s`) và số từ (`<= 16–18` từ); nếu cue đơn lẻ đã dài (*The Downer* 12–16s) thì không gộp thêm (ưu tiên điểm cắt theo vế/liên từ nếu sau này cần tách).
+   - *Từ bị lặp:* Giữ nguyên trong `cue.text` gốc; nếu là lặp biên ASR chồng cue, kiểm tra trùng hậu tố/tiền tố 1–3 từ ở đúng ranh giới ghép (`cueA` kết thúc bằng `"to the"` và `cueB` mở bằng `"to the"`) trước khi nối chuỗi — không tự xóa từ bên trong câu nếu chưa có âm thanh đối chiếu để tránh sai lệch với lời thật.
+6. **Ảnh hưởng tới chấm bài, gợi ý, lưu nháp, Note, lịch ôn, Viewlog và tiến độ cũ:**
+   - *Chấm bài & gợi ý (`dictation.js`):* Hoạt động thẳng trên chuỗi `group.text` đã nối, tương thích cấu trúc `hints` theo `wordIndex`.
+   - *Lưu nháp & `dictationAttempts` (`library.js` `saveStudyProgress`):* Hiện khóa 1:1 theo `cueId` đơn và kiểm `hasCue(cueId)`. Nếu neo nhóm vào `anchorCueId = cueIds[0]`, cần bổ sung trường tùy chọn `groupedCueIds` (hoặc lưu tách bảng `dictationGroups`) để phân biệt bài cũ (1 cue) với bài nhóm (nhiều cue) khi mở lại; nếu không, bài cũ đã làm `cue-1` sẽ bị chấm lệch khi ghép thành `cue-1 + cue-2`.
+   - *Note & Viewlog:* Giữ nguyên gắn theo `anchorCueId` (hoặc `cueId` thật đang phát ở Xem hiểu) và mốc `startMs`/`endMs`; không đổi `hashCueKey` hay schema Note/Viewlog hiện có.
+   - *Lịch ôn (`review.js`):* `review.cards` đang khóa 1:1 theo `cueId`. Cần quyết định trước khi code: lưu `groupedCueIds` để Ôn tập phát đúng nhóm khi thẻ sinh từ bài nhóm, tránh lệch ngữ cảnh giữa Nghe chép và Ôn tập.
+   - *Tiến độ cũ:* Bản ghi cũ thiếu `groupedCueIds` vẫn mở an toàn và giữ nguyên kết quả/trạng thái cũ.
+7. **File nên sửa / giữ nguyên khi triển khai Fix 02:**
+   - *Tạo mới:* `src/study/dictation-groups.js` (thuần hàm tạo nhóm tạm, tách hoàn toàn khỏi DOM và IndexedDB).
+   - *Sửa tối thiểu:* `src/study/learning.js` (điều hướng Trước/Sau, phát, chấm và hiển thị theo nhóm trong Nghe chép), `src/storage/library.js` (trường tùy chọn `groupedCueIds` tương thích ngược), `src/study/review.js` (nếu đồng bộ khoảng phát nhóm khi ôn).
+   - *Giữ nguyên:* `src/subtitles/youtube.js`, `src/subtitles/episodes.js`, `src/subtitles/srt.js`, `src/translation/`, `src/video/player.js`, `src/video/playback.js`, `src/study/dictation.js` (trừ khi bổ sung lọc lặp biên), `src/study/notes.js`, `src/study/viewlog.js`.
+8. **Có cần module riêng để bảo vệ skeleton không?** **Có, bắt buộc tách `src/study/dictation-groups.js`** để `learning.js` không phình thêm logic ngôn ngữ/thời gian, dễ unit-test độc lập trên mẫu transcript thật (*The Web*, *The Downer*, *Burrito*) và dễ cắm thêm Phương án C tùy chọn sau này.
+
+## 4. Câu hỏi cụ thể nhờ Claude rà soát
+
+1. Trong `src/study/learning.js` (`syncSpeedFromPlayer`), khi `pendingRate !== null`, một sự kiện `telemetry` lặp lại `confirmedRate` cũ sẽ bị giữ trạng thái chờ cho đến khi nhận `onPlaybackRateChange`, tốc độ thực đổi, hoặc hết hạn `2500ms`. Có tình huống biên nào trên YouTube IFrame mà trình phát âm thầm từ chối lệnh cần hoàn tác sớm hơn `2500ms` không?
+2. Trong `src/study/learning.js` (`handleSpeedChange`), khi người dùng dùng bàn phím chọn tốc độ trong `#learning-speed`, việc gọi `restoreDraftFocus()` ngay trên sự kiện `change` có gây bất tiện nếu người dùng muốn nhấn mũi tên lên/xuống nhiều nấc liên tiếp trong `<select>` không?
+3. Ở `src/video/player.js`, việc cập nhật `#isAd` trước khi kiểm `if (!this.#isAd)` trong `#receiveTelemetry` đã đủ an toàn để vừa chặn tốc độ quảng cáo vừa đọc lại tốc độ video ngay khi thoát quảng cáo trong cùng gói `infoDelivery` chưa?
+4. Với Fix 02, hướng neo nhóm tạm vào `anchorCueId = cueIds[0]` kèm `groupedCueIds` tùy chọn có điểm mù nào khi mở lại tập cũ vốn đã có bản ghi `dictation` ở `cue-2` (nằm giữa nhóm) không?
+
+## 5. Diff đầy đủ mã sản phẩm và kiểm thử so với `445276e`
 
 ```diff
-diff --git a/src/study/learning.js b/src/study/learning.js
-index e249894..27e914a 100644
---- a/src/study/learning.js
-+++ b/src/study/learning.js
-@@ -1,3 +1,4 @@
-+import { YOUTUBE_TRANSCRIPT_LABEL } from '../subtitles/youtube.js';
- import { SegmentPlayback } from '../video/playback.js';
- import { formatTime } from '../video/time.js';
- import { normalizeYouTubeTitle } from '../video/url.js';
-@@ -30,6 +31,9 @@ import {
- /** @typedef {import('../video/player.js').PlayerEvent} PlayerEvent */
- /** @typedef {'prepare' | 'understand' | 'dictation' | 'review'} Mode */
-
-+const DICTATION_YT_LEAD_PAD_MS = 300;
-+const DICTATION_YT_TAIL_PAD_MS = 500;
-+
- /** The most recently started active cue wins if source cues overlap. */
- export function cueAt(cues, currentMs) {
-   let start = 0;
-@@ -2467,6 +2471,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-     for (const event of events) {
-       if (event.type === 'seek-ready' && !player.playSegment(event.startMs / 1000)) cancelPlayback('seek-failed');
-       if (event.type === 'started') waitingForCueStart = false;
-+      if (event.type === 'ended' && selected && usesYouTubeDictationPadding()
-+        && typeof event.currentMs === 'number' && event.currentMs >= selected.endMs) {
-+        renderCueClock(selected.endMs - selected.startMs);
-+      }
-       if (event.type === 'stop-requested') {
-         player.pause();
-         stopped = true;
-@@ -2480,13 +2488,36 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+diff --git a/public/study.css b/public/study.css
+index 22f7f7b..ecc88c8 100644
+--- a/public/study.css
++++ b/public/study.css
+@@ -115,8 +115,32 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+   z-index: 4;
+   inset: 8px 8px auto auto;
+   display: flex;
++  align-items: center;
+   gap: 6px;
+ }
++.frame-icon-button {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 36px;
++  height: 36px;
++  min-width: 36px;
++  min-height: 36px;
++  padding: 0;
++  border: 1px solid rgb(255 255 255 / 35%);
++  border-radius: 8px;
++  background: rgb(15 23 42 / 78%);
++  color: #F8FAFC;
++  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
++}
++.frame-icon-button:hover:not(:disabled) {
++  background: rgb(15 23 42 / 92%);
++  border-color: rgb(255 255 255 / 65%);
++}
++.frame-icon-button:focus-visible {
++  outline: 2px solid var(--focus);
++  outline-offset: 2px;
++}
+ #learning-fullscreen:disabled { visibility: hidden; }
+ .video-card { display: flex; flex-direction: column; }
+ #video-controls { display: grid; gap: 8px; margin-top: 8px; }
+@@ -203,7 +227,6 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+   justify-content: space-between;
+   gap: 8px;
+ }
+-#learning-return-watch { min-height: 36px; padding: 4px 10px; font-size: .84rem; }
+ #learning-drawer {
+   position: absolute;
+   z-index: 2;
+@@ -239,12 +262,46 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+ #learning-sidebar .tool-form { gap: 8px; }
+ .learning-transport {
+   display: grid;
+-  grid-template-columns: auto minmax(0, 1fr);
++  grid-template-columns: auto minmax(0, 1fr) auto;
+   align-items: center;
+-  gap: 12px;
++  gap: 6px;
++  min-width: 0;
++}
++.learning-timeline { display: grid; gap: 4px; min-width: 0; }
++.speed-select {
++  width: auto;
++  min-width: 54px;
++  max-width: 82px;
++  min-height: 38px;
++  padding: 4px 5px;
++  border: 1px solid var(--card-border);
++  border-radius: 8px;
++  background: var(--background-primary);
++  color: var(--text-primary);
++  font: inherit;
++  font-size: .84rem;
++  font-variant-numeric: tabular-nums;
++  cursor: pointer;
++}
++.learning-speed {
++  min-width: 52px;
++  padding: 4px;
++  font-size: .82rem;
++}
++.watch-button.speed-select {
++  min-width: 64px;
++  min-height: 44px;
++  padding: 6px 8px;
++  font-size: .9rem;
++}
++.speed-select:disabled {
++  opacity: .62;
++  cursor: default;
++}
++.speed-select[aria-busy="true"] {
++  border-color: var(--focus);
+ }
+-.learning-timeline { display: grid; gap: 4px; }
+-#learning-replay { min-width: 52px; min-height: 52px; border-radius: 12px; }
++#learning-replay { min-width: 44px; min-height: 44px; border-radius: 10px; }
+ .learning-input-footer { display: flex; justify-content: space-between; font-size: .78rem; }
+ .learning-input-footer:not(:has(> :not([hidden]))) { display: none; }
+ #learning-enter-hint { margin-inline-start: auto; }
+@@ -282,6 +339,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+ }
+ #learning-next[data-action="finish"] .learning-icon { display: none; }
+ #learning-position { margin-inline-start: auto; font-size: .84rem; }
++#learning-clock { font-size: .8rem; }
+ #learning-position, #learning-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+ #learning-progress { width: 100%; accent-color: var(--focus); }
+ .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+diff --git a/public/study.html b/public/study.html
+index 08ad892..11e9145 100644
+--- a/public/study.html
++++ b/public/study.html
+@@ -139,7 +139,20 @@
+           <div id="player-embed" hidden></div>
+           <div class="learning-frame-actions">
+             <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Tùy chọn học</button>
+-            <button id="learning-fullscreen" type="button" disabled>Toàn màn hình học</button>
++            <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Toàn màn hình học" aria-pressed="false" title="Toàn màn hình học" data-fullscreen-state="off">
++              <svg class="ui-icon icon-fullscreen-enter" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++                <path d="M3.5 7.5V3.5h4"/>
++                <path d="M12.5 3.5h4v4"/>
++                <path d="M16.5 12.5v4h-4"/>
++                <path d="M7.5 16.5h-4v-4"/>
++              </svg>
++              <svg class="ui-icon icon-fullscreen-exit" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
++                <path d="M7.5 3.5v4h-4"/>
++                <path d="M12.5 3.5v4h4"/>
++                <path d="M16.5 12.5h-4v4"/>
++                <path d="M3.5 12.5h4v4"/>
++              </svg>
++            </button>
+           </div>
+           <p id="learning-caption" tabindex="-1" hidden></p>
+           <div id="learning-drawer" hidden>
+@@ -151,7 +164,6 @@
+                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
+               <div class="learning-sidebar-header">
+                 <h2 id="learning-heading">Nghe chép</h2>
+-                <button id="learning-return-watch" type="button" hidden>Quay lại xem</button>
+               </div>
+               <div class="tool-form">
+                 <div id="review-banner" class="review-banner" hidden>
+@@ -207,6 +219,9 @@
+                     <span id="learning-clock">0:00 / 0:00</span>
+                     <progress id="learning-progress" value="0" aria-label="Tiến độ phát đoạn"></progress>
+                   </div>
++                  <select id="learning-speed" class="speed-select learning-speed" aria-label="Tốc độ phát video" title="Chờ trình phát xác nhận tốc độ" disabled>
++                    <option value="1">1×</option>
++                  </select>
+                 </div>
+                 <p id="learning-source" class="cue-text"></p>
+                 <label id="learning-input-label" class="visually-hidden" for="learning-draft">Bản dịch của bạn</label>
+@@ -300,6 +315,9 @@
+               </svg>
+               <span>Song ngữ</span>
+             </button>
++            <select id="watch-speed" class="watch-button speed-select" aria-label="Tốc độ phát video" title="Chờ trình phát xác nhận tốc độ" disabled>
++              <option value="1">1×</option>
++            </select>
+           </div>
+           <div class="watch-bar-group">
+             <button id="note-quick-save" class="watch-button" type="button" disabled aria-label="Ghi dấu câu đang phát vào Sổ Note" title="Ghi dấu câu đang phát vào Sổ Note">📌 Note</button>
+diff --git a/src/study.js b/src/study.js
+index 07f5a6c..4a3ac85 100644
+--- a/src/study.js
++++ b/src/study.js
+@@ -221,7 +221,14 @@ function renderTransport() {
+ function syncLearningFullscreen() {
+   const active = document.fullscreenElement === studyWorkspace;
+   const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình học';
+-  if (learningFullscreen.textContent !== label) learningFullscreen.textContent = label;
++  learningFullscreen.dataset.fullscreenState = active ? 'on' : 'off';
++  learningFullscreen.setAttribute('aria-label', label);
++  learningFullscreen.setAttribute('aria-pressed', String(active));
++  learningFullscreen.title = label;
++  const enterIcon = learningFullscreen.querySelector('.icon-fullscreen-enter');
++  const exitIcon = learningFullscreen.querySelector('.icon-fullscreen-exit');
++  if (enterIcon instanceof SVGElement) enterIcon.toggleAttribute('hidden', active);
++  if (exitIcon instanceof SVGElement) exitIcon.toggleAttribute('hidden', !active);
+   learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
+   if (fullscreenControlsToggle.hidden === active) {
+     fullscreenControlsToggle.hidden = !active;
+@@ -256,6 +263,8 @@ learningFullscreen.addEventListener('click', async () => {
+     else await studyWorkspace.requestFullscreen();
+   } catch {
+     showInlineError('learning-fullscreen-error', 'Trình duyệt chưa cho chuyển chế độ toàn màn hình.');
++  } finally {
++    syncLearningFullscreen();
+   }
+ });
+ studyWorkspace.addEventListener('keydown', (event) => {
+@@ -1427,7 +1436,9 @@ function onPlayerEvent(event) {
+       void savePlayerTitle(event.videoId, event.videoTitle);
      }
    }
-
-+  function usesYouTubeDictationPadding() {
-+    return mode === 'dictation' && video?.srt?.fileName === YOUTUBE_TRANSCRIPT_LABEL;
+-  const matchesVideo = !reportedAnotherVideo && (event.type !== 'telemetry' || event.videoId === requestedVideoId);
++  const matchesVideo = !reportedAnotherVideo
++    && (event.type !== 'telemetry' || event.videoId === requestedVideoId)
++    && (event.type !== 'playbackRate' || !event.videoId || event.videoId === requestedVideoId);
+   const videoConfirmed = !reportedAnotherVideo && (
+     event.type === 'telemetry'
+       ? event.videoId === requestedVideoId
+diff --git a/src/study/learning.js b/src/study/learning.js
+index 27e914a..27d9b93 100644
+--- a/src/study/learning.js
++++ b/src/study/learning.js
+@@ -33,6 +33,11 @@ import {
+ 
+ const DICTATION_YT_LEAD_PAD_MS = 300;
+ const DICTATION_YT_TAIL_PAD_MS = 500;
++const SPEED_CONFIRM_TIMEOUT_MS = 2500;
++
++function formatPlaybackRate(rate) {
++  return `${Number(rate)}×`;
++}
+ 
+ /** The most recently started active cue wins if source cues overlap. */
+ export function cueAt(cues, currentMs) {
+@@ -70,7 +75,11 @@ function clockTime(milliseconds) {
+   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
+ }
+ 
+-export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
++export function createLearningView({
++  document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini,
++  seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS,
++  speedTimeoutMs = SPEED_CONFIRM_TIMEOUT_MS,
++}) {
+   const byId = id => document.getElementById(id);
+   const modes = byId('learning-modes');
+   const workspace = modes.closest('.workspace');
+@@ -84,6 +93,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+   const seekBackButton = byId('seek-back');
+   const seekForwardButton = byId('seek-forward');
+   const bilingualButton = byId('toggle-bilingual');
++  const watchSpeedSelect = /** @type {HTMLSelectElement | null} */ (byId('watch-speed'));
+   const practiceHereButton = byId('practice-here');
+   const savePositionButton = byId('save-position');
+   const restorePositionButton = byId('restore-position');
+@@ -165,7 +175,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+   const notesPracticeFallbackText = byId('notes-practice-fallback-text');
+   const drawer = createPracticeDrawer(document);
+   const sidebarHeading = byId('learning-heading');
+-  const returnWatchButton = byId('learning-return-watch');
++  const learningSpeedSelect = /** @type {HTMLSelectElement | null} */ (byId('learning-speed'));
+   const reviewBanner = byId('review-banner');
+   const reviewQueueStatus = byId('review-queue-status');
+   const reviewItemMeta = byId('review-item-meta');
+@@ -321,6 +331,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+   let seekOriginMs = null;
+   let seekTargetMs = null;
+   let seekTimer = null;
++  /** @type {number | null} */
++  let confirmedRate = null;
++  /** @type {number[]} */
++  let availableRates = [];
++  /** @type {number | null} */
++  let pendingRate = null;
++  let pendingRateTimer = null;
++  let draftSelectionBeforeSpeed = null;
++  let returnFocusToDraftAfterSpeed = false;
++  const speedSelects = [watchSpeedSelect, learningSpeedSelect].filter(Boolean);
+   /** @type {'next' | 'finish' | null} */
+   let pendingConfirmAction = null;
+   let spokenCues = [];
+@@ -1864,6 +1884,130 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     });
+   }
+ 
++  function clearPendingSpeed() {
++    document.defaultView.clearTimeout(pendingRateTimer);
++    pendingRateTimer = null;
++    pendingRate = null;
 +  }
 +
-+  function resolvePracticePlaybackRange(cue) {
-+    const fallback = { startMs: cue.startMs, endMs: cue.endMs };
-+    if (!usesYouTubeDictationPadding()) return fallback;
-+    if (!Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.endMs <= cue.startMs) return fallback;
-+    if (!episode || !Number.isFinite(episode.startMs) || !Number.isFinite(episode.endMs) || episode.endMs <= episode.startMs) {
-+      return fallback;
++  function resetSpeedState() {
++    clearPendingSpeed();
++    confirmedRate = null;
++    availableRates = [];
++    renderSpeedControls();
++  }
++
++  function renderSpeedControls() {
++    const isAd = player.isAd === true;
++    const ready = Boolean(player.ready && !isAd && confirmedRate !== null);
++    const rates = availableRates.length
++      ? availableRates
++      : (confirmedRate !== null ? [confirmedRate] : [1]);
++    const optionsKey = rates.join(',');
++    const canChange = ready && rates.length > 1;
++    const isPending = canChange && pendingRate !== null;
++    const valueText = confirmedRate !== null ? String(confirmedRate) : '1';
++    const title = isAd
++      ? 'Không đổi tốc độ trong lúc phát quảng cáo'
++      : (!player.ready || confirmedRate === null)
++        ? 'Chờ trình phát xác nhận tốc độ'
++        : rates.length <= 1
++          ? `Video này chỉ hỗ trợ tốc độ ${formatPlaybackRate(rates[0])}`
++          : isPending
++            ? `Đang chờ trình phát đổi sang ${formatPlaybackRate(pendingRate)}…`
++            : `Tốc độ phát: ${formatPlaybackRate(confirmedRate)}`;
++    const ariaLabel = confirmedRate !== null
++      ? `Tốc độ phát video (${formatPlaybackRate(confirmedRate)})`
++      : 'Tốc độ phát video';
++
++    for (const select of speedSelects) {
++      if (select.dataset.ratesKey !== optionsKey) {
++        select.replaceChildren(...rates.map(rate => new Option(formatPlaybackRate(rate), String(rate))));
++        select.dataset.ratesKey = optionsKey;
++      }
++      if (select.value !== valueText) select.value = valueText;
++      select.disabled = !canChange;
++      select.setAttribute('aria-busy', String(isPending));
++      select.setAttribute('aria-label', ariaLabel);
++      select.title = title;
++      if (isPending) select.dataset.pendingRate = String(pendingRate);
++      else delete select.dataset.pendingRate;
 +    }
-+    const minStartMs = Math.max(0, episode.startMs);
-+    const durationMs = Number.isFinite(player.duration) && player.duration > 0
-+      ? Math.round(player.duration * 1000)
-+      : null;
-+    const maxEndMs = durationMs !== null ? Math.min(episode.endMs, durationMs) : episode.endMs;
-+    const startMs = Math.max(minStartMs, cue.startMs - DICTATION_YT_LEAD_PAD_MS);
-+    const endMs = Math.min(maxEndMs, cue.endMs + DICTATION_YT_TAIL_PAD_MS);
-+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return fallback;
-+    return { startMs, endMs };
 +  }
 +
-   function startPractice() {
-     if (!practicesCue() || !selected || !player.ready || player.isAd) return false;
-     const pausing = navigationPausePending || [1, 3].includes(player.playerState);
-     navigationPausePending = false;
-     cancelPlayback('replaced');
--    const { playbackToken } = playback.begin('sentence', selected, currentMs, performance.now(), pausing);
--    const sent = pausing ? player.pause() : player.playSegment(selected.startMs / 1000);
-+    const range = resolvePracticePlaybackRange(selected);
-+    const { playbackToken } = playback.begin('sentence', range, currentMs, performance.now(), pausing);
-+    const sent = pausing ? player.pause() : player.playSegment(range.startMs / 1000);
-     if (!sent) {
-       cancelPlayback('start-failed');
-       return false;
-@@ -3113,9 +3144,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
-     }, performance.now()));
-     if (practicesCue() && selected && !event.isAd && !waitingForCueStart && sampleMs !== null) {
-       const { startMs, endMs } = selected;
--      const crossedEnd = previousMs !== null && previousMs >= startMs && previousMs <= endMs && sampleMs > endMs;
--      if ((sampleMs >= startMs && sampleMs <= endMs) || crossedEnd) {
--        renderCueClock(Math.min(sampleMs, endMs) - startMs);
-+      const activeRange = playback.range;
-+      const windowStartMs = activeRange ? Math.min(startMs, activeRange.startMs) : startMs;
-+      const windowEndMs = activeRange ? Math.max(endMs, activeRange.endMs) : endMs;
-+      const inWindow = sampleMs >= windowStartMs && sampleMs <= windowEndMs;
-+      const crossedEnd = previousMs !== null && previousMs >= windowStartMs && previousMs <= windowEndMs && sampleMs > windowEndMs;
-+      if (inWindow || crossedEnd) {
-+        renderCueClock(Math.max(0, Math.min(sampleMs, endMs) - startMs));
-       }
++  function syncSpeedFromPlayer(event) {
++    if (event?.isAd === true || player.isAd === true) {
++      clearPendingSpeed();
++      renderSpeedControls();
++      return;
++    }
++    const incomingRates = Array.isArray(event?.availablePlaybackRates) && event.availablePlaybackRates.length
++      ? event.availablePlaybackRates
++      : (Array.isArray(player.availablePlaybackRates) && player.availablePlaybackRates.length ? player.availablePlaybackRates : null);
++    if (incomingRates) {
++      const merged = new Set(incomingRates.filter(r => typeof r === 'number' && Number.isFinite(r) && r > 0));
++      if (confirmedRate !== null && !pendingRate && event?.playbackRate === undefined) merged.add(confirmedRate);
++      availableRates = [...merged].sort((a, b) => a - b);
++    }
++
++    const incomingRate = typeof event?.playbackRate === 'number' && Number.isFinite(event.playbackRate)
++      ? event.playbackRate
++      : (event?.type === 'ready' && typeof player.playbackRate === 'number' ? player.playbackRate : null);
++
++    if (incomingRate !== null) {
++      if (confirmedRate === null) {
++        confirmedRate = incomingRate;
++        clearPendingSpeed();
++      } else if (pendingRate !== null) {
++        // Explicit onPlaybackRateChange or any real change resolves pending; stale telemetry repeating old rate keeps waiting.
++        if (event?.type === 'playbackRate' || incomingRate === pendingRate || incomingRate !== confirmedRate) {
++          confirmedRate = incomingRate;
++          clearPendingSpeed();
++        }
++      } else if (incomingRate !== confirmedRate) {
++        confirmedRate = incomingRate;
++      }
++      if (!availableRates.includes(confirmedRate)) {
++        availableRates = [...new Set([...availableRates, confirmedRate])].sort((a, b) => a - b);
++      }
++    }
++    renderSpeedControls();
++  }
++
++  function requestPlaybackRate(requestedRate, sourceSelect) {
++    if (!Number.isFinite(requestedRate) || confirmedRate === null || !player.ready || player.isAd === true) {
++      renderSpeedControls();
++      return false;
++    }
++    if (availableRates.length <= 1 || !availableRates.includes(requestedRate)) {
++      renderSpeedControls();
++      return false;
++    }
++    if (requestedRate === confirmedRate) {
++      clearPendingSpeed();
++      renderSpeedControls();
++      return true;
++    }
++    clearPendingSpeed();
++    if (typeof player.setPlaybackRate !== 'function' || !player.setPlaybackRate(requestedRate)) {
++      renderSpeedControls();
++      return false;
++    }
++    pendingRate = requestedRate;
++    pendingRateTimer = document.defaultView.setTimeout(() => {
++      pendingRateTimer = null;
++      if (pendingRate === null) return;
++      pendingRate = null;
++      renderSpeedControls();
++    }, speedTimeoutMs);
++    // Keep displaying the confirmed rate until the player acknowledges the new rate.
++    if (sourceSelect && sourceSelect.value !== String(confirmedRate)) {
++      sourceSelect.value = String(confirmedRate);
++    }
++    renderSpeedControls();
++    return true;
++  }
++
+   function clearSeekPending(reason = 'cancelled') {
+     finishNoteSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
+     document.defaultView.clearTimeout(seekTimer);
+@@ -1959,7 +2103,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     modes.hidden = !cues.length;
+     drawer.setAvailable(practicing && cues.length > 0);
+     sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
+-    returnWatchButton.hidden = !practicing || !cues.length;
+     source.hidden = true;
+     source.textContent = '';
+     inputLabel.textContent = 'Lời thoại tiếng Anh';
+@@ -2217,6 +2360,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+       cancelPlayback('video-change');
+       navigationPausePending = false;
+       clearSeekPending();
++      resetSpeedState();
+       currentMs = null;
+       renderedTime = undefined;
+       playing = null;
+@@ -2627,7 +2771,51 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      }
-     showCaption();
+   });
+   practiceHereButton.addEventListener('click', practiceHere);
+-  returnWatchButton.addEventListener('click', () => returnToWatch(selected));
++  function captureDraftSelection() {
++    if (!input) return;
++    draftSelectionBeforeSpeed = {
++      start: input.selectionStart,
++      end: input.selectionEnd,
++      direction: input.selectionDirection ?? 'none',
++    };
++  }
++  for (const eventName of ['select', 'keyup', 'mouseup', 'input']) {
++    input?.addEventListener(eventName, captureDraftSelection);
++  }
++  learningSpeedSelect?.addEventListener('pointerdown', () => {
++    returnFocusToDraftAfterSpeed = document.activeElement === input;
++    if (returnFocusToDraftAfterSpeed) captureDraftSelection();
++  });
++  learningSpeedSelect?.addEventListener('mousedown', () => {
++    if (document.activeElement === input) {
++      returnFocusToDraftAfterSpeed = true;
++      captureDraftSelection();
++    }
++  });
++  for (const speedSelect of speedSelects) {
++    speedSelect.addEventListener('keydown', (event) => {
++      if (event.key === 'Enter') event.stopPropagation();
++    });
++    speedSelect.addEventListener('change', () => {
++      viewlog?.recordInteraction();
++      const requested = Number(speedSelect.value);
++      requestPlaybackRate(requested, speedSelect);
++      if (speedSelect === learningSpeedSelect && practicesCue() && !dictationInputWrap?.hidden
++        && !input.disabled && (returnFocusToDraftAfterSpeed || draftSelectionBeforeSpeed !== null)) {
++        const savedSel = draftSelectionBeforeSpeed;
++        returnFocusToDraftAfterSpeed = false;
++        input.focus({ preventScroll: true });
++        if (savedSel && typeof savedSel.start === 'number' && typeof savedSel.end === 'number') {
++          const maxLen = input.value.length;
++          input.setSelectionRange(
++            Math.min(savedSel.start, maxLen),
++            Math.min(savedSel.end, maxLen),
++            savedSel.direction,
++          );
++        }
++      }
++    });
++  }
+   savePositionButton?.addEventListener('click', saveCurrentPosition);
+   sidebarSavePositionButton?.addEventListener('click', saveCurrentPosition);
+   restorePositionButton?.addEventListener('click', () => { void restoreSavedPosition(); });
+@@ -3077,6 +3265,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     closeConfirm();
+     clearSeekPending();
+     cancelPlayback('reset');
++    resetSpeedState();
+     lastPlayerState = null;
+     navigationPausePending = false;
+     replayButton.disabled = true;
+@@ -3100,6 +3289,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     }
+     canShowVideo = player.ready;
+     replayButton.disabled = !player.ready || player.isAd === true || !selected;
++    if (event.type === 'ready' || event.type === 'telemetry' || event.type === 'playbackRate') {
++      syncSpeedFromPlayer(event);
++    }
+     if (pendingNoteSeek && player.ready && player.isAd !== true) {
+       void finishPendingNoteSeek();
+     }
+diff --git a/src/video/player.js b/src/video/player.js
+index 7a96be0..9a23a5f 100644
+--- a/src/video/player.js
++++ b/src/video/player.js
+@@ -14,9 +14,12 @@ let nextWidgetId = 0;
+ /**
+  * @typedef {{type: 'ready'} | {type: 'autoplayBlocked'}
+  *  | {type: 'state', playerState: number, currentTime: number | null, isAd: boolean | null}
++ *  | {type: 'playbackRate', playbackRate: number, availablePlaybackRates: number[] | null,
++ *     videoId: string | null, isAd: boolean | null}
+  *  | {type: 'error', code: number | null, reason: 'youtube' | 'handshake-timeout' | 'playability', detail?: string}
+  *  | {type: 'telemetry', currentTime: number | null, duration: number | null,
+- *     playerState: number | null, videoId: string | null, videoTitle?: string, isAd: boolean | null}} PlayerEvent
++ *     playerState: number | null, playbackRate: number | null, availablePlaybackRates: number[] | null,
++ *     videoId: string | null, videoTitle?: string, isAd: boolean | null}} PlayerEvent
+  */
+ 
+ /** @param {unknown} value @returns {Record<string, unknown> | null} */
+@@ -41,6 +44,25 @@ function asErrorCode(value) {
+   return typeof code === 'number' && Number.isSafeInteger(code) && code > 0 ? code : null;
+ }
+ 
++/** @param {unknown} value */
++function asPlaybackRate(value) {
++  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 4) return null;
++  return Number(value.toFixed(4));
++}
++
++/** @param {unknown} value @returns {number[] | null} */
++function asPlaybackRates(value) {
++  if (!Array.isArray(value)) return null;
++  /** @type {Set<number>} */
++  const unique = new Set();
++  for (const item of value) {
++    const rate = asPlaybackRate(item);
++    if (rate !== null) unique.add(rate);
++  }
++  if (!unique.size) return null;
++  return [...unique].sort((a, b) => a - b);
++}
++
+ /** @param {unknown} data */
+ function unpackMessage(data) {
+   if (typeof data !== 'string') return asRecord(data);
+@@ -68,6 +90,10 @@ export class YouTubePlayer {
+   #duration = null;
+   /** @type {number | null} */
+   #playerState = null;
++  /** @type {number | null} */
++  #playbackRate = null;
++  /** @type {number[] | null} */
++  #availablePlaybackRates = null;
+   /** @type {string | null} */
+   #videoId = null;
+   /** @type {boolean | null} */
+@@ -83,6 +109,8 @@ export class YouTubePlayer {
+   get currentTime() { return this.#currentTime; }
+   get duration() { return this.#duration; }
+   get playerState() { return this.#playerState; }
++  get playbackRate() { return this.#playbackRate; }
++  get availablePlaybackRates() { return this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null; }
+   get isAd() { return this.#isAd; }
+ 
+   /** @param {string} videoId @param {{privacyEnhanced?: boolean}} [options] */
+@@ -132,6 +160,8 @@ export class YouTubePlayer {
+     this.#currentTime = null;
+     this.#duration = null;
+     this.#playerState = null;
++    this.#playbackRate = null;
++    this.#availablePlaybackRates = null;
+     this.#videoId = null;
+     this.#isAd = null;
+   }
+@@ -160,6 +190,14 @@ export class YouTubePlayer {
+     return this.#ready && this.#sendCommand('setOption', ['captions', 'track', {}]);
+   }
+ 
++  /** @param {number} rate */
++  setPlaybackRate(rate) {
++    const valid = asPlaybackRate(rate);
++    if (!this.#ready || this.#isAd === true || valid === null) return false;
++    if (this.#availablePlaybackRates && !this.#availablePlaybackRates.includes(valid)) return false;
++    return this.#sendCommand('setPlaybackRate', [valid]);
++  }
++
+   #stopHandshake() {
+     if (this.#handshake === null) return;
+     window.clearInterval(this.#handshake);
+@@ -201,7 +239,7 @@ export class YouTubePlayer {
+         if (this.#ready) return;
+         this.#ready = true;
+         this.#stopHandshake();
+-        for (const name of ['onStateChange', 'onError', 'onAutoplayBlocked']) {
++        for (const name of ['onStateChange', 'onPlaybackRateChange', 'onError', 'onAutoplayBlocked']) {
+           this.#sendCommand('addEventListener', [name]);
+         }
+         this.onEvent({ type: 'ready' });
+@@ -217,6 +255,19 @@ export class YouTubePlayer {
+         this.onEvent({ type: 'state', playerState, currentTime: this.#currentTime, isAd: this.#isAd });
+         break;
+       }
++      case 'onPlaybackRateChange': {
++        const playbackRate = asPlaybackRate(message.info);
++        if (playbackRate === null) return;
++        if (!this.#isAd) this.#playbackRate = playbackRate;
++        this.onEvent({
++          type: 'playbackRate',
++          playbackRate,
++          availablePlaybackRates: this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null,
++          videoId: this.#videoId,
++          isAd: this.#isAd,
++        });
++        break;
++      }
+       case 'onAutoplayBlocked':
+         this.onEvent({ type: 'autoplayBlocked' });
+         break;
+@@ -261,9 +312,15 @@ export class YouTubePlayer {
+     if (currentTime !== null) this.#currentTime = currentTime;
+     const duration = this.#isAd ? null : asTime(info.duration);
+     if (duration !== null && duration > 0) this.#duration = duration;
++    const playbackRate = this.#isAd ? null : asPlaybackRate(info.playbackRate);
++    if (playbackRate !== null) this.#playbackRate = playbackRate;
++    const availablePlaybackRates = this.#isAd ? null : asPlaybackRates(info.availablePlaybackRates);
++    if (availablePlaybackRates !== null) this.#availablePlaybackRates = availablePlaybackRates;
+ 
+     this.onEvent({
+       type: 'telemetry', currentTime, duration: this.#duration, playerState: this.#playerState,
++      playbackRate: this.#playbackRate,
++      availablePlaybackRates: this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null,
+       videoId: this.#videoId, isAd: this.#isAd, ...(videoTitle ? { videoTitle } : {}),
+     });
+   }
+diff --git a/tests/m0_cases.js b/tests/m0_cases.js
+index 4da63f3..eae4e6e 100644
+--- a/tests/m0_cases.js
++++ b/tests/m0_cases.js
+@@ -1576,6 +1576,63 @@ test('Bridge: state events carry the current ad flag and keep cached content tim
+   });
+ });
+ 
++test('Bridge: synchronizes playback rates two-way, validates commands, ignores ads and resets on video switch', () => {
++  return withPlayer(({ player, outbound, receive, events, load }) => {
++    player.open(VIDEO_ID);
++    load();
++    equal(player.playbackRate, null);
++    equal(player.availablePlaybackRates, null);
++    // Cannot set rate before player is ready.
++    equal(player.setPlaybackRate(0.75), false);
++
++    receive({ event: 'onReady', id: outbound[0].id, channel: 'widget' });
++    equal(outbound.some(c => c.func === 'addEventListener' && c.args?.[0] === 'onPlaybackRateChange'), true);
++
++    receive({
++      event: 'initialDelivery',
++      id: outbound[0].id,
++      channel: 'widget',
++      info: {
++        videoData: { video_id: VIDEO_ID },
++        playbackRate: 1,
++        availablePlaybackRates: [2, 0.5, 1, 0.75, 1.5, 0.25, 1.25, 1.75, 'bad', 1],
++      },
++    });
++    equal(player.playbackRate, 1);
++    sequence(player.availablePlaybackRates, [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
++
++    // Unsupported rate is rejected; valid rate sends ONLY setPlaybackRate without optimistic mutation or play/pause.
++    equal(player.setPlaybackRate(1.1), false);
++    const beforeSet = outbound.length;
++    equal(player.setPlaybackRate(0.75), true);
++    sequence(outbound.slice(beforeSet).map(c => [c.func, c.args]), [['setPlaybackRate', [0.75]]]);
++    equal(player.playbackRate, 1);
++
++    // Wrong origin / widget ID onPlaybackRateChange is ignored; matching event confirms rate.
++    receive({ event: 'onPlaybackRateChange', info: 0.75, id: outbound[0].id }, PRIVACY_ORIGIN);
++    receive({ event: 'onPlaybackRateChange', info: 0.75, id: outbound[0].id + 1 });
++    equal(player.playbackRate, 1);
++    receive({ event: 'onPlaybackRateChange', info: 0.75, id: outbound[0].id, channel: 'widget' });
++    equal(player.playbackRate, 0.75);
++    equal(events.at(-1).type, 'playbackRate');
++    equal(events.at(-1).playbackRate, 0.75);
++
++    // Ad blocks setPlaybackRate and does not overwrite confirmed content speed or available rates.
++    receive({ event: 'infoDelivery', info: { isAdPlaying: true, playbackRate: 2, availablePlaybackRates: [1] } });
++    equal(player.isAd, true);
++    equal(player.playbackRate, 0.75);
++    sequence(player.availablePlaybackRates, [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
++    equal(player.setPlaybackRate(1), false);
++    receive({ event: 'onPlaybackRateChange', info: 2 });
++    equal(player.playbackRate, 0.75);
++
++    // Opening a new video resets playback rate state completely.
++    player.open(OTHER_VIDEO_ID);
++    equal(player.playbackRate, null);
++    equal(player.availablePlaybackRates, null);
++  });
++});
++
+ test('Study: has no video-form and shows "Mở popup Elis để nạp video" when empty', async () => {
+   await withFixturePage('/study.html', (study) => {
+     const doc = study.document;
+diff --git a/tests/m1_dot2_cases.js b/tests/m1_dot2_cases.js
+index 0f96414..44f2dd5 100644
+--- a/tests/m1_dot2_cases.js
++++ b/tests/m1_dot2_cases.js
+@@ -300,10 +300,42 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
+       byId('learning-draft').value = 'Câu đang làm';
+       expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')) && active.contains(byId('watch-bar')),
+         'Fullscreen must contain the whole study area');
+-      equal([button.textContent, byId('learning-sidebar').hidden], ['Thoát toàn màn hình', false]);
++      const enterIcon = button.querySelector('.icon-fullscreen-enter');
++      const exitIcon = button.querySelector('.icon-fullscreen-exit');
++      equal([
++        button.getAttribute('aria-label'),
++        button.title,
++        button.getAttribute('aria-pressed'),
++        button.dataset.fullscreenState,
++        enterIcon?.hasAttribute('hidden'),
++        exitIcon?.hasAttribute('hidden'),
++        byId('learning-sidebar').hidden,
++      ], ['Thoát toàn màn hình', 'Thoát toàn màn hình', 'true', 'on', true, false, false]);
+       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+-      equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
++      equal([
++        doc.fullscreenElement,
++        button.getAttribute('aria-label'),
++        button.title,
++        button.getAttribute('aria-pressed'),
++        button.dataset.fullscreenState,
++        enterIcon?.hasAttribute('hidden'),
++        exitIcon?.hasAttribute('hidden'),
++        byId('learning-draft').value,
++      ], [null, 'Toàn màn hình học', 'Toàn màn hình học', 'false', 'off', false, true, 'Câu đang làm']);
+       equal([controlsToggle.hidden, controls.hidden], [true, false]);
++
++      // Rejected fullscreen request shows error and keeps icon/accessibility state synchronized.
++      const originalRequest = workspace.requestFullscreen;
++      workspace.requestFullscreen = async () => { throw new Error('blocked'); };
++      button.click();
++      await waitFor(doc, () => !byId('learning-fullscreen-error').hidden);
++      equal([
++        button.getAttribute('aria-label'),
++        button.dataset.fullscreenState,
++        enterIcon?.hasAttribute('hidden'),
++        exitIcon?.hasAttribute('hidden'),
++      ], ['Toàn màn hình học', 'off', false, true]);
++      workspace.requestFullscreen = originalRequest;
+       time(8.5);
+       button.click();
+       controlsToggle.click();
 diff --git a/tests/m2a_cases.js b/tests/m2a_cases.js
-index 7cccc72..741a55f 100644
+index 741a55f..b42035f 100644
 --- a/tests/m2a_cases.js
 +++ b/tests/m2a_cases.js
-@@ -2,6 +2,7 @@ import { createLibrary } from '../src/storage/library.js';
- import { createLearningView } from '../src/study/learning.js';
- import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
- import { parseSrt } from '../src/subtitles/srt.js';
-+import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
- import { formatTime } from '../src/video/time.js';
- import { withFixturePage } from './m0_cases.js';
- import { createTranscriptFixture } from './m1_cases.js';
-@@ -596,3 +597,256 @@ test('Đợt 2a vá 3: retry recovers on final target (3.3s) after coalesced +5s
-     byId('practice-here').click();
-     equal(byId('learning-position').textContent, '1 / 4');
-   }));
+@@ -269,9 +269,10 @@ test('Đợt 2a.3: Luyện đoạn này opens cue 42 while Tiếp tục keeps cu
+       byId('learning-replay').click();
+       equal(input.value, 'Cue number 42');
+ 
+-      // Returning to Xem hiểu resumes from end of cue 42 (85.5s), NOT jumping back to cue 5.
++      // Returning to Xem hiểu via mode-understand resumes from end of cue 42 (85.5s), NOT jumping back to cue 5.
++      equal(byId('learning-return-watch'), null);
+       const beforeReturn = commands.length;
+-      byId('learning-return-watch').click();
++      byId('mode-understand').click();
+       equal([byId('mode-understand').getAttribute('aria-pressed'), byId('learning-drawer').hidden], ['true', true]);
+       const returnSeek = commands.slice(beforeReturn).find(c => c.func === 'seekTo');
+       equal(returnSeek?.args, [85.5, true]);
+@@ -409,8 +410,8 @@ test('Đợt 2a vá: forward seek waits for destination, does not mark watched o
+       byId('practice-here').click();
+       equal(byId('learning-position').textContent, '4 / 4');
+ 
+-      // Return to watch and verify forward seek past episode end (9.5s) does NOT mark watch task done.
+-      byId('learning-return-watch').click();
++      // Return to watch via mode-understand and verify forward seek past episode end (9.5s) does NOT mark watch task done.
++      byId('mode-understand').click();
+       time(9.5);
+       time(4.6);
+       equal(byId('mode-understand').dataset.taskState, 'active');
+@@ -850,3 +851,230 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
+     equal(events.filter(e => e.func === 'pause').length, pausesBeforeSwitch);
+   });
+ });
 +
-+test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+500ms, chặn biên, giữ đồng hồ/đáp án/nháp, không ảnh hưởng Ôn tập hay nguồn khác', () => {
-+  function runDictationHarness({ fileName, mode = 'dictation', duration = 30, cueRanges, initialPlayerState = 2 }, callback) {
++test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/vùng chọn/focus, Enter không chấm, Fix 01, không lưu DB, bỏ Quay lại xem và đo DOM 1366/360/844 + sidebar 240px', () =>
++  withStudy(async ({ library, open, emitPlayer, commands }) => {
++    await library.upsertVideo(VIDEO_A);
++    const ytSrt = parseSrt([
++      '1\n00:00:02,000 --> 00:00:04,000\nFirst line.',
++      '2\n00:00:10,000 --> 00:00:14,000\nToday I\'m very happy.',
++      '3\n00:00:16,000 --> 00:00:20,000\nFinal line.',
++    ].join('\n\n'));
++    await library.saveVideoSrt(VIDEO_A, ytSrt, { fileName: YOUTUBE_TRANSCRIPT_LABEL });
++    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập Speed', startCueId: 'cue-1', endCueId: 'cue-3' });
++    await library.saveStudyProgress(VIDEO_A, {
++      mode: 'understand',
++      episodeId: saved.activeEpisodeId,
++      srtVersion: 1,
++      dictationCueId: 'cue-2',
++      reviewUpdate: { cueId: 'cue-2', starred: true },
++    });
++
++    await open(async (page) => {
++      const { document: doc } = page;
++      const byId = id => doc.getElementById(id);
++      const hostFrame = [...document.querySelectorAll('iframe')].find(f => f.contentWindow === page);
++      expect(Boolean(hostFrame), 'Fixture host iframe must exist');
++      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
++      equal(byId('learning-return-watch'), null);
++
++      const watchSpeed = byId('watch-speed');
++      const learningSpeed = byId('learning-speed');
++      expect(Boolean(watchSpeed && learningSpeed), 'Both speed selects must exist');
++      equal([watchSpeed.disabled, learningSpeed.disabled], [true, true]);
++
++      emitPlayer(page, { event: 'onReady' });
++      // Video supporting only 1x keeps speed controls disabled.
++      emitPlayer(page, {
++        event: 'initialDelivery',
++        info: {
++          currentTime: 2.5,
++          duration: 30,
++          playerState: 2,
++          playbackRate: 1,
++          availablePlaybackRates: [1],
++          videoData: { video_id: VIDEO_A },
++        },
++      });
++      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [true, true, '1', '1']);
++
++      // Full rate list arrives -> both selects enable and show exact player options.
++      emitPlayer(page, {
++        event: 'infoDelivery',
++        info: {
++          currentTime: 2.5,
++          duration: 30,
++          playerState: 2,
++          playbackRate: 1,
++          availablePlaybackRates: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
++          videoData: { video_id: VIDEO_A },
++        },
++      });
++      equal([watchSpeed.disabled, learningSpeed.disabled], [false, false]);
++      equal([...watchSpeed.options].map(o => o.textContent), ['0.25×', '0.5×', '0.75×', '1×', '1.25×', '1.5×', '1.75×', '2×']);
++
++      // Request 0.75x while paused -> sends ONLY setPlaybackRate(0.75) (stays paused!), keeps confirmed '1' until player confirms.
++      const beforeRateCmd = commands.length;
++      watchSpeed.value = '0.75';
++      watchSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
++      const rateCmds = commands.slice(beforeRateCmd);
++      equal(rateCmds.map(c => [c.func, c.args]), [['setPlaybackRate', [0.75]]]);
++      equal([watchSpeed.value, learningSpeed.value, watchSpeed.getAttribute('aria-busy')], ['1', '1', 'true']);
++
++      // Periodic telemetry repeating old rate 1 keeps pending until player confirms 0.75.
++      emitPlayer(page, {
++        event: 'infoDelivery',
++        info: { currentTime: 2.5, duration: 30, playerState: 2, playbackRate: 1, videoData: { video_id: VIDEO_A } },
++      });
++      equal([watchSpeed.value, watchSpeed.getAttribute('aria-busy')], ['1', 'true']);
++
++      // Player confirms 0.75 via onPlaybackRateChange -> BOTH controls sync to 0.75.
++      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
++      equal([watchSpeed.value, learningSpeed.value, watchSpeed.getAttribute('aria-busy'), learningSpeed.getAttribute('aria-busy')],
++        ['0.75', '0.75', 'false', 'false']);
++
++      // Changing speed while playing sends ONLY setPlaybackRate (does NOT pause!).
++      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.0, duration: 30, playerState: 1, playbackRate: 0.75, videoData: { video_id: VIDEO_A } } });
++      const beforePlayingRate = commands.length;
++      watchSpeed.value = '1.25';
++      watchSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
++      equal(commands.slice(beforePlayingRate).map(c => [c.func, c.args]), [['setPlaybackRate', [1.25]]]);
++      emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.25 });
++      equal([watchSpeed.value, learningSpeed.value], ['1.25', '1.25']);
++
++      // Native YouTube menu change to 1.5x syncs both Elis controls without sending commands back.
++      const beforeNative = commands.length;
++      emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.5 });
++      equal([watchSpeed.value, learningSpeed.value, commands.length], ['1.5', '1.5', beforeNative]);
++
++      // Ad disables controls and preserves confirmed 1.5x when ad ends.
++      emitPlayer(page, { event: 'infoDelivery', info: { isAdPlaying: true, playbackRate: 1 } });
++      equal([watchSpeed.disabled, learningSpeed.disabled], [true, true]);
++      emitPlayer(page, { event: 'infoDelivery', info: { isAdPlaying: false, currentTime: 2.6, playerState: 1, videoData: { video_id: VIDEO_A } } });
++      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [false, false, '1.5', '1.5']);
++
++      // Switch to Nghe chép -> keeps 1.5x, drawer opens/closes independently.
++      byId('mode-dictation').click();
++      byId('learning-drawer-toggle').click();
++      equal([byId('learning-sidebar').hidden, learningSpeed.value], [false, '1.5']);
++      byId('learning-drawer-toggle').click();
++      equal([byId('learning-sidebar').hidden, byId('mode-dictation').getAttribute('aria-pressed')], [true, 'true']);
++      byId('learning-drawer-toggle').click();
++      equal(byId('learning-sidebar').hidden, false);
++
++      // Typing & selecting text in draft -> changing speed to 0.5x preserves text, selection, returns focus, and Enter on select does NOT grade!
++      const draft = byId('learning-draft');
++      draft.focus();
++      draft.value = "Today I'm very";
++      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
++      draft.setSelectionRange(6, 9);
++      draft.dispatchEvent(new page.Event('select', { bubbles: true }));
++
++      learningSpeed.dispatchEvent(new page.Event('mousedown', { bubbles: true }));
++      learningSpeed.focus();
++      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
++      equal(byId('dictation-feedback').hidden, true);
++
++      const beforeDictRate = commands.length;
++      learningSpeed.value = '0.5';
++      learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
++      equal(commands.slice(beforeDictRate).map(c => [c.func, c.args]), [['setPlaybackRate', [0.5]]]);
++      equal([draft.value, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], ["Today I'm very", true, 6, 9]);
++      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
++      equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
++
++      // Replay at 0.5x keeps 0.5x and stops at Fix 01 padded range (9.7s -> 14.5s) with clock on original 10s -> 14s!
++      emitPlayer(page, { event: 'onStateChange', info: 2 });
++      const beforeReplay = commands.length;
++      byId('learning-replay').click();
++      equal(commands.slice(beforeReplay).find(c => c.func === 'seekTo')?.args, [9.7, true]);
++      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 9.8, duration: 30, playerState: 1, playbackRate: 0.5, videoData: { video_id: VIDEO_A } } });
++      equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:00 / 0:04', 0]);
++      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 14.2, duration: 30, playerState: 1, playbackRate: 0.5, videoData: { video_id: VIDEO_A } } });
++      equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:04 / 0:04', 4000]);
++      const pausesBeforeEnd = commands.filter(c => c.func === 'pauseVideo').length;
++      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 14.5, duration: 30, playerState: 1, playbackRate: 0.5, videoData: { video_id: VIDEO_A } } });
++      equal(commands.filter(c => c.func === 'pauseVideo').length, pausesBeforeEnd + 1);
++      emitPlayer(page, { event: 'onStateChange', info: 2 });
++      equal(learningSpeed.value, '0.5');
++
++      // Switch to Review keeps 0.5x; return to Xem hiểu keeps draft & seeks to original cue end (14s).
++      byId('mode-review').click();
++      equal(learningSpeed.value, '0.5');
++      byId('mode-dictation').click();
++      equal(draft.value, "Today I'm very");
++      const beforeBack = commands.length;
++      byId('mode-understand').click();
++      equal(commands.slice(beforeBack).find(c => c.func === 'seekTo')?.args, [14, true]);
++      equal(watchSpeed.value, '0.5');
++
++      // DOM layout checks across 1366x768, 360x768, 844x390 and narrow 240px sidebar.
++      for (const [width, height] of [[1366, 768], [360, 768], [844, 390]]) {
++        hostFrame.style.width = `${width}px`;
++        hostFrame.style.height = `${height}px`;
++        if (byId('mode-understand').getAttribute('aria-pressed') !== 'true') byId('mode-understand').click();
++        expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
++          `Horizontal overflow at ${width}x${height}: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
++        const watchSpeedRect = watchSpeed.getBoundingClientRect();
++        expect(watchSpeedRect.width > 0 && watchSpeedRect.height > 0, `watch-speed visible at ${width}x${height}`);
++        const fsRect = byId('learning-fullscreen').getBoundingClientRect();
++        expect(fsRect.width >= 32 && fsRect.width <= 48 && fsRect.height >= 32 && fsRect.height <= 48,
++          `Fullscreen icon button compact at ${width}x${height}: ${fsRect.width}x${fsRect.height}`);
++
++        byId('mode-dictation').click();
++        if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
++        const sidebar = byId('learning-sidebar');
++        sidebar.style.setProperty('--drawer-width', '240px');
++        const playerHeightBefore = byId('player').getBoundingClientRect().height;
++        const draftTopBefore = draft.getBoundingClientRect().top;
++        const replayRect = byId('learning-replay').getBoundingClientRect();
++        const clockRect = byId('learning-clock').getBoundingClientRect();
++        const speedRect = learningSpeed.getBoundingClientRect();
++        expect(speedRect.width > 0 && replayRect.right <= clockRect.left + 1 && clockRect.right <= speedRect.left + 1,
++          `Transport layout overlap at ${width}x${height}: replay=${replayRect.right}, clock=${clockRect.left}-${clockRect.right}, speed=${speedRect.left}`);
++        expect(sidebar.scrollWidth <= sidebar.clientWidth + 1,
++          `Sidebar horizontal overflow at 240px (${width}x${height}): ${sidebar.scrollWidth} > ${sidebar.clientWidth}`);
++        learningSpeed.value = '0.75';
++        learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
++        emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
++        equal(Math.round(byId('player').getBoundingClientRect().height), Math.round(playerHeightBefore));
++        equal(Math.round(draft.getBoundingClientRect().top), Math.round(draftTopBefore));
++        emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
++      }
++    }, { width: 1366, height: 768 });
++
++    // Speed must NOT be persisted in IndexedDB.
++    const stored = await library.getVideo(VIDEO_A);
++    expect(!JSON.stringify(stored).includes('playbackRate'), 'Playback speed must not be stored in IndexedDB');
++
++    // Ignored command timeout rolls back pending indicator and wrong video / video switch resets speed controls.
 +    const frame = document.createElement('iframe');
 +    document.body.append(frame);
 +    try {
 +      const doc = frame.contentWindow.document;
 +      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
 +      const byId = id => doc.getElementById(id);
-+      const events = [];
-+      const player = {
-+        ready: true,
-+        isAd: false,
-+        playerState: initialPlayerState,
-+        duration,
-+        hideCaptions() {},
-+        pause() { events.push({ func: 'pause' }); return true; },
-+        seekTo(seconds) { events.push({ func: 'seekTo', seconds }); return true; },
-+        playSegment(seconds) { events.push({ func: 'playSegment', seconds }); return true; },
++      const stubPlayer = {
++        ready: true, isAd: false, playerState: 2, duration: 30, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5],
++        hideCaptions() {}, pause() { return true; }, seekTo() { return true; }, playSegment() { return true; },
++        setPlaybackRate() { return true; },
 +      };
-+      const view = createLearningView({
-+        document: doc,
-+        player,
-+        saveProgress: async () => {},
-+        selectEpisode: async () => {},
++      const learning = createLearningView({
++        document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {}, speedTimeoutMs: 20,
 +      });
-+      const cues = cueRanges.map(([startMs, endMs, text], index) => ({
-+        id: `cue-${index + 1}`,
-+        startMs,
-+        endMs,
-+        text,
-+      }));
-+      const episode = {
-+        id: 'ep-1',
-+        title: 'Tập 1',
-+        startCueId: cues[0].id,
-+        endCueId: cues.at(-1).id,
-+        startMs: cues[0].startMs,
-+        endMs: cues.at(-1).endMs,
-+        srtVersion: 1,
-+      };
-+      const studyProgress = {
-+        mode,
-+        episodes: {
-+          'ep-1': {
-+            srtVersion: 1,
-+            dictationCueId: cues[1]?.id ?? cues[0].id,
-+            review: {
-+              cards: {
-+                'cue-2': { starred: true },
-+              },
-+              daily: {},
-+            },
-+          },
-+        },
-+      };
-+      view.setContext({
-+        videoId: VIDEO_A,
-+        srt: { version: 1, fileName, cues },
-+        episodes: [episode],
-+        studyProgress,
-+      }, episode, cues);
-+      const emit = (currentTime, playerState = 1) => {
-+        player.playerState = playerState;
-+        view.observe({
-+          type: 'telemetry',
-+          currentTime,
-+          duration: player.duration,
-+          playerState,
-+          videoId: VIDEO_A,
-+          isAd: false,
-+        }, true);
-+      };
-+      const emitState = (playerState) => {
-+        player.playerState = playerState;
-+        view.observe({ type: 'state', playerState, currentTime: null, isAd: false }, true);
-+      };
-+      return callback({ byId, events, player, view, cues, episode, emit, emitState });
++      const ep = { id: 'ep-1', title: 'A', startCueId: 'cue-1', endCueId: 'cue-3', startMs: 2000, endMs: 20000, srtVersion: 1 };
++      learning.setContext({ videoId: VIDEO_A, srt: { version: 1, cues: ytSrt.cues }, episodes: [ep], studyProgress: { mode: 'understand', episodes: {} } }, ep, ytSrt.cues);
++      learning.observe({ type: 'telemetry', currentTime: 2.5, duration: 30, playerState: 2, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5], videoId: VIDEO_A, isAd: false }, true);
++      byId('watch-speed').value = '1.5';
++      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
++      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'true']);
++      await new Promise(resolve => setTimeout(resolve, 35));
++      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'false']);
++
++      // Wrong video resets speed controls cleanly.
++      learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [1, 1.5], videoId: VIDEO_B, isAd: false }, false);
++      equal([byId('watch-speed').disabled, byId('learning-speed').disabled], [true, true]);
 +    } finally {
 +      frame.remove();
 +    }
-+  }
-+
-+  const baseRanges = [
-+    [2000, 4000, 'First line.'],
-+    [10000, 14000, "Today I'm very happy."],
-+    [16000, 20000, 'Final line.'],
-+  ];
-+
-+  // 1. Mid-episode cue with YouTube estimated transcript: padded 9.7 -> 14.5, clock follows original 10 -> 14,
-+  //    multiple replays do not accumulate padding, draft preserved, original cue & grading untouched.
-+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, cues, emit, emitState }) => {
-+    const midCue = cues[1];
-+    byId('learning-drawer-toggle').click();
-+    const input = byId('learning-draft');
-+    input.value = "Today I'm very";
-+    input.dispatchEvent(new Event('input', { bubbles: true }));
-+
-+    // Direct play (paused): seeks to 9.7s, holds clock at 0 during lead pad (9.8s), advances inside cue (12.0s),
-+    // does NOT pause at 14.0s or 14.4s, holds full clock during tail pad (14.2s), and pauses once at 14.5s.
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
-+    equal(input.value, "Today I'm very");
-+
-+    emit(9.8, 1);
-+    equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:00 / 0:04', 0]);
-+    emit(12.0, 1);
-+    equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:02 / 0:04', 2000]);
-+    const pausesBeforeOrigEnd = events.filter(e => e.func === 'pause').length;
-+    emit(14.0, 1);
-+    emit(14.2, 1);
-+    emit(14.4, 1);
-+    equal(events.filter(e => e.func === 'pause').length, pausesBeforeOrigEnd);
-+    equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:04 / 0:04', 4000]);
-+    emit(14.5, 1);
-+    equal(events.filter(e => e.func === 'pause').length, pausesBeforeOrigEnd + 1);
-+    emitState(2);
-+
-+    // Replay 3 times (including while playing -> pause -> seek-ready -> playSegment): never accumulates padding!
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
-+    emit(10.5, 1);
-+    const beforePlayingReplay = events.length;
-+    byId('learning-replay').click();
-+    equal(events[beforePlayingReplay], { func: 'pause' });
-+    emitState(2);
-+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
-+    emit(10.2, 1);
-+    emit(14.5, 1);
-+    emitState(2);
-+
-+    // Original cue timestamps, cueId, and dictation grading remain unchanged.
-+    equal([midCue.id, midCue.startMs, midCue.endMs, midCue.text], ['cue-2', 10000, 14000, "Today I'm very happy."]);
-+    equal(input.value, "Today I'm very");
-+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-+    expect(!byId('dictation-status').textContent.includes('Khớp'), 'Incomplete answer must still fail');
-+    input.value = "Today I'm very happy.";
-+    input.dispatchEvent(new Event('input', { bubbles: true }));
-+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-+    expect(byId('dictation-status').textContent.includes('Khớp'), 'Exact original answer must pass');
-+
-+    // Switching cue while previous padded cue is playing cancels old run and seeks to exact next cue start.
-+    byId('learning-replay').click();
-+    emit(10.5, 1);
-+    const beforeNext = events.length;
-+    byId('learning-next').click();
-+    equal(byId('learning-position').textContent, '3 / 3');
-+    equal(events.slice(beforeNext).some(e => e.func === 'seekTo' && e.seconds === 16), true);
-+    const pausesAfterNext = events.filter(e => e.func === 'pause').length;
-+    emit(14.5, 1); // Old stop time must not trigger pause after switching cue!
-+    equal(events.filter(e => e.func === 'pause').length, pausesAfterNext);
-+  });
-+
-+  // 2. First cue and last cue clamp to episode bounds, and tail clamps to video duration.
-+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, duration: 30, initialPlayerState: 2 }, ({ byId, events, emit, emitState }) => {
-+    // Move to first cue (2000..4000, episode.startMs = 2000) -> start clamps at 2.0, end pads to 4.5.
-+    byId('learning-previous').click();
-+    equal(byId('learning-position').textContent, '1 / 3');
-+    events.length = 0;
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 2 });
-+    emit(2.2, 1);
-+    emit(4.4, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 0);
-+    emit(4.5, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 1);
-+    emitState(2);
-+
-+    // Move to last cue (16000..20000, episode.endMs = 20000) -> start pads to 15.7, end clamps at 20.0.
-+    byId('learning-next').click();
-+    byId('dictation-confirm-yes').click();
-+    byId('learning-next').click();
-+    byId('dictation-confirm-yes').click();
-+    equal(byId('learning-position').textContent, '3 / 3');
-+    events.length = 0;
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 15.7 });
-+    emit(16.0, 1);
-+    emit(19.9, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 0);
-+    emit(20.0, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 1);
-+  });
-+
-+  // 3. Video duration shorter than cue.endMs + 500ms clamps tail to duration (14.2s).
-+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, duration: 14.2, initialPlayerState: 2 }, ({ byId, events, emit }) => {
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
-+    emit(10.0, 1);
-+    emit(14.1, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 0);
-+    emit(14.2, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 1);
-+  });
-+
-+  // 3b. Invalid/degenerate bounds (video duration shorter than cue start) falls back to original cue range (10.0 -> 14.0).
-+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, duration: 5, initialPlayerState: 2 }, ({ byId, events, emit }) => {
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 10 });
-+    emit(10.2, 1);
-+    emit(14.0, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 1);
-+  });
-+
-+  // 4. Non-YouTube subtitle source in Dictation keeps exact original range (10.0 -> 14.0).
-+  runDictationHarness({ fileName: 'manual.srt', cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, emit }) => {
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 10 });
-+    emit(10.2, 1);
-+    emit(14.0, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 1);
-+  });
-+
-+  // 5. Review mode with YouTube estimated transcript keeps exact original range (10.0 -> 14.0).
-+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, mode: 'review', cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, emit }) => {
-+    byId('learning-replay').click();
-+    equal(events.at(-1), { func: 'playSegment', seconds: 10 });
-+    emit(10.2, 1);
-+    emit(14.0, 1);
-+    equal(events.filter(e => e.func === 'pause').length, 1);
-+  });
-+
-+  // 6. YouTube may send the ended state before the final position, with no sample at the stop point.
-+  const lastCueRanges = baseRanges.slice(0, 2);
-+  for (const [lastPlayingTime, endedTime, expectedProgress] of [
-+    [13.8, 14.1, 4000],
-+    [9.8, 14.1, 4000],
-+    [13.8, 13.9, 3900],
-+  ]) {
-+    runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: lastCueRanges, duration: null },
-+      ({ byId, events, emit, emitState }) => {
-+        byId('learning-replay').click();
-+        emit(lastPlayingTime);
-+        emitState(0);
-+        emit(endedTime, 0);
-+        equal(byId('learning-progress').value, expectedProgress);
-+        equal(events.filter(event => event.func === 'pause').length, 0);
-+        byId('learning-replay').click();
-+        equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
-+      });
-+  }
-+
-+  // 7. Switching video while padded dictation is running must NOT pause newly opened video B.
-+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, view, emit }) => {
-+    byId('learning-replay').click();
-+    emit(10.5, 1);
-+    const pausesBeforeSwitch = events.filter(e => e.func === 'pause').length;
-+    const cuesB = [{ id: 'cue-1', startMs: 1000, endMs: 3000, text: 'Beta one.' }];
-+    const epB = { id: 'ep-b', title: 'B', startCueId: 'cue-1', endCueId: 'cue-1', startMs: 1000, endMs: 3000, srtVersion: 1 };
-+    view.setContext({ videoId: VIDEO_B, srt: { version: 1, fileName: YOUTUBE_TRANSCRIPT_LABEL, cues: cuesB }, episodes: [epB], studyProgress: { mode: 'understand', episodes: {} } }, epB, cuesB);
-+    equal(events.filter(e => e.func === 'pause').length, pausesBeforeSwitch);
-+  });
-+});
++  }));
 ```

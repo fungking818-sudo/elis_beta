@@ -33,6 +33,11 @@ import {
 
 const DICTATION_YT_LEAD_PAD_MS = 300;
 const DICTATION_YT_TAIL_PAD_MS = 500;
+const SPEED_CONFIRM_TIMEOUT_MS = 2500;
+
+function formatPlaybackRate(rate) {
+  return `${Number(rate)}×`;
+}
 
 /** The most recently started active cue wins if source cues overlap. */
 export function cueAt(cues, currentMs) {
@@ -70,7 +75,11 @@ function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
 
-export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
+export function createLearningView({
+  document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini,
+  seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS,
+  speedTimeoutMs = SPEED_CONFIRM_TIMEOUT_MS,
+}) {
   const byId = id => document.getElementById(id);
   const modes = byId('learning-modes');
   const workspace = modes.closest('.workspace');
@@ -84,6 +93,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const seekBackButton = byId('seek-back');
   const seekForwardButton = byId('seek-forward');
   const bilingualButton = byId('toggle-bilingual');
+  const watchSpeedSelect = /** @type {HTMLSelectElement | null} */ (byId('watch-speed'));
   const practiceHereButton = byId('practice-here');
   const savePositionButton = byId('save-position');
   const restorePositionButton = byId('restore-position');
@@ -165,7 +175,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const notesPracticeFallbackText = byId('notes-practice-fallback-text');
   const drawer = createPracticeDrawer(document);
   const sidebarHeading = byId('learning-heading');
-  const returnWatchButton = byId('learning-return-watch');
+  const learningSpeedSelect = /** @type {HTMLSelectElement | null} */ (byId('learning-speed'));
   const reviewBanner = byId('review-banner');
   const reviewQueueStatus = byId('review-queue-status');
   const reviewItemMeta = byId('review-item-meta');
@@ -321,6 +331,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let seekOriginMs = null;
   let seekTargetMs = null;
   let seekTimer = null;
+  /** @type {number | null} */
+  let confirmedRate = null;
+  /** @type {number[]} */
+  let availableRates = [];
+  /** @type {number | null} */
+  let pendingRate = null;
+  let pendingRateTimer = null;
+  let draftSelectionBeforeSpeed = null;
+  let returnFocusToDraftAfterSpeed = false;
+  const speedSelects = [watchSpeedSelect, learningSpeedSelect].filter(Boolean);
   /** @type {'next' | 'finish' | null} */
   let pendingConfirmAction = null;
   let spokenCues = [];
@@ -1864,6 +1884,130 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     });
   }
 
+  function clearPendingSpeed() {
+    document.defaultView.clearTimeout(pendingRateTimer);
+    pendingRateTimer = null;
+    pendingRate = null;
+  }
+
+  function resetSpeedState() {
+    clearPendingSpeed();
+    confirmedRate = null;
+    availableRates = [];
+    renderSpeedControls();
+  }
+
+  function renderSpeedControls() {
+    const isAd = player.isAd === true;
+    const ready = Boolean(player.ready && !isAd && confirmedRate !== null);
+    const rates = availableRates.length
+      ? availableRates
+      : (confirmedRate !== null ? [confirmedRate] : [1]);
+    const optionsKey = rates.join(',');
+    const canChange = ready && rates.length > 1;
+    const isPending = canChange && pendingRate !== null;
+    const valueText = confirmedRate !== null ? String(confirmedRate) : '1';
+    const title = isAd
+      ? 'Không đổi tốc độ trong lúc phát quảng cáo'
+      : (!player.ready || confirmedRate === null)
+        ? 'Chờ trình phát xác nhận tốc độ'
+        : rates.length <= 1
+          ? `Video này chỉ hỗ trợ tốc độ ${formatPlaybackRate(rates[0])}`
+          : isPending
+            ? `Đang chờ trình phát đổi sang ${formatPlaybackRate(pendingRate)}…`
+            : `Tốc độ phát: ${formatPlaybackRate(confirmedRate)}`;
+    const ariaLabel = confirmedRate !== null
+      ? `Tốc độ phát video (${formatPlaybackRate(confirmedRate)})`
+      : 'Tốc độ phát video';
+
+    for (const select of speedSelects) {
+      if (select.dataset.ratesKey !== optionsKey) {
+        select.replaceChildren(...rates.map(rate => new Option(formatPlaybackRate(rate), String(rate))));
+        select.dataset.ratesKey = optionsKey;
+      }
+      if (select.value !== valueText) select.value = valueText;
+      select.disabled = !canChange;
+      select.setAttribute('aria-busy', String(isPending));
+      select.setAttribute('aria-label', ariaLabel);
+      select.title = title;
+      if (isPending) select.dataset.pendingRate = String(pendingRate);
+      else delete select.dataset.pendingRate;
+    }
+  }
+
+  function syncSpeedFromPlayer(event) {
+    if (event?.isAd === true || player.isAd === true) {
+      clearPendingSpeed();
+      renderSpeedControls();
+      return;
+    }
+    const incomingRates = Array.isArray(event?.availablePlaybackRates) && event.availablePlaybackRates.length
+      ? event.availablePlaybackRates
+      : (Array.isArray(player.availablePlaybackRates) && player.availablePlaybackRates.length ? player.availablePlaybackRates : null);
+    if (incomingRates) {
+      const merged = new Set(incomingRates.filter(r => typeof r === 'number' && Number.isFinite(r) && r > 0));
+      if (confirmedRate !== null && !pendingRate && event?.playbackRate === undefined) merged.add(confirmedRate);
+      availableRates = [...merged].sort((a, b) => a - b);
+    }
+
+    const incomingRate = typeof event?.playbackRate === 'number' && Number.isFinite(event.playbackRate)
+      ? event.playbackRate
+      : (event?.type === 'ready' && typeof player.playbackRate === 'number' ? player.playbackRate : null);
+
+    if (incomingRate !== null) {
+      if (confirmedRate === null) {
+        confirmedRate = incomingRate;
+        clearPendingSpeed();
+      } else if (pendingRate !== null) {
+        // Explicit onPlaybackRateChange or any real change resolves pending; stale telemetry repeating old rate keeps waiting.
+        if (event?.type === 'playbackRate' || incomingRate === pendingRate || incomingRate !== confirmedRate) {
+          confirmedRate = incomingRate;
+          clearPendingSpeed();
+        }
+      } else if (incomingRate !== confirmedRate) {
+        confirmedRate = incomingRate;
+      }
+      if (!availableRates.includes(confirmedRate)) {
+        availableRates = [...new Set([...availableRates, confirmedRate])].sort((a, b) => a - b);
+      }
+    }
+    renderSpeedControls();
+  }
+
+  function requestPlaybackRate(requestedRate, sourceSelect) {
+    if (!Number.isFinite(requestedRate) || confirmedRate === null || !player.ready || player.isAd === true) {
+      renderSpeedControls();
+      return false;
+    }
+    if (availableRates.length <= 1 || !availableRates.includes(requestedRate)) {
+      renderSpeedControls();
+      return false;
+    }
+    if (requestedRate === confirmedRate) {
+      clearPendingSpeed();
+      renderSpeedControls();
+      return true;
+    }
+    clearPendingSpeed();
+    if (typeof player.setPlaybackRate !== 'function' || !player.setPlaybackRate(requestedRate)) {
+      renderSpeedControls();
+      return false;
+    }
+    pendingRate = requestedRate;
+    pendingRateTimer = document.defaultView.setTimeout(() => {
+      pendingRateTimer = null;
+      if (pendingRate === null) return;
+      pendingRate = null;
+      renderSpeedControls();
+    }, speedTimeoutMs);
+    // Keep displaying the confirmed rate until the player acknowledges the new rate.
+    if (sourceSelect && sourceSelect.value !== String(confirmedRate)) {
+      sourceSelect.value = String(confirmedRate);
+    }
+    renderSpeedControls();
+    return true;
+  }
+
   function clearSeekPending(reason = 'cancelled') {
     finishNoteSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
     document.defaultView.clearTimeout(seekTimer);
@@ -1959,7 +2103,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     modes.hidden = !cues.length;
     drawer.setAvailable(practicing && cues.length > 0);
     sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
-    returnWatchButton.hidden = !practicing || !cues.length;
     source.hidden = true;
     source.textContent = '';
     inputLabel.textContent = 'Lời thoại tiếng Anh';
@@ -2217,6 +2360,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       cancelPlayback('video-change');
       navigationPausePending = false;
       clearSeekPending();
+      resetSpeedState();
       currentMs = null;
       renderedTime = undefined;
       playing = null;
@@ -2627,7 +2771,51 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   });
   practiceHereButton.addEventListener('click', practiceHere);
-  returnWatchButton.addEventListener('click', () => returnToWatch(selected));
+  function captureDraftSelection() {
+    if (!input) return;
+    draftSelectionBeforeSpeed = {
+      start: input.selectionStart,
+      end: input.selectionEnd,
+      direction: input.selectionDirection ?? 'none',
+    };
+  }
+  for (const eventName of ['select', 'keyup', 'mouseup', 'input']) {
+    input?.addEventListener(eventName, captureDraftSelection);
+  }
+  learningSpeedSelect?.addEventListener('pointerdown', () => {
+    returnFocusToDraftAfterSpeed = document.activeElement === input;
+    if (returnFocusToDraftAfterSpeed) captureDraftSelection();
+  });
+  learningSpeedSelect?.addEventListener('mousedown', () => {
+    if (document.activeElement === input) {
+      returnFocusToDraftAfterSpeed = true;
+      captureDraftSelection();
+    }
+  });
+  for (const speedSelect of speedSelects) {
+    speedSelect.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') event.stopPropagation();
+    });
+    speedSelect.addEventListener('change', () => {
+      viewlog?.recordInteraction();
+      const requested = Number(speedSelect.value);
+      requestPlaybackRate(requested, speedSelect);
+      if (speedSelect === learningSpeedSelect && practicesCue() && !dictationInputWrap?.hidden
+        && !input.disabled && (returnFocusToDraftAfterSpeed || draftSelectionBeforeSpeed !== null)) {
+        const savedSel = draftSelectionBeforeSpeed;
+        returnFocusToDraftAfterSpeed = false;
+        input.focus({ preventScroll: true });
+        if (savedSel && typeof savedSel.start === 'number' && typeof savedSel.end === 'number') {
+          const maxLen = input.value.length;
+          input.setSelectionRange(
+            Math.min(savedSel.start, maxLen),
+            Math.min(savedSel.end, maxLen),
+            savedSel.direction,
+          );
+        }
+      }
+    });
+  }
   savePositionButton?.addEventListener('click', saveCurrentPosition);
   sidebarSavePositionButton?.addEventListener('click', saveCurrentPosition);
   restorePositionButton?.addEventListener('click', () => { void restoreSavedPosition(); });
@@ -3077,6 +3265,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     closeConfirm();
     clearSeekPending();
     cancelPlayback('reset');
+    resetSpeedState();
     lastPlayerState = null;
     navigationPausePending = false;
     replayButton.disabled = true;
@@ -3100,6 +3289,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     canShowVideo = player.ready;
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
+    if (event.type === 'ready' || event.type === 'telemetry' || event.type === 'playbackRate') {
+      syncSpeedFromPlayer(event);
+    }
     if (pendingNoteSeek && player.ready && player.isAd !== true) {
       void finishPendingNoteSeek();
     }
