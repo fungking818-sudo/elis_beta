@@ -1,5 +1,7 @@
 // @ts-check
 
+import { createGeminiPermissionStore } from '../storage/gemini-permission.js';
+
 /**
  * Shared optional Google AI (Gemini) connector and local JSON validators (Đợt 2c).
  *
@@ -60,29 +62,51 @@ function withSettingsLock(locks, callback, mode = 'exclusive') {
   return locks ? locks.request(GEMINI_SETTINGS_LOCK, { mode }, callback) : callback();
 }
 
-async function turnOffAfterPermissionLoss(chromeApi, current) {
-  if (current?.enabled !== true) return;
-  try {
-    await chromeApi.storage.local.set({
+async function persistDisabledSetting(chromeApi) {
+  const local = chromeApi.storage.local;
+  const current = (await local.get(SETTINGS_STORAGE_KEY))[SETTINGS_STORAGE_KEY];
+  if (current?.enabled === true) {
+    await local.set({
       [SETTINGS_STORAGE_KEY]: { ...current, enabled: false, settingsRevision: globalThis.crypto.randomUUID() },
     });
-  } catch {
-    // Keep re-granting a browser permission separate from explicitly enabling AI.
-    await chromeApi.storage.session.set({ [PERMISSION_REENABLE_KEY]: true });
+  }
+}
+
+async function recordPermissionRevocation(chromeApi, revocationStore) {
+  // Record the loss before touching local settings. The two marks can survive
+  // independently, and the session write notifies other open study tabs.
+  const marks = await Promise.allSettled([
+    Promise.resolve().then(() => revocationStore.markRevoked()),
+    Promise.resolve().then(() => chromeApi.storage.session.set({ [PERMISSION_REENABLE_KEY]: true })),
+  ]);
+  try {
+    await persistDisabledSetting(chromeApi);
+  } catch (error) {
+    if (marks.every(result => result.status === 'rejected')) throw error;
   }
 }
 
 /** Handle optional permission removal even when all study tabs are closed. */
-export function registerGeminiPermissionRevocation(chromeApi, locks = globalThis.navigator?.locks) {
+export function registerGeminiPermissionRevocation(
+  chromeApi,
+  locks = globalThis.navigator?.locks,
+  revocationStore = createGeminiPermissionStore(),
+) {
+  let unrecorded = false;
   function recordLoss(origins, retry = false) {
     if (!(origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+    if (!retry) unrecorded = true;
     void withSettingsLock(locks, async () => {
-      const { local, session } = chromeApi.storage;
-      if (retry && (await session.get(PERMISSION_REENABLE_KEY))[PERMISSION_REENABLE_KEY] !== true) return;
-      const current = (await local.get(SETTINGS_STORAGE_KEY))[SETTINGS_STORAGE_KEY];
-      await turnOffAfterPermissionLoss(chromeApi, current);
+      if (!retry || unrecorded) {
+        await recordPermissionRevocation(chromeApi, revocationStore);
+        unrecorded = false;
+        return;
+      }
+      const session = chromeApi.storage.session;
+      const markedForSession = (await session.get(PERMISSION_REENABLE_KEY))[PERMISSION_REENABLE_KEY] === true;
+      if (markedForSession || await revocationStore.needsEnable()) await persistDisabledSetting(chromeApi);
     }).catch(() => {
-      // Chrome blocks the lost permission. Study tabs also keep a latch until explicit re-enable.
+      // If every store failed, keep the loss in this worker and retry on re-grant.
     });
   }
   chromeApi?.permissions?.onRemoved?.addListener?.((removed) => recordLoss(removed?.origins));
@@ -579,6 +603,7 @@ function extractCandidateJsonText(payload) {
  *   chromeApi?: any,
  *   fetchFn?: typeof fetch,
  *   timeoutMs?: number,
+ *   revocationStore?: ReturnType<typeof createGeminiPermissionStore>,
  * }} [options]
  */
 export function createGeminiConnector({
@@ -586,6 +611,7 @@ export function createGeminiConnector({
   chromeApi = /** @type {any} */ (globalThis).chrome,
   fetchFn = (...args) => globalThis.fetch(...args),
   timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
+  revocationStore = createGeminiPermissionStore({ indexedDB: win?.indexedDB ?? globalThis.indexedDB }),
 } = {}) {
   let enabled = false;
   let model = DEFAULT_GEMINI_MODEL;
@@ -670,7 +696,8 @@ export function createGeminiConnector({
         key = readKey(await readStorage(local, LOCAL_KEY_STORAGE_KEY), next.keyRevision);
       }
     }
-    const reenable = await readStorage(session, PERMISSION_REENABLE_KEY) === true;
+    const markedForSession = await readStorage(session, PERMISSION_REENABLE_KEY) === true;
+    const reenable = markedForSession || (next.enabled === true && await revocationStore.needsEnable());
     if (!locks) {
       const after = await readStorage(local, SETTINGS_STORAGE_KEY);
       if (JSON.stringify(stored) !== JSON.stringify(after)) throw new Error('Settings changed while reading');
@@ -736,7 +763,7 @@ export function createGeminiConnector({
 
     chromeApi?.permissions?.onRemoved?.addListener?.((removed) => {
       if (!(removed?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
-      void markPermissionLost();
+      void markPermissionLost(true);
     });
 
     chromeApi?.permissions?.onAdded?.addListener?.((added) => {
@@ -790,20 +817,20 @@ export function createGeminiConnector({
     return permissionGranted;
   }
 
-  async function markPermissionLost() {
+  async function markPermissionLost(observedRevocation = false) {
     permissionVersion += 1;
     permissionLossVersion += 1;
     const wasGranted = permissionGranted;
     permissionGranted = false;
-    // An initial "not granted" observation has no active request to invalidate.
-    if (wasGranted || enabled || enabling) invalidateActiveSession();
-    if (!enabled || requiresEnable) {
+    // On startup, a known disabled installation may never have granted permission.
+    const settingsUnknown = syncingFailed && typeof local?.get === 'function';
+    if (!(observedRevocation || wasGranted || enabled || enabling || settingsUnknown)) {
       notify();
       return;
     }
     revocationUnrecorded = true;
-    await changeSettings(async ({ settings: current }) => {
-      await turnOffAfterPermissionLoss(chromeApi, current);
+    await runSettingsMutation(async () => {
+      await recordPermissionRevocation(chromeApi, revocationStore);
       revocationUnrecorded = false;
       return { ok: true };
     }, 'Google AI cần được bật lại sau khi quyền bị thu hồi.');
@@ -816,16 +843,16 @@ export function createGeminiConnector({
   // Use the same lock in all study tabs. A credential change marks settings before touching
   // either copy of the key so a failed or interrupted write cannot reactivate an older key.
   function changeSettings(update, failureMessage) {
+    return runSettingsMutation(async () => update(await readSharedState()), failureMessage);
+  }
+
+  function runSettingsMutation(mutate, failureMessage) {
     ++pendingChanges;
     invalidateActiveSession();
     notify();
     const run = async () => {
       try {
-        const perform = async () => {
-          const state = await readSharedState();
-          return update(state);
-        };
-        return await withSettingsLock(locks, perform);
+        return await withSettingsLock(locks, mutate);
       } catch {
         return { ok: false, message: failureMessage };
       } finally {
@@ -867,10 +894,16 @@ export function createGeminiConnector({
       if (lossVersion !== permissionLossVersion) {
         return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
       }
+      // Keep the durable mark until all other writes succeed.
+      await revocationStore.markRevoked();
       if (current.enabled !== true || reenable || revocationUnrecorded) {
         await writeSettings({ ...current, enabled: true, settingsRevision: globalThis.crypto.randomUUID() });
       }
       if (reenable) await session.remove(PERMISSION_REENABLE_KEY);
+      if (lossVersion !== permissionLossVersion) {
+        return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
+      }
+      await revocationStore.clear();
       revocationUnrecorded = false;
       return { ok: true, message: 'Đã bật Google AI. Xem trước nội dung ở từng bài rồi bấm Gửi Google AI khi cần.' };
     }, 'Chưa lưu được trạng thái bật Google AI. Hãy thử lại.');

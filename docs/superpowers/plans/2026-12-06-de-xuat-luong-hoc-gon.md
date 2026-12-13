@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Bản vá theo review cuối của 2c đạt hồi quy tại mục 9.49. Còn nghiệm thu Gemini và hộp thoại quyền trên bản cài.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đạt hồi quy và kiểm tra lưu dấu thu hồi qua lần khởi động lại Edge tại mục 9.51. Còn nghiệm thu Gemini và hộp thoại quyền trên bản cài.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -855,3 +855,15 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Theo yêu cầu người dùng, mỗi lượt ghi đè toàn bộ `docs/reviews/SONNET_REVIEW.md` và đính kèm diff ngay trong file đó. Ghi quy ước trong `AGENTS.md`. Dùng Git để xem các gói cũ.
 - Gom một lần các gói Claude cũ trong `artifacts/local/reviews/` vào một tệp ZIP, kiểm tra bản nén trước khi dọn các bản Markdown rời. Giữ riêng tài liệu Perplexity.
 - Chỉ đổi tài liệu và cách lưu gói review. Dùng lại kết quả Chrome/Edge 251/251 của `0b35203` cho bộ cài hiện tại.
+
+### 9.51. Giữ yêu cầu bật lại Google AI qua khởi động lại (13/12/2026)
+
+- Đối chiếu hai ca review mới trên nền `dc9935e`: đọc kho local thất bại ngay khi Chrome thu hồi quyền, và kho phiên trống sau khởi động lại trong khi lần ghi tắt trước đó thất bại.
+- Ghi dấu thu hồi trước mọi lần đọc kho local. Dùng IndexedDB cho một dấu bền và kho phiên để báo các tab đang mở. Chỉ lần bấm Bật thành công mới xóa dấu. Không lưu khóa hoặc nội dung học trong kho mới.
+- Nghiệm thu khi mất quyền với tab đóng/mở, lỗi đọc và ghi local, xóa kho phiên và mở connector mới, IndexedDB lỗi, và các trường hợp tranh khóa đã có. Báo riêng giới hạn khi mọi kho đều không thể ghi. Giữ nguyên hàng ôn, prompt và quyền extension.
+
+**Kết quả.** Hai ca mới lỗi trên nền và đạt sau vá. `src/ai/gemini.js` ghi dấu vào cả kho phiên và IndexedDB trước khi đọc local. `src/storage/gemini-permission.js` dùng một cờ bền chung origin cho service worker và Trang học. `tests/m2c_cases.js` phủ lỗi đọc local khi tab mở hoặc đóng, mở lại connector sau khi kho phiên mất, IndexedDB không đọc được và lần bật lại mới làm được một phần. Nếu cả ba kho đều lỗi và không còn context sống, dấu không thể giữ qua khởi động lại.
+
+**Kiểm chứng trên bản cuối.** Build 47 tệp. Ca 2c **18/18 Chrome và Edge**. Hồi quy đầy đủ **253/253 mỗi trình duyệt**, chạy lần lượt. Đã khởi động lại Edge thật trong hồ sơ tạm nạp `dist` dưới `chrome-extension://`. Sau khi khởi động lại, kho phiên trống, marker bền còn, 0 yêu cầu đến khi Bật lại. Sự kiện quyền được mô phỏng và dữ liệu dùng khóa giả. Lượt smoke Chrome headless không tìm được target extension. Chưa thử hộp thoại quyền thật hoặc gọi Gemini thật.
+
+**Bàn giao.** Ghi đè `docs/reviews/SONNET_REVIEW.md` kèm diff. Không tạo gói Markdown mới.

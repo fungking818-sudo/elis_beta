@@ -2,6 +2,7 @@ import { createGeminiConnector, GEMINI_API_ORIGIN, GEMINI_ORIGIN_PATTERN, valida
 import { buildEpisodeBackup } from '../src/storage/episode-backup.js';
 import { createLibrary } from '../src/storage/library.js';
 import { createViewlogStorage } from '../src/storage/viewlog.js';
+import { GEMINI_PERMISSION_DB_NAME } from '../src/storage/gemini-permission.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
@@ -117,6 +118,7 @@ async function withAiEnv(callback, { trustedExtension = true, timeoutMs = 80 } =
   const baseName = `elis-m2c-${crypto.randomUUID()}`;
   const studyDbName = baseName;
   const viewlogDbName = `${baseName}-viewlog`;
+  const permissionDbName = `${baseName}-permission`;
   const library = createLibrary({ indexedDB, dbName: studyDbName });
   const viewlogStorage = createViewlogStorage({ indexedDB, dbName: viewlogDbName });
   const transcript = createTranscriptFixture();
@@ -157,7 +159,11 @@ async function withAiEnv(callback, { trustedExtension = true, timeoutMs = 80 } =
     const openNative = study.indexedDB.open.bind(study.indexedDB);
     Object.defineProperty(study, 'indexedDB', {
       value: {
-        open: (name, version) => openNative(name === 'elis-viewlog' ? viewlogDbName : studyDbName, version),
+        open: (name, version) => {
+          const dbName = name === GEMINI_PERMISSION_DB_NAME ? permissionDbName
+            : name === 'elis-viewlog' ? viewlogDbName : studyDbName;
+          return openNative(dbName, version);
+        },
       },
     });
     Object.defineProperty(study.navigator, 'clipboard', {
@@ -252,6 +258,7 @@ async function withAiEnv(callback, { trustedExtension = true, timeoutMs = 80 } =
     delete window.setupM0Study;
     await deleteDb(studyDbName);
     await deleteDb(viewlogDbName);
+    await deleteDb(permissionDbName);
   }
 }
 
@@ -302,8 +309,8 @@ test('Đợt 2c.1 kết nối Gemini: khóa theo phiên/nhớ có điều kiện
     },
   });
   await connector.init();
-  await connector.enable();
-  await connector.setApiKey(SECRET_KEY, { remember: true });
+  equal((await connector.enable()).ok, true);
+  equal((await connector.setApiKey(SECRET_KEY, { remember: true })).ok, true);
   expect(JSON.stringify([...trustedLocal.raw.entries()]).includes(SECRET_KEY),
     'Trusted extension opt-in writes remembered key to storage.local');
 
@@ -1435,4 +1442,155 @@ test('Đợt 2c.review: quyền được cấp lại vẫn tắt khi lần ghi l
 
   equal((await b.enable()).ok, true);
   equal([b.getStatus().ready, session.raw.has(revocationKey)], [true, false]);
+});
+
+test('Đợt 2c.review: thu hồi vẫn được ghi nhận khi đọc local lỗi cả ở worker lẫn tab', async () => {
+  const { createGeminiPermissionStore } = await import('../src/storage/gemini-permission.js');
+  const { registerGeminiPermissionRevocation } = await import('../src/ai/gemini.js');
+  const scopes = [GEMINI_ORIGIN_PATTERN];
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const sessionMarker = 'elis_google_ai_permission_reenable_v1';
+
+  for (const studyOpen of [false, true]) {
+    const dbName = 'elis-test-revoke-read-' + crypto.randomUUID();
+    const revocationStore = createGeminiPermissionStore({ indexedDB, dbName });
+    const local = createMemoryStorageArea();
+    const session = createMemoryStorageArea();
+    const removed = new Set();
+    let granted = true;
+    const chromeApi = {
+      storage: { local, session },
+      permissions: {
+        contains: async () => granted,
+        onRemoved: { addListener: fn => removed.add(fn) },
+      },
+    };
+    const create = () => createGeminiConnector({
+      window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+      chromeApi, revocationStore,
+    });
+    try {
+      const a = create();
+      await a.init();
+      await a.enable();
+      await a.setApiKey(SECRET_KEY, { remember: true });
+      equal(a.getStatus().ready, true);
+      if (!studyOpen) {
+        removed.clear();
+        registerGeminiPermissionRevocation(chromeApi, navigator.locks, revocationStore);
+      }
+
+      const get = local.get;
+      const flagsBeforeFailedRead = [];
+      local.get = async (key) => {
+        if (key === settingsKey) {
+          flagsBeforeFailedRead.push([session.raw.get(sessionMarker), await revocationStore.needsEnable()]);
+          throw new Error('Local read failed on revoke');
+        }
+        return get(key);
+      };
+      granted = false;
+      removed.forEach(fn => fn({ origins: scopes }));
+      // A page handler queues its mutation in a microtask before acquiring the lock.
+      await nextTask();
+      await navigator.locks.request('elis-gemini-settings', () => {});
+      local.get = get;
+
+      granted = true;
+      const reopened = create();
+      const state = await reopened.init();
+      equal(state.ready, false);
+      equal(flagsBeforeFailedRead[0], [true, true]);
+      equal((await reopened.enable()).ok, true);
+      equal([await revocationStore.needsEnable(), session.raw.has(sessionMarker)], [false, false]);
+    } finally {
+      await deleteDb(dbName);
+    }
+  }
+});
+
+test('Đợt 2c.review: dấu thu hồi bền qua khởi động lại khi local và session lỗi', async () => {
+  const { createGeminiPermissionStore } = await import('../src/storage/gemini-permission.js');
+  const { registerGeminiPermissionRevocation } = await import('../src/ai/gemini.js');
+  const dbName = 'elis-test-revoke-restart-' + crypto.randomUUID();
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const local = createMemoryStorageArea();
+  const session = createMemoryStorageArea();
+  const removed = new Set();
+  const added = new Set();
+  let granted = true;
+  let fetches = 0;
+  const chromeApi = {
+    storage: { local, session },
+    permissions: {
+      contains: async () => granted,
+      onRemoved: { addListener: fn => removed.add(fn) },
+      onAdded: { addListener: fn => added.add(fn) },
+    },
+  };
+  const openDurable = () => createGeminiPermissionStore({ indexedDB, dbName });
+  const create = (revocationStore = openDurable()) => createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+    chromeApi, revocationStore,
+    fetchFn: async () => { fetches++; return makeGeminiHttpResponse(429, {}); },
+  });
+  try {
+    const a = create();
+    await a.init();
+    await a.enable();
+    await a.setApiKey(SECRET_KEY, { remember: true });
+    equal(a.getStatus().ready, true);
+
+    removed.clear();
+    added.clear();
+    registerGeminiPermissionRevocation(chromeApi, navigator.locks, openDurable());
+    const setLocal = local.set;
+    local.set = async input => {
+      if (input[settingsKey]?.enabled === false) throw new Error('Local disable write failed');
+      await setLocal(input);
+    };
+    const setSession = session.set;
+    session.set = async () => { throw new Error('Session write failed'); };
+    granted = false;
+    removed.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+    await navigator.locks.request('elis-gemini-settings', () => {});
+
+    // Drop all in-memory browser and worker state, preserving local and IndexedDB.
+    session.raw.clear();
+    session.set = setSession;
+    removed.clear();
+    added.clear();
+    registerGeminiPermissionRevocation(chromeApi, navigator.locks, openDurable());
+    granted = true;
+    added.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+    const b = create();
+    equal((await b.init()).ready, false);
+    equal(await openDurable().needsEnable(), true);
+    equal(local.raw.get(settingsKey).enabled, true);
+    const send = connector => connector.sendStructured({
+      systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+      validate: validateWriteRetellResponse,
+    });
+    equal([(await send(b)).code, fetches], ['disabled', 0]);
+
+    const inaccessible = create({
+      ...openDurable(),
+      async needsEnable() { throw new Error('IndexedDB is unavailable'); },
+    });
+    equal((await inaccessible.init()).storageUnavailable, true);
+    equal([(await send(inaccessible)).code, fetches], ['storage-unavailable', 0]);
+
+    local.set = setLocal;
+    const removeSession = session.remove;
+    session.remove = async () => { throw new Error('Cannot clear the session mark'); };
+    equal((await b.enable()).ok, false);
+    session.raw.clear();
+    equal((await create().init()).ready, false);
+    equal(await openDurable().needsEnable(), true);
+    session.remove = removeSession;
+    equal((await b.enable()).ok, true);
+    equal([b.getStatus().ready, await openDurable().needsEnable()], [true, false]);
+  } finally {
+    await deleteDb(dbName);
+  }
 });
