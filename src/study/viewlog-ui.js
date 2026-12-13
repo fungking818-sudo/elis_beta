@@ -1,0 +1,338 @@
+// @ts-check
+
+import { addDays, isValidDateKey, localDateKey } from './review.js';
+import {
+  buildDailySummaryPrompt, createViewlogTracker, FLUSH_INTERVAL_MS, formatDurationVi,
+  VIEWLOG_ACTIVITIES, VIEWLOG_ACTIVITY_LABELS, VIEWLOG_NOTE_MAX_CHARS,
+} from './viewlog.js';
+
+const TICK_INTERVAL_MS = 5_000;
+
+/**
+ * Controller for Viewlog lifecycle, periodic flushing, and "Nhật ký học" panel UI (Đợt 2b.5).
+ *
+ * @param {{
+ *   document: Document,
+ *   storage: {
+ *     writeDayBatches: (dayBatches: Map<string, import('./viewlog.js').ViewlogBatch>) => Promise<void>,
+ *     getDaySummary: (day: string) => Promise<ReturnType<import('./viewlog.js').aggregateViewlogDay>>,
+ *   },
+ * }} input
+ */
+export function createViewlogController({ document, storage }) {
+  const win = document.defaultView;
+  const byId = (id) => document.getElementById(id);
+
+  const toggleButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-toggle'));
+  const panel = byId('viewlog-panel');
+  const prevDayButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-prev-day'));
+  const dateInput = /** @type {HTMLInputElement | null} */ (byId('viewlog-date'));
+  const nextDayButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-next-day'));
+  const todayButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-today'));
+  const syncWarning = byId('viewlog-sync-warning');
+  const errorBox = byId('viewlog-error');
+  const emptyBox = byId('viewlog-empty');
+  const metricsBox = byId('viewlog-metrics');
+  const totalTimeEl = byId('viewlog-total-time');
+  const activitiesList = byId('viewlog-activities');
+  const statsList = byId('viewlog-stats');
+  const noteInput = /** @type {HTMLTextAreaElement | null} */ (byId('viewlog-note'));
+  const noteCountEl = byId('viewlog-note-count');
+  const copyButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-copy'));
+  const copyStatus = byId('viewlog-copy-status');
+  const fallbackBox = byId('viewlog-fallback-box');
+  const fallbackText = /** @type {HTMLTextAreaElement | null} */ (byId('viewlog-fallback-text'));
+
+  function getNowMs() {
+    const customNow = /** @type {any} */ (win)?.__elisNow;
+    return typeof customNow === 'function' ? customNow() : Date.now();
+  }
+
+  function getTodayKey() {
+    const override = /** @type {any} */ (win)?.__elisToday;
+    if (isValidDateKey(override)) return override;
+    return localDateKey(new Date(getNowMs()));
+  }
+
+  let selectedDay = getTodayKey();
+  let lastFlushedAtMs = getNowMs();
+  let lastTickDay = selectedDay;
+  let loadToken = 0;
+  let copyToken = 0;
+  let hasWriteError = false;
+  let currentSummary = null;
+  let listenersBound = false;
+  /** In-memory only per-day notes for prompt copy (never persisted to IndexedDB). @type {Map<string, string>} */
+  const dayNotes = new Map();
+
+  const tracker = createViewlogTracker({
+    getNow: getNowMs,
+    onBatchReady: async (batches) => {
+      await storage.writeDayBatches(batches);
+    },
+  });
+
+  function renderSyncWarning() {
+    if (!syncWarning) return;
+    syncWarning.hidden = !hasWriteError;
+    syncWarning.textContent = hasWriteError
+      ? 'Dữ liệu Nhật ký học chưa lưu đủ vào máy; hệ thống sẽ thử lại khi có thể. Việc học và lưu bài không bị ảnh hưởng.'
+      : '';
+  }
+
+  async function flushNow() {
+    const now = getNowMs();
+    lastFlushedAtMs = now;
+    const res = await tracker.flush(now);
+    hasWriteError = !res.ok;
+    renderSyncWarning();
+    return res;
+  }
+
+  function clearCopyFeedback() {
+    copyToken++;
+    if (copyStatus) {
+      copyStatus.hidden = true;
+      copyStatus.textContent = '';
+    }
+    if (fallbackBox) fallbackBox.hidden = true;
+    if (fallbackText) fallbackText.value = '';
+  }
+
+  function syncNoteField() {
+    if (!noteInput) return;
+    const value = dayNotes.get(selectedDay) ?? '';
+    if (noteInput.value !== value) noteInput.value = value;
+    if (noteCountEl) noteCountEl.textContent = `${value.length} / ${VIEWLOG_NOTE_MAX_CHARS}`;
+  }
+
+  function syncDateControls() {
+    const today = getTodayKey();
+    if (dateInput) {
+      dateInput.max = today;
+      if (dateInput.value !== selectedDay) dateInput.value = selectedDay;
+    }
+    if (nextDayButton) nextDayButton.disabled = selectedDay >= today;
+    if (todayButton) todayButton.disabled = selectedDay === today;
+    syncNoteField();
+  }
+
+  /** @param {ReturnType<import('./viewlog.js').aggregateViewlogDay>} summary */
+  function renderSummary(summary) {
+    currentSummary = summary;
+    if (errorBox) {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
+    }
+    if (!summary.hasActivity) {
+      if (emptyBox) emptyBox.hidden = false;
+      if (metricsBox) metricsBox.hidden = true;
+      if (copyButton) copyButton.disabled = false;
+      return;
+    }
+    if (emptyBox) emptyBox.hidden = true;
+    if (metricsBox) metricsBox.hidden = false;
+    if (totalTimeEl) totalTimeEl.textContent = formatDurationVi(summary.totalMs);
+    if (activitiesList) {
+      activitiesList.replaceChildren(...VIEWLOG_ACTIVITIES.map((act) => {
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = VIEWLOG_ACTIVITY_LABELS[act];
+        const value = document.createElement('strong');
+        value.textContent = formatDurationVi(summary.byActivityMs[act] ?? 0);
+        li.append(name, value);
+        return li;
+      }));
+    }
+    if (statsList) {
+      const items = [
+        ['Câu Nghe chép đã kiểm tra', String(summary.dictationCues)],
+        ['Câu Ôn tập đã kiểm tra', String(summary.reviewCues)],
+        ['Lượt hé chữ (💡)', String(summary.letterHints)],
+        ['Lượt hiện từ (👁)', String(summary.wordHints)],
+        ['Lần rời tab khi đang học', String(summary.tabLeaves)],
+        ['Lần nghỉ quá 60 giây', String(summary.idleTimeouts)],
+      ];
+      statsList.replaceChildren(...items.map(([label, value]) => {
+        const li = document.createElement('li');
+        const span = document.createElement('span');
+        span.textContent = label;
+        const strong = document.createElement('strong');
+        strong.textContent = value;
+        li.append(span, strong);
+        return li;
+      }));
+    }
+    if (copyButton) copyButton.disabled = false;
+  }
+
+  async function loadSelectedDay({ flushFirst = true } = {}) {
+    if (!panel) return null;
+    const targetDay = selectedDay;
+    const token = ++loadToken;
+    syncDateControls();
+    if (flushFirst) await flushNow();
+    if (token !== loadToken || targetDay !== selectedDay) return null;
+    try {
+      const summary = await storage.getDaySummary(targetDay);
+      if (token !== loadToken || targetDay !== selectedDay) return null;
+      renderSummary(summary);
+      return summary;
+    } catch {
+      if (token !== loadToken || targetDay !== selectedDay) return null;
+      currentSummary = null;
+      if (emptyBox) emptyBox.hidden = true;
+      if (metricsBox) metricsBox.hidden = true;
+      if (errorBox) {
+        errorBox.textContent = 'Không đọc được Nhật ký học. Dữ liệu thư viện và bài học vẫn an toàn.';
+        errorBox.hidden = false;
+      }
+      if (copyButton) copyButton.disabled = true;
+      return null;
+    }
+  }
+
+  function setOpen(open) {
+    if (!panel || !toggleButton) return;
+    panel.hidden = !open;
+    toggleButton.setAttribute('aria-expanded', String(open));
+    clearCopyFeedback();
+    if (open) {
+      if (!isValidDateKey(selectedDay)) selectedDay = getTodayKey();
+      void loadSelectedDay({ flushFirst: true });
+    }
+  }
+
+  function selectDay(day) {
+    const today = getTodayKey();
+    if (!isValidDateKey(day) || day > today) return;
+    selectedDay = day;
+    clearCopyFeedback();
+    if (panel && !panel.hidden) {
+      void loadSelectedDay({ flushFirst: true });
+    } else {
+      syncDateControls();
+    }
+  }
+
+  async function copySummaryPrompt() {
+    if (!panel || panel.hidden) return;
+    const targetDay = selectedDay;
+    const token = ++copyToken;
+    if (fallbackBox) fallbackBox.hidden = true;
+    if (fallbackText) fallbackText.value = '';
+    const summary = await loadSelectedDay({ flushFirst: true });
+    if (token !== copyToken || targetDay !== selectedDay || !summary || panel.hidden) return;
+    const note = dayNotes.get(targetDay) ?? '';
+    const prompt = buildDailySummaryPrompt({ summary, note });
+    try {
+      const clipboard = win?.navigator?.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        throw new Error('Clipboard unavailable');
+      }
+      await clipboard.writeText(prompt);
+      if (token !== copyToken || targetDay !== selectedDay || panel.hidden) return;
+      if (copyStatus) {
+        copyStatus.textContent = `Đã sao chép prompt tổng kết ngày ${targetDay}.`;
+        copyStatus.hidden = false;
+      }
+    } catch {
+      if (token !== copyToken || targetDay !== selectedDay || panel.hidden) return;
+      if (copyStatus) {
+        copyStatus.textContent = 'Không thể tự sao chép vào clipboard. Hãy chọn và sao chép thủ công bên dưới.';
+        copyStatus.hidden = false;
+      }
+      if (fallbackText) fallbackText.value = prompt;
+      if (fallbackBox) fallbackBox.hidden = false;
+    }
+  }
+
+  function onHeartbeat() {
+    const now = getNowMs();
+    const expired = tracker.tick(now);
+    const currentDay = localDateKey(new Date(now));
+    const dayRolled = currentDay !== lastTickDay;
+    if (dayRolled) lastTickDay = currentDay;
+    const st = tracker.getState();
+    const periodicDue = st.activeStartMs !== null && now - lastFlushedAtMs >= FLUSH_INTERVAL_MS;
+    if (expired || dayRolled || periodicDue || (hasWriteError && st.pendingDays > 0)) {
+      void flushNow();
+    }
+  }
+
+  function handleVisibilityChange() {
+    const visible = document.visibilityState === 'visible';
+    const leftWhileActive = tracker.setVisible(visible, getNowMs());
+    if (!visible || leftWhileActive) {
+      void flushNow();
+    }
+  }
+
+  function handlePageHide() {
+    tracker.setVisible(false, getNowMs());
+    void flushNow();
+  }
+
+  function handlePageShow() {
+    tracker.setVisible(document.visibilityState === 'visible', getNowMs());
+  }
+
+  if (!listenersBound) {
+    listenersBound = true;
+    tracker.setVisible(document.visibilityState === 'visible', getNowMs());
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    win?.addEventListener('pagehide', handlePageHide);
+    win?.addEventListener('pageshow', handlePageShow);
+    win?.setInterval(onHeartbeat, TICK_INTERVAL_MS);
+
+    toggleButton?.addEventListener('click', () => setOpen(Boolean(panel?.hidden)));
+    prevDayButton?.addEventListener('click', () => selectDay(addDays(selectedDay, -1)));
+    nextDayButton?.addEventListener('click', () => {
+      const next = addDays(selectedDay, 1);
+      if (next <= getTodayKey()) selectDay(next);
+    });
+    todayButton?.addEventListener('click', () => selectDay(getTodayKey()));
+    dateInput?.addEventListener('change', () => {
+      if (dateInput.value) selectDay(dateInput.value);
+    });
+    noteInput?.addEventListener('input', () => {
+      const value = noteInput.value.slice(0, VIEWLOG_NOTE_MAX_CHARS);
+      if (noteInput.value !== value) noteInput.value = value;
+      if (value) dayNotes.set(selectedDay, value);
+      else dayNotes.delete(selectedDay);
+      if (noteCountEl) noteCountEl.textContent = `${value.length} / ${VIEWLOG_NOTE_MAX_CHARS}`;
+      clearCopyFeedback();
+    });
+    copyButton?.addEventListener('click', () => { void copySummaryPrompt(); });
+    syncDateControls();
+  }
+
+  return {
+    syncActivity({ activity, sourceKey }) {
+      const changed = tracker.setContext({ activity, sourceKey }, getNowMs());
+      if (changed) void flushNow();
+    },
+    observePlayer(ev) {
+      const transitioned = tracker.observePlayer(ev, getNowMs());
+      if (transitioned) void flushNow();
+    },
+    recordInteraction() {
+      tracker.recordInteraction(getNowMs());
+    },
+    recordCheckedCue(ref) {
+      tracker.recordCheckedCue(ref, getNowMs());
+      void flushNow();
+    },
+    recordHint(kind) {
+      tracker.recordHint(kind, getNowMs());
+      void flushNow();
+    },
+    flushNow,
+    tickNow: onHeartbeat,
+    refresh() {
+      if (panel && !panel.hidden) void loadSelectedDay({ flushFirst: true });
+    },
+    getSelectedDay: () => selectedDay,
+    getSummary: () => currentSummary,
+  };
+}

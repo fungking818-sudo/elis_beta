@@ -12,7 +12,10 @@
   <main>
     <header class="page-header">
       <h1>Trang học Elis</h1>
-      <button id="library-toggle" type="button" aria-expanded="true" aria-controls="library-panel">Thư viện</button>
+      <div class="row header-actions">
+        <button id="library-toggle" type="button" aria-expanded="true" aria-controls="library-panel">Thư viện</button>
+        <button id="viewlog-toggle" type="button" aria-expanded="false" aria-controls="viewlog-panel">Nhật ký học</button>
+      </div>
     </header>
     <section id="library-panel" class="card tool-card" aria-labelledby="library-heading">
       <h2 id="library-heading">Thư viện video</h2>
@@ -26,6 +29,47 @@
         </div>
       </form>
       <p id="library-error" class="error" role="alert" hidden></p>
+    </section>
+    <section id="viewlog-panel" class="card tool-card" aria-labelledby="viewlog-heading" hidden>
+      <div class="viewlog-header">
+        <h2 id="viewlog-heading">Nhật ký học</h2>
+        <div class="row viewlog-date-controls" role="group" aria-label="Chọn ngày nhật ký">
+          <button id="viewlog-prev-day" type="button" aria-label="Ngày trước">‹ Ngày trước</button>
+          <input id="viewlog-date" type="date" aria-label="Chọn ngày xem nhật ký">
+          <button id="viewlog-next-day" type="button" aria-label="Ngày sau" disabled>Ngày sau ›</button>
+          <button id="viewlog-today" type="button" disabled>Hôm nay</button>
+        </div>
+      </div>
+      <p id="viewlog-sync-warning" class="warning" role="status" hidden></p>
+      <p id="viewlog-error" class="error" role="alert" hidden></p>
+      <p id="viewlog-empty" class="secondary" hidden>Chưa có hoạt động.</p>
+      <div id="viewlog-metrics" class="viewlog-metrics" hidden>
+        <p class="viewlog-total">Tổng thời gian ước tính trong Elis: <strong id="viewlog-total-time">0 giây</strong></p>
+        <div class="viewlog-columns">
+          <div>
+            <h3>Theo hoạt động</h3>
+            <ul id="viewlog-activities" class="viewlog-stat-list" aria-label="Thời gian theo hoạt động"></ul>
+          </div>
+          <div>
+            <h3>Luyện tập &amp; gián đoạn</h3>
+            <ul id="viewlog-stats" class="viewlog-stat-list" aria-label="Thống kê câu, gợi ý và gián đoạn"></ul>
+          </div>
+        </div>
+      </div>
+      <p class="secondary viewlog-caveat">Ước tính hoạt động trong Elis — thời gian luyện nói hoặc tra cứu ngoài Elis không được đo.</p>
+      <div class="tool-form">
+        <label for="viewlog-note">Ghi chú thêm cho ngày này (tùy chọn, chỉ dùng khi sao chép)</label>
+        <textarea id="viewlog-note" rows="3" maxlength="500" placeholder="Ví dụ: Đoạn nói nhanh nghe sót từ cuối. Chiều đã kể lại 10 phút bên ngoài."></textarea>
+        <div class="row viewlog-note-footer">
+          <span id="viewlog-note-count" class="secondary">0 / 500</span>
+          <button id="viewlog-copy" class="primary" type="button">Sao chép prompt tổng kết</button>
+        </div>
+        <p id="viewlog-copy-status" class="secondary" role="status" hidden></p>
+        <div id="viewlog-fallback-box" class="tool-form" hidden>
+          <label for="viewlog-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+          <textarea id="viewlog-fallback-text" rows="5" spellcheck="false" readonly></textarea>
+        </div>
+      </div>
     </section>
     <div id="study-workspace" class="workspace">
       <section class="card video-card" aria-label="Video YouTube">

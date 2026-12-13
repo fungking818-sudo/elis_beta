@@ -42,12 +42,14 @@ async function withLibrary(callback) {
   try {
     await callback(createLibrary(options), options);
   } finally {
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(dbName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error(`Database still open: ${dbName}`));
-    });
+    for (const target of [dbName, `${dbName}-viewlog`]) {
+      await new Promise((resolve, reject) => {
+        const deletion = indexedDB.deleteDatabase(target);
+        deletion.onsuccess = resolve;
+        deletion.onerror = () => reject(deletion.error);
+        deletion.onblocked = () => reject(new Error(`Database still open: ${target}`));
+      });
+    }
   }
 }
 
@@ -659,7 +661,9 @@ function withStudyLibrary(callback, transcriptOptions) {
     let widget;
     window.setupM0Study = (study) => {
       const frameIndexedDB = study.indexedDB;
-      Object.defineProperty(study, 'indexedDB', { value: { open: (_name, version) => frameIndexedDB.open(dbName, version) } });
+      Object.defineProperty(study, 'indexedDB', {
+        value: { open: (name, version) => frameIndexedDB.open(name === 'elis-viewlog' ? `${dbName}-viewlog` : dbName, version) },
+      });
       study.chrome = { ...transcript.chrome, runtime: { sendMessage: async (message) => {
         if (message.type === 'elis:register-study-tab') sent.push([message.videoId, study.location.href, message.pageUrl]);
       } } };

@@ -72,12 +72,14 @@ async function withLibrary(callback) {
   try {
     await callback(createLibrary({ indexedDB, dbName }), dbName);
   } finally {
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(dbName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error(`Database still open: ${dbName}`));
-    });
+    for (const target of [dbName, `${dbName}-viewlog`]) {
+      await new Promise((resolve, reject) => {
+        const deletion = indexedDB.deleteDatabase(target);
+        deletion.onsuccess = resolve;
+        deletion.onerror = () => reject(deletion.error);
+        deletion.onblocked = () => reject(new Error(`Database still open: ${target}`));
+      });
+    }
   }
 }
 
@@ -89,7 +91,7 @@ function withStudy(callback, transcriptOptions) {
     window.setupM0Study = (study) => {
       const openStudyDb = study.indexedDB.open.bind(study.indexedDB);
       Object.defineProperty(study, 'indexedDB', {
-        value: { open: (_name, version) => openStudyDb(dbName, version) },
+        value: { open: (name, version) => openStudyDb(name === 'elis-viewlog' ? `${dbName}-viewlog` : dbName, version) },
       });
       Object.defineProperty(study.navigator, 'clipboard', { value: { writeText: async (text) => {
         if (clipboard.blocked) throw new study.DOMException('Mock denied clipboard', 'NotAllowedError');

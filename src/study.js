@@ -6,6 +6,7 @@ import {
   renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, saveNote, undoEpisodeEdit,
   saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, updateNotePhrase, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
+import { getDaySummary, writeDayBatches } from './storage/viewlog.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
 import {
   fetchYouTubeEnglishTranscript, hasYouTubeTranscriptPermission, requestYouTubeTranscriptPermission,
@@ -16,6 +17,7 @@ import { appendSubtitle } from './study/captions.js';
 import { renderCharacterManager } from './study/character-manager.js';
 import { createLearningView } from './study/learning.js';
 import { createQuickEditor } from './study/quick-edit.js';
+import { createViewlogController } from './study/viewlog-ui.js';
 import { inspectEpisodeQuality } from './translation/quality.js';
 import { buildEpisodeBackup, MAX_BACKUP_BYTES, parseEpisodeBackup } from './storage/episode-backup.js';
 import { buildVietnameseAss, buildVietnameseSrt } from './subtitles/export.js';
@@ -62,8 +64,13 @@ const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
 const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
+const viewlog = createViewlogController({
+  document,
+  storage: { writeDayBatches, getDaySummary },
+});
 const learning = createLearningView({ document, player, saveProgress: saveStudyProgress,
   selectEpisode: (episodeId) => updateStudyVideo('episode-error', (id) => selectEpisode(id, episodeId)),
+  viewlog,
   noteStore: {
     saveNote,
     updateNotePhrase,

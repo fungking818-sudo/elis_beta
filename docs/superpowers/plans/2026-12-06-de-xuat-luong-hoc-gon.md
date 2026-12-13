@@ -709,3 +709,28 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 | DB nhật ký lỗi hoặc không khả dụng, bản cũ đã có thư viện, lịch ôn và Note | Học và lưu tiến độ vẫn chạy. Không ghi số 0 giả, không sửa hay xóa dữ liệu cũ. |
 
 **Bàn giao.** Thêm `tests/m2b5_cases.js` vào `CASE_FILES` của `scripts/test_m0.py`. Dùng đồng hồ giả cho thời gian dài và IndexedDB thật cho hai kết nối. Chạy ca riêng trước, build bằng `python scripts/build.py`, chạy hồi quy Chrome và Edge trên cùng bản cuối, xác nhận ca mới xuất hiện bên cạnh 232 ca cũ. Không đổi quyền, CSP, bộ phát, prompt dịch, cách chấm, lịch ôn hay triển khai 2c. Ghi kết quả và phần chưa kiểm tra vào mục 9.42, chuẩn bị `docs/reviews/SONNET_REVIEW.md` có diff thật và câu hỏi về đếm trùng, thời gian nghỉ và quyền riêng tư. Neon commit local, Codex rà và push.
+
+### 9.42. Nhật ký triển khai Đợt 2b.5 — Viewlog và tổng kết ngày (13/12/2026, trên nền `25c8ec1`)
+
+- **Đã làm:**
+  1. **Bộ đo thời gian, phân xử nhiều cửa sổ & tổng kết (`src/study/viewlog.js` — mới):**
+     - Theo dõi đúng 1 hoạt động duy nhất tại mỗi thời điểm (`understand`, `dictation`, `review`, `retell_speak`, `retell_write`, `notes`) trên bài có nguồn hợp lệ; bỏ qua `Chuẩn bị nội dung`, `Thư viện`, `Nhật ký học` và các thao tác quản trị.
+     - Đo thời gian thực (wall-clock ms), cộng mili giây trước khi định dạng; phát liên tục không cần bấm vẫn tính, 2× trong 30 giây = 30 giây; loại trừ tua, quảng cáo, chờ tải (`playerState=3`), chờ xác nhận tua, lỗi, nhầm video và khoảng ngủ/mất nhịp (`> 15 giây` không có telemetry khi không có thao tác học).
+     - Khoảng nghỉ 60 giây (`IDLE_GRACE_MS = 60_000`) sau khi dừng phát thật hoặc sau thao tác học chủ động; chốt đúng hạn 60 giây dù timer trễ; đếm riêng số lần rời tab khi đang học (chống cộng đúp khi `pagehide` chạy sau `visibilitychange`) và số lần quá hạn 60 giây.
+     - Phân xử nhiều cửa sổ bằng thuật toán quét mốc (`aggregateViewlogDay`): mỗi khoảng giao nhau chỉ gán cho cửa sổ có `priorityMs` gần nhất (không khóa vĩnh viễn khi một tab bị đóng cưỡng bức, bất biến với thứ tự ghi, và bỏ đếm rời tab nếu cửa sổ Elis khác còn đang học tại thời điểm đó); tách khoảng qua nửa đêm địa phương an toàn DST (`splitIntervalByLocalDay`).
+     - Câu đã kiểm tra tách riêng Nghe chép và Ôn tập, chống trùng theo ngày bằng băm 64-bit (`hashCueKey`) nên không lưu văn bản câu hay ID thô; chỉ đếm 💡 và 👁 khi `hint.ok === true`.
+     - `buildDailySummaryPrompt`: chỉ đưa ngày, số tổng hợp và ghi chú tự chọn (tối đa 500 ký tự) vào khối JSON `VIEWLOG_DATA` đã escape, yêu cầu AI nhận xét có số liệu, nêu 1 điểm chưa đủ bằng chứng, gợi ý 1 bài buổi sau, không quy tra cứu ngoài tab thành mất tập trung và không tự chấm band.
+  2. **Lưu trữ IndexedDB tách biệt (`src/storage/viewlog.js` — mới):**
+     - Dùng DB riêng `elis-viewlog` (store `days`), giữ nguyên `elis-study` phiên bản 1 và không làm đổi thứ tự thư viện hay lịch ôn.
+     - Ghi theo lô định kỳ (~15 giây) và khi đổi chế độ/nguồn/ẩn/nghỉ/qua ngày/mở báo cáo; giao dịch đọc–gộp–ghi bất biến theo `batchId` để thử lại không cộng trùng, giữ lô khi lỗi ghi và không làm hỏng việc học hay dữ liệu cũ.
+  3. **Giao diện Nhật ký học (`src/study/viewlog-ui.js` — mới, `public/study.html`, `public/study.css`, `src/study.js`, `src/study/learning.js`):**
+     - Nút `Nhật ký học` (`#viewlog-toggle`) cạnh `Thư viện`, mặc định đóng, hiển thị gọn ở `360px`, tách riêng `#log-details`, không nổi đè phim hay ngắt nháp/đồng hồ; chọn ngày trước/sau/hôm nay, phân biệt ngày trống (`Chưa có hoạt động.`) với lỗi đọc DB, giữ nháp ghi chú theo ngày chỉ trong RAM phiên trang, sao chép prompt kèm đường chép tay khi clipboard bị từ chối và loại phản hồi muộn.
+  4. **Kiểm thử & định tuyến DB thử cũ (`tests/m2b5_cases.js` — mới, `scripts/test_m0.py`, `tests/m1_cases.js`..`tests/m2b4_cases.js`):**
+     - Định tuyến tên `elis-viewlog` sang `${dbName}-viewlog` và dọn cả hai DB trong 7 bộ test cũ (giữ nguyên toàn bộ 232 ca cũ và điều kiện kiểm tra).
+     - Đăng ký `m2b5` vào `CASE_FILES` với 4 nhóm ca phủ đủ cả 9 tình huống nghiệm thu ở mục `9.41.C`.
+- **Kiểm chứng trên bản cuối (`dist/`, 44 tệp):**
+  - Nhóm riêng Đợt 2b.5 (`4` ca): **`4/4 PASS`** (`2.05s`).
+  - `python scripts/build.py`: Exit `0` (`Built and validated 44 files in C:\Elis_Beta\dist`, `0.99s`).
+  - Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`236 passed, 0 failed`** (`31.47s`, gồm 232 ca cũ + 4 ca mới `Đợt 2b.5`).
+  - Hồi quy Edge (`M0_CHROME=...\msedge.exe`): Exit `0` — **`236 passed, 0 failed`** (`31.68s`).
+- **Phần chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với video YouTube thật ở cửa sổ thường/toàn màn hình, chưa kiểm chứng thực tế chuyển 2 tab YouTube thật lúc máy ngủ thật và chưa dán thử prompt tổng kết ngày sang AI ngoài Elis. Giữ nguyên quyền, CSP, manifest, bộ phát, prompt dịch, lịch ôn và dữ liệu cũ; chưa triển khai 2c. Chờ Codex rà soát, Claude review (`docs/reviews/SONNET_REVIEW.md`) và push.

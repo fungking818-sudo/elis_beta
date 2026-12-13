@@ -15,6 +15,7 @@ import {
 import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
 } from './notes.js';
+import { resolveViewlogActivity } from './viewlog.js';
 import {
   clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
 } from './view-controls.js';
@@ -61,7 +62,7 @@ function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
 
-export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
+export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, viewlog, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
   const byId = id => document.getElementById(id);
   const modes = byId('learning-modes');
   const workspace = modes.closest('.workspace');
@@ -263,12 +264,26 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
   function getTodayKey() {
     const override = document.defaultView?.__elisToday;
-    return isValidDateKey(override) ? override : localDateKey(new Date());
+    return isValidDateKey(override) ? override : localDateKey(new Date(getNowMs()));
   }
 
   function getNowMs() {
     const customNow = document.defaultView?.__elisNow;
     return typeof customNow === 'function' ? customNow() : Date.now();
+  }
+
+  function syncViewlogActivity() {
+    if (!viewlog) return;
+    const hasValidSource = Boolean(video && episode && cues.length > 0);
+    const retellTab = scope && retellStates.has(scope) ? retellStates.get(scope).tab : 'speak';
+    const activity = resolveViewlogActivity({
+      mode,
+      hasValidSource,
+      retellOpen,
+      retellTab,
+      notesOpen,
+    });
+    viewlog.syncActivity({ activity, sourceKey: hasValidSource ? scope : '' });
   }
 
   function currentRetellState() {
@@ -313,6 +328,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       retellOpener.focus({ preventScroll: true });
     }
     if (!retellOpen) retellOpener = null;
+    syncViewlogActivity();
   }
 
   function syncRetellRangeOptions() {
@@ -349,6 +365,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (retellNudge) retellNudge.hidden = true;
     clearRetellCopyFeedback();
     renderRetell();
+    syncViewlogActivity();
   }
 
   function clearNotePracticeCopyFeedback() {
@@ -410,6 +427,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       notesOpener.focus({ preventScroll: true });
     }
     if (!notesOpen) notesOpener = null;
+    syncViewlogActivity();
   }
 
   function renderNoteButtons() {
@@ -701,6 +719,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     if (!notesOpen || mode !== 'understand') return;
     renderNotesPanel();
+    syncViewlogActivity();
   }
 
   async function quickSaveCurrentNote(sourceArea) {
@@ -1099,6 +1118,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       renderWatchBar();
     }, seekTimeoutMs);
     renderWatchBar();
+    viewlog?.observePlayer({
+      matchesVideo: true,
+      isAd: player.isAd === true,
+      seekPending: true,
+      playerState: player.playerState,
+    });
   }
 
   function clearSeekPending(reason = 'cancelled') {
@@ -1215,6 +1240,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     showCaption();
     renderRetell();
     renderNoteButtons();
+    syncViewlogActivity();
   }
 
   function clearHintOutput() {
@@ -1848,6 +1874,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     state.tab = 'speak';
     clearRetellCopyFeedback();
     renderRetell();
+    syncViewlogActivity();
   });
   retellTabWrite?.addEventListener('click', () => {
     const state = currentRetellState();
@@ -1855,6 +1882,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     state.tab = 'write';
     clearRetellCopyFeedback();
     renderRetell();
+    syncViewlogActivity();
   });
   retellDur3Button?.addEventListener('click', () => {
     const state = currentRetellState();
@@ -1882,6 +1910,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     renderRetell();
   });
   retellWritingInput?.addEventListener('input', () => {
+    viewlog?.recordInteraction();
     const state = currentRetellState();
     state.writing = retellWritingInput.value;
     clearRetellCopyFeedback();
@@ -1928,10 +1957,18 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     renderNotesPractice();
   });
   notesPracticeInput?.addEventListener('input', () => {
+    viewlog?.recordInteraction();
     clearNotePracticeCopyFeedback();
     if (notesPracticeCopyButton) notesPracticeCopyButton.disabled = !notesPracticeInput.value.trim();
   });
   notesPracticeCopyButton?.addEventListener('click', () => { void copyNotePracticePrompt(); });
+  for (const area of [watchBar, byId('learning-sidebar'), retellPanel, notesPanel]) {
+    area?.addEventListener('click', (event) => {
+      if (event.target?.closest?.('button:not(:disabled), input, textarea, select, summary')) {
+        viewlog?.recordInteraction();
+      }
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && retellOpen && mode === 'understand') renderRetell();
   });
@@ -1960,6 +1997,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   input.addEventListener('input', () => {
     if (!selected) return;
+    viewlog?.recordInteraction();
     if (mode === 'review') {
       if (!reviewTurn) return;
       reviewTurn.value = input.value;
@@ -2010,6 +2048,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       hintOutput.textContent = `Từ #${hint.wordNumber}: ${hint.hintText}`;
       hintOutput.hidden = false;
     }
+    viewlog?.recordInteraction();
+    viewlog?.recordHint(kind);
     if (mode === 'review') {
       reviewTurn.hints = hint.hints;
       if (kind === 'word' || hint.entry?.revealed) reviewTurn.usedWordReveal = true;
@@ -2118,6 +2158,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       const targetScope = scope;
       const targetEpisodeId = episode?.id;
       const analysis = analyzeDictation(targetCue.text, input.value);
+      viewlog?.recordInteraction();
+      if (video && episode) {
+        viewlog?.recordCheckedCue({
+          mode: 'review',
+          videoId: video.videoId,
+          episodeId: episode.id,
+          srtVersion: episode.srtVersion,
+          cueId: targetCue.id,
+        });
+      }
       const outcome = classifyReviewOutcome({
         complete: analysis.complete,
         usedLetterHint: targetTurn.usedLetterHint,
@@ -2177,6 +2227,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       clearHintOutput();
       const prev = currentAttempt();
       const analysis = analyzeDictation(selected.text, input.value);
+      viewlog?.recordInteraction();
+      if (video && episode) {
+        viewlog?.recordCheckedCue({
+          mode: 'dictation',
+          videoId: video.videoId,
+          episodeId: episode.id,
+          srtVersion: episode.srtVersion,
+          cueId: selected.id,
+        });
+      }
       const nextAttempts = (prev?.attempts ?? 0) + 1;
       const firstResult = prev?.firstResult ?? analysis.summary;
       updateAttempt({
@@ -2219,6 +2279,12 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   function observe(event, matchesVideo = true) {
     if (event.type === 'ready' && mode !== 'prepare') player.hideCaptions();
     if (event.type === 'error' || !matchesVideo) {
+      viewlog?.observePlayer({
+        matchesVideo: false,
+        isAd: Boolean(event.isAd),
+        seekPending: false,
+        playerState: -1,
+      });
       resetPlayback();
       return;
     }
@@ -2274,6 +2340,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       }
     }
     showCaption();
+    viewlog?.observePlayer({
+      matchesVideo,
+      isAd: Boolean(event.isAd ?? player.isAd),
+      seekPending,
+      playerState: event.playerState,
+      isTelemetry: event.type === 'telemetry',
+    });
   }
 
   return { setContext, observe, resetPlayback };

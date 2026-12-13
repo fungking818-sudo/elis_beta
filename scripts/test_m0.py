@@ -23,7 +23,7 @@ from build import DIST, check_package, package_files
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_FILES = [ROOT / f"tests/{name}_cases.js" for name in ("m0", "m1", "m1_dot2", "m2a", "m2b1", "m2b2", "m2b3", "m2b4")]
+CASE_FILES = [ROOT / f"tests/{name}_cases.js" for name in ("m0", "m1", "m1_dot2", "m2a", "m2b1", "m2b2", "m2b3", "m2b4", "m2b5")]
 STUDY_ASSETS = re.compile(r"<script\b[^>]*>.*?</script>|<link\b[^>]*>", re.IGNORECASE | re.DOTALL)
 TEST_SCRIPTS = """<script src="/bootstrap.js"></script>
 <script type="module" src="/run.js"></script>

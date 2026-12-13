@@ -1,105 +1,89 @@
-# SONNET_REVIEW — Vá bốn ca bổ sung Đợt 2b.4 mục 9.38 (trên nền `d515830`)
+# SONNET_REVIEW — Triển khai Đợt 2b.5: Nhật ký học (Viewlog) và tổng kết ngày (trên nền `25c8ec1`)
 
-**Trạng thái** — Codex đã kiểm tra bản `510122d` và chốt Đợt 2b.4. Chờ nhận xét của Claude.
-**Phạm vi:** Vá trọn 4 ca mục `9.38` trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không sửa prompt dịch, bộ phát, lịch ôn hay script kiểm tra cục bộ.
+**Trạng thái:** Chờ review (đã commit local, chưa push — Codex rà và push).  
+**Phạm vi:** Triển khai trọn mục `9.41` (A–C) trong `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`. Không đổi `manifest.json`, quyền, CSP, bộ phát, prompt dịch, lịch ôn hay `elis-study`; chưa triển khai 2c.
 
 ---
 
-## 1. Diff thực tế các nhánh thay đổi
+## 1. Tệp thay đổi & diff chính
 
-### `src/storage/library.js` — Báo đúng trạng thái khi Note đã bị xóa ở tab khác
+- `src/study/viewlog.js` *(mới, 594 dòng)* — `createViewlogTracker`, `aggregateViewlogDay` (quét mốc phân xử nhiều cửa sổ), `mergeViewlogDayBatch` (chống cộng trùng theo `batchId`), `splitIntervalByLocalDay` (tách qua nửa đêm an toàn DST), `hashCueKey` (băm 64-bit không lưu ID/nội dung thô), `buildDailySummaryPrompt`.
+- `src/storage/viewlog.js` *(mới, 117 dòng)* — DB riêng `elis-viewlog` (store `days`), tách hoàn toàn khỏi `elis-study`.
+- `src/study/viewlog-ui.js` *(mới, 297 dòng)* — Controller lifecycle (`visibilitychange`, `pagehide`, `pageshow`, chu kỳ 5s/15s) và giao diện `#viewlog-panel` (xem theo ngày, nháp ghi chú theo ngày trong RAM, sao chép prompt + fallback).
+- `public/study.html` *(+46/-1)*, `public/study.css` *(+39/-1)*, `src/study.js` *(+7)*, `src/study/learning.js` *(+77/-2)* — Nối điểm đo hoạt động, tương tác, Enter đã chấm và 💡/👁 thật sự có gợi ý mới.
+- `tests/m2b5_cases.js` *(mới, 490 dòng)*, `scripts/test_m0.py` *(+1/-1)* và 7 khung thử cũ (`tests/m1_cases.js`..`tests/m2b4_cases.js`) định tuyến `elis-viewlog` sang `${dbName}-viewlog` và dọn sạch.
 
-```diff
---- a/src/storage/library.js
-+++ b/src/storage/library.js
-@@ -1028,7 +1028,12 @@
-   function deleteNote(videoId, { noteKey, expectedRevision }) {
-     return changeSavedVideo(videoId, (video) => {
-       if (typeof noteKey !== 'string' || !noteKey) throw new Error('Mã Note không hợp lệ.');
-       const existing = video.notes?.[noteKey];
--      if (!existing) return undefined;
-+      if (!existing) {
-+        if (expectedRevision !== undefined) {
-+          throw noteConflictError('Note này đã bị xóa ở tab khác.');
-+        }
-+        return undefined;
-+      }
-       if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
-         throw noteConflictError('Note đã thay đổi hoặc được tạo lại ở tab khác. Hãy xem lại trước khi xóa.');
-       }
-```
-
-### `src/study/learning.js` — Giữ `baseRevision` nháp, `{ id, revision }` xóa, hủy khi sang Kể lại/Luyện đặt câu & kết thúc thông báo tua
+### Diff chính trong `src/study/learning.js` & `src/study/viewlog.js`
 
 ```diff
 --- a/src/study/learning.js
 +++ b/src/study/learning.js
-@@ -204,8 +204,11 @@
--  let pendingDeleteNoteId = null;
--  const notePhraseDrafts = new Map();
-+  let pendingDeleteNote = null;
-+  const notePhraseDrafts = new Map(); // id -> { value, baseRevision, conflict? }
-+  let activeNoteSeekLabel = null;
-+  let retryNoteSeekLabel = null;
+@@ -264,6 +264,19 @@
++  function syncViewlogActivity() {
++    if (!viewlog) return;
++    const hasValidSource = Boolean(video && episode && cues.length > 0);
++    const retellTab = scope && retellStates.has(scope) ? retellStates.get(scope).tab : 'speak';
++    const activity = resolveViewlogActivity({
++      mode, hasValidSource, retellOpen, retellTab, notesOpen,
++    });
++    viewlog.syncActivity({ activity, sourceKey: hasValidSource ? scope : '' });
++  }
 ...
-   function openRetellPanel(tab, opener) {
-     if (mode !== 'understand' || !episode || !cues.length || !retellPanel) return;
--    if (notesOpen) hideNotesPanel(false);
-+    if (notesOpen) hideNotesPanel(false, { cancelOpen: true });
-+    else cancelPendingNoteOpen();
+     if (hintOutput) {
+       hintOutput.textContent = `Từ #${hint.wordNumber}: ${hint.hintText}`;
+       hintOutput.hidden = false;
+     }
++    viewlog?.recordInteraction();
++    viewlog?.recordHint(kind);
 ...
-   async function refreshNotesList() {
-     if (!noteStore) return [];
-     const videos = await noteStore.listVideos();
-     notesItems = flattenLibraryNotes(videos);
-+    if (pendingDeleteNote) {
-+      const current = notesItems.find(item => item.id === pendingDeleteNote.id);
-+      if (!current || (current.revision ?? null) !== pendingDeleteNote.revision) {
-+        pendingDeleteNote = null;
-+        if (notesOpen) setNotesBanner(current ? 'Note đã thay đổi hoặc được tạo lại ở tab khác — đã hủy xác nhận xóa cũ.' : 'Note này đã bị xóa ở tab khác.');
-+      }
+     const analysis = analyzeDictation(selected.text, input.value);
++    viewlog?.recordInteraction();
++    if (video && episode) {
++      viewlog?.recordCheckedCue({
++        mode: 'dictation', videoId: video.videoId, episodeId: episode.id,
++        srtVersion: episode.srtVersion, cueId: selected.id,
++      });
 +    }
-     return notesItems;
-   }
-...
-   // Phrase draft preserves baseRevision captured at start of editing:
-   phraseInput.addEventListener('input', () => {
-     const existingDraft = notePhraseDrafts.get(note.id);
-     if (existingDraft) existingDraft.value = phraseInput.value;
-     else notePhraseDrafts.set(note.id, { value: phraseInput.value, baseRevision: note.revision ?? null });
-   });
-   // Conflict renders latest phrase separately + explicit "Dùng bản mới" / "Ghi đè bằng bản nháp".
-...
-   // Seek status lifecycle:
-   function finishNoteSeekStatus(kind) {
-     if (!activeNoteSeekLabel) { if (kind !== 'timeout') retryNoteSeekLabel = null; return; }
-     const label = activeNoteSeekLabel;
-     const pendingText = `Đang mở đoạn: ${label}…`;
-     activeNoteSeekLabel = null;
-     retryNoteSeekLabel = kind === 'timeout' ? label : null;
-     if (!noteQuickStatus || noteQuickStatus.textContent !== pendingText) return;
-     if (kind === 'arrived') { noteQuickStatus.textContent = `Đã mở đoạn: ${label}.`; noteQuickStatus.hidden = false; }
-     else { noteQuickStatus.textContent = ''; noteQuickStatus.hidden = true; }
-   }
+```
+
+```js
+// src/study/viewlog.js — Trích lõi chống ngủ/mất nhịp & phân xử nhiều cửa sổ
+if (playingValid) {
+  if (lastTelemetryWallMs !== null && nowMs - lastTelemetryWallMs > MAX_PLAYING_GAP_MS) {
+    if (graceUntilMs !== null && graceUntilMs > activeStartMs) {
+      playingValid = false;
+      lastTelemetryWallMs = null;
+    } else {
+      const capEnd = Math.max(activeStartMs, lastTelemetryWallMs);
+      queueSegment(activeActivity, activeStartMs, capEnd, activePriorityMs);
+      activeStartMs = null; activeActivity = null; playingValid = false; graceUntilMs = null; lastTelemetryWallMs = null;
+      return;
+    }
+  } else {
+    queueSegment(activeActivity, activeStartMs, nowMs, activePriorityMs);
+    activeStartMs = nowMs;
+    return;
+  }
+}
 ```
 
 ---
 
-## 2. Kết quả kiểm thử
+## 2. Kết quả kiểm thử (mục `9.41.C`)
 
-| Kiểm tra | Kết quả | Thời gian |
+| Kiểm tra | Kết quả | Chi tiết |
 |---|---|---|
-| `python scripts/build.py` | **Exit 0** (`41` tệp trong `dist/`) | `0.78s` |
-| `python -X utf8 artifacts/local/verification/review_2b4.py --followup --check-dist` | **19/19 PASS** (trước vá `14/18`) | `5.71s` |
-| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **232 passed, 0 failed** | `25.92s` |
-| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **232 passed, 0 failed** | `30.5s` |
+| Nhóm riêng Đợt 2b.5 (`tests/m2b5_cases.js`, 4 ca phủ 9 tình huống) | **4/4 PASS** | `2.05s`. |
+| `python scripts/build.py` | **Exit 0** | `44` tệp trong `dist/` (`0.99s`). |
+| Hồi quy Chrome (`python -X utf8 scripts/test_m0.py`) | **236 passed, 0 failed** | `31.47s` (232 ca cũ + 4 ca mới `Đợt 2b.5`). |
+| Hồi quy Edge (`M0_CHROME=...\msedge.exe`) | **236 passed, 0 failed** | `31.68s`. |
 
-- Codex đã chạy lại trên `510122d`. Nhóm kiểm tra riêng đạt 22/22, gồm ba ca bổ sung về dùng bản mới, ghi đè có xác nhận và chặn ghi đè nếu tab khác sửa lần nữa. Ca chuột `--pointer` đạt, giữ nguyên nội dung, vị trí nhập và vùng chọn.
-- Chưa kiểm tra trực quan trên YouTube thật hay AI ngoài Elis.
+- **Chưa xác minh:** Chưa kiểm tra trực quan tay trên trình duyệt mở với video YouTube thật (thường & toàn màn hình), chưa thử máy ngủ thật giữa hai tab YouTube và chưa dán thử prompt tổng kết ngày sang AI ngoài Elis.
 
 ---
 
-## 3. Câu hỏi cần Claude rà nhanh
+## 3. Câu hỏi cần Claude rà nhanh (đếm trùng, thời gian nghỉ và quyền riêng tư)
 
-1. Khi người dùng gõ cụm ở Tab A (`draft A`), đóng sổ, Tab B đổi sang `fresh B`, Tab A mở lại sổ: hiện `draft A` giữ nguyên `baseRevision` cũ nên khi bấm `Lưu cụm` sẽ bật xung đột và hiện khối `Bản mới nhất: "fresh B"` kèm 2 nút `Dùng bản mới` / `Ghi đè bằng bản nháp`. Có nên hiện sẵn khối đối chiếu đó ngay lúc mở lại sổ (trước khi bấm `Lưu cụm`) nếu phát hiện `draftEntry.baseRevision !== (note.revision ?? null)` không?
-2. Khi `finishNoteSeekStatus('arrived')` đổi `"Đang mở đoạn: Notes · 00:04…"` thành `"Đã mở đoạn: Notes · 00:04."`, nó đối chiếu chính xác `noteQuickStatus.textContent === pendingText` để tránh xóa nhầm thông báo mới từ nút `📌 Note` — cạnh biên nào khác có thể xảy ra nếu người dùng bấm `Mở đoạn` liên tiếp trên 2 Note khác nhau trước khi lệnh đầu xác nhận?
+1. **Đếm trùng khi ghi lại lô (retry & hai cửa sổ):** Hiện `flush()` cắt phần prefix đã ghi thành công và cấp `batchId` mới nếu có thêm sự kiện phát sinh trong lúc chờ IndexedDB; `mergeViewlogDayBatch` kiểm `appliedBatches[batchId]`. Khi hai cửa sổ cùng mở và liên tục ghi theo chu kỳ 15s, danh sách `segments` được nén gộp theo `(tabId, activity, priorityMs)` — có cạnh biên nào khiến một khoảng bị đếm đúp hoặc `appliedBatches` phình to trong một ngày học dài (4–6 tiếng) cần giới hạn không?
+2. **Thời gian nghỉ & mất nhịp telemetry:** Ngưỡng phát hiện máy ngủ/mất nhịp là `MAX_PLAYING_GAP_MS = 15_000` (15 giây không có telemetry `playerState=1`), trong khi thời gian nghỉ sau khi dừng/tương tác là `IDLE_GRACE_MS = 60_000`. Nếu YouTube trên máy yếu giảm tần suất `infoDelivery` hoặc tab ở cửa sổ thứ hai bị trình duyệt throttle bộ đếm nhưng vẫn phát, ngưỡng `15s` có quá chặt hay hợp lý?
+3. **Quyền riêng tư:** Trong IndexedDB `elis-viewlog`, khóa chống trùng câu được băm 64-bit (`hashCueKey`) nên không lưu `videoId`, `cueId`, văn bản lời thoại, bản dịch, phím gõ hay URL; trong `buildDailySummaryPrompt`, `VIEWLOG_DATA` chỉ gồm ngày, tổng thời gian/phân bổ theo hoạt động, số câu/gợi ý/gián đoạn và `learnerNote` tự chọn (giữ trong RAM phiên trang). Còn trường nào có thể vô tình làm lộ nội dung học hoặc thông tin riêng không?

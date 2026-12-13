@@ -8,7 +8,44 @@ h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); line-height: 1.2; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: .9rem; }
 
-#library-panel, .workspace, .log { margin-top: 12px; }
+#library-panel, #viewlog-panel, .workspace, .log { margin-top: 12px; }
+.header-actions { gap: 8px; }
+.viewlog-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.viewlog-header h2 { margin: 0; }
+.viewlog-date-controls { gap: 6px; }
+.viewlog-date-controls input[type="date"] { min-width: 0; max-width: 100%; }
+.viewlog-total { margin: 0; font-size: 1rem; }
+.viewlog-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.viewlog-columns h3 { margin: 0 0 6px; }
+.viewlog-stat-list {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: .9rem;
+}
+.viewlog-stat-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--card-border);
+}
+.viewlog-caveat { margin: 0; font-size: .86rem; }
+.viewlog-note-footer { justify-content: space-between; }
+#viewlog-note, #viewlog-fallback-text { width: 100%; box-sizing: border-box; resize: vertical; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .secondary { color: var(--text-secondary); }
 
