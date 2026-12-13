@@ -949,3 +949,10 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Đối chiếu thêm `src/subtitles/episodes.js` và `src/storage/library.js`. Biên tập được tạo từ các cue đã chọn, nên ví dụ cue vắt qua biên tập của Claude không sinh ra qua đường lưu tập chuẩn. Giữ giới hạn video. Trong `learning.js`, chỉ `startPractice` tạo lượt phát và luôn xuất phát từ cue được chọn. Ôn tập và nguồn khác dùng mốc cũ. Các ca về mốc dừng, đường pause rồi phát, không cộng dồn đệm và giữ bài đã nằm trong test Fix 01.
 - Ca riêng ngoài bộ test xác nhận hai cue sát nhau phát chồng theo mốc, song không đổi cue đang chọn và không hiện đáp án. Chưa biết phần chồng có lẫn lời trên video người học gặp lỗi. Không giảm đệm theo khoảng trống một cách mặc định vì khi hai mốc trùng nhau, quy tắc đó bỏ phần đệm ngay tại chỗ cần thử.
 - Kiểm thử sau vá. Nhóm Đợt 2a + Fix 01 **12/12** trên Chrome, kiểm cú pháp hai tệp và build **47 tệp** đạt. Hồi quy bản cuối **257/257 Chrome, 257/257 Edge**. Ghi đè `docs/reviews/SONNET_REVIEW.md` với diff thực tế của cả mã và test. Giữ bản thử local để kiểm âm thanh ở ca gốc và ca hai cue sát nhau.
+
+### 9.61. Ghi nhận chỉnh tốc độ và đề xuất Nghe chép trọn câu
+
+- Nền `8c32aa4`. Người học báo đoạn phát đã ổn và còn vướng chia giữa câu. Đối chiếu `selectCue`, `startPractice` và đường Enter trong `src/study/learning.js`. Cả phát và chấm hiện bám theo từng dòng. Ghi tốc độ video ở mục 10 của [Bugreport](../../Bugreport.md).
+- Với mục 7, đề xuất chọn nhóm dòng cho bài Nghe chép và phát, chấm, chuyển bài theo cùng nhóm. Ghép khi rõ câu đang dở và cùng lượt nói. Nếu câu dài, chọn điểm chia theo vế. Giữ ID và mốc nguồn. Cần chốt cách lưu kết quả nhóm và cách tiếp tục bài cũ trước khi đưa vào luồng học.
+- Nghiệm thu trên câu dở cần ghép, câu trọn ý thiếu dấu, hai lượt hỏi đáp, câu dài và từ được nói lặp. Kiểm tiếng tương ứng với toàn bộ chữ phải gõ và bấm Sau nhảy đúng qua nhóm. Riêng tốc độ cần thử cửa sổ thường, toàn màn hình và lượt nghe ở tốc độ khác 1× vẫn dừng đúng.
+- Lượt này chỉ ghi nhận và đề xuất. Chưa triển khai hay chạy build.

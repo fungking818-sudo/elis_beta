@@ -75,7 +75,7 @@ Ví dụ người học nghe đến “Today I'm very”, nhưng phải gõ cả
 
 Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi dòng chép lời có thể thành một bài riêng. Dấu chấm trong đáp án thuộc phần chấm, không quyết định nơi kết thúc bài. Nếu văn bản chỉ có một “have” nhưng nghe hai lần, quay về mục 5. Nếu nguồn ghi hai lần, phải nghe xem đó là lặp thật hay chép trùng.
 
-**Đề xuất thử.** Tạo đoạn luyện tạm từ hai dòng liền nhau khi dòng đầu rõ ràng dở ý, cùng lượt nói và tổng đoạn còn ngắn. Đọc dấu câu, đổi người nói và ngữ cảnh. Không nối mãi tới dấu chấm vì có nguồn thiếu dấu, có câu hỏi và đối đáp ngắn. Chưa đủ căn cứ thì giữ nguyên, cho nghe liền để đối chiếu. Không tự xóa từ lặp như “I, I” hoặc “very, very”.
+**Đề xuất thử.** Một bài Nghe chép ưu tiên một câu nói trọn ý. Khi lời đang dở và dòng kế nối tiếp cùng lượt nói, ghép cả âm lẫn đáp án thành một bài. Ví dụ “I don't know” + “what to say.” thành “I don't know what to say.”. Bấm Sau chuyển qua cả hai dòng. Dừng ghép khi đã trọn ý, đổi lượt nói, có khoảng nghỉ rõ hoặc tới cuối tập. Nếu câu quá dài, chia ở ranh giới vế hoặc cụm có nghĩa. Dấu câu là một tín hiệu vì bản tự động có thể thiếu dấu. Nếu một dòng chứa nhiều câu và thiếu mốc bên trong dòng, giữ chung để tránh cắt âm theo phỏng đoán. Chưa đủ căn cứ thì giữ cách chia hiện tại. Chữ lặp cần nghe đối chiếu trước khi bỏ.
 
 **Ràng buộc.** Giữ nguyên dòng nguồn, mã, thời gian, bản dịch, Note và tiến độ cũ. Trước khi bật chấm chung cần xác định cách gắn kết quả, gợi ý, Trước/Sau, tiếp tục sau tải lại và lịch ôn về từng dòng. Thử cả câu dở, câu hoàn chỉnh không có dấu, hai người đối đáp, lặp thật, lặp do chép trùng và hai dòng cùng giây. Một từ chỉ nói một lần không được bắt nhập hai lần.
 
@@ -90,6 +90,10 @@ Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi d�
 
 Ảnh 2. Dòng “3 làm / 0 bỏ qua / 3817” là kết quả, “4 / 3817” là vị trí. Đề xuất chỉ hiện vị trí cạnh Trước/Sau, mở chi tiết mới xem tổng kết. Khi đang gõ phải thấy nút phát, thời gian, ô nhập và điều hướng. Kiểm tra ở cửa sổ thường, toàn màn hình và chiều rộng 360 px, không để các nút phụ đẩy ô gõ ra khỏi tầm nhìn.
 
+## 10. Chỉnh tốc độ video trong Elis · ghi nhận để triển khai riêng
+
+Người học cần đổi tốc độ ngay khi xem hoặc luyện. Giao diện Elis hiện chưa có điều khiển riêng cho thao tác này. Đề xuất nút nhỏ hiện tốc độ đang dùng như `1×`, đặt cạnh phần điều khiển phát và dùng được trong toàn màn hình Elis. Khi triển khai, chỉ hiện các mức trình phát hỗ trợ. Kiểm tra đổi tốc độ rồi Nghe lại vẫn giữ bài đang gõ và dừng theo mốc video của đoạn.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |
@@ -97,7 +101,8 @@ Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi d�
 | 1, 2, 4, 8, 9 | `public/study.html`, `public/study.css`, `src/study.js` quản lý bố cục, toàn màn hình và menu. `src/study/learning.js` quản lý chế độ, tua, luyện và chuyển câu. |
 | 3, 6 | Liên kết trong `public/study.html`. Hành vi học ở `src/study/learning.js`, `src/study/notes.js`, `src/study/review.js`. Dữ liệu ở `src/storage/library.js`. |
 | 5, 7 | `src/subtitles/youtube.js` lấy dòng và mốc. `src/video/playback.js` quyết định dừng. `src/study/learning.js` chọn dòng phát và gửi văn bản cho `src/study/dictation.js` chấm. |
+| 10 | `src/video/player.js` nối với trình phát. `public/study.html` và phần điều khiển học phụ trách chỗ đặt nút. |
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 
-**Bước đầu.** Dùng cùng một đoạn thật để kiểm mục 5 và 7. Ghi riêng chữ trên hai dòng nguồn, tiếng thực nghe được, chữ bị yêu cầu gõ và kết quả sau khi nghe liền. Chọn biện pháp theo sai lệch quan sát được. Các con số đệm chỉ là phương án thử.
+**Bước tiếp theo.** Người học báo đoạn đã nghe ổn sau Fix 01, còn ngắt ở giữa ý. Dùng các dòng liền kề để thử cách chọn đoạn ở mục 7. Mục 10 đã ghi nhận và để riêng.
