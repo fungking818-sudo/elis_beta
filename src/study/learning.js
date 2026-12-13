@@ -9,6 +9,9 @@ import {
   MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
 } from './review.js';
 import {
+  buildWriteRetellAiPayload, validateWriteRetellResponse,
+} from '../ai/gemini.js';
+import {
   createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
   readRetellTimer, resetRetellTimer, resolveRetellRange, startRetellTimer,
 } from './retell.js';
@@ -62,7 +65,7 @@ function clockTime(milliseconds) {
   return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
 }
 
-export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, viewlog, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
+export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
   const byId = id => document.getElementById(id);
   const modes = byId('learning-modes');
   const workspace = modes.closest('.workspace');
@@ -107,6 +110,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const retellTimerStatus = byId('retell-timer-status');
   const retellWritingInput = byId('retell-writing');
   const retellCopyWriteButton = byId('retell-copy-write');
+  const retellAiPreviewButton = byId('retell-ai-preview-btn');
+  const retellAiPreviewBox = byId('retell-ai-preview-box');
+  const retellAiPreviewMeta = byId('retell-ai-preview-meta');
+  const retellAiPreviewText = byId('retell-ai-preview-text');
+  const retellAiSendButton = byId('retell-ai-send');
+  const retellAiCancelButton = byId('retell-ai-cancel');
+  const retellAiStatus = byId('retell-ai-status');
+  const retellAiResultBox = byId('retell-ai-result');
+  const retellAiNatural = byId('retell-ai-natural');
+  const retellAiNeutral = byId('retell-ai-neutral');
+  const retellAiNotes = byId('retell-ai-notes');
   const retellCopyStatus = byId('retell-copy-status');
   const retellFallbackBox = byId('retell-fallback-box');
   const retellFallbackText = byId('retell-fallback-text');
@@ -215,6 +229,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let retellOpener = null;
   let retellTimerInterval = null;
   let retellCopyToken = 0;
+  let retellAiToken = 0;
+  /** @type {AbortController | null} */
+  let retellAiAbort = null;
   let notesOpen = false;
   let notesOpener = null;
   let notesItems = [];
@@ -295,9 +312,46 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         startCueId: null,
         endCueId: null,
         rangeOpen: false,
+        aiPreviewOpen: false,
+        aiPreviewSnapshotKey: '',
+        aiPreviewText: '',
+        aiSending: false,
+        aiStatusText: '',
+        aiStatusError: false,
+        aiResult: null,
       });
     }
     return retellStates.get(scope);
+  }
+
+  function retellWriteSnapshotKey(state, range) {
+    if (!range?.ok) return '';
+    return `${scope}::${range.startCueId}::${range.endCueId}::${state.writing}`;
+  }
+
+  function invalidateRetellAi({ clearResult = true, closePreview = true, statusText = '', isError = false } = {}) {
+    retellAiToken += 1;
+    if (retellAiAbort) {
+      try {
+        retellAiAbort.abort();
+      } catch {
+        // Ignore already-aborted controller.
+      }
+      retellAiAbort = null;
+    }
+    if (!scope || !retellStates.has(scope)) return;
+    const state = retellStates.get(scope);
+    state.aiSending = false;
+    if (closePreview) {
+      state.aiPreviewOpen = false;
+      state.aiPreviewSnapshotKey = '';
+      state.aiPreviewText = '';
+    }
+    if (clearResult) {
+      state.aiResult = null;
+    }
+    state.aiStatusText = statusText;
+    state.aiStatusError = isError;
   }
 
   function stopRetellTimerInterval() {
@@ -322,6 +376,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     retellOpen = false;
     stopRetellTimerInterval();
     clearRetellCopyFeedback();
+    invalidateRetellAi({ clearResult: false, closePreview: true });
     if (retellPanel) retellPanel.hidden = true;
     if (retellNudge && mode !== 'understand') retellNudge.hidden = true;
     if (restoreFocus && wasOpen && retellOpener && retellOpener.isConnected && !retellOpener.hidden && !retellOpener.disabled) {
@@ -969,7 +1024,165 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
 
     retellCopySpeakButton.disabled = isWrite || !evalResult.ok;
     retellCopyWriteButton.disabled = !isWrite || !evalResult.ok;
+    if (retellAiPreviewButton) {
+      retellAiPreviewButton.disabled = !isWrite || !evalResult.ok || state.aiSending;
+    }
+    if (retellAiPreviewBox) {
+      const showPreview = isWrite && state.aiPreviewOpen && evalResult.ok;
+      retellAiPreviewBox.hidden = !showPreview;
+      if (showPreview) {
+        const aiStatus = gemini?.getStatus?.();
+        if (retellAiPreviewMeta) {
+          retellAiPreviewMeta.textContent = aiStatus?.ready
+            ? `Model: ${aiStatus.model} · Bấm Gửi Google AI để tạo đúng 1 yêu cầu.`
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.';
+        }
+        if (retellAiPreviewText && retellAiPreviewText.value !== state.aiPreviewText) {
+          retellAiPreviewText.value = state.aiPreviewText;
+        }
+        if (retellAiSendButton) retellAiSendButton.disabled = state.aiSending;
+      }
+    }
+    if (retellAiStatus) {
+      const showStatus = isWrite && Boolean(state.aiStatusText);
+      retellAiStatus.hidden = !showStatus;
+      retellAiStatus.textContent = showStatus ? state.aiStatusText : '';
+      retellAiStatus.classList.toggle('error', Boolean(showStatus && state.aiStatusError));
+      retellAiStatus.classList.toggle('secondary', !state.aiStatusError);
+    }
+    if (retellAiResultBox) {
+      const showResult = isWrite && Boolean(state.aiResult);
+      retellAiResultBox.hidden = !showResult;
+      if (showResult && state.aiResult) {
+        if (retellAiNatural) retellAiNatural.textContent = state.aiResult.naturalRewrite;
+        if (retellAiNeutral) retellAiNeutral.textContent = state.aiResult.neutralRewrite;
+        if (retellAiNotes) {
+          if (!state.aiResult.notes.length) {
+            const li = document.createElement('li');
+            li.textContent = 'Không ghi nhận lỗi trọng tâm cần sửa.';
+            retellAiNotes.replaceChildren(li);
+          } else {
+            retellAiNotes.replaceChildren(...state.aiResult.notes.map((note) => {
+              const li = document.createElement('li');
+              const quoteLine = document.createElement('p');
+              const quoteStrong = document.createElement('strong');
+              quoteStrong.textContent = `Trích bài viết: "${note.quote}" → "${note.suggestion}"`;
+              quoteLine.append(quoteStrong);
+              const expLine = document.createElement('p');
+              expLine.textContent = note.explanationVi;
+              li.append(quoteLine, expLine);
+              return li;
+            }));
+          }
+        }
+      }
+    }
     syncRetellTimerInterval(state);
+  }
+
+  function openRetellAiPreview() {
+    if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
+    const state = currentRetellState();
+    if (state.tab !== 'write' || state.aiSending) return;
+    const inputData = retellPromptInput('write', state);
+    const evalResult = evaluateRetellPrompt(inputData);
+    if (!evalResult.ok || !evalResult.range) {
+      if (evalResult.reason === 'too-long') state.rangeOpen = true;
+      state.aiPreviewOpen = false;
+      state.aiStatusText = evalResult.message;
+      state.aiStatusError = true;
+      renderRetell();
+      return;
+    }
+    const built = buildWriteRetellAiPayload({
+      videoTitle: inputData.videoTitle,
+      episodeTitle: inputData.episodeTitle,
+      range: evalResult.range,
+      writing: state.writing,
+    });
+    state.aiPreviewOpen = true;
+    state.aiPreviewSnapshotKey = retellWriteSnapshotKey(state, evalResult.range);
+    state.aiPreviewText = built.previewText;
+    state.aiStatusText = '';
+    state.aiStatusError = false;
+    renderRetell();
+  }
+
+  async function sendRetellAi() {
+    if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
+    const state = currentRetellState();
+    if (state.tab !== 'write' || state.aiSending || retellAiAbort) return;
+    const inputData = retellPromptInput('write', state);
+    const evalResult = evaluateRetellPrompt(inputData);
+    if (!evalResult.ok || !evalResult.range) {
+      state.aiStatusText = evalResult.message;
+      state.aiStatusError = true;
+      renderRetell();
+      return;
+    }
+    const snapKey = retellWriteSnapshotKey(state, evalResult.range);
+    if (!state.aiPreviewOpen || state.aiPreviewSnapshotKey !== snapKey) {
+      state.aiStatusText = 'Hãy bấm Xem trước gửi Google AI để kiểm tra dữ liệu trước khi gửi.';
+      state.aiStatusError = true;
+      renderRetell();
+      return;
+    }
+    if (!gemini) {
+      state.aiStatusText = 'Chưa cấu hình Google AI. Bạn vẫn có thể dùng Sao chép prompt nhận xét.';
+      state.aiStatusError = true;
+      renderRetell();
+      return;
+    }
+
+    const built = buildWriteRetellAiPayload({
+      videoTitle: inputData.videoTitle,
+      episodeTitle: inputData.episodeTitle,
+      range: evalResult.range,
+      writing: state.writing,
+    });
+    const token = ++retellAiToken;
+    const targetScope = scope;
+    const controller = new AbortController();
+    retellAiAbort = controller;
+    state.aiSending = true;
+    state.aiStatusText = 'Đang gửi tới Google AI…';
+    state.aiStatusError = false;
+    renderRetell();
+
+    const res = await gemini.sendStructured({
+      systemInstruction: built.systemInstruction,
+      userText: built.userText,
+      responseSchema: built.responseSchema,
+      validate: validateWriteRetellResponse,
+      signal: controller.signal,
+    });
+
+    if (retellAiAbort === controller) {
+      retellAiAbort = null;
+    }
+    if (token !== retellAiToken || targetScope !== scope || !retellOpen || mode !== 'understand') {
+      return;
+    }
+    const latestState = currentRetellState();
+    const latestRange = resolveRetellRange(cues, latestState.startCueId, latestState.endCueId);
+    if (latestState.tab !== 'write' || retellWriteSnapshotKey(latestState, latestRange) !== snapKey) {
+      latestState.aiSending = false;
+      return;
+    }
+    latestState.aiSending = false;
+    if (res.ok) {
+      latestState.aiResult = res.data;
+      latestState.aiPreviewOpen = false;
+      latestState.aiStatusText = `Đã nhận phản hồi từ Google AI (${res.model}). Bản nháp gốc của bạn vẫn giữ nguyên.`;
+      latestState.aiStatusError = false;
+    } else if (res.stale) {
+      latestState.aiStatusText = 'Đã hủy phiên gửi Google AI do thay đổi khóa, quyền hoặc cấu hình.';
+      latestState.aiStatusError = true;
+    } else {
+      latestState.aiStatusText = res.message;
+      latestState.aiStatusError = true;
+    }
+    renderRetell();
   }
 
   async function copyRetellPrompt(kind) {
@@ -1494,6 +1707,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       }
     }
     if (key !== scope) {
+      invalidateRetellAi({ clearResult: false, closePreview: true });
       scope = key;
       closeConfirm();
       clearSeekPending();
@@ -1871,6 +2085,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   retellTabSpeak?.addEventListener('click', () => {
     const state = currentRetellState();
     if (state.tab === 'speak') return;
+    invalidateRetellAi({ clearResult: false, closePreview: true });
     state.tab = 'speak';
     clearRetellCopyFeedback();
     renderRetell();
@@ -1913,6 +2128,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     viewlog?.recordInteraction();
     const state = currentRetellState();
     state.writing = retellWritingInput.value;
+    invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
     renderRetell();
   });
@@ -1920,6 +2136,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const state = currentRetellState();
     state.startCueId = retellStartSelect.value || null;
     state.rangeOpen = true;
+    invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
     renderRetell();
   });
@@ -1927,6 +2144,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const state = currentRetellState();
     state.endCueId = retellEndSelect.value || null;
     state.rangeOpen = true;
+    invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
     renderRetell();
   });
@@ -1934,11 +2152,21 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     const state = currentRetellState();
     state.startCueId = null;
     state.endCueId = null;
+    invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
     renderRetell();
   });
   retellCopySpeakButton?.addEventListener('click', () => { void copyRetellPrompt('speak'); });
   retellCopyWriteButton?.addEventListener('click', () => { void copyRetellPrompt('write'); });
+  retellAiPreviewButton?.addEventListener('click', openRetellAiPreview);
+  retellAiSendButton?.addEventListener('click', () => { void sendRetellAi(); });
+  retellAiCancelButton?.addEventListener('click', () => {
+    invalidateRetellAi({ clearResult: false, closePreview: true });
+    renderRetell();
+  });
+  gemini?.subscribe?.(() => {
+    if (retellOpen && mode === 'understand') renderRetell();
+  });
   noteQuickSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('watch'); });
   sidebarNoteSaveButton?.addEventListener('mousedown', (event) => {
     if (document.activeElement === input) event.preventDefault();

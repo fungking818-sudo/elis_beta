@@ -23,7 +23,7 @@ from build import DIST, check_package, package_files
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_FILES = [ROOT / f"tests/{name}_cases.js" for name in ("m0", "m1", "m1_dot2", "m2a", "m2b1", "m2b2", "m2b3", "m2b4", "m2b5")]
+CASE_FILES = [ROOT / f"tests/{name}_cases.js" for name in ("m0", "m1", "m1_dot2", "m2a", "m2b1", "m2b2", "m2b3", "m2b4", "m2b5", "m2c")]
 STUDY_ASSETS = re.compile(r"<script\b[^>]*>.*?</script>|<link\b[^>]*>", re.IGNORECASE | re.DOTALL)
 TEST_SCRIPTS = """<script src="/bootstrap.js"></script>
 <script type="module" src="/run.js"></script>
@@ -313,15 +313,18 @@ def run_build_cases():
             )))
         record("Build: requires scripting as the only optional permission", lambda: check_manifest_restriction(
             package, "optional_permissions", (None, [], ["tabs"], ["scripting", "tabs"], ["scripting", "scripting"])))
-        record("Build: rejects duplicate YouTube host permissions and unexpected optional hosts", lambda: check_manifest_restriction(
+        record("Build: allows only generativelanguage.googleapis.com in optional_host_permissions", lambda: check_manifest_restriction(
             package, "optional_host_permissions", (
                 None,
                 [],
                 ["https://www.youtube.com/*"],
                 ["<all_urls>"],
                 ["*://*.youtube.com/*"],
+                ["https://*/*"],
                 ["https://www.youtube.com/embed/*"],
                 ["https://www.youtube.com/*", "https://www.youtube-nocookie.com/*"],
+                ["http://generativelanguage.googleapis.com/*"],
+                ["https://generativelanguage.googleapis.com/*", "https://www.youtube.com/*"],
             )))
         record("Build: frame-src allows exactly the two YouTube origins", lambda: check_frame_policy(package))
         record("Build: script-src and object-src are restricted to self", lambda: check_manifest_restriction(

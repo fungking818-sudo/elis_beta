@@ -1,5 +1,6 @@
 // @ts-check
 
+import { createGeminiConnector } from './ai/gemini.js';
 import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
   acceptCharacterProposal, backfillVideoTitle, createTranslationExport, deleteNote, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles,
@@ -15,6 +16,7 @@ import {
 import { inspectTranslationImport, revisionPartMatches } from './translation/import.js';
 import { appendSubtitle } from './study/captions.js';
 import { renderCharacterManager } from './study/character-manager.js';
+import { createAiSettingsController } from './study/ai-settings.js';
 import { createLearningView } from './study/learning.js';
 import { createQuickEditor } from './study/quick-edit.js';
 import { createViewlogController } from './study/viewlog-ui.js';
@@ -64,6 +66,16 @@ const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
 const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
+const studyWindow = /** @type {any} */ (window);
+const gemini = createGeminiConnector({
+  window,
+  chromeApi: globalThis.chrome,
+  fetchFn: (...args) => (typeof studyWindow.__elisAiFetch === 'function'
+    ? studyWindow.__elisAiFetch(...args)
+    : globalThis.fetch(...args)),
+  ...(typeof studyWindow.__elisAiTimeoutMs === 'number' ? { timeoutMs: studyWindow.__elisAiTimeoutMs } : {}),
+});
+createAiSettingsController({ document, gemini });
 const viewlog = createViewlogController({
   document,
   storage: { writeDayBatches, getDaySummary },
@@ -71,6 +83,7 @@ const viewlog = createViewlogController({
 const learning = createLearningView({ document, player, saveProgress: saveStudyProgress,
   selectEpisode: (episodeId) => updateStudyVideo('episode-error', (id) => selectEpisode(id, episodeId)),
   viewlog,
+  gemini,
   noteStore: {
     saveNote,
     updateNotePhrase,

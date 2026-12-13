@@ -1,0 +1,520 @@
+import { createGeminiConnector, GEMINI_API_ORIGIN, GEMINI_ORIGIN_PATTERN, validateWriteRetellResponse } from '../src/ai/gemini.js';
+import { buildEpisodeBackup } from '../src/storage/episode-backup.js';
+import { createLibrary } from '../src/storage/library.js';
+import { createViewlogStorage } from '../src/storage/viewlog.js';
+import { parseSrt } from '../src/subtitles/srt.js';
+import { formatTime } from '../src/video/time.js';
+import { withFixturePage } from './m0_cases.js';
+import { createTranscriptFixture } from './m1_cases.js';
+
+const VIDEO_A = 'dQw4w9WgXcQ';
+const SECRET_KEY = 'AIzaSyTestSecretKey_DoNotLeak_987654';
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual, expected) {
+  const received = JSON.stringify(actual);
+  const wanted = JSON.stringify(expected);
+  expect(received === wanted, `Expected ${wanted?.slice(0, 360)}, got ${received?.slice(0, 360)}`);
+}
+
+function waitFor(doc, condition) {
+  if (condition()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (!condition()) return;
+      observer.disconnect();
+      clearTimeout(timeout);
+      resolve();
+    });
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`Timed out waiting for ${condition} on ${doc.location.href}`));
+    }, 3000);
+    observer.observe(doc.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
+}
+
+function makeSrt(texts) {
+  return texts.map((text, index) => {
+    const startMs = (index + 1) * 2000;
+    return [String(index + 1), [startMs, startMs + 1500].map(ms => formatTime(ms).replace('.', ',')).join(' --> '), text].join('\n');
+  }).join('\n\n');
+}
+
+async function deleteDb(name) {
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = resolve;
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error(`Database still open: ${name}`));
+  });
+}
+
+function createMemoryStorageArea() {
+  const data = new Map();
+  return {
+    raw: data,
+    async get(key) {
+      if (typeof key === 'string') {
+        return data.has(key) ? { [key]: data.get(key) } : {};
+      }
+      return Object.fromEntries(data.entries());
+    },
+    async set(items) {
+      for (const [k, v] of Object.entries(items ?? {})) data.set(k, v);
+    },
+    async remove(key) {
+      data.delete(key);
+    },
+  };
+}
+
+function makeGeminiHttpResponse(status, jsonBody) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() {
+      if (typeof jsonBody === 'function') return jsonBody();
+      return jsonBody;
+    },
+  };
+}
+
+function makeGeminiCandidate(obj) {
+  return makeGeminiHttpResponse(200, {
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: {
+          parts: [{ text: typeof obj === 'string' ? obj : JSON.stringify(obj) }],
+        },
+      },
+    ],
+  });
+}
+
+async function withAiEnv(callback, { trustedExtension = true, timeoutMs = 80 } = {}) {
+  const baseName = `elis-m2c-${crypto.randomUUID()}`;
+  const studyDbName = baseName;
+  const viewlogDbName = `${baseName}-viewlog`;
+  const library = createLibrary({ indexedDB, dbName: studyDbName });
+  const viewlogStorage = createViewlogStorage({ indexedDB, dbName: viewlogDbName });
+  const transcript = createTranscriptFixture();
+
+  const localStore = createMemoryStorageArea();
+  const sessionStore = createMemoryStorageArea();
+  const removedListeners = [];
+  const permissionRequests = [];
+  const fetchCalls = [];
+  let geminiGranted = false;
+  let allowPermissionRequest = true;
+  let nowMs = new Date(2026, 11, 13, 15, 0, 0, 0).getTime();
+  let clipboardHandler = async () => {};
+  let aiFetchHandler = async () => makeGeminiCandidate({
+    naturalRewrite: 'Default natural rewrite.',
+    neutralRewrite: 'Default neutral rewrite.',
+    notes: [],
+  });
+
+  window.setupM0Study = (study) => {
+    study.__elisNow = () => nowMs;
+    study.__elisAiTimeoutMs = timeoutMs;
+    study.__elisAiFetch = async (url, init) => {
+      fetchCalls.push({
+        url,
+        method: init?.method,
+        redirect: init?.redirect,
+        headers: { ...(init?.headers ?? {}) },
+        bodyText: typeof init?.body === 'string' ? init.body : '',
+      });
+      return aiFetchHandler(url, init);
+    };
+
+    const openNative = study.indexedDB.open.bind(study.indexedDB);
+    Object.defineProperty(study, 'indexedDB', {
+      value: {
+        open: (name, version) => openNative(name === 'elis-viewlog' ? viewlogDbName : studyDbName, version),
+      },
+    });
+    Object.defineProperty(study.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text) => clipboardHandler(text) },
+    });
+
+    study.chrome = {
+      ...transcript.chrome,
+      runtime: {
+        ...(trustedExtension ? { id: 'elis-trusted-extension-test' } : {}),
+        sendMessage: async () => {},
+      },
+      storage: {
+        local: localStore,
+        session: sessionStore,
+      },
+      permissions: {
+        async contains(perms) {
+          if (perms?.origins?.includes(GEMINI_ORIGIN_PATTERN)) return geminiGranted;
+          return transcript.chrome.permissions.contains(perms);
+        },
+        async request(perms) {
+          if (perms?.origins?.includes(GEMINI_ORIGIN_PATTERN)) {
+            permissionRequests.push(perms);
+            if (allowPermissionRequest) geminiGranted = true;
+            return geminiGranted;
+          }
+          return transcript.chrome.permissions.request(perms);
+        },
+        onRemoved: {
+          addListener(fn) {
+            removedListeners.push(fn);
+          },
+        },
+      },
+    };
+
+    const { document } = study;
+    const createElement = document.createElement.bind(document);
+    document.createElement = (tag, options) => {
+      const element = createElement(tag === 'iframe' ? 'div' : tag, options);
+      if (tag === 'iframe') {
+        Object.defineProperty(element, 'contentWindow', {
+          value: { postMessage() {} },
+        });
+      }
+      return element;
+    };
+  };
+
+  const open = (action, options = { width: 1100, videoId: VIDEO_A }) =>
+    withFixturePage(`/study-fixture.html?v=${options.videoId ?? VIDEO_A}&source=popup`, action, options);
+
+  function emitPlayer(page, data) {
+    const event = new page.Event('message');
+    Object.defineProperties(event, {
+      origin: { value: 'https://www.youtube.com' },
+      source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+      data: { value: JSON.stringify(data) },
+    });
+    page.dispatchEvent(event);
+  }
+
+  function revokeGeminiPermission() {
+    geminiGranted = false;
+    for (const fn of removedListeners) {
+      fn({ origins: [GEMINI_ORIGIN_PATTERN] });
+    }
+  }
+
+  try {
+    await callback({
+      library,
+      viewlogStorage,
+      open,
+      emitPlayer,
+      localStore,
+      sessionStore,
+      permissionRequests,
+      fetchCalls,
+      setPermissionAllow: (allow) => { allowPermissionRequest = allow; },
+      setGeminiGranted: (flag) => { geminiGranted = flag; },
+      revokeGeminiPermission,
+      setAiFetch: (fn) => { aiFetchHandler = fn; },
+      setClipboard: (fn) => { clipboardHandler = fn; },
+      getNow: () => nowMs,
+      advanceNow: (delta) => { nowMs += delta; },
+    });
+  } finally {
+    delete window.setupM0Study;
+    await deleteDb(studyDbName);
+    await deleteDb(viewlogDbName);
+  }
+}
+
+test('Đợt 2c.1 kết nối Gemini: khóa theo phiên/nhớ có điều kiện, quyền miền, header x-goog-api-key, lỗi 400/401/403/429/mạng/timeout/schema', async () => {
+  // 1. Untrusted context refuses persistent local key storage; trusted context allows opt-in rememberKey.
+  const untrustedLocal = createMemoryStorageArea();
+  const untrustedSession = createMemoryStorageArea();
+  const untrusted = createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'http:' } }),
+    chromeApi: {
+      storage: { local: untrustedLocal, session: untrustedSession },
+      permissions: { contains: async () => true, request: async () => true },
+    },
+  });
+  await untrusted.init();
+  const resUntrusted = await untrusted.setApiKey(SECRET_KEY, { remember: true });
+  equal([resUntrusted.ok, resUntrusted.remembered], [true, false]);
+  expect(!JSON.stringify([...untrustedLocal.raw.entries()]).includes(SECRET_KEY),
+    'Untrusted context must never write API key to storage.local');
+  expect(JSON.stringify([...untrustedSession.raw.entries()]).includes(SECRET_KEY),
+    'Session storage holds key for active session');
+
+  // 2. HTTP 400 / 401 / 403 / 429, network failure, timeout, blocked candidate, and invalid schema.
+  let currentStatus = 200;
+  let currentBody = {};
+  let throwNetwork = false;
+  let hangForever = false;
+  const seenCalls = [];
+  const trustedLocal = createMemoryStorageArea();
+  const trustedSession = createMemoryStorageArea();
+  const connector = createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' } }),
+    chromeApi: {
+      runtime: { id: 'ext-id' },
+      storage: { local: trustedLocal, session: trustedSession },
+      permissions: { contains: async () => true, request: async () => true },
+    },
+    timeoutMs: 45,
+    fetchFn: async (url, init) => {
+      seenCalls.push({ url, init });
+      if (throwNetwork) throw new TypeError('Failed to fetch');
+      if (hangForever) {
+        return new Promise((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+        });
+      }
+      return makeGeminiHttpResponse(currentStatus, currentBody);
+    },
+  });
+  await connector.init();
+  await connector.enable();
+  await connector.setApiKey(SECRET_KEY, { remember: true });
+  expect(JSON.stringify([...trustedLocal.raw.entries()]).includes(SECRET_KEY),
+    'Trusted extension opt-in writes remembered key to storage.local');
+
+  const baseReq = {
+    systemInstruction: 'System rule',
+    userText: 'SOURCE_AND_WRITING:\n{"hello":"world"}',
+    responseSchema: { type: 'OBJECT' },
+    validate: validateWriteRetellResponse,
+  };
+
+  for (const code of [400, 401, 403, 429]) {
+    currentStatus = code;
+    currentBody = { error: { code } };
+    const r = await connector.sendStructured(baseReq);
+    equal([r.ok, r.code, r.status], [false, `http-${code}`, code]);
+  }
+  // Verify URL has fixed origin, no query params / no key in URL, redirect: 'error', and x-goog-api-key header.
+  const firstCall = seenCalls[0];
+  expect(firstCall.url.startsWith(`${GEMINI_API_ORIGIN}/v1beta/models/gemini-2.5-flash:generateContent`), firstCall.url);
+  expect(!firstCall.url.includes(SECRET_KEY) && !firstCall.url.includes('?'), 'Key must never appear in URL');
+  equal([firstCall.init.redirect, firstCall.init.headers['x-goog-api-key']], ['error', SECRET_KEY]);
+
+  currentStatus = 200;
+  throwNetwork = true;
+  equal((await connector.sendStructured(baseReq)).code, 'network');
+  throwNetwork = false;
+
+  hangForever = true;
+  equal((await connector.sendStructured(baseReq)).code, 'timeout');
+  hangForever = false;
+
+  currentBody = { candidates: [] };
+  equal((await connector.sendStructured(baseReq)).code, 'empty-or-blocked');
+
+  currentBody = { candidates: [{ content: { parts: [{ text: '{not-json' }] } }] };
+  equal((await connector.sendStructured(baseReq)).code, 'invalid-schema');
+
+  // >3 notes rejected by local validator!
+  currentBody = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            naturalRewrite: 'Good',
+            neutralRewrite: 'Okay',
+            notes: [
+              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
+              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
+              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
+              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
+            ],
+          }),
+        }],
+      },
+    }],
+  };
+  equal((await connector.sendStructured(baseReq)).code, 'invalid-schema');
+
+  // Clear key wipes both session and local storage!
+  await connector.clearKey();
+  expect(!JSON.stringify([...trustedLocal.raw.entries()]).includes(SECRET_KEY), 'clearKey wipes local storage');
+  expect(!JSON.stringify([...trustedSession.raw.entries()]).includes(SECRET_KEY), 'clearKey wipes session storage');
+});
+
+test('Đợt 2c.1 Kể lại – Viết UI: 0 request trước xác nhận, 1 click = 1 request, chặn bấm kép/kết quả muộn/thu hồi quyền, thoát HTML, giữ nháp + đồng hồ + copy + không rò khóa', () =>
+  withAiEnv(async ({
+    library, open, localStore, sessionStore, permissionRequests, fetchCalls,
+    setPermissionAllow, revokeGeminiPermission, setAiFetch, setClipboard, advanceNow,
+  }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['He always eats fast.', 'Then he runs outside.'])));
+    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const ep1 = saved.activeEpisodeId;
+    const saved2 = await library.saveEpisode(VIDEO_A, { title: 'Tập 2', startCueId: 'cue-2', endCueId: 'cue-2' });
+    const ep2 = saved2.activeEpisodeId;
+    await library.selectEpisode(VIDEO_A, ep1);
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const el = (id) => doc.getElementById(id);
+      await waitFor(doc, () => !el('watch-bar').hidden);
+
+      // 360px check on AI panel + Retell panel -> no horizontal overflow, password input verified.
+      el('ai-settings-toggle').click();
+      expect(!el('ai-settings-panel').hidden, 'AI settings panel opens');
+      equal(el('ai-api-key').type, 'password');
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+        `Overflow at 360px: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
+
+      // Open Retell -> Write, start 3-min timer, type draft. Still 0 network requests!
+      el('retell-open').click();
+      el('retell-tab-write').click();
+      el('retell-timer-start').click();
+      advanceNow(15_000);
+      const draftText = 'He eats always fast and run outside.';
+      el('retell-writing').value = draftText;
+      el('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
+
+      // Open preview while AI is still OFF -> 0 network requests!
+      el('retell-ai-preview-btn').click();
+      expect(!el('retell-ai-preview-box').hidden, 'Preview box opens');
+      expect(el('retell-ai-preview-text').value.includes('He always eats fast.'), 'Preview shows English lines');
+      expect(el('retell-ai-preview-text').value.includes(draftText), 'Preview shows learner writing');
+      equal(fetchCalls.length, 0);
+
+      // Clicking Send while AI is OFF -> blocked locally with 0 network requests!
+      el('retell-ai-send').click();
+      await waitFor(doc, () => el('retell-ai-status').textContent.includes('đang tắt'));
+      equal(fetchCalls.length, 0);
+
+      // Permission denied on Enable -> stays OFF, 0 network requests!
+      setPermissionAllow(false);
+      el('ai-enable-toggle').click();
+      await waitFor(doc, () => el('ai-settings-feedback').textContent.includes('Chưa cấp quyền'));
+      equal([permissionRequests.length, el('ai-enable-toggle').getAttribute('aria-pressed'), fetchCalls.length], [1, 'false', 0]);
+
+      // Grant permission on Enable, but missing key -> Send still makes 0 network requests!
+      setPermissionAllow(true);
+      el('ai-enable-toggle').click();
+      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
+      el('retell-ai-send').click();
+      await waitFor(doc, () => el('retell-ai-status').textContent.includes('Chưa có khóa'));
+      equal(fetchCalls.length, 0);
+
+      // Save key (session-only default) + switch model to gemini-2.5-pro. Input cleared from DOM!
+      el('ai-api-key').value = SECRET_KEY;
+      el('ai-save-key').click();
+      await waitFor(doc, () => el('ai-key-status').textContent.includes('phiên trình duyệt'));
+      equal(el('ai-api-key').value, '');
+      expect(!JSON.stringify([...localStore.raw.entries()]).includes(SECRET_KEY), 'Default session key never stored in local');
+      expect(JSON.stringify([...sessionStore.raw.entries()]).includes(SECRET_KEY), 'Default session key stored in session');
+
+      el('ai-model-select').value = 'gemini-2.5-pro';
+      el('ai-model-select').dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => el('ai-status-badge').textContent.includes('gemini-2.5-pro'));
+      equal(fetchCalls.length, 0);
+
+      // Double-click Send + HTML payload -> exactly 1 request, rendered safely as plain text!
+      let resolveFirst;
+      setAiFetch(() => new Promise((resolve) => { resolveFirst = resolve; }));
+      el('retell-ai-send').click();
+      el('retell-ai-send').click(); // second click while in-flight must be ignored
+      await waitFor(doc, () => fetchCalls.length === 1);
+      equal(fetchCalls.length, 1);
+      expect(fetchCalls[0].url.includes('gemini-2.5-pro:generateContent'), fetchCalls[0].url);
+
+      resolveFirst(makeGeminiCandidate({
+        naturalRewrite: 'He always eats fast, and then he runs outside. <img src=x onerror=alert(1)>',
+        neutralRewrite: 'He always eats fast and runs outside. <script>window.__xss=1</script>',
+        notes: [
+          {
+            quote: 'eats always',
+            suggestion: 'always eats',
+            explanationVi: 'Trạng từ chỉ tần suất "always" đứng trước động từ thường "eats". <b>HTML</b>',
+          },
+        ],
+      }));
+
+      await waitFor(doc, () => !el('retell-ai-result').hidden);
+      equal(Boolean(page.__xss), false);
+      equal(el('retell-ai-result').querySelectorAll('img, script, b').length, 0);
+      expect(el('retell-ai-natural').textContent.includes('<img src=x onerror=alert(1)>'), 'HTML rendered as literal text');
+      expect(el('retell-ai-notes').textContent.includes('always eats'), 'Word-order feedback displayed');
+      // Original draft, timer, and copy-prompt button remain intact!
+      equal(el('retell-writing').value, draftText);
+
+      const copied = [];
+      setClipboard(async (text) => { copied.push(text); });
+      el('retell-copy-write').click();
+      await waitFor(doc, () => el('retell-copy-status').textContent.includes('Đã sao chép'));
+      expect(copied[0].includes(draftText) && !copied[0].includes(SECRET_KEY), 'Copied prompt intact and never contains API key');
+
+      // Late response #1: learner edits draft while request #2 is in-flight -> late response discarded!
+      let resolveSecond;
+      setAiFetch(() => new Promise((resolve) => { resolveSecond = resolve; }));
+      el('retell-ai-preview-btn').click();
+      el('retell-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 2);
+      el('retell-writing').value = 'Updated draft while waiting.';
+      el('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
+      resolveSecond(makeGeminiCandidate({
+        naturalRewrite: 'STALE REWRITE MUST NOT SHOW',
+        neutralRewrite: 'STALE NEUTRAL',
+        notes: [],
+      }));
+      await nextTask(30);
+      equal(el('retell-ai-result').hidden, true);
+      expect(!el('retell-panel').textContent.includes('STALE REWRITE'), 'Stale response after draft edit discarded');
+
+      // Late response #2: permission revoked while request #3 is in-flight -> aborted & disabled, no stale apply!
+      let resolveThird;
+      setAiFetch((_url, init) => new Promise((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+        resolveThird = resolve;
+      }));
+      el('retell-ai-preview-btn').click();
+      el('retell-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 3);
+      revokeGeminiPermission();
+      if (resolveThird) {
+        resolveThird(makeGeminiCandidate({
+          naturalRewrite: 'REVOKED STALE',
+          neutralRewrite: 'REVOKED STALE',
+          notes: [],
+        }));
+      }
+      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'false');
+      equal(el('retell-ai-result').hidden, true);
+
+      // Late response #3: re-enable AI, send request #4, switch episode while in-flight -> late response discarded!
+      el('ai-enable-toggle').click();
+      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
+      let resolveFourth;
+      setAiFetch(() => new Promise((resolve) => { resolveFourth = resolve; }));
+      el('retell-ai-preview-btn').click();
+      el('retell-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 4);
+      el('learning-episode').value = ep2;
+      el('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => el('learning-episode').value === ep2 && !el('learning-episode').disabled);
+      resolveFourth(makeGeminiCandidate({
+        naturalRewrite: 'WRONG EPISODE STALE',
+        neutralRewrite: 'WRONG EPISODE STALE',
+        notes: [],
+      }));
+      await nextTask(30);
+      expect(!el('retell-panel').textContent.includes('WRONG EPISODE STALE'), 'Stale response after episode switch discarded');
+
+      // Technical log / episode backup never contain API key.
+      expect(!el('log-output').value.includes(SECRET_KEY), 'Technical log must never contain API key');
+      const latestVideo = await library.getVideo(VIDEO_A);
+      const backupJson = JSON.stringify(buildEpisodeBackup(latestVideo, ep1));
+      expect(!backupJson.includes(SECRET_KEY) && ep2 !== ep1, 'Episode backup must never contain API key');
+    }, { width: 360, height: 780 });
+  }));
