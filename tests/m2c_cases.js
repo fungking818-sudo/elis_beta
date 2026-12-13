@@ -1296,3 +1296,143 @@ test('Đợt 2c.review: thu hồi và cấp lại quyền vẫn cần bật AI',
   await missingAtStartup.enable();
   equal(missingAtStartup.getStatus().ready, true);
 });
+
+test('Đợt 2c.review: hai tab cùng Web Lock không đọc dở hoặc xóa nhầm khóa mới', async () => {
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const sessionKey = 'elis_google_ai_api_key_v1';
+  const subscriptions = new Set();
+  const notify = (changes, area) => queueMicrotask(() => subscriptions.forEach(fn => fn(changes, area)));
+  const local = createMemoryStorageArea('local', notify);
+  const session = createMemoryStorageArea('session', notify);
+  const chromeApi = {
+    storage: { local, session, onChanged: { addListener: fn => subscriptions.add(fn) } },
+    permissions: { contains: async () => true },
+  };
+  let fetches = 0;
+  expect(Boolean(navigator.locks), 'Exercise real Web Locks on the loopback test origin');
+  const create = () => createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+    chromeApi,
+    fetchFn: async () => { fetches++; return makeGeminiHttpResponse(429, {}); },
+  });
+  const a = create();
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY, { remember: true });
+  const b = create();
+  await b.init();
+
+  const set = local.set;
+  async function pauseWrite(key, whilePaused) {
+    let reached, release;
+    const entered = new Promise(resolve => { reached = resolve; });
+    const held = new Promise(resolve => { release = resolve; });
+    local.set = async input => {
+      if (typeof input[settingsKey]?.keyRevision === 'string') {
+        reached();
+        await held;
+      }
+      await set(input);
+    };
+    const write = a.setApiKey(key, { remember: true });
+    await entered;
+    try {
+      await whilePaused();
+    } finally {
+      release();
+      try {
+        equal((await write).ok, true);
+      } finally {
+        local.set = set;
+      }
+    }
+  }
+
+  let sendSettled = false;
+  let send;
+  await pauseWrite('mock-new-key', async () => {
+    send = b.sendStructured({
+      systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+      validate: validateWriteRetellResponse,
+    }).then(result => { sendSettled = true; return result; });
+    await nextTask(30);
+    equal([sendSettled, b.getStatus().keyCleanupPending, b.getStatus().storageUnavailable, fetches],
+      [false, false, false, 0]);
+  });
+  equal((await send).code, 'cancelled');
+  equal(b.getStatus().ready, true);
+
+  let clear;
+  await pauseWrite('mock-newer-key', async () => {
+    clear = b.clearKey();
+  });
+  equal((await clear).ok, false);
+  equal(session.raw.get(sessionKey).key, 'mock-newer-key');
+});
+
+test('Đợt 2c.review: quyền được cấp lại vẫn tắt khi lần ghi lúc thu hồi lỗi', async () => {
+  const { registerGeminiPermissionRevocation } = await import('../src/ai/gemini.js');
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const revocationKey = 'elis_google_ai_permission_reenable_v1';
+  const removed = new Set();
+  const added = new Set();
+  const local = createMemoryStorageArea();
+  const session = createMemoryStorageArea();
+  let granted = true;
+  let failDisable = true;
+  let fetches = 0;
+  const chromeApi = {
+    storage: { local, session },
+    permissions: {
+      contains: async () => granted,
+      onRemoved: { addListener: fn => removed.add(fn) },
+      onAdded: { addListener: fn => added.add(fn) },
+    },
+  };
+  const set = local.set;
+  local.set = async input => {
+    if (failDisable && input[settingsKey]?.enabled === false) throw new Error('Disable write failed');
+    await set(input);
+  };
+  const create = () => createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+    chromeApi,
+    fetchFn: async () => { fetches++; return makeGeminiHttpResponse(429, {}); },
+  });
+  const a = create();
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY);
+  granted = false;
+  removed.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+  await waitFor(document, () => session.raw.get(revocationKey) === true && !a.getStatus().busy);
+  granted = true;
+  added.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+  equal(a.getStatus().ready, false);
+  const send = (connector) => connector.sendStructured({
+    systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+    validate: validateWriteRetellResponse,
+  });
+  equal((await send(a)).code, 'disabled');
+
+  // Simulate closing the study UI, removing permission, then reopening after re-grant.
+  await a.enable();
+  removed.clear();
+  added.clear();
+  registerGeminiPermissionRevocation(chromeApi, navigator.locks);
+  granted = false;
+  removed.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+  await waitFor(document, () => session.raw.get(revocationKey) === true);
+  equal(local.raw.get(settingsKey).enabled, true);
+
+  failDisable = false;
+  granted = true;
+  added.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+  const b = create();
+  equal((await b.init()).ready, false);
+  equal((await send(b)).code, 'disabled');
+  equal([local.raw.get(settingsKey).enabled, fetches], [false, 0]);
+
+  equal((await b.enable()).ok, true);
+  equal([b.getStatus().ready, session.raw.has(revocationKey)], [true, false]);
+});

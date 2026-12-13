@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đã xử lý các phát hiện của Claude trên nền `d6572a3` và chờ review bản vá 9.48 trước khi push.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Bản vá theo review cuối của 2c đạt hồi quy tại mục 9.49. Còn nghiệm thu Gemini và hộp thoại quyền trên bản cài.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -837,3 +837,15 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 **Kiểm chứng.** Build 46 tệp. Nhóm 2c **14/14 trên Chrome và Edge**. Toàn bộ **249/249 trên Chrome và 249/249 trên Edge** với runner `review_2a.py --full`. Lượt Edge chạy song song vấp hai ca Nghe chép cũ; chạy lại Edge độc lập đạt, mã Nghe chép giữ nguyên. Kiểm thêm service worker trong dist bằng giả lập sự kiện, Chrome DevTools ở 360 px kiểm cảnh báo khóa trong Cài đặt và Kể lại, giữ nháp, thử xóa lại và 0 yêu cầu khi khóa cần xử lý.
 
 **Bàn giao.** Chờ Claude kiểm phần vá. Tệp gửi Claude có diff, `review.js` đầy đủ và bốn schema. Chưa gọi Gemini thật hoặc kiểm hộp thoại quyền trên bản cài.
+
+### 9.49. Kiểm tra và vá theo review cuối của Claude (13/12/2026)
+
+- Đọc khóa và cài đặt bằng Web Lock chung với thao tác ghi. Tab khác chỉ thấy bản ghi hoàn tất, hoặc dấu khôi phục nếu giao dịch thực sự thất bại. Xóa khóa phải đối chiếu phiên bản khóa người học đang thấy.
+- Nếu không ghi được trạng thái tắt khi mất quyền, giữ trạng thái cần bật lại trong phiên trình duyệt và chặn tại tab đang mở. Tự thử ghi lại khi Chrome cấp lại quyền. Chỉ thao tác Bật thành công mới cho dùng AI.
+- Tái hiện với hai connector tranh cùng khóa, đọc trong lúc giữ khóa ghi, xóa dựa trên bản cũ và lỗi ghi khi gỡ quyền. Kiểm lại trên Chrome/Edge. Giữ nguyên hành vi hàng ôn và schema đã được Claude xác nhận.
+
+**Kết quả.** Bốn ca tái hiện trước vá lỗi cả bốn, sau vá đạt cả bốn. `src/ai/gemini.js` đọc dưới khóa chia sẻ, ghi dưới khóa độc quyền và đối chiếu revision khi xóa khóa. Nếu ghi tắt thất bại do kho local, dấu cần bật lại trong kho phiên giữ AI tắt cả khi Trang học đã đóng. Service worker thử ghi lại sau khi Chrome cấp quyền. `tests/m2c_cases.js` thêm hai ca dùng Web Locks thật trong Chromium và giả lập quyền/kho/mạng.
+
+**Kiểm chứng.** Build 46 tệp. Nhóm 2c **16/16 trên mỗi trình duyệt**. Hồi quy chạy lần lượt **251/251 Edge**, **251/251 Chrome** qua `review_2a.py --full`. Kiểm cú pháp và `git diff --check` đạt. Tài liệu Google ghi `minimal` là mức mặc định của 3.5 Flash-Lite. Chưa gọi API thật hoặc thử hộp thoại cấp lại quyền trên bản cài.
+
+**Bàn giao.** `docs/reviews/SONNET_REVIEW.md` và gói kèm diff `artifacts/local/reviews/ELIS_2C_FINAL_CLAUDE.md`. Chốt bản vá Git sau khi hai bộ hồi quy đạt. Nghiệm thu bản cài kiểm tiếp quyền và hai model bằng khóa thử.
