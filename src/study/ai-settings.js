@@ -24,6 +24,7 @@ export function createAiSettingsController({ document, gemini }) {
   const rememberCheckbox = /** @type {HTMLInputElement | null} */ (byId('ai-remember-key'));
   const modelSelect = /** @type {HTMLSelectElement | null} */ (byId('ai-model-select'));
   const feedbackEl = byId('ai-settings-feedback');
+  const storageStatus = byId('ai-storage-status');
 
   let toggling = false;
 
@@ -50,7 +51,7 @@ export function createAiSettingsController({ document, gemini }) {
     if (enableButton) {
       enableButton.setAttribute('aria-pressed', String(st.enabled));
       enableButton.textContent = st.enabled ? 'Tắt Google AI' : 'Bật Google AI';
-      enableButton.disabled = toggling;
+      enableButton.disabled = toggling || st.busy;
     }
     if (permStatusEl) {
       permStatusEl.textContent = st.permissionGranted
@@ -58,18 +59,25 @@ export function createAiSettingsController({ document, gemini }) {
         : 'Quyền mạng: chưa cấp';
     }
     if (keyStatusEl) {
-      keyStatusEl.textContent = st.hasKey
+      keyStatusEl.textContent = st.keyCleanupPending
+        ? 'Khóa cần kiểm tra lại. Hãy lưu lại hoặc bấm Xóa khóa.'
+        : st.hasKey
         ? (st.rememberKey
           ? 'Khóa: đã lưu và nhớ trên máy này'
           : 'Khóa: đã lưu trong phiên trình duyệt hiện tại')
         : 'Khóa: chưa nhập (mặc định chỉ giữ trong phiên trình duyệt)';
     }
-    if (clearKeyButton) clearKeyButton.disabled = !st.hasKey;
-    if (rememberCheckbox && rememberCheckbox.checked !== st.rememberKey) {
+    if (keyInput) keyInput.disabled = st.busy;
+    if (saveKeyButton) saveKeyButton.disabled = st.busy;
+    if (clearKeyButton) clearKeyButton.disabled = st.busy || !(st.hasKey || st.keyCleanupPending);
+    if (rememberCheckbox) {
       rememberCheckbox.checked = st.rememberKey;
+      rememberCheckbox.disabled = st.busy || !st.trustedPersistenceAvailable;
     }
-    if (modelSelect && modelSelect.value !== st.model) {
+    if (storageStatus) storageStatus.hidden = st.trustedPersistenceAvailable;
+    if (modelSelect) {
       modelSelect.value = st.model;
+      modelSelect.disabled = st.busy;
     }
   }
 
@@ -86,10 +94,7 @@ export function createAiSettingsController({ document, gemini }) {
   async function handleSaveKey() {
     if (!keyInput) return;
     const raw = keyInput.value;
-    const trimmed = raw.trim();
-    if (trimmed && trimmed.length <= 256 && !/\s/u.test(trimmed)) {
-      keyInput.value = '';
-    }
+    if (gemini.getStatus().busy) return;
     const res = await gemini.setApiKey(raw, {
       remember: Boolean(rememberCheckbox?.checked),
     });
@@ -140,7 +145,7 @@ export function createAiSettingsController({ document, gemini }) {
     if (keyInput) keyInput.value = '';
     const res = await gemini.clearKey();
     render();
-    showFeedback(res.message, false);
+    showFeedback(res.message, !res.ok);
   });
 
   rememberCheckbox?.addEventListener('change', async () => {

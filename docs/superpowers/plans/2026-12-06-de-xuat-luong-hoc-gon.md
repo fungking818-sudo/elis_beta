@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4 trên `master` tại `6c5c19c`. Đợt 2b.5 đang ở bước lập kế hoạch tại mục 9.41. Đợt 2c chưa triển khai. Các đề xuất ở 9.4 cần đối chiếu với nhật ký từng đợt trước khi áp dụng.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đã được vá theo 9.47 trên nền `88eaf68` và đang chờ review trước khi push. Ưu tiên mục 9.44–9.47 khi đối chiếu các đề xuất cũ.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -800,3 +800,28 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
   - `node` không có trên `PATH` nên không chạy trực tiếp `node artifacts/local/verification/review_2b5.mjs`; cả 4 ca logic của script đó đã được đưa vào và xác nhận đạt trong `tests/m2b5_cases.js` (`Vá 2b.5`).
   - Chưa kiểm tra trực quan tay bản `dist/` đóng gói trên trình duyệt mở với video YouTube thật và hộp thoại cấp/thu hồi quyền Chrome thật.
   - Chờ Claude review (`docs/reviews/SONNET_REVIEW.md`) và Codex rà soát trước khi push.
+
+### 9.46. Codex rà 2b.5 và 2c trên `88eaf68` (13/12/2026) — chặn push
+
+**Đối chiếu mục tiêu.** Đề xuất ban đầu gồm tự nhặt cụm, tô sáng khi xem lại và điền khuyết. Phạm vi chốt ở 9.44 chỉ gọi Google sau khi xem trước và xác nhận, cho Viết, đặt câu từ Note, xếp thứ tự ôn và tổng kết ngày. Không tự thêm các chức năng còn thiếu của đề xuất cũ vào lượt vá này.
+
+**Bằng chứng.** Carbon báo 242/242 Chrome và Edge. Codex đối chiếu dist, chạy lại Viewlog 4/4 Node và 6/6 trên mỗi trình duyệt. Năm ca 2c hiện có đạt trên cả hai, hai ca giao diện bổ sung ở `artifacts/local/verification/review_2c.py` đều lỗi trên cả hai. Dùng hai trang thử chung kho, quyền và mạng mô phỏng, không dùng khóa thật. Chưa xác minh quyền trên bản cài hay phản hồi Gemini thật.
+
+**Phạm vi bản vá trước khi push**
+
+1. **Phiên gửi dùng chung giữa các tab.** `src/ai/gemini.js` và các màn hình gửi. Tab B đang xem trước, tab A xóa khóa hoặc tắt AI xong, bấm gửi ở B vẫn tạo 1 yêu cầu thay vì 0. Ngay trong một tab, tắt khi đang chờ kiểm quyền vẫn gọi mạng. Đồng bộ thay đổi qua các tab, kiểm lại trạng thái dùng chung trước khi gửi kể cả khi thông báo thay đổi đến trễ. Chốt phiên, model và phiên bản khóa khi xác nhận, kiểm lại sau các bước chờ. Hủy yêu cầu đang chờ, chặn trả kết quả cũ và yêu cầu xác nhận lại khi thay đổi khóa, model, quyền hoặc tắt AI. Không làm mất nháp. Thử thêm thay khóa khi đang gửi, bao gồm lúc chờ đọc JSON.
+2. **Lưu và xóa khóa.** `src/ai/gemini.js`, `src/study/ai-settings.js`. Giả lập lỗi xóa cho kết quả thành công nhưng mở lại vẫn có khóa. Lỗi ghi cũng báo nhớ thành công. Xử lý lỗi từng vùng lưu, ngừng gửi khi không xác định được trạng thái, báo đúng và cho thử lại, không tự phục hồi khóa cũ sau khi xóa thành công. Giữ mặc định theo phiên. Chỉ cho nhớ sau khi giới hạn `storage.local` bằng `setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})` thành công, kể cả đường đọc khóa cũ. Nếu không hỗ trợ, chỉ dùng phiên và báo rõ. Kiểm tra cả lúc khởi động lại, bỏ chọn nhớ và lỗi ghi một phần. Kiểm tra nơi gọi không thay thế được giới hạn vùng lưu theo [Chrome Storage](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas). Chưa có bằng chứng lộ khóa thật.
+3. **Chỉ đổi thứ tự trong phiên.** `src/study/review.js` và `src/study/learning.js`. Với 20 câu đến hạn và 5 mới, áp dụng nguyên thứ tự làm 15 câu giảm còn 10 vì cắt lô trước khi phân bổ. Đảo 6 câu mới làm câu 6 thay câu 1. Theo 9.44, dùng chính tập ID máy đã chọn sau trần ngày, chỉ hoán vị trong từng nhóm, giữ câu sao và loại câu nghi sai. So sánh tập ID trước/sau, chặn khi dữ liệu đã đổi. Không xóa dữ liệu hay đổi lịch. Cập nhật fixture 2c.3 theo số ID được phép, giữ độ phủ ID lạ/trùng.
+4. **Đúng model trước khi xác nhận.** `src/ai/gemini.js`, `public/study.html`, cài đặt và test. [Google công bố chuyển tuyến từ 01/12/2026](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models) từ 2.5 Flash sang `gemini-3.5-flash-lite` và 2.5 Pro sang `gemini-3.8-flash`, áp giá model thay thế. Đối chiếu hướng dẫn chuyển đổi, sửa đồng bộ danh mục, nhãn, xử lý cấu hình cũ, endpoint, schema và giới hạn trả lời. Cho người học thấy đúng model trước khi gửi. Không tự gửi lại, không thêm quyền.
+
+**Nghiệm thu.** Các script kiểm chứng cục bộ ở `artifacts/local/verification/`. Giữ nguyên bản thử độc lập. `review_2c.mjs` hiện 1/7, `review_2c_queue.mjs` 1/3, `review_2c.py` 5/7 mỗi trình duyệt. Cần đạt đủ và đưa ca hồi quy tương ứng vào `tests/m2c_cases.js` dùng giả lập có sự kiện thay đổi kho. Nếu thiếu Node trên PATH, xem Node đi kèm Codex ở `C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1210-742-0_26.1210.742.0_x64__3k8sg7r9htsxt\dependencies\node\bin\node.exe` hoặc báo để Codex kiểm lại. Chạy ca riêng, build, Chrome và Edge trên bản cuối. Không dùng khóa thật. Ghi 9.47, cập nhật `docs/reviews/SONNET_REVIEW.md` kèm diff và bỏ khoảng trắng cuối dòng 3–4. Commit local đúng phạm vi, chờ Codex rà và push.
+
+### 9.47. Codex vá nhóm lỗi Google AI sau rà soát (13/12/2026)
+
+- Nền `88eaf68`. Đồng bộ trạng thái gửi trong `src/ai/gemini.js` qua sự kiện thay đổi kho và kiểm tra lại trước lệnh mạng, sau kiểm quyền và khi đọc phản hồi. Phiên cài đặt thay đổi sẽ vô hiệu hóa lần xác nhận cũ. Dùng Web Locks để tuần tự ghi cài đặt giữa các trang cùng origin khi trình duyệt hỗ trợ.
+- Khóa mặc định ở phiên. Bản nhớ trên máy cần `storage.local.setAccessLevel` thành công trong trang extension. Khi thay/xóa, ghi dấu trạng thái trước, ghi hoặc xóa cả hai bản khóa rồi mới xác nhận hoàn tất. Ghi dở bị chặn và UI cho thử lại. Giá trị khóa dạng chuỗi cũ vẫn đọc theo quy tắc bảo vệ mới.
+- `public/study.html`, `src/study/ai-settings.js`, `src/study/learning.js`, `src/study/viewlog-ui.js` cho biết trạng thái khóa và model. Người học thấy lời nhắc xem trước lại sau khi đổi cài đặt. Hai lựa chọn mới là `gemini-3.5-flash-lite` và `gemini-3.8-flash`. Đổi cấu trúc đầu ra theo [Google generateContent](https://aistudio.google.com/api-reference/generate-content#GenerationConfig) và xử lý phản hồi bị cắt theo giới hạn token.
+- `src/study/review.js` dùng đúng hàng ôn máy đã chọn, chỉ hoán vị các mục trong nhóm ưu tiên. Chữ ký lô kiểm cả tập ID, nội dung, mốc và thống kê. `tests/m2c_cases.js` thêm ba ca hồi quy bao quát hai tab, lỗi kho và trần ôn.
+- Chạy riêng logic kết nối **7/7**, hàng ôn **3/3** và tương thích cài đặt 2.5 cùng khóa cũ **2/2**. Build **46 tệp**. Chrome DevTools đã kiểm UI ở **360 px** và **1.024 px**, các điều khiển vừa khung, bản xem trước cũ tạo 0 yêu cầu sau đổi model, lần xác nhận mới tạo đúng 1 yêu cầu mô phỏng. Lỗi xóa cho thử lại và nháp vẫn còn.
+- Hồi quy cuối đạt **245/245 Chrome** và **245/245 Edge**. Dùng lại runner `review_2a.py --full` với chờ tối đa 90 giây vì runner 30 giây hết hạn trước khi nhận kết quả. Ca thu hồi quyền chờ nút Bật hết trạng thái bận trước khi mô phỏng bấm lại.
+- Chờ Claude review. Chưa có lần gọi API thật hoặc hộp thoại cấp quyền chạy trên bản cài. Gói review trong `docs/reviews/SONNET_REVIEW.md`, bản đính kèm có diff trong `artifacts/local/reviews/`.

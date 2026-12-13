@@ -7,9 +7,8 @@
  * - Fixed origin https://generativelanguage.googleapis.com (HTTPS only, redirect: 'error').
  * - Model ID validated against explicit allowlist + strict pattern.
  * - API key sent ONLY in `x-goog-api-key` header; never in URL, logs, prompts, or backups.
- * - API key kept in `chrome.storage.session` (or closure memory fallback) by default;
- *   only stored in `chrome.storage.local` when learner explicitly enables `rememberKey`
- *   inside a trusted extension context.
+ * - API keys stay in `chrome.storage.session` by default. Remembered keys use
+ *   `chrome.storage.local` after restricting its access to trusted contexts.
  * - Zero network requests until learner previews payload and explicitly confirms send.
  * - Active requests abort and session epoch increments on disable, key removal, or permission revoke.
  */
@@ -21,11 +20,28 @@ export const GEMINI_PERMISSIONS = Object.freeze({
 });
 
 export const GEMINI_MODELS = Object.freeze([
-  { id: 'gemini-2.5-flash', tier: 'light', label: 'Nhanh · gemini-2.5-flash' },
-  { id: 'gemini-2.5-pro', tier: 'strong', label: 'Sâu · gemini-2.5-pro' },
+  { id: 'gemini-3.5-flash-lite', tier: 'light', label: 'Nhanh · gemini-3.5-flash-lite' },
+  { id: 'gemini-3.8-flash', tier: 'strong', label: 'Sâu · gemini-3.8-flash' },
 ]);
 
 export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0].id;
+function normalizeGeminiModel(modelId) {
+  if (modelId === 'gemini-2.5-pro') return GEMINI_MODELS[1].id;
+  return isValidGeminiModel(modelId) ? modelId : DEFAULT_GEMINI_MODEL;
+}
+
+function toJsonSchema(schema) {
+  const { type, properties, items, ...rest } = schema;
+  return {
+    ...rest,
+    ...(typeof type === 'string' && { type: type.toLowerCase() }),
+    ...(properties && { properties: Object.fromEntries(
+      Object.entries(properties).map(([key, value]) => [key, toJsonSchema(value)]),
+    ) }),
+    ...(items && { items: toJsonSchema(items) }),
+  };
+}
+
 export const MAX_GEMINI_INPUT_CHARS = 24_000;
 export const MAX_GEMINI_OUTPUT_CHARS = 12_000;
 export const DEFAULT_GEMINI_TIMEOUT_MS = 20_000;
@@ -66,9 +82,7 @@ export async function requestGeminiPermission(chromeApi) {
  * @param {any} chromeApi
  */
 export function isTrustedExtensionContext(win, chromeApi) {
-  if (!chromeApi?.storage?.local) return false;
-  if (win?.location?.protocol === 'chrome-extension:') return true;
-  return Boolean(chromeApi?.runtime?.id);
+  return Boolean(chromeApi?.storage?.local && win?.location?.protocol === 'chrome-extension:');
 }
 
 function isPlainObject(value) {
@@ -541,7 +555,6 @@ export function createGeminiConnector({
   let permissionGranted = false;
   let memoryKey = '';
   let sessionEpoch = 0;
-  let initialized = false;
 
   /** @type {Set<AbortController>} */
   const activeControllers = new Set();
@@ -570,134 +583,193 @@ export function createGeminiConnector({
     activeControllers.clear();
   }
 
-  async function storageGet(area, key) {
-    if (!area || typeof area.get !== 'function') return undefined;
+  const local = chromeApi?.storage?.local;
+  const session = chromeApi?.storage?.session;
+  let settings = {};
+  let trustedPersistenceAvailable = false;
+  let syncingFailed = false;
+  let mutationFailed = false;
+  let pendingChanges = 0;
+  let mutationQueue = Promise.resolve();
+  let initPromise;
+
+  async function readStorage(area, key) {
+    return (await area.get(key))?.[key];
+  }
+
+  async function restrictLocalAccess() {
+    if (!isTrustedExtensionContext(win, chromeApi)) return;
     try {
-      const res = await area.get(key);
-      return res?.[key];
+      await local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+      trustedPersistenceAvailable = true;
     } catch {
-      return undefined;
+      trustedPersistenceAvailable = false;
     }
   }
 
-  async function storageSet(area, key, value) {
-    if (!area || typeof area.set !== 'function') return false;
+  function readKey(record, revision) {
+    if (revision === undefined && typeof record === 'string') return record.trim();
+    if (typeof revision === 'string' && record?.revision === revision && typeof record.key === 'string') {
+      return record.key;
+    }
+    return '';
+  }
+
+  async function readSharedState() {
+    const stored = await readStorage(local, SETTINGS_STORAGE_KEY);
+    const next = isPlainObject(stored) ? stored : {};
+    let key = '';
+    if (next.keyRevision !== null) {
+      key = readKey(await readStorage(session, SESSION_KEY_STORAGE_KEY), next.keyRevision);
+      if (!key && next.rememberKey && trustedPersistenceAvailable) {
+        key = readKey(await readStorage(local, LOCAL_KEY_STORAGE_KEY), next.keyRevision);
+      }
+    }
+    const after = await readStorage(local, SETTINGS_STORAGE_KEY);
+    if (JSON.stringify(stored) !== JSON.stringify(after)) throw new Error('Settings changed while reading');
+    return { settings: next, key };
+  }
+
+  function useSharedState(state) {
+    const next = state.settings;
+    const nextModel = normalizeGeminiModel(next.model);
+    const nextEnabled = next.enabled === true;
+    const nextRemember = next.rememberKey === true && trustedPersistenceAvailable;
+    const changed = syncingFailed || enabled !== nextEnabled || model !== nextModel
+      || memoryKey !== state.key || rememberKey !== nextRemember
+      || settings.keyRevision !== next.keyRevision;
+    syncingFailed = false;
+    settings = next;
+    enabled = nextEnabled;
+    model = nextModel;
+    memoryKey = state.key;
+    rememberKey = nextRemember;
+    if (changed) invalidateActiveSession();
+    return changed;
+  }
+
+  async function syncState() {
+    if (pendingChanges || mutationFailed) return false;
+    const epoch = sessionEpoch;
     try {
-      await area.set({ [key]: value });
+      const state = await readSharedState();
+      if (epoch !== sessionEpoch || pendingChanges) return false;
+      if (useSharedState(state)) notify();
       return true;
     } catch {
+      if (epoch !== sessionEpoch || pendingChanges) return false;
+      syncingFailed = true;
+      memoryKey = '';
+      invalidateActiveSession();
+      notify();
       return false;
     }
   }
 
-  async function storageRemove(area, key) {
-    if (!area || typeof area.remove !== 'function') return;
-    try {
-      await area.remove(key);
-    } catch {
-      // Ignore storage removal errors.
-    }
+  function init() {
+    return initPromise ??= initialize();
   }
 
-  async function persistSettings() {
-    await storageSet(chromeApi?.storage?.local, SETTINGS_STORAGE_KEY, {
-      enabled,
-      model,
-      rememberKey,
+  async function initialize() {
+    chromeApi?.storage?.onChanged?.addListener?.((changes, area) => {
+      const changed = (area === 'local' && (SETTINGS_STORAGE_KEY in changes || LOCAL_KEY_STORAGE_KEY in changes))
+        || (area === 'session' && SESSION_KEY_STORAGE_KEY in changes);
+      if (!changed || pendingChanges) return;
+      invalidateActiveSession();
+      void syncState();
     });
-  }
-
-  async function init() {
-    if (initialized) return getStatus();
-    initialized = true;
-
-    const savedSettings = await storageGet(chromeApi?.storage?.local, SETTINGS_STORAGE_KEY);
-    if (isPlainObject(savedSettings)) {
-      if (typeof savedSettings.enabled === 'boolean') enabled = savedSettings.enabled;
-      if (isValidGeminiModel(savedSettings.model)) model = savedSettings.model;
-      if (typeof savedSettings.rememberKey === 'boolean') {
-        rememberKey = savedSettings.rememberKey && isTrustedExtensionContext(win, chromeApi);
-      }
-    }
-
-    const sessionStored = await storageGet(chromeApi?.storage?.session, SESSION_KEY_STORAGE_KEY);
-    if (typeof sessionStored === 'string' && sessionStored.trim()) {
-      memoryKey = sessionStored.trim();
-    } else if (rememberKey && isTrustedExtensionContext(win, chromeApi)) {
-      const localStored = await storageGet(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY);
-      if (typeof localStored === 'string' && localStored.trim()) {
-        memoryKey = localStored.trim();
-        await storageSet(chromeApi?.storage?.session, SESSION_KEY_STORAGE_KEY, memoryKey);
-      }
-    } else {
-      await storageRemove(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY);
-    }
-
-    permissionGranted = await hasGeminiPermission(chromeApi);
-    if (!permissionGranted && enabled) {
-      enabled = false;
-      await persistSettings();
-    }
 
     chromeApi?.permissions?.onRemoved?.addListener?.((removed) => {
-      const origins = Array.isArray(removed?.origins) ? removed.origins : [];
-      if (origins.includes(GEMINI_ORIGIN_PATTERN) || origins.some((o) => String(o).includes('generativelanguage.googleapis.com'))) {
-        permissionGranted = false;
-        enabled = false;
-        invalidateActiveSession();
-        void persistSettings();
-        notify();
-      }
+      if (!(removed?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+      permissionGranted = false;
+      void disable();
     });
 
     chromeApi?.permissions?.onAdded?.addListener?.((added) => {
-      const origins = Array.isArray(added?.origins) ? added.origins : [];
-      if (origins.includes(GEMINI_ORIGIN_PATTERN)) {
-        permissionGranted = true;
-        notify();
-      }
+      if (!(added?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+      permissionGranted = true;
+      notify();
     });
 
+    await restrictLocalAccess();
+    permissionGranted = await hasGeminiPermission(chromeApi);
+    await syncState();
     notify();
     return getStatus();
   }
 
   function getStatus() {
     return {
-      enabled,
+      enabled: enabled && permissionGranted,
       model,
       rememberKey,
       hasKey: Boolean(memoryKey),
+      keyCleanupPending: settings.keyRevision === null || syncingFailed || mutationFailed,
       permissionGranted,
-      trustedPersistenceAvailable: isTrustedExtensionContext(win, chromeApi),
+      trustedPersistenceAvailable,
       sessionEpoch,
-      ready: enabled && Boolean(memoryKey) && permissionGranted,
+      busy: pendingChanges > 0,
+      ready: enabled && Boolean(memoryKey) && permissionGranted && !pendingChanges && !syncingFailed && !mutationFailed,
     };
   }
 
   async function refreshPermission() {
+    const epoch = sessionEpoch;
     const granted = await hasGeminiPermission(chromeApi);
-    const lost = permissionGranted && !granted;
+    if (epoch !== sessionEpoch) return permissionGranted;
+    if (permissionGranted && !granted) invalidateActiveSession();
     permissionGranted = granted;
-    if (!granted && enabled) {
-      enabled = false;
-      invalidateActiveSession();
-      await persistSettings();
-    } else if (lost) {
-      invalidateActiveSession();
-    }
+    await syncState();
     notify();
     return granted;
   }
 
-  /** Request optional host permission ONLY when the learner clicks Enable. */
+  async function writeSettings(next) {
+    await local.set({ [SETTINGS_STORAGE_KEY]: next });
+  }
+
+  // Use the same lock in all study tabs. A credential change marks settings before touching
+  // either copy of the key so a failed or interrupted write cannot reactivate an older key.
+  function changeSettings(update, failureMessage) {
+    ++pendingChanges;
+    invalidateActiveSession();
+    notify();
+    const run = async () => {
+      try {
+        const perform = async () => {
+          const state = await readSharedState();
+          return update(state);
+        };
+        const locks = win?.navigator?.locks;
+        const result = locks
+          ? await locks.request('elis-gemini-settings', perform)
+          : await perform();
+        mutationFailed = false;
+        return result;
+      } catch {
+        mutationFailed = true;
+        memoryKey = '';
+        return { ok: false, message: failureMessage };
+      } finally {
+        --pendingChanges;
+        if (!pendingChanges) await syncState();
+        notify();
+      }
+    };
+    const task = mutationQueue.then(run);
+    mutationQueue = task.then(() => {});
+    return task;
+  }
+
+  /** Request permission on the user's click, before queueing the settings write. */
   async function enable() {
+    const epoch = sessionEpoch;
     const granted = (await hasGeminiPermission(chromeApi)) || (await requestGeminiPermission(chromeApi));
+    if (epoch !== sessionEpoch || pendingChanges) {
+      return { ok: false, message: 'Cài đặt Google AI đã thay đổi. Hãy thử bật lại.' };
+    }
     permissionGranted = granted;
     if (!granted) {
-      enabled = false;
-      invalidateActiveSession();
-      await persistSettings();
       notify();
       return {
         ok: false,
@@ -705,115 +777,84 @@ export function createGeminiConnector({
         message: 'Chưa cấp quyền kết nối generativelanguage.googleapis.com. Bạn vẫn có thể học tại máy hoặc sao chép prompt.',
       };
     }
-    enabled = true;
-    await persistSettings();
-    notify();
-    return {
-      ok: true,
-      message: memoryKey
-        ? 'Đã bật Google AI. Xem trước nội dung ở từng bài rồi bấm Gửi Google AI khi cần.'
-        : 'Đã bật quyền Google AI. Hãy nhập khóa Gemini API để sử dụng.',
-    };
+    return changeSettings(async ({ settings: current }) => {
+      await writeSettings({ ...current, enabled: true });
+      return { ok: true, message: 'Đã bật Google AI. Xem trước nội dung ở từng bài rồi bấm Gửi Google AI khi cần.' };
+    }, 'Chưa lưu được trạng thái bật Google AI. Hãy thử lại.');
   }
 
-  async function disable() {
-    enabled = false;
-    invalidateActiveSession();
-    await persistSettings();
-    notify();
-    return { ok: true, message: 'Đã tắt Google AI. Các yêu cầu đang chờ đã được hủy.' };
+  function disable() {
+    return changeSettings(async ({ settings: current }) => {
+      await writeSettings({ ...current, enabled: false });
+      return { ok: true, message: 'Đã tắt Google AI. Các yêu cầu đang chờ đã được hủy.' };
+    }, 'Chưa lưu được trạng thái tắt Google AI trên các tab. Hãy thử lại.');
   }
 
-  /** @param {string} nextModel */
   async function setModel(nextModel) {
     if (!isValidGeminiModel(nextModel)) {
       return { ok: false, message: 'Tên model Google AI không nằm trong danh mục hỗ trợ.' };
     }
-    model = nextModel;
-    await persistSettings();
-    notify();
-    return { ok: true, model };
+    return changeSettings(async ({ settings: current }) => {
+      await writeSettings({ ...current, model: nextModel });
+      return { ok: true, model: nextModel };
+    }, 'Chưa lưu được model Google AI. Hãy thử lại.');
   }
 
-  /** @param {string} rawKey @param {{remember?: boolean}} [opts] */
+  async function storeKey(current, key, remember) {
+    await writeSettings({ ...current, rememberKey: false, keyRevision: null });
+    const revision = globalThis.crypto.randomUUID();
+    const record = { revision, key };
+    if (key) await session.set({ [SESSION_KEY_STORAGE_KEY]: record });
+    else await session.remove(SESSION_KEY_STORAGE_KEY);
+
+    if (key && remember) await local.set({ [LOCAL_KEY_STORAGE_KEY]: record });
+    else await local.remove(LOCAL_KEY_STORAGE_KEY);
+    await writeSettings({ ...current, rememberKey: remember, keyRevision: revision });
+  }
+
   async function setApiKey(rawKey, opts = {}) {
-    const trimmed = typeof rawKey === 'string' ? rawKey.trim() : '';
-    if (!trimmed) {
-      return { ok: false, message: 'Hãy dán khóa Gemini API hợp lệ trước khi lưu.' };
+    const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+    if (!key || key.length > 256 || /\s/u.test(key)) {
+      return { ok: false, message: 'Hãy nhập khóa Gemini API hợp lệ, tối đa 256 ký tự và không có khoảng trắng.' };
     }
-    if (trimmed.length > 256 || /\s/u.test(trimmed)) {
-      return { ok: false, message: 'Khóa Gemini API không được chứa khoảng trắng hoặc vượt độ dài cho phép.' };
-    }
-    invalidateActiveSession();
-    memoryKey = trimmed;
-    const wantRemember = typeof opts.remember === 'boolean' ? opts.remember : rememberKey;
-    const trusted = isTrustedExtensionContext(win, chromeApi);
-    rememberKey = Boolean(wantRemember && trusted);
-
-    await storageSet(chromeApi?.storage?.session, SESSION_KEY_STORAGE_KEY, memoryKey);
-    if (rememberKey) {
-      await storageSet(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY, memoryKey);
-    } else {
-      await storageRemove(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY);
-    }
-    await persistSettings();
-    notify();
-
-    if (wantRemember && !trusted) {
+    return changeSettings(async ({ settings: current }) => {
+      const wantRemember = opts.remember ?? current.rememberKey;
+      const remembered = Boolean(wantRemember && trustedPersistenceAvailable);
+      await storeKey(current, key, remembered);
       return {
         ok: true,
-        remembered: false,
-        message: 'Đã lưu khóa cho phiên hiện tại (chỉ nhớ khóa trên máy trong trang extension tin cậy).',
+        remembered,
+        message: remembered
+          ? 'Đã lưu khóa và nhớ trên máy này.'
+          : wantRemember
+            ? 'Đã lưu khóa cho phiên hiện tại. Trình duyệt chưa cho phép giới hạn vùng lưu trên máy.'
+            : 'Đã lưu khóa cho phiên trình duyệt hiện tại.',
       };
-    }
-    return {
-      ok: true,
-      remembered: rememberKey,
-      message: rememberKey
-        ? 'Đã lưu khóa và nhớ trên máy này.'
-        : 'Đã lưu khóa cho phiên trình duyệt hiện tại.',
-    };
+    }, 'Chưa lưu được khóa Google AI. Hãy thử lưu lại hoặc xóa bản lưu còn sót.');
   }
 
-  /** @param {boolean} nextRemember */
   async function setRememberKey(nextRemember) {
-    const trusted = isTrustedExtensionContext(win, chromeApi);
-    if (nextRemember && !trusted) {
-      rememberKey = false;
-      await storageRemove(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY);
-      await persistSettings();
-      notify();
+    if (nextRemember && !trustedPersistenceAvailable) {
+      return { ok: false, message: 'Trình duyệt chưa cho phép giới hạn vùng lưu trên máy. Khóa chỉ giữ theo phiên.' };
+    }
+    const remember = Boolean(nextRemember);
+    return changeSettings(async ({ settings: current, key }) => {
+      await storeKey(current, key, remember);
       return {
-        ok: false,
-        message: 'Chỉ cho phép nhớ khóa trên máy trong ngữ cảnh extension tin cậy. Khóa vẫn giữ theo phiên.',
+        ok: true,
+        remembered: remember,
+        message: remember
+          ? 'Đã bật tùy chọn nhớ khóa trên máy này.'
+          : 'Đã tắt nhớ khóa trên máy. Khóa chỉ giữ theo phiên.',
       };
-    }
-    rememberKey = Boolean(nextRemember);
-    if (rememberKey && memoryKey) {
-      await storageSet(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY, memoryKey);
-    } else {
-      await storageRemove(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY);
-    }
-    await persistSettings();
-    notify();
-    return {
-      ok: true,
-      remembered: rememberKey,
-      message: rememberKey
-        ? (memoryKey ? 'Đã bật nhớ khóa trên máy này.' : 'Đã bật tùy chọn nhớ khóa trên máy cho lần lưu khóa tới.')
-        : 'Đã chuyển về giữ khóa theo phiên trình duyệt và xóa bản lưu trên máy.',
-    };
+    }, 'Chưa thay đổi được cách lưu khóa. Hãy thử lại.');
   }
 
-  async function clearKey() {
-    memoryKey = '';
-    rememberKey = false;
-    invalidateActiveSession();
-    await storageRemove(chromeApi?.storage?.session, SESSION_KEY_STORAGE_KEY);
-    await storageRemove(chromeApi?.storage?.local, LOCAL_KEY_STORAGE_KEY);
-    await persistSettings();
-    notify();
-    return { ok: true, message: 'Đã xóa khóa Google AI khỏi phiên và máy này.' };
+  function clearKey() {
+    return changeSettings(async ({ settings: current }) => {
+      await storeKey(current, '', false);
+      return { ok: true, message: 'Đã xóa khóa Google AI khỏi phiên và máy này.' };
+    }, 'Chưa xóa hết khóa Google AI. Hãy bấm Xóa khóa để thử lại.');
   }
 
   /**
@@ -827,6 +868,7 @@ export function createGeminiConnector({
    *   responseSchema: Record<string, unknown>,
    *   validate: (parsed: unknown) => {ok: true, data: T} | {ok: false, message: string},
    *   signal?: AbortSignal,
+   *   expectedEpoch?: number,
    *   maxOutputTokens?: number,
    * }} request
    * @returns {Promise<
@@ -840,8 +882,17 @@ export function createGeminiConnector({
     responseSchema,
     validate,
     signal,
-    maxOutputTokens = 1024,
+    expectedEpoch = sessionEpoch,
+    maxOutputTokens = 4096,
   }) {
+    const requestEpoch = sessionEpoch;
+    const staleResult = {
+      ok: false,
+      code: 'cancelled',
+      stale: true,
+      message: 'Phiên Google AI đã thay đổi. Hãy xem trước nội dung rồi xác nhận lại.',
+    };
+    if (!await syncState() || sessionEpoch !== requestEpoch || signal?.aborted) return staleResult;
     if (!enabled) {
       return {
         ok: false,
@@ -856,12 +907,12 @@ export function createGeminiConnector({
         message: 'Chưa có khóa Gemini API. Hãy nhập khóa ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt.',
       };
     }
+    if (requestEpoch !== expectedEpoch) return staleResult;
     const granted = await hasGeminiPermission(chromeApi);
+    if (!await syncState() || sessionEpoch !== requestEpoch || signal?.aborted) return staleResult;
     permissionGranted = granted;
     if (!granted) {
-      enabled = false;
       invalidateActiveSession();
-      void persistSettings();
       notify();
       return {
         ok: false,
@@ -884,7 +935,6 @@ export function createGeminiConnector({
       };
     }
 
-    const requestEpoch = sessionEpoch;
     const requestModel = model;
     const apiKeySnapshot = memoryKey;
     const endpoint = new URL(`/v1beta/models/${encodeURIComponent(requestModel)}:generateContent`, GEMINI_API_ORIGIN);
@@ -938,17 +988,15 @@ export function createGeminiConnector({
             },
           ],
           generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema,
+            responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: toJsonSchema(responseSchema) } },
             maxOutputTokens,
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: requestModel === DEFAULT_GEMINI_MODEL ? 'MINIMAL' : 'LOW' },
           },
         }),
       });
 
-      if (requestEpoch !== sessionEpoch || callerAborted) {
-        return { ok: false, code: 'cancelled', stale: true, message: 'Phiên Google AI đã thay đổi.' };
-      }
+      if (timedOut) throw new Error('Gemini request timed out');
+      if (!await syncState() || requestEpoch !== sessionEpoch || callerAborted) return staleResult;
 
       if (!response.ok) {
         const status = response.status;
@@ -976,13 +1024,16 @@ export function createGeminiConnector({
       try {
         rawBody = await response.json();
       } catch {
+        if (timedOut || requestEpoch !== sessionEpoch || callerAborted) throw new Error('Gemini request ended');
         return { ok: false, code: 'invalid-schema', message: 'Phản hồi từ Google AI không phải JSON hợp lệ.' };
       }
 
-      if (requestEpoch !== sessionEpoch || callerAborted) {
-        return { ok: false, code: 'cancelled', stale: true, message: 'Phiên Google AI đã thay đổi.' };
-      }
+      if (timedOut) throw new Error('Gemini request timed out');
+      if (!await syncState() || requestEpoch !== sessionEpoch || callerAborted) return staleResult;
 
+      if (rawBody?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+        return { ok: false, code: 'output-limit', message: 'Phản hồi Google AI vượt giới hạn. Hãy chọn đoạn ngắn hơn hoặc dùng Sao chép prompt.' };
+      }
       const extracted = extractCandidateJsonText(rawBody);
       if (!extracted.ok) {
         return { ok: false, code: extracted.code, message: extracted.message };

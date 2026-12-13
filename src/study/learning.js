@@ -257,6 +257,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let reviewAiState = {
     previewOpen: false,
     previewSignature: '',
+    previewEpoch: -1,
     previewText: '',
     batch: /** @type {ReturnType<typeof collectReviewCandidateBatch> | null} */ (null),
     sending: false,
@@ -295,6 +296,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let notePracticeAiState = {
     previewOpen: false,
     previewSnapshotKey: '',
+    previewEpoch: -1,
     previewText: '',
     sending: false,
     statusText: '',
@@ -371,6 +373,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
         rangeOpen: false,
         aiPreviewOpen: false,
         aiPreviewSnapshotKey: '',
+        aiPreviewEpoch: -1,
         aiPreviewText: '',
         aiSending: false,
         aiStatusText: '',
@@ -638,7 +641,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (showPreview) {
         const aiStatus = gemini?.getStatus?.();
         if (notesPracticeAiPreviewMeta) {
-          notesPracticeAiPreviewMeta.textContent = aiStatus?.ready
+          notesPracticeAiPreviewMeta.textContent = aiStatus?.ready && aiStatus.sessionEpoch !== notePracticeAiState.previewEpoch
+            ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
+            : aiStatus?.ready
             ? `Model: ${aiStatus.model} · Bấm Gửi Google AI để tạo đúng 1 yêu cầu.`
             : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.';
         }
@@ -681,6 +686,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     const built = buildNotePracticeAiPayload({ note: active, sentence: notesPracticeInput.value });
     notePracticeAiState.previewOpen = true;
+    notePracticeAiState.previewEpoch = gemini?.getStatus().sessionEpoch ?? -1;
     notePracticeAiState.previewSnapshotKey = notePracticeSnapshotKey(active, notesPracticeInput.value);
     notePracticeAiState.previewText = built.previewText;
     notePracticeAiState.statusText = '';
@@ -734,6 +740,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       userText: built.userText,
       responseSchema: built.responseSchema,
       validate: validateNotePracticeResponse,
+      expectedEpoch: notePracticeAiState.previewEpoch,
       signal: controller.signal,
     });
 
@@ -793,7 +800,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       notePracticeAiState.statusText = `Đã nhận phản hồi từ Google AI (${res.model}).`;
       notePracticeAiState.statusError = false;
     } else if (res.stale) {
-      notePracticeAiState.statusText = 'Đã hủy phiên gửi Google AI do thay đổi khóa, quyền hoặc cấu hình.';
+      notePracticeAiState.statusText = `Đã hủy phiên gửi. ${res.message}`;
       notePracticeAiState.statusError = true;
     } else {
       notePracticeAiState.statusText = res.message;
@@ -1294,7 +1301,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (showPreview) {
         const aiStatus = gemini?.getStatus?.();
         if (retellAiPreviewMeta) {
-          retellAiPreviewMeta.textContent = aiStatus?.ready
+          retellAiPreviewMeta.textContent = aiStatus?.ready && aiStatus.sessionEpoch !== state.aiPreviewEpoch
+            ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
+            : aiStatus?.ready
             ? `Model: ${aiStatus.model} · Bấm Gửi Google AI để tạo đúng 1 yêu cầu.`
             : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.';
         }
@@ -1362,6 +1371,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       writing: state.writing,
     });
     state.aiPreviewOpen = true;
+    state.aiPreviewEpoch = gemini?.getStatus().sessionEpoch ?? -1;
     state.aiPreviewSnapshotKey = retellWriteSnapshotKey(state, evalResult.range);
     state.aiPreviewText = built.previewText;
     state.aiStatusText = '';
@@ -1415,6 +1425,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       userText: built.userText,
       responseSchema: built.responseSchema,
       validate: validateWriteRetellResponse,
+      expectedEpoch: state.aiPreviewEpoch,
       signal: controller.signal,
     });
 
@@ -1437,7 +1448,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       latestState.aiStatusText = `Đã nhận phản hồi từ Google AI (${res.model}). Bản nháp gốc của bạn vẫn giữ nguyên.`;
       latestState.aiStatusError = false;
     } else if (res.stale) {
-      latestState.aiStatusText = 'Đã hủy phiên gửi Google AI do thay đổi khóa, quyền hoặc cấu hình.';
+      latestState.aiStatusText = `Đã hủy phiên gửi. ${res.message}`;
       latestState.aiStatusError = true;
     } else {
       latestState.aiStatusText = res.message;
@@ -1590,7 +1601,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (showPreview) {
         const st = gemini?.getStatus?.();
         if (reviewAiPreviewMeta) {
-          reviewAiPreviewMeta.textContent = st?.ready
+          reviewAiPreviewMeta.textContent = st?.ready && st.sessionEpoch !== reviewAiState.previewEpoch
+            ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
+            : st?.ready
             ? `Model: ${st.model} · Gửi ${reviewAiState.batch?.candidates.length ?? 0} ứng viên hợp lệ với ID tạm (giữ trần ${MAX_REVIEW_PER_DAY} ôn / ${MAX_NEW_PER_DAY} mới).`
             : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn vẫn có thể ôn theo thứ tự tại máy.';
         }
@@ -1669,6 +1682,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     const built = buildReviewSuggestionAiPayload(batch);
     reviewAiState.previewOpen = true;
+    reviewAiState.previewEpoch = gemini?.getStatus().sessionEpoch ?? -1;
     reviewAiState.previewSignature = `${scope}::${batch.signature}`;
     reviewAiState.previewText = built.previewText;
     reviewAiState.batch = batch;
@@ -1716,6 +1730,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       userText: built.userText,
       responseSchema: built.responseSchema,
       validate: (raw) => validateReviewSuggestionResponse(raw, batch.validTempIds),
+      expectedEpoch: reviewAiState.previewEpoch,
       signal: controller.signal,
     });
 

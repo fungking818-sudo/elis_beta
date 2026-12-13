@@ -296,116 +296,37 @@ export function collectReviewCandidateBatch({
   maxReview = MAX_REVIEW_PER_DAY,
   maxBatchSize = MAX_REVIEW_AI_CANDIDATES,
 }) {
-  const cards = review?.cards ?? {};
-  const todayStats = review?.daily?.[today] ?? { newCount: 0, reviewCount: 0 };
-  const newDoneToday = todayStats.newCount ?? 0;
-  const reviewDoneToday = todayStats.reviewCount ?? 0;
-  const dueBudget = Math.max(0, maxReview - reviewDoneToday);
-  const newBudget = Math.max(0, maxNew - newDoneToday);
+  const local = buildReviewQueue({ cues, dictation, review, today, maxNew, maxReview });
+  const localQueue = local.queue;
+  const dueBudget = Math.max(0, maxReview - local.dueDoneToday);
+  const newBudget = Math.max(0, maxNew - local.newDoneToday);
+  const candidates = localQueue.slice(0, Math.max(1, maxBatchSize)).map((item, idx) => {
+    const hints = summarizeHints(item.attempt?.hints);
+    return {
+      tempId: `c${idx + 1}`,
+      item,
+      stats: {
+        kind: item.kind,
+        starred: item.starred,
+        stage: typeof item.card?.stage === 'number' ? item.card.stage : null,
+        firstAttemptErrors: countSummaryErrors(item.attempt?.firstResult),
+        letterHintsUsed: hints.totalLetters,
+        wordRevealsUsed: hints.revealedCount,
+        skipped: Boolean(item.attempt?.skipped),
+        attempts: item.attempt?.attempts ?? 0,
+      },
+    };
+  });
 
-  const dueCandidates = [];
-  const newCandidates = [];
-
-  for (const [order, cue] of cues.entries()) {
-    const card = cards[cue.id];
-    const attempt = dictation[cue.id];
-    if (card?.suspect) continue;
-    if (card?.lastReviewedDay === today) continue;
-
-    if (card?.nextDueDay) {
-      if (card.nextDueDay <= today) {
-        const hintStats = summarizeHints(attempt?.hints);
-        dueCandidates.push({
-          cue,
-          kind: /** @type {'due'} */ ('due'),
-          starred: Boolean(card.starred),
-          fullSentenceMode: /** @type {true} */ (true),
-          legacySummaryOnly: isLegacySummaryOnly(attempt),
-          card,
-          attempt,
-          order,
-          dueDay: card.nextDueDay,
-          intervalDays: card.intervalDays ?? REVIEW_INTERVAL_DAYS[0],
-          firstErrors: countSummaryErrors(attempt?.firstResult),
-          letterHints: hintStats.totalLetters,
-          wordReveals: hintStats.revealedCount,
-          skipped: Boolean(attempt?.skipped),
-        });
-      }
-      continue;
-    }
-
-    if (isEligibleNewReviewCandidate(attempt, card)) {
-      const hintStats = summarizeHints(attempt?.hints);
-      newCandidates.push({
-        cue,
-        kind: /** @type {'new'} */ ('new'),
-        starred: Boolean(card?.starred),
-        fullSentenceMode: /** @type {true} */ (true),
-        legacySummaryOnly: isLegacySummaryOnly(attempt),
-        card,
-        attempt,
-        order,
-        firstErrors: countSummaryErrors(attempt?.firstResult),
-        letterHints: hintStats.totalLetters,
-        wordReveals: hintStats.revealedCount,
-        skipped: Boolean(attempt?.skipped),
-      });
-    }
-  }
-
-  dueCandidates.sort((a, b) =>
-    Number(b.starred) - Number(a.starred)
-    || a.dueDay.localeCompare(b.dueDay)
-    || a.intervalDays - b.intervalDays
-    || a.order - b.order);
-
-  newCandidates.sort((a, b) =>
-    Number(b.starred) - Number(a.starred)
-    || b.wordReveals - a.wordReveals
-    || b.letterHints - a.letterHints
-    || b.firstErrors - a.firstErrors
-    || Number(b.skipped) - Number(a.skipped)
-    || a.order - b.order);
-
-  // Respect daily caps: only include candidate pools that still have remaining budget today.
-  const eligiblePool = [
-    ...(dueBudget > 0 ? dueCandidates.filter(i => i.starred) : []),
-    ...(newBudget > 0 ? newCandidates.filter(i => i.starred) : []),
-    ...(dueBudget > 0 ? dueCandidates.filter(i => !i.starred) : []),
-    ...(newBudget > 0 ? newCandidates.filter(i => !i.starred) : []),
-  ].slice(0, Math.max(1, maxBatchSize));
-
-  const candidates = eligiblePool.map((item, idx) => ({
-    tempId: `c${idx + 1}`,
-    item: {
-      cue: item.cue,
-      kind: item.kind,
-      starred: item.starred,
-      fullSentenceMode: item.fullSentenceMode,
-      legacySummaryOnly: item.legacySummaryOnly,
-      card: item.card,
-      attempt: item.attempt,
-    },
-    stats: {
-      kind: item.kind,
-      starred: item.starred,
-      stage: typeof item.card?.stage === 'number' ? item.card.stage : null,
-      firstAttemptErrors: item.firstErrors,
-      letterHintsUsed: item.letterHints,
-      wordRevealsUsed: item.wordReveals,
-      skipped: item.skipped,
-      attempts: item.attempt?.attempts ?? 0,
-    },
-  }));
-
-  const localQueue = buildReviewQueue({ cues, dictation, review, today, maxNew, maxReview }).queue;
-  const signature = [
+  const signature = JSON.stringify({
     today,
     dueBudget,
     newBudget,
-    ...candidates.map(c => `${c.tempId}:${c.item.cue.id}:${c.stats.kind}:${c.stats.starred ? 1 : 0}:${c.stats.firstAttemptErrors}:${c.stats.wordRevealsUsed}:${c.stats.letterHintsUsed}`),
-  ].join('|');
+    queue: localQueue.map(({ cue, kind, starred }) => [
+      cue.id, cue.text, cue.startMs, cue.endMs, kind, starred,
+    ]),
+    stats: candidates.map(({ stats }) => stats),
+  });
 
   return {
     today,
@@ -418,13 +339,15 @@ export function collectReviewCandidateBatch({
   };
 }
 
+/** @param {Pick<ReviewQueueItem, 'kind' | 'starred'>} item */
+function reviewTier(item) {
+  if (item.starred) return item.kind === 'due' ? 0 : 1;
+  return item.kind === 'due' ? 2 : 3;
+}
+
 /**
- * Apply AI-suggested ordering ONLY within the permitted tiers and daily caps for the current session.
- * Strictly preserves:
- * - Tier 1: starred due (<= dueBudget)
- * - Tier 2: starred new (<= newBudget)
- * - Tier 3: unstarred due (remaining dueBudget)
- * - Tier 4: unstarred new (remaining newBudget)
+ * Rank the selected queue within its priority tiers. Cues the AI did not rank
+ * keep their local order within each tier.
  *
  * @param {{
  *   batch: ReturnType<typeof collectReviewCandidateBatch>,
@@ -432,30 +355,16 @@ export function collectReviewCandidateBatch({
  * }} input
  */
 export function applyAiReviewSuggestion({ batch, orderedItems }) {
-  const rankMap = new Map();
-  orderedItems.forEach((entry, idx) => {
-    if (!rankMap.has(entry.tempId)) rankMap.set(entry.tempId, idx);
-  });
-  const byAiRank = (a, b) => {
-    const ra = rankMap.has(a.tempId) ? rankMap.get(a.tempId) : Number.MAX_SAFE_INTEGER;
-    const rb = rankMap.has(b.tempId) ? rankMap.get(b.tempId) : Number.MAX_SAFE_INTEGER;
-    return ra - rb;
-  };
+  const cueIdsByTempId = new Map(batch.candidates.map(({ tempId, item }) => [tempId, item.cue.id]));
+  const ranks = new Map();
+  for (const [rank, { tempId }] of orderedItems.entries()) {
+    const cueId = cueIdsByTempId.get(tempId);
+    if (cueId !== undefined && !ranks.has(cueId)) ranks.set(cueId, rank);
+  }
 
-  const starredDue = batch.candidates.filter(c => c.stats.kind === 'due' && c.stats.starred).sort(byAiRank);
-  const unstarredDue = batch.candidates.filter(c => c.stats.kind === 'due' && !c.stats.starred).sort(byAiRank);
-  const selectedDue = [...starredDue, ...unstarredDue].slice(0, batch.dueBudget);
-
-  const starredNew = batch.candidates.filter(c => c.stats.kind === 'new' && c.stats.starred).sort(byAiRank);
-  const unstarredNew = batch.candidates.filter(c => c.stats.kind === 'new' && !c.stats.starred).sort(byAiRank);
-  const selectedNew = [...starredNew, ...unstarredNew].slice(0, batch.newBudget);
-
-  return [
-    ...selectedDue.filter(c => c.stats.starred),
-    ...selectedNew.filter(c => c.stats.starred),
-    ...selectedDue.filter(c => !c.stats.starred),
-    ...selectedNew.filter(c => !c.stats.starred),
-  ].map(c => c.item);
+  const rankOf = (item) => ranks.get(item.cue.id) ?? orderedItems.length;
+  return batch.localQueue.slice().sort((a, b) =>
+    reviewTier(a) - reviewTier(b) || rankOf(a) - rankOf(b));
 }
 
 const AUDIO_CLAIM_PATTERN = /(phát âm|nuốt âm|nối âm|giọng đọc|ngữ điệu|trọng âm âm thanh|nghe không rõ giọng|pronunciation|accent|connected speech)/iu;
@@ -487,18 +396,11 @@ export function auditReviewSuggestion({ batch, orderedItems }) {
   let zeroErrorClaims = 0;
   let tierViolations = 0;
 
-  const tierOf = (cand) => {
-    if (cand.stats.kind === 'due' && cand.stats.starred) return 0;
-    if (cand.stats.kind === 'new' && cand.stats.starred) return 1;
-    if (cand.stats.kind === 'due') return 2;
-    return 3;
-  };
-
   let maxTierSeen = -1;
   for (const item of orderedItems) {
     const cand = byId.get(item.tempId);
     if (!cand) continue;
-    const t = tierOf(cand);
+    const t = reviewTier(cand.stats);
     if (t < maxTierSeen) tierViolations++;
     else maxTierSeen = t;
 

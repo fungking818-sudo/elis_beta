@@ -78,6 +78,7 @@ export function createViewlogController({ document, storage, gemini }) {
   let aiState = {
     previewOpen: false,
     previewKey: '',
+    previewEpoch: -1,
     previewText: '',
     payload: /** @type {Record<string, unknown> | null} */ (null),
     sending: false,
@@ -128,7 +129,9 @@ export function createViewlogController({ document, storage, gemini }) {
       if (showPreview) {
         const st = gemini?.getStatus?.();
         if (aiPreviewMeta) {
-          aiPreviewMeta.textContent = st?.ready
+          aiPreviewMeta.textContent = st?.ready && st.sessionEpoch !== aiState.previewEpoch
+            ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
+            : st?.ready
             ? `Model: ${st.model} · Chỉ gửi số liệu ngày ${selectedDay} và ghi chú (nếu có).`
             : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt tổng kết.';
         }
@@ -190,6 +193,7 @@ export function createViewlogController({ document, storage, gemini }) {
     const dailyPayload = buildDailySummaryPayload({ summary, note });
     const built = buildViewlogAiPayload(dailyPayload);
     aiState.previewOpen = true;
+    aiState.previewEpoch = gemini?.getStatus().sessionEpoch ?? -1;
     aiState.previewKey = viewlogAiKey(targetDay, note);
     aiState.previewText = built.previewText;
     aiState.payload = dailyPayload;
@@ -230,6 +234,7 @@ export function createViewlogController({ document, storage, gemini }) {
       userText: built.userText,
       responseSchema: built.responseSchema,
       validate: validateViewlogFeedbackResponse,
+      expectedEpoch: aiState.previewEpoch,
       signal: controller.signal,
     });
 
