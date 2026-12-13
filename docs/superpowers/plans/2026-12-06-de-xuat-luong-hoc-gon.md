@@ -908,3 +908,11 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Trên nền `560cc37`, người học xác nhận bấm thử Note. Giữ nguyên dữ liệu và xếp Note vào nhóm phụ. Đối chiếu `quickSaveCurrentNote` và `buildReviewQueue` cho thấy lưu Note và chọn câu ôn là hai thao tác riêng.
 - [Bugreport](../../Bugreport.md) xếp theo mục gốc **5 → 7 → 9 → 6 → 3 → 8 → 1 → 2 → 4**. Mục 9 ưu tiên bảng luyện, dọn đầu trang cùng lượt cuối. Chỉ phần hình thức chung của mục 4 để sau. Trở ngại che chữ hoặc cản gõ xử lý cùng bước học.
 - Kiểm tra đủ 9 mục và đường dẫn tài liệu. Chưa sửa mã, chưa build. Trước khi chọn cách chia đoạn, cần nghe đúng đoạn thật và đối chiếu hai dòng đáp án. Sau khi sửa cần thử 10 đoạn liên tiếp không cuộn, không mất bài khi nghe lại và không ép gõ từ bị cắt.
+
+### 9.57. Giao Anti phần 1 — thử nới đoạn nghe khi chép (13/12/2026)
+
+**Phạm vi.** Hạng 1 là mục 5 của [Bugreport](../../Bugreport.md). Trên nền tài liệu `c42f4c2`, đã đối chiếu `startPractice`, `applyPlaybackEvents`, `selectCue`, `renderCueClock` và đường chấm Enter. Lượt lập kế hoạch chỉ viết tài liệu. Hạng 2 là mục 7, tách riêng để nghiên cứu ghép ý và xử lý chữ trùng sau.
+
+**Giới hạn sửa.** Trong `src/study/learning.js`, tính khoảng phát tạm cho Nghe chép khi `video?.srt?.fileName === YOUTUBE_TRANSCRIPT_LABEL`. Thử sớm 300 ms và muộn 500 ms, chặn trong tập và video. Giữ mốc gốc nếu không đủ dữ liệu để tạo khoảng hợp lệ. Dùng cùng khoảng cho lệnh phát trực tiếp và đường tạm dừng rồi phát qua `seek-ready`. Trước/Sau vẫn chỉ chọn và tua như cũ. Giữ đồng hồ theo câu gốc, đứng ở 0 trong đệm đầu và đầy trong đệm cuối. Không đổi dòng nguồn, chấm điểm, điều hướng, dữ liệu lưu, Ôn tập, bộ phát dùng chung, giao diện hoặc cấu trúc thư mục.
+
+**Nghiệm thu giao Anti.** Thêm ca ở `tests/m2a_cases.js` cho đoạn giữa tập, đầu/cuối tập, nguồn khác, Ôn tập, cả hai đường phát, tua/chuyển câu và giữ bài gõ. Chạy ca riêng rồi build và hồi quy Chrome/Edge. So âm thật với chữ hai dòng liền nhau nếu có mẫu. Báo riêng nguy cơ nghe lẫn chữ bên cạnh. Chưa chốt thông số theo ca giả lập. Không gộp, xóa hoặc chuyển chữ giữa các dòng ở lượt này.
