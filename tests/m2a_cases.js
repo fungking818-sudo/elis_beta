@@ -2,6 +2,7 @@ import { createLibrary } from '../src/storage/library.js';
 import { createLearningView } from '../src/study/learning.js';
 import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
 import { parseSrt } from '../src/subtitles/srt.js';
+import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
 import { createTranscriptFixture } from './m1_cases.js';
@@ -596,3 +597,236 @@ test('Đợt 2a vá 3: retry recovers on final target (3.3s) after coalesced +5s
     byId('practice-here').click();
     equal(byId('learning-position').textContent, '1 / 4');
   }));
+
+test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+500ms, chặn biên, giữ đồng hồ/đáp án/nháp, không ảnh hưởng Ôn tập hay nguồn khác', () => {
+  function runDictationHarness({ fileName, mode = 'dictation', duration = 30, cueRanges, initialPlayerState = 2 }, callback) {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const doc = frame.contentWindow.document;
+      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+      const byId = id => doc.getElementById(id);
+      const events = [];
+      const player = {
+        ready: true,
+        isAd: false,
+        playerState: initialPlayerState,
+        duration,
+        hideCaptions() {},
+        pause() { events.push({ func: 'pause' }); return true; },
+        seekTo(seconds) { events.push({ func: 'seekTo', seconds }); return true; },
+        playSegment(seconds) { events.push({ func: 'playSegment', seconds }); return true; },
+      };
+      const view = createLearningView({
+        document: doc,
+        player,
+        saveProgress: async () => {},
+        selectEpisode: async () => {},
+      });
+      const cues = cueRanges.map(([startMs, endMs, text], index) => ({
+        id: `cue-${index + 1}`,
+        startMs,
+        endMs,
+        text,
+      }));
+      const episode = {
+        id: 'ep-1',
+        title: 'Tập 1',
+        startCueId: cues[0].id,
+        endCueId: cues.at(-1).id,
+        startMs: cues[0].startMs,
+        endMs: cues.at(-1).endMs,
+        srtVersion: 1,
+      };
+      const studyProgress = {
+        mode,
+        episodes: {
+          'ep-1': {
+            srtVersion: 1,
+            dictationCueId: cues[1]?.id ?? cues[0].id,
+            review: {
+              cards: {
+                'cue-2': { starred: true },
+              },
+              daily: {},
+            },
+          },
+        },
+      };
+      view.setContext({
+        videoId: VIDEO_A,
+        srt: { version: 1, fileName, cues },
+        episodes: [episode],
+        studyProgress,
+      }, episode, cues);
+      const emit = (currentTime, playerState = 1) => {
+        player.playerState = playerState;
+        view.observe({
+          type: 'telemetry',
+          currentTime,
+          duration: player.duration,
+          playerState,
+          videoId: VIDEO_A,
+          isAd: false,
+        }, true);
+      };
+      const emitState = (playerState) => {
+        player.playerState = playerState;
+        view.observe({ type: 'state', playerState, currentTime: null, isAd: false }, true);
+      };
+      return callback({ byId, events, player, view, cues, episode, emit, emitState });
+    } finally {
+      frame.remove();
+    }
+  }
+
+  const baseRanges = [
+    [2000, 4000, 'First line.'],
+    [10000, 14000, "Today I'm very happy."],
+    [16000, 20000, 'Final line.'],
+  ];
+
+  // 1. Mid-episode cue with YouTube estimated transcript: padded 9.7 -> 14.5, clock follows original 10 -> 14,
+  //    multiple replays do not accumulate padding, draft preserved, original cue & grading untouched.
+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, cues, emit, emitState }) => {
+    const midCue = cues[1];
+    byId('learning-drawer-toggle').click();
+    const input = byId('learning-draft');
+    input.value = "Today I'm very";
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Direct play (paused): seeks to 9.7s, holds clock at 0 during lead pad (9.8s), advances inside cue (12.0s),
+    // does NOT pause at 14.0s or 14.4s, holds full clock during tail pad (14.2s), and pauses once at 14.5s.
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
+    equal(input.value, "Today I'm very");
+
+    emit(9.8, 1);
+    equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:00 / 0:04', 0]);
+    emit(12.0, 1);
+    equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:02 / 0:04', 2000]);
+    const pausesBeforeOrigEnd = events.filter(e => e.func === 'pause').length;
+    emit(14.0, 1);
+    emit(14.2, 1);
+    emit(14.4, 1);
+    equal(events.filter(e => e.func === 'pause').length, pausesBeforeOrigEnd);
+    equal([byId('learning-clock').textContent, Number(byId('learning-progress').value)], ['0:04 / 0:04', 4000]);
+    emit(14.5, 1);
+    equal(events.filter(e => e.func === 'pause').length, pausesBeforeOrigEnd + 1);
+    emitState(2);
+
+    // Replay 3 times (including while playing -> pause -> seek-ready -> playSegment): never accumulates padding!
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
+    emit(10.5, 1);
+    const beforePlayingReplay = events.length;
+    byId('learning-replay').click();
+    equal(events[beforePlayingReplay], { func: 'pause' });
+    emitState(2);
+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
+    emit(10.2, 1);
+    emit(14.5, 1);
+    emitState(2);
+
+    // Original cue timestamps, cueId, and dictation grading remain unchanged.
+    equal([midCue.id, midCue.startMs, midCue.endMs, midCue.text], ['cue-2', 10000, 14000, "Today I'm very happy."]);
+    equal(input.value, "Today I'm very");
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(!byId('dictation-status').textContent.includes('Khớp'), 'Incomplete answer must still fail');
+    input.value = "Today I'm very happy.";
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(byId('dictation-status').textContent.includes('Khớp'), 'Exact original answer must pass');
+
+    // Switching cue while previous padded cue is playing cancels old run and seeks to exact next cue start.
+    byId('learning-replay').click();
+    emit(10.5, 1);
+    const beforeNext = events.length;
+    byId('learning-next').click();
+    equal(byId('learning-position').textContent, '3 / 3');
+    equal(events.slice(beforeNext).some(e => e.func === 'seekTo' && e.seconds === 16), true);
+    const pausesAfterNext = events.filter(e => e.func === 'pause').length;
+    emit(14.5, 1); // Old stop time must not trigger pause after switching cue!
+    equal(events.filter(e => e.func === 'pause').length, pausesAfterNext);
+  });
+
+  // 2. First cue and last cue clamp to episode bounds, and tail clamps to video duration.
+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, duration: 30, initialPlayerState: 2 }, ({ byId, events, emit, emitState }) => {
+    // Move to first cue (2000..4000, episode.startMs = 2000) -> start clamps at 2.0, end pads to 4.5.
+    byId('learning-previous').click();
+    equal(byId('learning-position').textContent, '1 / 3');
+    events.length = 0;
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 2 });
+    emit(2.2, 1);
+    emit(4.4, 1);
+    equal(events.filter(e => e.func === 'pause').length, 0);
+    emit(4.5, 1);
+    equal(events.filter(e => e.func === 'pause').length, 1);
+    emitState(2);
+
+    // Move to last cue (16000..20000, episode.endMs = 20000) -> start pads to 15.7, end clamps at 20.0.
+    byId('learning-next').click();
+    byId('dictation-confirm-yes').click();
+    byId('learning-next').click();
+    byId('dictation-confirm-yes').click();
+    equal(byId('learning-position').textContent, '3 / 3');
+    events.length = 0;
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 15.7 });
+    emit(16.0, 1);
+    emit(19.9, 1);
+    equal(events.filter(e => e.func === 'pause').length, 0);
+    emit(20.0, 1);
+    equal(events.filter(e => e.func === 'pause').length, 1);
+  });
+
+  // 3. Video duration shorter than cue.endMs + 500ms clamps tail to duration (14.2s).
+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, duration: 14.2, initialPlayerState: 2 }, ({ byId, events, emit }) => {
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
+    emit(10.0, 1);
+    emit(14.1, 1);
+    equal(events.filter(e => e.func === 'pause').length, 0);
+    emit(14.2, 1);
+    equal(events.filter(e => e.func === 'pause').length, 1);
+  });
+
+  // 3b. Invalid/degenerate bounds (video duration shorter than cue start) falls back to original cue range (10.0 -> 14.0).
+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, duration: 5, initialPlayerState: 2 }, ({ byId, events, emit }) => {
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 10 });
+    emit(10.2, 1);
+    emit(14.0, 1);
+    equal(events.filter(e => e.func === 'pause').length, 1);
+  });
+
+  // 4. Non-YouTube subtitle source in Dictation keeps exact original range (10.0 -> 14.0).
+  runDictationHarness({ fileName: 'manual.srt', cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, emit }) => {
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 10 });
+    emit(10.2, 1);
+    emit(14.0, 1);
+    equal(events.filter(e => e.func === 'pause').length, 1);
+  });
+
+  // 5. Review mode with YouTube estimated transcript keeps exact original range (10.0 -> 14.0).
+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, mode: 'review', cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, emit }) => {
+    byId('learning-replay').click();
+    equal(events.at(-1), { func: 'playSegment', seconds: 10 });
+    emit(10.2, 1);
+    emit(14.0, 1);
+    equal(events.filter(e => e.func === 'pause').length, 1);
+  });
+
+  // 6. Switching video while padded dictation is running must NOT pause newly opened video B.
+  runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, view, emit }) => {
+    byId('learning-replay').click();
+    emit(10.5, 1);
+    const pausesBeforeSwitch = events.filter(e => e.func === 'pause').length;
+    const cuesB = [{ id: 'cue-1', startMs: 1000, endMs: 3000, text: 'Beta one.' }];
+    const epB = { id: 'ep-b', title: 'B', startCueId: 'cue-1', endCueId: 'cue-1', startMs: 1000, endMs: 3000, srtVersion: 1 };
+    view.setContext({ videoId: VIDEO_B, srt: { version: 1, fileName: YOUTUBE_TRANSCRIPT_LABEL, cues: cuesB }, episodes: [epB], studyProgress: { mode: 'understand', episodes: {} } }, epB, cuesB);
+    equal(events.filter(e => e.func === 'pause').length, pausesBeforeSwitch);
+  });
+});

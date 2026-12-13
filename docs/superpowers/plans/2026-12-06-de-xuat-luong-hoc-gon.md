@@ -916,3 +916,21 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 **Giới hạn sửa.** Trong `src/study/learning.js`, tính khoảng phát tạm cho Nghe chép khi `video?.srt?.fileName === YOUTUBE_TRANSCRIPT_LABEL`. Thử sớm 300 ms và muộn 500 ms, chặn trong tập và video. Giữ mốc gốc nếu không đủ dữ liệu để tạo khoảng hợp lệ. Dùng cùng khoảng cho lệnh phát trực tiếp và đường tạm dừng rồi phát qua `seek-ready`. Trước/Sau vẫn chỉ chọn và tua như cũ. Giữ đồng hồ theo câu gốc, đứng ở 0 trong đệm đầu và đầy trong đệm cuối. Không đổi dòng nguồn, chấm điểm, điều hướng, dữ liệu lưu, Ôn tập, bộ phát dùng chung, giao diện hoặc cấu trúc thư mục.
 
 **Nghiệm thu giao Anti.** Thêm ca ở `tests/m2a_cases.js` cho đoạn giữa tập, đầu/cuối tập, nguồn khác, Ôn tập, cả hai đường phát, tua/chuyển câu và giữ bài gõ. Chạy ca riêng rồi build và hồi quy Chrome/Edge. So âm thật với chữ hai dòng liền nhau nếu có mẫu. Báo riêng nguy cơ nghe lẫn chữ bên cạnh. Chưa chốt thông số theo ca giả lập. Không gộp, xóa hoặc chuyển chữ giữa các dòng ở lượt này.
+
+### 9.58. Nhật ký triển khai Fix 01 — nới đoạn nghe khi chép (13/12/2026)
+
+- **Nền:** `0356c6f`. **Phạm vi sửa:** `src/study/learning.js`, `tests/m2a_cases.js`, cập nhật tài liệu bàn giao và `docs/reviews/SONNET_REVIEW.md`. Không sửa bộ phát dùng chung, nguồn phụ đề, chấm bài, lưu trữ, giao diện hay manifest/CSP.
+- **Tái hiện trước khi vá:** Chạy ca `Fix 01` trên `0356c6f` xác nhận `startPractice()` phát đúng mốc gốc `10.0s → 14.0s` cho nguồn `YOUTUBE_TRANSCRIPT_LABEL` (`Expected {"func":"playSegment","seconds":9.7}, got {"func":"playSegment","seconds":10}`).
+- **Thay đổi trong `src/study/learning.js`:**
+  - Thêm hằng số thử nghiệm `DICTATION_YT_LEAD_PAD_MS = 300`, `DICTATION_YT_TAIL_PAD_MS = 500` và hàm nội bộ `resolvePracticePlaybackRange(cue)` chỉ áp dụng khi `mode === 'dictation'` và `video?.srt?.fileName === YOUTUBE_TRANSCRIPT_LABEL`.
+  - Chặn biên theo `[Math.max(0, episode.startMs), Math.min(episode.endMs, durationMs)]` (hoặc `episode.endMs` nếu chưa có `player.duration`); trả về mốc gốc `{ startMs: cue.startMs, endMs: cue.endMs }` nếu thiếu dữ liệu tập hoặc khoảng tính ra không hợp lệ (`endMs <= startMs`). Không sửa `selected.startMs`, `selected.endMs`, `cue.id` hay đáp án.
+  - `startPractice()` truyền `range` mới tạo vào cả `playback.begin('sentence', range, ...)` (dùng chung cho đường `pause → seek-ready → playSegment`) lẫn lệnh `player.playSegment(range.startMs / 1000)` trực tiếp; không cộng dồn khi replay nhiều lần. `selectCue()` (Trước/Sau) giữ nguyên hành vi cũ.
+  - `observe()` cập nhật `renderCueClock` theo câu gốc (`Math.max(0, Math.min(sampleMs, endMs) - startMs)`), giữ đồng hồ ở `0` trong đệm đầu và mức hoàn thành trong đệm cuối.
+- **Kiểm chứng trên bản build cuối (`dist/`, 47 tệp):**
+  - Nhóm riêng `Đợt 2a` + `Fix 01` (`tests/m2a_cases.js`): **`12/12 PASS`** (phủ cue giữa tập, chặn biên đầu/cuối tập và thời lượng video, fallback khoảng không hợp lệ, replay nhiều lần không cộng dồn, cả đường đang tạm dừng và đang phát qua `seek-ready`, chuyển câu khi đoạn cũ đang phát, giữ nội dung đã gõ, giữ nguyên mốc gốc/đáp án, Ôn tập và nguồn SRT thường không đệm, chuyển video không dừng nhầm video mới).
+  - `python scripts/build.py`: Exit `0` (`Built and validated 47 files in C:\Elis_Beta\dist`).
+  - Hồi quy **Chrome** (`python -X utf8 scripts/test_m0.py`): Exit `0` — **`257 passed, 0 failed`** (`27.34s`, mốc cũ 256 + 1 ca `Fix 01`).
+  - Hồi quy **Edge** (`M0_CHROME=...\msedge.exe`): Exit `0` — **`257 passed, 0 failed`** (`26.90s`).
+- **Phần chưa xác minh & nguy cơ thực tế:**
+  - Chưa thử trực tiếp trên âm thanh video YouTube thật trong trình duyệt mở nên **chưa kết luận hết lỗi cắt âm** chỉ từ kiểm thử giả lập.
+  - Nguy cơ cần lưu ý khi thử YouTube thật: với các câu nói nhanh, sát nhau, đệm `-300 ms / +500 ms` có thể làm người học nghe lẫn 1–2 âm/từ của câu trước hoặc câu sau và dễ gõ thừa từ bên cạnh; cần đối chiếu âm thật theo mục 5 của [Bugreport](../../Bugreport.md) trước khi chốt thông số hoặc chuyển sang chỉ nới khi nghe lại. Chờ Claude review (`docs/reviews/SONNET_REVIEW.md`) và Codex rà trước khi push.

@@ -1,3 +1,4 @@
+import { YOUTUBE_TRANSCRIPT_LABEL } from '../subtitles/youtube.js';
 import { SegmentPlayback } from '../video/playback.js';
 import { formatTime } from '../video/time.js';
 import { normalizeYouTubeTitle } from '../video/url.js';
@@ -29,6 +30,9 @@ import {
 /** @typedef {import('../storage/library.js').Episode} Episode */
 /** @typedef {import('../video/player.js').PlayerEvent} PlayerEvent */
 /** @typedef {'prepare' | 'understand' | 'dictation' | 'review'} Mode */
+
+const DICTATION_YT_LEAD_PAD_MS = 300;
+const DICTATION_YT_TAIL_PAD_MS = 500;
 
 /** The most recently started active cue wins if source cues overlap. */
 export function cueAt(cues, currentMs) {
@@ -2480,13 +2484,32 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
+  function resolvePracticePlaybackRange(cue) {
+    const fallback = { startMs: cue.startMs, endMs: cue.endMs };
+    if (mode !== 'dictation' || video?.srt?.fileName !== YOUTUBE_TRANSCRIPT_LABEL) return fallback;
+    if (!Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.endMs <= cue.startMs) return fallback;
+    if (!episode || !Number.isFinite(episode.startMs) || !Number.isFinite(episode.endMs) || episode.endMs <= episode.startMs) {
+      return fallback;
+    }
+    const minStartMs = Math.max(0, episode.startMs);
+    const durationMs = Number.isFinite(player.duration) && player.duration > 0
+      ? Math.round(player.duration * 1000)
+      : null;
+    const maxEndMs = durationMs !== null ? Math.min(episode.endMs, durationMs) : episode.endMs;
+    const startMs = Math.max(minStartMs, cue.startMs - DICTATION_YT_LEAD_PAD_MS);
+    const endMs = Math.min(maxEndMs, cue.endMs + DICTATION_YT_TAIL_PAD_MS);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return fallback;
+    return { startMs, endMs };
+  }
+
   function startPractice() {
     if (!practicesCue() || !selected || !player.ready || player.isAd) return false;
     const pausing = navigationPausePending || [1, 3].includes(player.playerState);
     navigationPausePending = false;
     cancelPlayback('replaced');
-    const { playbackToken } = playback.begin('sentence', selected, currentMs, performance.now(), pausing);
-    const sent = pausing ? player.pause() : player.playSegment(selected.startMs / 1000);
+    const range = resolvePracticePlaybackRange(selected);
+    const { playbackToken } = playback.begin('sentence', range, currentMs, performance.now(), pausing);
+    const sent = pausing ? player.pause() : player.playSegment(range.startMs / 1000);
     if (!sent) {
       cancelPlayback('start-failed');
       return false;
@@ -3113,9 +3136,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }, performance.now()));
     if (practicesCue() && selected && !event.isAd && !waitingForCueStart && sampleMs !== null) {
       const { startMs, endMs } = selected;
-      const crossedEnd = previousMs !== null && previousMs >= startMs && previousMs <= endMs && sampleMs > endMs;
-      if ((sampleMs >= startMs && sampleMs <= endMs) || crossedEnd) {
-        renderCueClock(Math.min(sampleMs, endMs) - startMs);
+      const activeRange = playback.range;
+      const windowStartMs = activeRange ? Math.min(startMs, activeRange.startMs) : startMs;
+      const windowEndMs = activeRange ? Math.max(endMs, activeRange.endMs) : endMs;
+      const inWindow = sampleMs >= windowStartMs && sampleMs <= windowEndMs;
+      const crossedEnd = previousMs !== null && previousMs >= windowStartMs && previousMs <= windowEndMs && sampleMs > windowEndMs;
+      if (inWindow || crossedEnd) {
+        renderCueClock(Math.max(0, Math.min(sampleMs, endMs) - startMs));
       }
     }
     showCaption();

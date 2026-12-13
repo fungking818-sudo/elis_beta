@@ -1,265 +1,120 @@
-# Claude review · Thứ tự Bật và thu hồi quyền Google AI
+# Gói Review Claude — Fix 01: Khắc phục Nghe chép bị cắt âm đầu/cuối
 
-Nền `fc99d3d`. Xem mục 9.53 của kế hoạch.
+**Trạng thái:** Chờ review Claude & Codex rà soát trước khi push  
+**Nền:** `0356c6f`  
+**Phạm vi sửa:** `src/study/learning.js`, `tests/m2a_cases.js`, `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`, `docs/reviews/SONNET_REVIEW.md`  
+**Tài liệu đối chiếu:** `docs/Bugreport.md` (mục 5) và `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md` (mục `9.57`–`9.58`)
 
-## Bản vá
+---
 
-- Trang học và worker dùng mốc cùng trục thời gian `performance.timeOrigin + performance.now()`. Một cấu hình đã bật cũ chỉ gỡ cờ trong bộ nhớ nếu mốc Bật thực sự sau mốc thu hồi. Worker cũng dùng quy tắc đó để bỏ qua thông báo cấp quyền trễ khi người dùng đã Bật lại hợp lệ.
-- Khi thử ghi lại sau cấp quyền, đọc local lỗi vẫn không chặn lần thử ghi dấu. Giữ nguyên nhánh Tắt/Xóa khi IndexedDB lỗi đọc.
-- Cả hai kho bền và kho phiên cùng từ chối ghi thì chỉ còn cờ trong context đang chạy. Nếu worker bị dừng trước lần ghi thành công, Elis có thể mất dấu.
+## 1. Tiêu chí nghiệm thu đã bám theo
 
-## Kiểm chứng
+- Chỉ áp dụng khoảng phát tạm (`-300 ms` đầu / `+500 ms` cuối) khi `mode === 'dictation'` và `video?.srt?.fileName === YOUTUBE_TRANSCRIPT_LABEL`.
+- Chặn trong biên tập (`episode.startMs`..`episode.endMs`) và thời lượng video (`player.duration`); fallback về mốc gốc `{ startMs: cue.startMs, endMs: cue.endMs }` nếu thiếu dữ liệu hoặc khoảng không hợp lệ.
+- Không sửa `selected.startMs`, `selected.endMs`, `cueId`, đáp án hoặc thuật toán chấm bài; không cộng dồn khi replay nhiều lần.
+- Dùng cùng khoảng phát cho cả đường phát trực tiếp (`player.playSegment`) lẫn đường đang phát (`pause → seek-ready → playSegment`).
+- Đồng hồ tiến độ (`renderCueClock`) vẫn theo câu gốc: đứng ở `0` trong đệm đầu và đứng ở mức hoàn thành trong đệm cuối.
+- Giữ nguyên hành vi Trước/Sau (`selectCue`), Ôn tập (`mode === 'review'`), nguồn phụ đề khác, và không làm mất nội dung đang gõ khi replay hay dừng nhầm video mới khi đổi video.
+- Không sửa `playback.js`, `player.js`, `youtube.js`, `dictation.js`, `storage/`, `translation/`, `public/`, manifest hay CSP.
 
-- Hai ca thời điểm đều lỗi trên nền và đạt sau vá. Build **47 tệp**. Nhóm 2c **21/21**, hồi quy **256/256** ở mỗi trình duyệt.
-- Đã nạp bản build trên Chrome và Edge có giao diện với hồ sơ tạm. Xác nhận quyền qua hộp thoại trình duyệt, đóng Trang học và chủ động dừng worker, thu hồi qua `chrome.permissions.remove` từ popup không chạy bộ kết nối Gemini. Worker thức lại và ghi dấu bền. Sau lần đóng/mở trình duyệt và cấp quyền lại, AI vẫn tắt và tạo 0 yêu cầu.
-- Dùng khóa giả và chặn gọi mạng trong phép thử quyền. Lần gọi Gemini thật bằng khóa thử còn mở.
+---
 
-## Chốt vòng review
+## 2. Kết quả kiểm thử (bản build cuối `dist/`, 47 tệp)
 
-Claude chốt không thấy lỗi chặn trên `4784e70`. Giữ giới hạn đã biết khi đồng hồ bị chỉnh lùi giữa các phiên và mọi kho cùng không ghi được dấu thu hồi. Lần Bật cũ khi đó có thể trông như đến sau lần thu hồi. Chưa thử máy ngủ rồi thức.
+| Kiểm tra | Kết quả | Thời gian |
+|---|---|---|
+| Tái hiện trước vá (`Fix 01` trên `0356c6f`) | FAIL đúng như kỳ vọng (`got seconds: 10`, expected `9.7`) | — |
+| Nhóm riêng `Đợt 2a` + `Fix 01` (`tests/m2a_cases.js`) | **12/12 PASS** | — |
+| `python scripts/build.py` | **PASS** (`47` tệp trong `C:\Elis_Beta\dist`) | `< 1s` |
+| Hồi quy **Chrome** (`python -X utf8 scripts/test_m0.py`) | **257 passed, 0 failed** (256 ca cũ + 1 ca `Fix 01`) | `27.34s` |
+| Hồi quy **Edge** (`M0_CHROME=...\msedge.exe`) | **257 passed, 0 failed** | `26.90s` |
 
-Đã nghiệm thu thêm qua trang quản lý extension thật trên Chrome và Edge trong hồ sơ tạm. Tắt quyền website khi Trang học đóng và worker đã dừng. Google mất quyền, dấu thu hồi được ghi. Sau khởi động lại và cấp lại quyền, Elis vẫn tắt và tạo 0 yêu cầu. Dùng khóa giả và chặn gọi mạng. Còn kiểm Gemini bằng khóa thử thật.
+**Phần chưa xác minh & nguy cơ thực tế:**
+- Chưa thử trên âm thanh video YouTube thật trong trình duyệt mở nên **không kết luận hết lỗi cắt âm** từ kiểm thử giả lập.
+- Với hội thoại nói nhanh, sát nhau, đệm `-300 ms / +500 ms` có nguy cơ nghe lẫn âm/từ của câu liền kề khiến người học gõ thừa; cần kiểm trên đoạn YouTube thật theo mục 5 của `docs/Bugreport.md` trước khi chốt thông số.
 
-## Diff từ fc99d3d
+---
 
-````diff
-diff --git a/src/ai/gemini.js b/src/ai/gemini.js
-index 1c17375..9677895 100644
---- a/src/ai/gemini.js
-+++ b/src/ai/gemini.js
-@@ -75,22 +75,27 @@ async function persistDisabledSetting(chromeApi, current) {
-   }
- }
+## 3. Diff thực tế (`src/study/learning.js`)
 
-+// Convert the page and worker clocks to the same monotonic timeline.
-+function permissionEventTime() {
-+  return performance.timeOrigin + performance.now();
-+}
+```diff
+diff --git a/src/study/learning.js b/src/study/learning.js
+index e249894..d57df51 100644
+--- a/src/study/learning.js
++++ b/src/study/learning.js
+@@ -1,3 +1,4 @@
++import { YOUTUBE_TRANSCRIPT_LABEL } from '../subtitles/youtube.js';
+ import { SegmentPlayback } from '../video/playback.js';
+ import { formatTime } from '../video/time.js';
+ import { normalizeYouTubeTitle } from '../video/url.js';
+@@ -30,6 +31,9 @@ import {
+ /** @typedef {import('../video/player.js').PlayerEvent} PlayerEvent */
+ /** @typedef {'prepare' | 'understand' | 'dictation' | 'review'} Mode */
+ 
++const DICTATION_YT_LEAD_PAD_MS = 300;
++const DICTATION_YT_TAIL_PAD_MS = 500;
 +
-+function activatedAfter(settings, lostAt) {
-+  return typeof settings.activatedAt === 'number' && Number.isFinite(settings.activatedAt)
-+    && settings.activatedAt > lostAt;
-+}
-+
- async function recordPermissionRevocation(chromeApi, revocationStore) {
-   // The session mark wakes open tabs, while IndexedDB and local survive a restart.
-   const [durableMark] = await Promise.allSettled([
-     Promise.resolve().then(() => revocationStore.markRevoked()),
-     Promise.resolve().then(() => chromeApi.storage.session.set({ [PERMISSION_REENABLE_KEY]: true })),
-   ]);
--  let current;
-   try {
--    current = await readGeminiSettings(chromeApi);
--    await persistDisabledSetting(chromeApi, current);
--    return { recordedDurably: true };
-+    await persistDisabledSetting(chromeApi, await readGeminiSettings(chromeApi));
-+    return true;
-   } catch {
--    return {
--      recordedDurably: durableMark.status === 'fulfilled',
--      observedActivation: current && { revision: current.activationRevision },
--    };
-+    return durableMark.status === 'fulfilled';
-   }
- }
-
-@@ -100,29 +105,29 @@ export function registerGeminiPermissionRevocation(
-   locks = globalThis.navigator?.locks,
-   revocationStore = createGeminiPermissionStore(),
- ) {
--  let pendingLoss = null;
--  async function recordLoss() {
--    const result = await recordPermissionRevocation(chromeApi, revocationStore);
--    pendingLoss = result.recordedDurably ? null : result;
-+  let pendingLossAt = null;
-+  async function recordLoss(lostAt) {
-+    const recordedDurably = await recordPermissionRevocation(chromeApi, revocationStore);
-+    pendingLossAt = recordedDurably ? null : lostAt;
-   }
-   chromeApi?.permissions?.onRemoved?.addListener?.((removed) => {
-     if (!(removed?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
--    void withSettingsLock(locks, recordLoss).catch(() => {});
-+    const lostAt = permissionEventTime();
-+    void withSettingsLock(locks, () => recordLoss(lostAt)).catch(() => {});
-   });
-   chromeApi?.permissions?.onAdded?.addListener?.((added) => {
-     if (!(added?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
-     void withSettingsLock(locks, async () => {
-       const session = chromeApi.storage.session;
--      const sessionMarked = (await session.get(PERMISSION_REENABLE_KEY))[PERMISSION_REENABLE_KEY] === true;
--      if (pendingLoss && !sessionMarked && pendingLoss.observedActivation) {
--        const current = await readGeminiSettings(chromeApi);
--        // A late grant notification can arrive after an explicit enable completed.
--        if (current.activationRevision !== pendingLoss.observedActivation.revision) {
--          pendingLoss = null;
--        }
-+      const storedMark = await session.get(PERMISSION_REENABLE_KEY).catch(() => ({}));
-+      const sessionMarked = storedMark[PERMISSION_REENABLE_KEY] === true;
-+      if (pendingLossAt !== null && !sessionMarked) {
-+        const current = await readGeminiSettings(chromeApi).catch(() => null);
-+        // Re-grant notifications may be delivered after an explicit enable.
-+        if (current && activatedAfter(current, pendingLossAt)) pendingLossAt = null;
-       }
--      if (sessionMarked || pendingLoss) {
--        await recordLoss();
-+      if (sessionMarked || pendingLossAt !== null) {
-+        await recordLoss(pendingLossAt ?? permissionEventTime());
-       } else if (await revocationStore.needsEnable()) {
-         await persistDisabledSetting(chromeApi, await readGeminiSettings(chromeApi));
-       }
-@@ -640,7 +645,7 @@ export function createGeminiConnector({
-   let permissionLossVersion = 0;
-   let handledMissingPermission = false;
-   let requiresEnable = false;
--  let revocationUnrecorded = false;
-+  let unrecordedLossAt = null;
-   let enabling = false;
-   let memoryKey = '';
-   let sessionEpoch = 0;
-@@ -744,9 +749,9 @@ export function createGeminiConnector({
-       || requiresEnable !== state.reenable
-       || memoryKey !== state.key || rememberKey !== nextRemember
-       || settings.keyRevision !== next.keyRevision || settings.settingsRevision !== next.settingsRevision;
--    if (typeof next.activationRevision === 'string' && next.activationRevision !== settings.activationRevision
--      && !state.reenable && !state.permissionStoreUnavailable) {
--      revocationUnrecorded = false;
-+    if (unrecordedLossAt !== null && !state.reenable && !state.permissionStoreUnavailable
-+      && activatedAfter(next, unrecordedLossAt)) {
-+      unrecordedLossAt = null;
+ /** The most recently started active cue wins if source cues overlap. */
+ export function cueAt(cues, currentMs) {
+   let start = 0;
+@@ -2480,13 +2484,32 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      }
-     syncingFailed = false;
-     permissionStoreUnavailable = state.permissionStoreUnavailable;
-@@ -819,7 +824,7 @@ export function createGeminiConnector({
    }
-
-   function isEnabled() {
--    return enabled && !requiresEnable && !revocationUnrecorded;
-+    return enabled && !requiresEnable && unrecordedLossAt === null;
-   }
-
-   function getStatus() {
-@@ -870,11 +875,12 @@ export function createGeminiConnector({
-       return;
+ 
++  function resolvePracticePlaybackRange(cue) {
++    const fallback = { startMs: cue.startMs, endMs: cue.endMs };
++    if (mode !== 'dictation' || video?.srt?.fileName !== YOUTUBE_TRANSCRIPT_LABEL) return fallback;
++    if (!Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.endMs <= cue.startMs) return fallback;
++    if (!episode || !Number.isFinite(episode.startMs) || !Number.isFinite(episode.endMs) || episode.endMs <= episode.startMs) {
++      return fallback;
++    }
++    const minStartMs = Math.max(0, episode.startMs);
++    const durationMs = Number.isFinite(player.duration) && player.duration > 0
++      ? Math.round(player.duration * 1000)
++      : null;
++    const maxEndMs = durationMs !== null ? Math.min(episode.endMs, durationMs) : episode.endMs;
++    const startMs = Math.max(minStartMs, cue.startMs - DICTATION_YT_LEAD_PAD_MS);
++    const endMs = Math.min(maxEndMs, cue.endMs + DICTATION_YT_TAIL_PAD_MS);
++    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return fallback;
++    return { startMs, endMs };
++  }
++
+   function startPractice() {
+     if (!practicesCue() || !selected || !player.ready || player.isAd) return false;
+     const pausing = navigationPausePending || [1, 3].includes(player.playerState);
+     navigationPausePending = false;
+     cancelPlayback('replaced');
+-    const { playbackToken } = playback.begin('sentence', selected, currentMs, performance.now(), pausing);
+-    const sent = pausing ? player.pause() : player.playSegment(selected.startMs / 1000);
++    const range = resolvePracticePlaybackRange(selected);
++    const { playbackToken } = playback.begin('sentence', range, currentMs, performance.now(), pausing);
++    const sent = pausing ? player.pause() : player.playSegment(range.startMs / 1000);
+     if (!sent) {
+       cancelPlayback('start-failed');
+       return false;
+@@ -3113,9 +3136,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+     }, performance.now()));
+     if (practicesCue() && selected && !event.isAd && !waitingForCueStart && sampleMs !== null) {
+       const { startMs, endMs } = selected;
+-      const crossedEnd = previousMs !== null && previousMs >= startMs && previousMs <= endMs && sampleMs > endMs;
+-      if ((sampleMs >= startMs && sampleMs <= endMs) || crossedEnd) {
+-        renderCueClock(Math.min(sampleMs, endMs) - startMs);
++      const activeRange = playback.range;
++      const windowStartMs = activeRange ? Math.min(startMs, activeRange.startMs) : startMs;
++      const windowEndMs = activeRange ? Math.max(endMs, activeRange.endMs) : endMs;
++      const inWindow = sampleMs >= windowStartMs && sampleMs <= windowEndMs;
++      const crossedEnd = previousMs !== null && previousMs >= windowStartMs && previousMs <= windowEndMs && sampleMs > windowEndMs;
++      if (inWindow || crossedEnd) {
++        renderCueClock(Math.max(0, Math.min(sampleMs, endMs) - startMs));
+       }
      }
-     handledMissingPermission = true;
--    revocationUnrecorded = true;
-+    const lostAt = observedRevocation ? permissionEventTime() : unrecordedLossAt ?? permissionEventTime();
-+    unrecordedLossAt = lostAt;
-     await runSettingsMutation(async () => {
--      const result = await recordPermissionRevocation(chromeApi, revocationStore);
--      revocationUnrecorded = !result.recordedDurably;
--      return { ok: result.recordedDurably };
-+      const recordedDurably = await recordPermissionRevocation(chromeApi, revocationStore);
-+      if (recordedDurably && unrecordedLossAt === lostAt) unrecordedLossAt = null;
-+      return { ok: recordedDurably };
-     }, 'Google AI cần được bật lại sau khi quyền bị thu hồi.');
-   }
+     showCaption();
+```
 
-@@ -910,6 +916,7 @@ export function createGeminiConnector({
+---
 
-   /** Request permission on the user's click, before queueing the settings write. */
-   async function enable() {
-+    const activatedAt = permissionEventTime();
-     const epoch = sessionEpoch;
-     const lossVersion = permissionLossVersion;
-     permissionVersion += 1;
-@@ -942,14 +949,16 @@ export function createGeminiConnector({
-       }
-       // Keep the durable mark until all other writes succeed.
-       await revocationStore.markRevoked();
--      const activationRevision = globalThis.crypto.randomUUID();
--      await writeSettings({ ...current, enabled: true, settingsRevision: activationRevision, activationRevision });
-+      await writeSettings({ ...current, enabled: true, settingsRevision: globalThis.crypto.randomUUID(), activatedAt });
-       if (reenable) await session.remove(PERMISSION_REENABLE_KEY);
-       if (lossVersion !== permissionLossVersion) {
-         return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
-       }
-       await revocationStore.clear();
--      revocationUnrecorded = false;
-+      if (lossVersion !== permissionLossVersion) {
-+        return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
-+      }
-+      unrecordedLossAt = null;
-       return { ok: true, message: 'Đã bật Google AI. Xem trước nội dung ở từng bài rồi bấm Gửi Google AI khi cần.' };
-     }, 'Chưa lưu được trạng thái bật Google AI. Hãy thử lại.');
-   }
-diff --git a/tests/m2c_cases.js b/tests/m2c_cases.js
-index 67f419b..068ec88 100644
---- a/tests/m2c_cases.js
-+++ b/tests/m2c_cases.js
-@@ -1717,16 +1717,74 @@ test('Đợt 2c.review: ghi lại dấu bền khi trước đó chỉ lưu đư
-   registerGeminiPermissionRevocation(chromeApi, navigator.locks, revocationStore);
-   failMark = true;
-   const setSession = session.set;
-+  const readLocal = local.get;
-   session.set = async () => { throw new Error('Cannot write the session mark'); };
-+  local.get = async () => { throw new Error('Cannot read local at permission loss'); };
-   granted = false;
-   removed.forEach(fn => fn({ origins: scopes }));
-   await drain();
-   equal([mark, session.raw.has(sessionMarker)], [false, false]);
-   failMark = false;
-   session.set = setSession;
-+  local.get = readLocal;
-   granted = true;
-+  await nextTask(10);
-   equal((await b.enable()).ok, true);
-   added.forEach(fn => fn({ origins: scopes }));
-   await drain();
-   equal([mark, session.raw.has(sessionMarker), (await create().init()).ready], [false, false, true]);
- });
-+
-+test('Đợt 2c.review: tab lỗi đọc không nhầm cấu hình bật cũ với một lần Bật mới', async () => {
-+  const local = createMemoryStorageArea();
-+  const session = createMemoryStorageArea();
-+  let granted = true;
-+  let mark = false;
-+  let storageFails = false;
-+  const revocationStore = {
-+    async needsEnable() { return mark; },
-+    async markRevoked() {
-+      if (storageFails) throw new Error('IndexedDB write unavailable');
-+      mark = true;
-+    },
-+    async clear() { mark = false; },
-+  };
-+  const get = local.get;
-+  const set = session.set;
-+  local.get = async key => {
-+    if (storageFails) throw new Error('Local read unavailable at permission loss');
-+    return get(key);
-+  };
-+  session.set = async items => {
-+    if (storageFails) throw new Error('Session write unavailable at permission loss');
-+    await set(items);
-+  };
-+  const create = () => createGeminiConnector({
-+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
-+    chromeApi: { storage: { local, session }, permissions: { contains: async () => granted } },
-+    revocationStore,
-+  });
-+  const a = create();
-+  await a.init();
-+  await a.enable();
-+  await a.setApiKey(SECRET_KEY, { remember: true });
-+  equal(a.getStatus().ready, true);
-+
-+  granted = false;
-+  storageFails = true;
-+  const b = create();
-+  equal((await b.init()).ready, false);
-+  storageFails = false;
-+  granted = true;
-+  await b.refreshPermission();
-+  equal(b.getStatus().ready, false);
-+  equal((await b.sendStructured({
-+    systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-+    validate: validateWriteRetellResponse,
-+  })).code, 'disabled');
-+
-+  await nextTask(10);
-+  await a.enable();
-+  await b.refreshPermission();
-+  equal(b.getStatus().ready, true);
-+});
-````
+## 4. Câu hỏi rà soát cho Claude
+
+1. Trong `resolvePracticePlaybackRange(cue)`, khi `player.duration` chưa có (`null`) lúc mới mở trang trước telemetry đầu tiên, hàm chỉ chặn theo `episode.endMs`. Có tình huống nào `episode.endMs` vượt quá thời lượng video thật và cần xử lý thêm không, hay `SegmentPlayback` xử lý `ENDED` đã đủ an toàn?
+2. Trong `observe()`, khi đệm cuối kết thúc (`stop-requested` ở `14.5s` rồi chuyển sang `PAUSED`), `playback.range` bị xóa ở `PAUSED` (`run = null`). Nếu một mẫu telemetry tới ngay sau `PAUSED` nằm trong khoảng `14.0s..14.5s`, đồng hồ vẫn giữ mức đầy từ lần cập nhật trước — có trường hợp biên nào làm đồng hồ nhảy ngược hoặc không chạm mức đầy không?
+3. Với thông số thử `-300 ms / +500 ms`, có trường hợp nào hai dòng YouTube cách nhau `< 500 ms` nên cân nhắc chặn đệm theo nửa khoảng trống hoặc chỉ bật đệm khi bấm Nghe lại sau khi thử trên video thật không?
