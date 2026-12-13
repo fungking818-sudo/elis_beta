@@ -20,8 +20,8 @@ export const GEMINI_PERMISSIONS = Object.freeze({
 });
 
 export const GEMINI_MODELS = Object.freeze([
-  { id: 'gemini-3.5-flash-lite', tier: 'light', label: 'Nhanh · gemini-3.5-flash-lite' },
-  { id: 'gemini-3.8-flash', tier: 'strong', label: 'Sâu · gemini-3.8-flash' },
+  { id: 'gemini-3.5-flash-lite', tier: 'light', thinkingLevel: 'MINIMAL', label: 'Nhanh · gemini-3.5-flash-lite' },
+  { id: 'gemini-3.8-flash', tier: 'strong', thinkingLevel: 'LOW', label: 'Sâu · gemini-3.8-flash' },
 ]);
 
 export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0].id;
@@ -50,6 +50,32 @@ const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{1,63}$/;
 const SETTINGS_STORAGE_KEY = 'elis_google_ai_settings_v1';
 const SESSION_KEY_STORAGE_KEY = 'elis_google_ai_api_key_v1';
 const LOCAL_KEY_STORAGE_KEY = 'elis_google_ai_remembered_key_v1';
+const GEMINI_SETTINGS_LOCK = 'elis-gemini-settings';
+
+const GEMINI_KEY_CLEANUP_MESSAGE = 'Khóa cần xử lý. Hãy mở mục Google AI để xóa hoặc lưu lại khóa.';
+const GEMINI_STORAGE_UNAVAILABLE_MESSAGE = 'Chưa đọc được cài đặt Google AI. Hãy thử lại hoặc dùng Sao chép prompt.';
+
+function withSettingsLock(locks, callback) {
+  return locks ? locks.request(GEMINI_SETTINGS_LOCK, callback) : callback();
+}
+
+/** Handle optional permission removal even when all study tabs are closed. */
+export function registerGeminiPermissionRevocation(chromeApi, locks = globalThis.navigator?.locks) {
+  chromeApi?.permissions?.onRemoved?.addListener?.((removed) => {
+    if (!(removed?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+    void withSettingsLock(locks, async () => {
+      const local = chromeApi.storage.local;
+      const current = (await local.get(SETTINGS_STORAGE_KEY))[SETTINGS_STORAGE_KEY];
+      if (current?.enabled === true) {
+        await local.set({
+          [SETTINGS_STORAGE_KEY]: { ...current, enabled: false, settingsRevision: globalThis.crypto.randomUUID() },
+        });
+      }
+    }).catch(() => {
+      // The browser has already blocked network access. Study tabs recheck it on startup.
+    });
+  });
+}
 
 /** @param {unknown} modelId */
 export function isValidGeminiModel(modelId) {
@@ -553,6 +579,8 @@ export function createGeminiConnector({
   let model = DEFAULT_GEMINI_MODEL;
   let rememberKey = false;
   let permissionGranted = false;
+  let permissionVersion = 0;
+  let enabling = false;
   let memoryKey = '';
   let sessionEpoch = 0;
 
@@ -588,9 +616,9 @@ export function createGeminiConnector({
   let settings = {};
   let trustedPersistenceAvailable = false;
   let syncingFailed = false;
-  let mutationFailed = false;
   let pendingChanges = 0;
   let mutationQueue = Promise.resolve();
+  let syncQueue = Promise.resolve(false);
   let initPromise;
 
   async function readStorage(area, key) {
@@ -637,7 +665,7 @@ export function createGeminiConnector({
     const nextRemember = next.rememberKey === true && trustedPersistenceAvailable;
     const changed = syncingFailed || enabled !== nextEnabled || model !== nextModel
       || memoryKey !== state.key || rememberKey !== nextRemember
-      || settings.keyRevision !== next.keyRevision;
+      || settings.keyRevision !== next.keyRevision || settings.settingsRevision !== next.settingsRevision;
     syncingFailed = false;
     settings = next;
     enabled = nextEnabled;
@@ -648,54 +676,61 @@ export function createGeminiConnector({
     return changed;
   }
 
-  async function syncState() {
-    if (pendingChanges || mutationFailed) return false;
-    const epoch = sessionEpoch;
-    try {
-      const state = await readSharedState();
-      if (epoch !== sessionEpoch || pendingChanges) return false;
-      if (useSharedState(state)) notify();
-      return true;
-    } catch {
-      if (epoch !== sessionEpoch || pendingChanges) return false;
-      syncingFailed = true;
-      memoryKey = '';
-      invalidateActiveSession();
-      notify();
-      return false;
-    }
+  function syncState() {
+    const task = syncQueue.then(async () => {
+      if (pendingChanges) return false;
+      const epoch = sessionEpoch;
+      try {
+        const state = await readSharedState();
+        if (epoch !== sessionEpoch || pendingChanges) return false;
+        if (useSharedState(state)) notify();
+        return true;
+      } catch {
+        if (epoch !== sessionEpoch || pendingChanges) return false;
+        if (!syncingFailed) {
+          syncingFailed = true;
+          memoryKey = '';
+          invalidateActiveSession();
+          notify();
+        }
+        return false;
+      }
+    });
+    syncQueue = task;
+    return task;
   }
 
-  function init() {
-    return initPromise ??= initialize();
+  async function init() {
+    await (initPromise ??= initialize());
+    return getStatus();
   }
 
   async function initialize() {
     chromeApi?.storage?.onChanged?.addListener?.((changes, area) => {
       const changed = (area === 'local' && (SETTINGS_STORAGE_KEY in changes || LOCAL_KEY_STORAGE_KEY in changes))
         || (area === 'session' && SESSION_KEY_STORAGE_KEY in changes);
-      if (!changed || pendingChanges) return;
-      invalidateActiveSession();
-      void syncState();
+      if (changed && !pendingChanges) void syncState();
     });
 
     chromeApi?.permissions?.onRemoved?.addListener?.((removed) => {
       if (!(removed?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
-      permissionGranted = false;
-      void disable();
+      void markPermissionLost();
     });
 
     chromeApi?.permissions?.onAdded?.addListener?.((added) => {
       if (!(added?.origins ?? []).includes(GEMINI_ORIGIN_PATTERN)) return;
+      permissionVersion += 1;
       permissionGranted = true;
       notify();
     });
 
     await restrictLocalAccess();
-    permissionGranted = await hasGeminiPermission(chromeApi);
-    await syncState();
-    notify();
-    return getStatus();
+    await refreshPermission();
+  }
+
+  function keyCleanupPending() {
+    return settings.keyRevision === null
+      || (settings.rememberKey === true && !trustedPersistenceAvailable);
   }
 
   function getStatus() {
@@ -704,24 +739,38 @@ export function createGeminiConnector({
       model,
       rememberKey,
       hasKey: Boolean(memoryKey),
-      keyCleanupPending: settings.keyRevision === null || syncingFailed || mutationFailed,
+      keyCleanupPending: keyCleanupPending(),
+      storageUnavailable: syncingFailed,
+      storageMessage: syncingFailed ? GEMINI_STORAGE_UNAVAILABLE_MESSAGE
+        : keyCleanupPending() ? GEMINI_KEY_CLEANUP_MESSAGE : '',
       permissionGranted,
       trustedPersistenceAvailable,
       sessionEpoch,
       busy: pendingChanges > 0,
-      ready: enabled && Boolean(memoryKey) && permissionGranted && !pendingChanges && !syncingFailed && !mutationFailed,
+      ready: enabled && Boolean(memoryKey) && permissionGranted && !pendingChanges && !syncingFailed && !keyCleanupPending(),
     };
   }
 
   async function refreshPermission() {
-    const epoch = sessionEpoch;
-    const granted = await hasGeminiPermission(chromeApi);
-    if (epoch !== sessionEpoch) return permissionGranted;
-    if (permissionGranted && !granted) invalidateActiveSession();
-    permissionGranted = granted;
+    const version = permissionVersion;
     await syncState();
+    if (enabling || version !== permissionVersion) return permissionGranted;
+    const granted = await hasGeminiPermission(chromeApi);
+    if (enabling || version !== permissionVersion) return permissionGranted;
+    if (!granted) await markPermissionLost();
+    else permissionGranted = true;
     notify();
-    return granted;
+    return permissionGranted;
+  }
+
+  async function markPermissionLost() {
+    permissionVersion += 1;
+    const wasGranted = permissionGranted;
+    permissionGranted = false;
+    // An initial "not granted" observation has no active request to invalidate.
+    if (wasGranted || enabled || enabling) invalidateActiveSession();
+    notify();
+    if (enabled) await disable();
   }
 
   async function writeSettings(next) {
@@ -740,15 +789,8 @@ export function createGeminiConnector({
           const state = await readSharedState();
           return update(state);
         };
-        const locks = win?.navigator?.locks;
-        const result = locks
-          ? await locks.request('elis-gemini-settings', perform)
-          : await perform();
-        mutationFailed = false;
-        return result;
+        return await withSettingsLock(win?.navigator?.locks, perform);
       } catch {
-        mutationFailed = true;
-        memoryKey = '';
         return { ok: false, message: failureMessage };
       } finally {
         --pendingChanges;
@@ -764,7 +806,14 @@ export function createGeminiConnector({
   /** Request permission on the user's click, before queueing the settings write. */
   async function enable() {
     const epoch = sessionEpoch;
-    const granted = (await hasGeminiPermission(chromeApi)) || (await requestGeminiPermission(chromeApi));
+    permissionVersion += 1;
+    enabling = true;
+    let granted;
+    try {
+      granted = (await hasGeminiPermission(chromeApi)) || (await requestGeminiPermission(chromeApi));
+    } finally {
+      enabling = false;
+    }
     if (epoch !== sessionEpoch || pendingChanges) {
       return { ok: false, message: 'Cài đặt Google AI đã thay đổi. Hãy thử bật lại.' };
     }
@@ -778,14 +827,18 @@ export function createGeminiConnector({
       };
     }
     return changeSettings(async ({ settings: current }) => {
-      await writeSettings({ ...current, enabled: true });
+      if (current.enabled !== true) {
+        await writeSettings({ ...current, enabled: true, settingsRevision: globalThis.crypto.randomUUID() });
+      }
       return { ok: true, message: 'Đã bật Google AI. Xem trước nội dung ở từng bài rồi bấm Gửi Google AI khi cần.' };
     }, 'Chưa lưu được trạng thái bật Google AI. Hãy thử lại.');
   }
 
   function disable() {
     return changeSettings(async ({ settings: current }) => {
-      await writeSettings({ ...current, enabled: false });
+      if (current.enabled === true) {
+        await writeSettings({ ...current, enabled: false, settingsRevision: globalThis.crypto.randomUUID() });
+      }
       return { ok: true, message: 'Đã tắt Google AI. Các yêu cầu đang chờ đã được hủy.' };
     }, 'Chưa lưu được trạng thái tắt Google AI trên các tab. Hãy thử lại.');
   }
@@ -795,15 +848,22 @@ export function createGeminiConnector({
       return { ok: false, message: 'Tên model Google AI không nằm trong danh mục hỗ trợ.' };
     }
     return changeSettings(async ({ settings: current }) => {
-      await writeSettings({ ...current, model: nextModel });
+      if (current.model !== nextModel) {
+        await writeSettings({ ...current, model: nextModel, settingsRevision: globalThis.crypto.randomUUID() });
+      }
       return { ok: true, model: nextModel };
     }, 'Chưa lưu được model Google AI. Hãy thử lại.');
   }
 
   async function storeKey(current, key, remember) {
-    await writeSettings({ ...current, rememberKey: false, keyRevision: null });
+    const sessionAction = key ? 'set' : 'remove';
+    const localAction = key && remember ? 'set' : 'remove';
+    if (typeof session?.[sessionAction] !== 'function' || typeof local?.[localAction] !== 'function') {
+      throw new Error('Required key storage is unavailable');
+    }
     const revision = globalThis.crypto.randomUUID();
     const record = { revision, key };
+    await writeSettings({ ...current, rememberKey: false, keyRevision: null });
     if (key) await session.set({ [SESSION_KEY_STORAGE_KEY]: record });
     else await session.remove(SESSION_KEY_STORAGE_KEY);
 
@@ -892,7 +952,15 @@ export function createGeminiConnector({
       stale: true,
       message: 'Phiên Google AI đã thay đổi. Hãy xem trước nội dung rồi xác nhận lại.',
     };
-    if (!await syncState() || sessionEpoch !== requestEpoch || signal?.aborted) return staleResult;
+    const synced = await syncState();
+    if (!synced && syncingFailed) {
+      return { ok: false, code: 'storage-unavailable', message: GEMINI_STORAGE_UNAVAILABLE_MESSAGE };
+    }
+    if (!synced || signal?.aborted) return staleResult;
+    if (keyCleanupPending()) {
+      return { ok: false, code: 'key-cleanup', message: GEMINI_KEY_CLEANUP_MESSAGE };
+    }
+    if (sessionEpoch !== requestEpoch) return staleResult;
     if (!enabled) {
       return {
         ok: false,
@@ -910,17 +978,17 @@ export function createGeminiConnector({
     if (requestEpoch !== expectedEpoch) return staleResult;
     const granted = await hasGeminiPermission(chromeApi);
     if (!await syncState() || sessionEpoch !== requestEpoch || signal?.aborted) return staleResult;
-    permissionGranted = granted;
     if (!granted) {
-      invalidateActiveSession();
-      notify();
+      await markPermissionLost();
       return {
         ok: false,
         code: 'permission-revoked',
         message: 'Quyền kết nối generativelanguage.googleapis.com đã bị thu hồi hoặc chưa cấp. Hãy bật lại Google AI hoặc dùng Sao chép prompt.',
       };
     }
-    if (!isValidGeminiModel(model)) {
+    permissionGranted = true;
+    const modelConfig = GEMINI_MODELS.find(item => item.id === model);
+    if (!modelConfig) {
       return {
         ok: false,
         code: 'invalid-model',
@@ -990,7 +1058,7 @@ export function createGeminiConnector({
           generationConfig: {
             responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: toJsonSchema(responseSchema) } },
             maxOutputTokens,
-            thinkingConfig: { thinkingLevel: requestModel === DEFAULT_GEMINI_MODEL ? 'MINIMAL' : 'LOW' },
+            thinkingConfig: { thinkingLevel: modelConfig.thinkingLevel },
           },
         }),
       });

@@ -1102,3 +1102,197 @@ test('Đợt 2c.vá: xếp thứ tự vẫn giữ cùng các câu ôn sau khi á
     equal(sortedIds(applyAiReviewSuggestion({ batch, orderedItems })), sortedIds(batch.localQueue));
   }
 });
+
+test('Đợt 2c.vá: AI trả thiếu hoặc không xếp câu vẫn giữ nhóm ưu tiên và ngân sách còn lại', async () => {
+  const { buildReviewQueue, collectReviewCandidateBatch, applyAiReviewSuggestion } = await import('../src/study/review.js');
+  const today = '2026-12-13';
+  const cues = parseSrt(makeSrt(Array.from({ length: 12 }, (_, i) => 'Line ' + i))).cues;
+  const dueCard = { nextDueDay: '2026-12-12', intervalDays: 1, stage: 0 };
+  const input = {
+    cues,
+    today,
+    dictation: Object.fromEntries(['cue-4', 'cue-8', 'cue-11', 'cue-12'].map(id => [id, { skipped: true }])),
+    review: {
+      daily: { [today]: { newCount: 1, reviewCount: 5 } },
+      cards: {
+        'cue-1': dueCard,
+        'cue-2': { ...dueCard, starred: true },
+        'cue-3': { starred: true },
+        'cue-5': dueCard,
+        'cue-6': { ...dueCard, starred: true },
+        'cue-7': { starred: true },
+        'cue-9': dueCard,
+        'cue-10': dueCard,
+        'cue-12': { suspect: true },
+      },
+    },
+  };
+  const expectedLocal = ['cue-2', 'cue-6', 'cue-3', 'cue-7', 'cue-1', 'cue-5', 'cue-9', 'cue-4', 'cue-8'];
+  const cueIds = queue => queue.map(item => item.cue.id);
+  const local = buildReviewQueue(input);
+  equal([local.dueDoneToday, local.newDoneToday], [5, 1]);
+  equal(cueIds(local.queue), expectedLocal);
+
+  const batch = collectReviewCandidateBatch(input);
+  equal([batch.dueBudget, batch.newBudget], [5, 4]);
+  equal(cueIds(batch.candidates.map(candidate => candidate.item)), expectedLocal);
+  const unchanged = applyAiReviewSuggestion({ batch, orderedItems: [] });
+  expect(unchanged.every((item, index) => item === batch.localQueue[index]), 'Empty ranking preserves local order and items');
+  equal(cueIds(unchanged), expectedLocal);
+
+  const rank = (selectedBatch, ids) => cueIds(applyAiReviewSuggestion({
+    batch: selectedBatch,
+    orderedItems: ids.map(tempId => ({ tempId, reasonVi: 'Ôn trước.' })),
+  }));
+  equal(rank(batch, ['c9', 'c7', 'c4', 'c2']),
+    ['cue-6', 'cue-2', 'cue-7', 'cue-3', 'cue-9', 'cue-1', 'cue-5', 'cue-8', 'cue-4']);
+
+  const shortBatch = collectReviewCandidateBatch({ ...input, maxBatchSize: 4 });
+  equal(shortBatch.validTempIds, ['c1', 'c2', 'c3', 'c4']);
+  equal(rank(shortBatch, ['c4', 'c2']),
+    ['cue-6', 'cue-2', 'cue-7', 'cue-3', 'cue-1', 'cue-5', 'cue-9', 'cue-4', 'cue-8']);
+});
+
+test('Đợt 2c.review: đồng bộ sau lỗi ghi và nhận sự kiện cùng trạng thái đến trễ', async () => {
+  const subscribers = new Set();
+  const events = [];
+  const notify = (changes, area) => events.push(() => subscribers.forEach(fn => fn(changes, area)));
+  const local = createMemoryStorageArea('local', notify);
+  const session = createMemoryStorageArea('session', notify);
+  const chromeApi = {
+    storage: { local, session, onChanged: { addListener: fn => subscribers.add(fn) } },
+    permissions: { contains: async () => true },
+  };
+  const create = (fetchFn) => createGeminiConnector({
+    chromeApi,
+    fetchFn,
+    timeoutMs: 1500,
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' } }),
+  });
+  let sent, finish;
+  const started = new Promise(resolve => { sent = resolve; });
+  const a = create(() => new Promise(resolve => { finish = resolve; sent(); }));
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY, { remember: true });
+  expect((await a.init()).ready, 'Repeated init reads the current status');
+
+  const set = local.set;
+  local.set = async () => { throw new Error('temporary settings write error'); };
+  equal((await a.setModel('gemini-3.8-flash')).ok, false);
+  local.set = set;
+  equal([a.getStatus().ready, a.getStatus().keyCleanupPending], [true, false]);
+
+  const b = create();
+  await b.init();
+  await b.setModel('gemini-3.8-flash');
+  events.splice(0).forEach(deliver => deliver());
+  await waitFor(document, () => a.getStatus().model === 'gemini-3.8-flash');
+  const epoch = a.getStatus().sessionEpoch;
+  events.push(() => subscribers.forEach(fn => fn({
+    elis_google_ai_api_key_v1: { newValue: session.raw.get('elis_google_ai_api_key_v1') },
+  }, 'session')));
+
+  const pending = a.sendStructured({
+    systemInstruction: 'Rule',
+    userText: '{}',
+    responseSchema: { type: 'OBJECT' },
+    validate: validateWriteRetellResponse,
+    expectedEpoch: epoch,
+  });
+  await started;
+  events.splice(0).forEach(deliver => deliver());
+  await nextTask(30);
+  finish(makeGeminiHttpResponse(429, {}));
+  equal([(await pending).code, a.getStatus().sessionEpoch], ['http-429', epoch]);
+
+  // A disable and re-enable between notifications still invalidates the earlier preview.
+  await b.disable();
+  await b.enable();
+  const result = await a.sendStructured({
+    systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+    validate: validateWriteRetellResponse, expectedEpoch: epoch,
+  });
+  equal(result.code, 'cancelled');
+});
+
+test('Đợt 2c.review: khóa tồn dư có thể xóa, tiền điều kiện lỗi giữ khóa hiện tại', async () => {
+  const local = createMemoryStorageArea();
+  const session = createMemoryStorageArea();
+  let fetches = 0;
+  const create = () => createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' } }),
+    chromeApi: { storage: { local, session }, permissions: { contains: async () => true } },
+    fetchFn: async () => { fetches++; throw new Error('Unexpected fetch'); },
+  });
+  const a = create();
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY, { remember: true });
+
+  const setSession = session.set;
+  session.set = undefined;
+  equal((await a.setApiKey('fake-next-key', { remember: true })).ok, false);
+  equal(a.getStatus().ready, true);
+  session.set = setSession;
+
+  // Browser restart after an older build left an opt-in key behind.
+  session.raw.clear();
+  local.setAccessLevel = async () => { throw new Error('Unsupported storage access level'); };
+  const b = create();
+  const status = await b.init();
+  equal([status.hasKey, status.keyCleanupPending, status.ready], [false, true, false]);
+
+  const send = () => b.sendStructured({
+    systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+    validate: validateWriteRetellResponse,
+  });
+  equal((await send()).code, 'key-cleanup');
+  const remove = local.remove;
+  local.remove = async () => { throw new Error('Cannot remove persistent key'); };
+  equal((await b.clearKey()).ok, false);
+  equal((await send()).code, 'key-cleanup');
+  local.remove = remove;
+  equal((await b.clearKey()).ok, true);
+  equal([b.getStatus().keyCleanupPending, fetches], [false, 0]);
+  expect(!JSON.stringify([...local.raw.values()]).includes(SECRET_KEY), 'Persistent key removed after retry');
+});
+
+test('Đợt 2c.review: thu hồi và cấp lại quyền vẫn cần bật AI', async () => {
+  const { registerGeminiPermissionRevocation } = await import('../src/ai/gemini.js');
+  const local = createMemoryStorageArea();
+  const session = createMemoryStorageArea();
+  const settingsKey = 'elis_google_ai_settings_v1';
+  const removed = new Set();
+  let allowed = true;
+  const chromeApi = {
+    storage: { local, session },
+    permissions: { contains: async () => allowed, onRemoved: { addListener: fn => removed.add(fn) } },
+  };
+  const create = () => createGeminiConnector({ chromeApi });
+  const a = create();
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY);
+  // Closed tabs have no listeners. The background worker still receives permission changes.
+  removed.clear();
+  registerGeminiPermissionRevocation(chromeApi);
+  removed.forEach(fn => fn({ origins: ['https://www.youtube.com/*'] }));
+  await nextTask(10);
+  equal(local.raw.get(settingsKey).enabled, true);
+  removed.forEach(fn => fn({ origins: [GEMINI_ORIGIN_PATTERN] }));
+  await waitFor(document, () => local.raw.get(settingsKey).enabled === false);
+  equal((await create().init()).ready, false);
+
+  // If the worker did not record the revoke, startup with missing permission resets the setting.
+  await local.set({ [settingsKey]: { ...local.raw.get(settingsKey), enabled: true } });
+  allowed = false;
+  const missingAtStartup = create();
+  await missingAtStartup.init();
+  equal(local.raw.get(settingsKey).enabled, false);
+  allowed = true;
+  await missingAtStartup.refreshPermission();
+  equal(missingAtStartup.getStatus().ready, false);
+  await missingAtStartup.enable();
+  equal(missingAtStartup.getStatus().ready, true);
+});

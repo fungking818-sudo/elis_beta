@@ -40,13 +40,11 @@ export function createAiSettingsController({ document, gemini }) {
   function render() {
     const st = gemini.getStatus();
     if (statusBadge) {
-      statusBadge.textContent = !st.enabled
-        ? 'Đang tắt'
-        : st.ready
-          ? `Đã bật · ${st.model}`
-          : !st.permissionGranted
-            ? 'Đã tắt (thiếu quyền mạng)'
-            : 'Đã bật · Chưa nhập khóa';
+      if (st.busy) statusBadge.textContent = 'Đang cập nhật…';
+      else if (st.storageUnavailable) statusBadge.textContent = 'Chưa đọc được cài đặt';
+      else if (st.keyCleanupPending) statusBadge.textContent = 'Khóa cần xử lý';
+      else if (!st.enabled) statusBadge.textContent = 'Đang tắt';
+      else statusBadge.textContent = st.ready ? `Đã bật · ${st.model}` : 'Đã bật · Chưa nhập khóa';
     }
     if (enableButton) {
       enableButton.setAttribute('aria-pressed', String(st.enabled));
@@ -59,13 +57,11 @@ export function createAiSettingsController({ document, gemini }) {
         : 'Quyền mạng: chưa cấp';
     }
     if (keyStatusEl) {
-      keyStatusEl.textContent = st.keyCleanupPending
-        ? 'Khóa cần kiểm tra lại. Hãy lưu lại hoặc bấm Xóa khóa.'
-        : st.hasKey
+      keyStatusEl.textContent = st.storageMessage || (st.hasKey
         ? (st.rememberKey
           ? 'Khóa: đã lưu và nhớ trên máy này'
           : 'Khóa: đã lưu trong phiên trình duyệt hiện tại')
-        : 'Khóa: chưa nhập (mặc định chỉ giữ trong phiên trình duyệt)';
+        : 'Khóa: chưa nhập (mặc định chỉ giữ trong phiên trình duyệt)');
     }
     if (keyInput) keyInput.disabled = st.busy;
     if (saveKeyButton) saveKeyButton.disabled = st.busy;

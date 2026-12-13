@@ -129,11 +129,11 @@ export function createViewlogController({ document, storage, gemini }) {
       if (showPreview) {
         const st = gemini?.getStatus?.();
         if (aiPreviewMeta) {
-          aiPreviewMeta.textContent = st?.ready && st.sessionEpoch !== aiState.previewEpoch
+          aiPreviewMeta.textContent = st?.storageMessage || (st?.ready && st.sessionEpoch !== aiState.previewEpoch
             ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
             : st?.ready
             ? `Model: ${st.model} · Chỉ gửi số liệu ngày ${selectedDay} và ghi chú (nếu có).`
-            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt tổng kết.';
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt tổng kết.');
         }
         if (aiPreviewText && aiPreviewText.value !== aiState.previewText) {
           aiPreviewText.value = aiState.previewText;

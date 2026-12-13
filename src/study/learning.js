@@ -641,11 +641,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (showPreview) {
         const aiStatus = gemini?.getStatus?.();
         if (notesPracticeAiPreviewMeta) {
-          notesPracticeAiPreviewMeta.textContent = aiStatus?.ready && aiStatus.sessionEpoch !== notePracticeAiState.previewEpoch
+          notesPracticeAiPreviewMeta.textContent = aiStatus?.storageMessage || (aiStatus?.ready && aiStatus.sessionEpoch !== notePracticeAiState.previewEpoch
             ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
             : aiStatus?.ready
             ? `Model: ${aiStatus.model} · Bấm Gửi Google AI để tạo đúng 1 yêu cầu.`
-            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.';
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.');
         }
         if (notesPracticeAiPreviewText && notesPracticeAiPreviewText.value !== notePracticeAiState.previewText) {
           notesPracticeAiPreviewText.value = notePracticeAiState.previewText;
@@ -1301,11 +1301,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (showPreview) {
         const aiStatus = gemini?.getStatus?.();
         if (retellAiPreviewMeta) {
-          retellAiPreviewMeta.textContent = aiStatus?.ready && aiStatus.sessionEpoch !== state.aiPreviewEpoch
+          retellAiPreviewMeta.textContent = aiStatus?.storageMessage || (aiStatus?.ready && aiStatus.sessionEpoch !== state.aiPreviewEpoch
             ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
             : aiStatus?.ready
             ? `Model: ${aiStatus.model} · Bấm Gửi Google AI để tạo đúng 1 yêu cầu.`
-            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.';
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.');
         }
         if (retellAiPreviewText && retellAiPreviewText.value !== state.aiPreviewText) {
           retellAiPreviewText.value = state.aiPreviewText;
@@ -1601,11 +1601,11 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       if (showPreview) {
         const st = gemini?.getStatus?.();
         if (reviewAiPreviewMeta) {
-          reviewAiPreviewMeta.textContent = st?.ready && st.sessionEpoch !== reviewAiState.previewEpoch
+          reviewAiPreviewMeta.textContent = st?.storageMessage || (st?.ready && st.sessionEpoch !== reviewAiState.previewEpoch
             ? 'Cài đặt AI đã đổi. Hãy bấm Xem trước lại.'
             : st?.ready
             ? `Model: ${st.model} · Gửi ${reviewAiState.batch?.candidates.length ?? 0} ứng viên hợp lệ với ID tạm (giữ trần ${MAX_REVIEW_PER_DAY} ôn / ${MAX_NEW_PER_DAY} mới).`
-            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn vẫn có thể ôn theo thứ tự tại máy.';
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn vẫn có thể ôn theo thứ tự tại máy.');
         }
         if (reviewAiPreviewText && reviewAiPreviewText.value !== reviewAiState.previewText) {
           reviewAiPreviewText.value = reviewAiState.previewText;

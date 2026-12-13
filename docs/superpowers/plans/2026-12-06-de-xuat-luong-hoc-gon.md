@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đã được vá theo 9.47 trên nền `88eaf68` và đang chờ review trước khi push. Ưu tiên mục 9.44–9.47 khi đối chiếu các đề xuất cũ.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đã xử lý các phát hiện của Claude trên nền `d6572a3` và chờ review bản vá 9.48 trước khi push.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -825,3 +825,15 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Chạy riêng logic kết nối **7/7**, hàng ôn **3/3** và tương thích cài đặt 2.5 cùng khóa cũ **2/2**. Build **46 tệp**. Chrome DevTools đã kiểm UI ở **360 px** và **1.024 px**, các điều khiển vừa khung, bản xem trước cũ tạo 0 yêu cầu sau đổi model, lần xác nhận mới tạo đúng 1 yêu cầu mô phỏng. Lỗi xóa cho thử lại và nháp vẫn còn.
 - Hồi quy cuối đạt **245/245 Chrome** và **245/245 Edge**. Dùng lại runner `review_2a.py --full` với chờ tối đa 90 giây vì runner 30 giây hết hạn trước khi nhận kết quả. Ca thu hồi quyền chờ nút Bật hết trạng thái bận trước khi mô phỏng bấm lại.
 - Chờ Claude review. Chưa có lần gọi API thật hoặc hộp thoại cấp quyền chạy trên bản cài. Gói review trong `docs/reviews/SONNET_REVIEW.md`, bản đính kèm có diff trong `artifacts/local/reviews/`.
+
+### 9.48. Xử lý phản hồi Claude về `d6572a3` (13/12/2026)
+
+- Đối chiếu lỗi ghi cài đặt tạm thời, sự kiện kho đến trễ, `init()` gọi lại, khóa cũ khi không giới hạn được quyền kho, xóa dở, tiền điều kiện lưu khóa và thu hồi quyền khi trang học đóng. Vá tại hợp đồng kho dùng chung và hiển thị trạng thái. Giữ dấu vô hiệu hóa khóa ghi dở và chặn gửi khi dữ liệu chưa xác minh được.
+- Nghiệm thu gồm đồng bộ hai tab, xử lý sự kiện đến trễ, cảnh báo đúng và khả năng xóa lại. Xác minh quyền cấp lại từ trình duyệt vẫn cần bấm Bật. Kiểm tra hàng ôn với các nhóm sao, ngân sách còn lại và phản hồi thiếu mục.
+- Dùng tài liệu REST chính thức để đối chiếu MIME và mức suy luận. Kiểm tra cả bốn schema hiện tại và chuyển mức suy luận về từng model. Chạy lại nhóm 2c, build và hồi quy Chrome/Edge. Ghi kết quả và cập nhật gói Claude.
+
+**Kết quả.** `gemini.js`, `action.js` và giao diện đã xử lý các trường hợp mô phỏng từ **0/8 → 8/8**. `init` trả trạng thái hiện tại. Phiên gửi chỉ đổi khi ảnh chụp trạng thái thực sự đổi. Service worker ghi trạng thái tắt khi Chrome gỡ quyền Google. Bản xem trước và thao tác gửi báo đúng khóa cần xử lý. Bổ sung bốn ca trong `tests/m2c_cases.js`, gồm cả hàng ôn theo nhóm và phản hồi thiếu mục. Google xác nhận enum `APPLICATION_JSON` cho trường REST đang dùng. Mức suy luận chuyển về từng cấu hình model.
+
+**Kiểm chứng.** Build 46 tệp. Nhóm 2c **14/14 trên Chrome và Edge**. Toàn bộ **249/249 trên Chrome và 249/249 trên Edge** với runner `review_2a.py --full`. Lượt Edge chạy song song vấp hai ca Nghe chép cũ; chạy lại Edge độc lập đạt, mã Nghe chép giữ nguyên. Kiểm thêm service worker trong dist bằng giả lập sự kiện, Chrome DevTools ở 360 px kiểm cảnh báo khóa trong Cài đặt và Kể lại, giữ nháp, thử xóa lại và 0 yêu cầu khi khóa cần xử lý.
+
+**Bàn giao.** Chờ Claude kiểm phần vá. Tệp gửi Claude có diff, `review.js` đầy đủ và bốn schema. Chưa gọi Gemini thật hoặc kiểm hộp thoại quyền trên bản cài.

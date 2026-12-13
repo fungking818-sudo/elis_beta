@@ -1,11 +1,13 @@
 // @ts-check
 
+import { registerGeminiPermissionRevocation } from '../ai/gemini.js';
 import { ensureEmbedRefererRules } from './embed-referer.js';
 import { isVideoId } from '../video/url.js';
 import { forgetStudyTab, isStudyUrl, openOrReuseStudyTab, registerStudyTab } from './study-tabs.js';
 
 chrome.runtime.onInstalled.addListener(ensureEmbedRefererRules);
 chrome.runtime.onStartup.addListener(ensureEmbedRefererRules);
+registerGeminiPermissionRevocation(chrome);
 chrome.tabs?.onRemoved?.addListener((tabId) => {
   void forgetStudyTab(tabId);
 });
