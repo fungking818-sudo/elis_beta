@@ -2471,6 +2471,10 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     for (const event of events) {
       if (event.type === 'seek-ready' && !player.playSegment(event.startMs / 1000)) cancelPlayback('seek-failed');
       if (event.type === 'started') waitingForCueStart = false;
+      if (event.type === 'ended' && selected && usesYouTubeDictationPadding()
+        && typeof event.currentMs === 'number' && event.currentMs >= selected.endMs) {
+        renderCueClock(selected.endMs - selected.startMs);
+      }
       if (event.type === 'stop-requested') {
         player.pause();
         stopped = true;
@@ -2484,9 +2488,13 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
+  function usesYouTubeDictationPadding() {
+    return mode === 'dictation' && video?.srt?.fileName === YOUTUBE_TRANSCRIPT_LABEL;
+  }
+
   function resolvePracticePlaybackRange(cue) {
     const fallback = { startMs: cue.startMs, endMs: cue.endMs };
-    if (mode !== 'dictation' || video?.srt?.fileName !== YOUTUBE_TRANSCRIPT_LABEL) return fallback;
+    if (!usesYouTubeDictationPadding()) return fallback;
     if (!Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.endMs <= cue.startMs) return fallback;
     if (!episode || !Number.isFinite(episode.startMs) || !Number.isFinite(episode.endMs) || episode.endMs <= episode.startMs) {
       return fallback;

@@ -934,3 +934,18 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - **Phần chưa xác minh & nguy cơ thực tế:**
   - Chưa thử trực tiếp trên âm thanh video YouTube thật trong trình duyệt mở nên **chưa kết luận hết lỗi cắt âm** chỉ từ kiểm thử giả lập.
   - Nguy cơ cần lưu ý khi thử YouTube thật: với các câu nói nhanh, sát nhau, đệm `-300 ms / +500 ms` có thể làm người học nghe lẫn 1–2 âm/từ của câu trước hoặc câu sau và dễ gõ thừa từ bên cạnh; cần đối chiếu âm thật theo mục 5 của [Bugreport](../../Bugreport.md) trước khi chốt thông số hoặc chuyển sang chỉ nới khi nghe lại. Chờ Claude review (`docs/reviews/SONNET_REVIEW.md`) và Codex rà trước khi push.
+
+### 9.59. Codex rà Fix 01 trên `3e4fa42` (13/12/2026)
+
+- Diff mã chỉ sửa `src/study/learning.js` và test ở `tests/m2a_cases.js`. Khoảng phát tạm đi qua cùng đường phát ở trạng thái đang dừng và đang chạy. Câu gốc vẫn là đáp án chấm. Chưa thấy lỗi chặn về phạm vi hoặc cấu trúc.
+- Kiểm tra `dist` và đối chiếu SHA-256 của `learning.js` với nguồn. `node --check` và kiểm tra khoảng trắng của diff mã/test đạt. Chạy lại nhóm Đợt 2a + Fix 01 trên Chrome bằng hồ sơ tạm đạt **12/12**. Dùng lại hồi quy **257/257 mỗi trình duyệt** do Anti chạy trên đúng bản mã. Lượt rà chỉ ghi tài liệu.
+- Dùng `buildTranscriptSrt` với dữ liệu mẫu để xác nhận hai mốc liền nhau có thể tạo **800 ms giao nhau giữa hai khoảng phát yêu cầu** khi mỗi đoạn có đủ đệm. Phần này chưa đo âm thật. Ca mới dùng các câu cách nhau từ 2 giây nên chưa đánh giá nghe lẫn lời. Chặn đệm theo biên tập cũng làm câu đầu thiếu phần nới đầu và câu cuối thiếu phần nới cuối nếu mốc trùng biên.
+- Fix 01 vẫn là thử nghiệm. Giữ local theo trạng thái chờ Claude. Nghiệm thu âm thanh bằng một cặp câu sát nhau và đoạn cắt lỗi gốc. Cần nghe đủ đáp án và không bị dẫn sang gõ lời của câu bên cạnh. Nếu đệm cố định khiến khó chép hơn, thử đệm theo yêu cầu khi nghe lại. Giữ Fix 02 ở lượt riêng.
+
+### 9.60. Đối chiếu Claude và hoàn tất đồng hồ khi video kết thúc
+
+- Nền `3e4fa42`. Ca Chrome mô phỏng `ENDED` đến trước mẫu cuối cho thấy đồng hồ có thể giữ 3.800/4.000 ms, hoặc 0 nếu mẫu trước còn ở đệm đầu. Vá trong `src/study/learning.js`, cập nhật đồng hồ khi lượt Nghe chép YouTube báo đã kết thúc với vị trí đạt cuối cue gốc. Thêm ca vào `tests/m2a_cases.js`. Không đổi đệm hay bộ phát chung.
+- Nghiệm thu cả hai thứ tự mẫu nêu trên, kiểm trường hợp video kết thúc trước mốc cuối dòng và kiểm nghe lại được. Chạy nhóm liên quan, build và hồi quy Chrome/Edge. Thử âm thật vẫn là bước riêng.
+- Đối chiếu thêm `src/subtitles/episodes.js` và `src/storage/library.js`. Biên tập được tạo từ các cue đã chọn, nên ví dụ cue vắt qua biên tập của Claude không sinh ra qua đường lưu tập chuẩn. Giữ giới hạn video. Trong `learning.js`, chỉ `startPractice` tạo lượt phát và luôn xuất phát từ cue được chọn. Ôn tập và nguồn khác dùng mốc cũ. Các ca về mốc dừng, đường pause rồi phát, không cộng dồn đệm và giữ bài đã nằm trong test Fix 01.
+- Ca riêng ngoài bộ test xác nhận hai cue sát nhau phát chồng theo mốc, song không đổi cue đang chọn và không hiện đáp án. Chưa biết phần chồng có lẫn lời trên video người học gặp lỗi. Không giảm đệm theo khoảng trống một cách mặc định vì khi hai mốc trùng nhau, quy tắc đó bỏ phần đệm ngay tại chỗ cần thử.
+- Kiểm thử sau vá. Nhóm Đợt 2a + Fix 01 **12/12** trên Chrome, kiểm cú pháp hai tệp và build **47 tệp** đạt. Hồi quy bản cuối **257/257 Chrome, 257/257 Edge**. Ghi đè `docs/reviews/SONNET_REVIEW.md` với diff thực tế của cả mã và test. Giữ bản thử local để kiểm âm thanh ở ca gốc và ca hai cue sát nhau.

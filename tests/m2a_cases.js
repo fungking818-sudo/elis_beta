@@ -819,7 +819,27 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
     equal(events.filter(e => e.func === 'pause').length, 1);
   });
 
-  // 6. Switching video while padded dictation is running must NOT pause newly opened video B.
+  // 6. YouTube may send the ended state before the final position, with no sample at the stop point.
+  const lastCueRanges = baseRanges.slice(0, 2);
+  for (const [lastPlayingTime, endedTime, expectedProgress] of [
+    [13.8, 14.1, 4000],
+    [9.8, 14.1, 4000],
+    [13.8, 13.9, 3900],
+  ]) {
+    runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: lastCueRanges, duration: null },
+      ({ byId, events, emit, emitState }) => {
+        byId('learning-replay').click();
+        emit(lastPlayingTime);
+        emitState(0);
+        emit(endedTime, 0);
+        equal(byId('learning-progress').value, expectedProgress);
+        equal(events.filter(event => event.func === 'pause').length, 0);
+        byId('learning-replay').click();
+        equal(events.at(-1), { func: 'playSegment', seconds: 9.7 });
+      });
+  }
+
+  // 7. Switching video while padded dictation is running must NOT pause newly opened video B.
   runDictationHarness({ fileName: YOUTUBE_TRANSCRIPT_LABEL, cueRanges: baseRanges, initialPlayerState: 2 }, ({ byId, events, view, emit }) => {
     byId('learning-replay').click();
     emit(10.5, 1);
