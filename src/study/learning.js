@@ -338,8 +338,7 @@ export function createLearningView({
   /** @type {number | null} */
   let pendingRate = null;
   let pendingRateTimer = null;
-  let draftSelectionBeforeSpeed = null;
-  let returnFocusToDraftAfterSpeed = false;
+  let draftSelectionForSpeedPointer = null;
   const speedSelects = [watchSpeedSelect, learningSpeedSelect].filter(Boolean);
   /** @type {'next' | 'finish' | null} */
   let pendingConfirmAction = null;
@@ -2771,49 +2770,29 @@ export function createLearningView({
     }
   });
   practiceHereButton.addEventListener('click', practiceHere);
-  function captureDraftSelection() {
-    if (!input) return;
-    draftSelectionBeforeSpeed = {
-      start: input.selectionStart,
-      end: input.selectionEnd,
-      direction: input.selectionDirection ?? 'none',
-    };
-  }
-  for (const eventName of ['select', 'keyup', 'mouseup', 'input']) {
-    input?.addEventListener(eventName, captureDraftSelection);
-  }
   learningSpeedSelect?.addEventListener('pointerdown', () => {
-    returnFocusToDraftAfterSpeed = document.activeElement === input;
-    if (returnFocusToDraftAfterSpeed) captureDraftSelection();
+    draftSelectionForSpeedPointer = document.activeElement === input
+      ? { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection ?? 'none' }
+      : null;
   });
-  learningSpeedSelect?.addEventListener('mousedown', () => {
-    if (document.activeElement === input) {
-      returnFocusToDraftAfterSpeed = true;
-      captureDraftSelection();
-    }
+  learningSpeedSelect?.addEventListener('blur', () => {
+    draftSelectionForSpeedPointer = null;
   });
   for (const speedSelect of speedSelects) {
     speedSelect.addEventListener('keydown', (event) => {
+      if (speedSelect === learningSpeedSelect) draftSelectionForSpeedPointer = null;
       if (event.key === 'Enter') event.stopPropagation();
     });
     speedSelect.addEventListener('change', () => {
       viewlog?.recordInteraction();
       const requested = Number(speedSelect.value);
       requestPlaybackRate(requested, speedSelect);
-      if (speedSelect === learningSpeedSelect && practicesCue() && !dictationInputWrap?.hidden
-        && !input.disabled && (returnFocusToDraftAfterSpeed || draftSelectionBeforeSpeed !== null)) {
-        const savedSel = draftSelectionBeforeSpeed;
-        returnFocusToDraftAfterSpeed = false;
-        input.focus({ preventScroll: true });
-        if (savedSel && typeof savedSel.start === 'number' && typeof savedSel.end === 'number') {
-          const maxLen = input.value.length;
-          input.setSelectionRange(
-            Math.min(savedSel.start, maxLen),
-            Math.min(savedSel.end, maxLen),
-            savedSel.direction,
-          );
-        }
-      }
+      if (speedSelect !== learningSpeedSelect) return;
+      const selection = draftSelectionForSpeedPointer;
+      draftSelectionForSpeedPointer = null;
+      if (!selection || !practicesCue() || dictationInputWrap?.hidden || input.disabled) return;
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(selection.start, selection.end, selection.direction);
     });
   }
   savePositionButton?.addEventListener('click', saveCurrentPosition);

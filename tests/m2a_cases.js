@@ -968,12 +968,9 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       draft.value = "Today I'm very";
       draft.dispatchEvent(new page.Event('input', { bubbles: true }));
       draft.setSelectionRange(6, 9);
-      draft.dispatchEvent(new page.Event('select', { bubbles: true }));
 
-      learningSpeed.dispatchEvent(new page.Event('mousedown', { bubbles: true }));
+      learningSpeed.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
       learningSpeed.focus();
-      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      equal(byId('dictation-feedback').hidden, true);
 
       const beforeDictRate = commands.length;
       learningSpeed.value = '0.5';
@@ -982,6 +979,18 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       equal([draft.value, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], ["Today I'm very", true, 6, 9]);
       emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
       equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
+
+      // Keyboard users must stay in the select after changing one step.
+      learningSpeed.focus();
+      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal(byId('dictation-feedback').hidden, true);
+      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      learningSpeed.value = '0.75';
+      learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
+      equal([doc.activeElement === learningSpeed, draft.value, draft.selectionStart, draft.selectionEnd],
+        [true, "Today I'm very", 6, 9]);
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
 
       // Replay at 0.5x keeps 0.5x and stops at Fix 01 padded range (9.7s -> 14.5s) with clock on original 10s -> 14s!
       emitPlayer(page, { event: 'onStateChange', info: 2 });

@@ -10,15 +10,15 @@
   - **Không sửa:** `src/video/playback.js`, `src/storage/`, `src/subtitles/`, `src/translation/`, `src/ai/`, `public/manifest.json`, CSP, `scripts/build.py`, `scripts/test_m0.py`, nút tua ±5s, cài đặt phụ đề và 3 tệp kế hoạch khác đang chưa commit.
 
 ```text
-public/study.css       |  68 ++++++++++++--
+ public/study.css       |  68 +++++++++++++-
  public/study.html      |  22 ++++-
- src/study.js           |  15 +++-
- src/study/learning.js  | 200 ++++++++++++++++++++++++++++++++++++++++-
- src/video/player.js    |  61 ++++++++++++-
+ src/study.js           |  15 ++-
+ src/study/learning.js  | 179 +++++++++++++++++++++++++++++++++++-
+ src/video/player.js    |  61 +++++++++++-
  tests/m0_cases.js      |  57 ++++++++++++
  tests/m1_dot2_cases.js |  36 +++++++-
- tests/m2a_cases.js     | 236 ++++++++++++++++++++++++++++++++++++++++++++++++-
- 8 files changed, 674 insertions(+), 21 deletions(-)
+ tests/m2a_cases.js     | 245 ++++++++++++++++++++++++++++++++++++++++++++++++-
+ 8 files changed, 662 insertions(+), 21 deletions(-)
 ```
 
 ## 1. Tóm tắt thay đổi theo tiêu chí nghiệm thu
@@ -93,9 +93,16 @@ public/study.css       |  68 ++++++++++++--
 ## 4. Câu hỏi cụ thể nhờ Claude rà soát
 
 1. Trong `src/study/learning.js` (`syncSpeedFromPlayer`), khi `pendingRate !== null`, một sự kiện `telemetry` lặp lại `confirmedRate` cũ sẽ bị giữ trạng thái chờ cho đến khi nhận `onPlaybackRateChange`, tốc độ thực đổi, hoặc hết hạn `2500ms`. Có tình huống biên nào trên YouTube IFrame mà trình phát âm thầm từ chối lệnh cần hoàn tác sớm hơn `2500ms` không?
-2. Trong `src/study/learning.js` (`handleSpeedChange`), khi người dùng dùng bàn phím chọn tốc độ trong `#learning-speed`, việc gọi `restoreDraftFocus()` ngay trên sự kiện `change` có gây bất tiện nếu người dùng muốn nhấn mũi tên lên/xuống nhiều nấc liên tiếp trong `<select>` không?
+2. Trong `src/study/learning.js`, kiểm vòng đời `draftSelectionForSpeedPointer`. Có đường nào làm mất tiêu điểm của danh sách khi dùng bàn phím hoặc quên trả tiêu điểm về ô gõ sau khi chọn bằng chuột không?
 3. Ở `src/video/player.js`, việc cập nhật `#isAd` trước khi kiểm `if (!this.#isAd)` trong `#receiveTelemetry` đã đủ an toàn để vừa chặn tốc độ quảng cáo vừa đọc lại tốc độ video ngay khi thoát quảng cáo trong cùng gói `infoDelivery` chưa?
 4. Với Fix 02, hướng neo nhóm tạm vào `anchorCueId = cueIds[0]` kèm `groupedCueIds` tùy chọn có điểm mù nào khi mở lại tập cũ vốn đã có bản ghi `dictation` ở `cue-2` (nằm giữa nhóm) không?
+
+## Codex đối chiếu trên nền 1476110
+
+- Tái hiện mất tiêu điểm khi chỉnh tốc độ bằng bàn phím sau khi đã nhập nháp. Mã cũ trả tiêu điểm về ô gõ vì còn dữ liệu vùng chọn. Bản vá giữ tiêu điểm tại danh sách khi dùng bàn phím và trở về ô gõ khi chọn bằng con trỏ xuất phát từ ô đó. Test kiểm cả hai đường.
+- Lỗi tái hiện trước vá. Nhóm liên quan sau vá đạt 15/15 trên Chrome. Build 47 tệp và hồi quy 259/259 trên từng trình duyệt Chrome, Edge. Số đo video thật phía trên do Anti thực hiện trên 1476110, dùng lại cho đường đổi tốc độ và dừng đoạn. Bản vá mới chỉ đổi xử lý tiêu điểm.
+- Nếu rà thêm, kiểm luồng Tab, chọn bằng phím mũi tên và chọn bằng chuột khi đang gõ. Phần menu tốc độ gốc trong toàn màn hình thật vẫn cần thử mắt.
+- Với Fix 02, dùng mẫu có nhãn để thử ghép cục bộ. Ở bản chép lời YouTube, mốc cuối dòng trước thường chính là mốc đầu dòng sau nên khoảng trống tính từ hai mốc đó không đại diện cho khoảng lặng. Giữ nguyên chữ lặp khi chưa đối chiếu âm thanh.
 
 ## 5. Diff đầy đủ mã sản phẩm và kiểm thử so với `445276e`
 
@@ -299,11 +306,11 @@ index 07f5a6c..4a3ac85 100644
      event.type === 'telemetry'
        ? event.videoId === requestedVideoId
 diff --git a/src/study/learning.js b/src/study/learning.js
-index 27e914a..27d9b93 100644
+index 27e914a..e7614b8 100644
 --- a/src/study/learning.js
 +++ b/src/study/learning.js
 @@ -33,6 +33,11 @@ import {
- 
+
  const DICTATION_YT_LEAD_PAD_MS = 300;
  const DICTATION_YT_TAIL_PAD_MS = 500;
 +const SPEED_CONFIRM_TIMEOUT_MS = 2500;
@@ -311,13 +318,13 @@ index 27e914a..27d9b93 100644
 +function formatPlaybackRate(rate) {
 +  return `${Number(rate)}×`;
 +}
- 
+
  /** The most recently started active cue wins if source cues overlap. */
  export function cueAt(cues, currentMs) {
 @@ -70,7 +75,11 @@ function clockTime(milliseconds) {
    return formatTime(milliseconds).split('.')[0].replace(/^00:0?/u, '');
  }
- 
+
 -export function createLearningView({ document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini, seekTimeoutMs = SEEK_CONFIRM_TIMEOUT_MS }) {
 +export function createLearningView({
 +  document, player, saveProgress, selectEpisode, noteStore, viewlog, gemini,
@@ -344,7 +351,7 @@ index 27e914a..27d9b93 100644
    const reviewBanner = byId('review-banner');
    const reviewQueueStatus = byId('review-queue-status');
    const reviewItemMeta = byId('review-item-meta');
-@@ -321,6 +331,16 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -321,6 +331,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
    let seekOriginMs = null;
    let seekTargetMs = null;
    let seekTimer = null;
@@ -355,16 +362,15 @@ index 27e914a..27d9b93 100644
 +  /** @type {number | null} */
 +  let pendingRate = null;
 +  let pendingRateTimer = null;
-+  let draftSelectionBeforeSpeed = null;
-+  let returnFocusToDraftAfterSpeed = false;
++  let draftSelectionForSpeedPointer = null;
 +  const speedSelects = [watchSpeedSelect, learningSpeedSelect].filter(Boolean);
    /** @type {'next' | 'finish' | null} */
    let pendingConfirmAction = null;
    let spokenCues = [];
-@@ -1864,6 +1884,130 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -1864,6 +1883,130 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      });
    }
- 
+
 +  function clearPendingSpeed() {
 +    document.defaultView.clearTimeout(pendingRateTimer);
 +    pendingRateTimer = null;
@@ -492,7 +498,7 @@ index 27e914a..27d9b93 100644
    function clearSeekPending(reason = 'cancelled') {
      finishNoteSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
      document.defaultView.clearTimeout(seekTimer);
-@@ -1959,7 +2103,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -1959,7 +2102,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      modes.hidden = !cues.length;
      drawer.setAvailable(practicing && cues.length > 0);
      sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
@@ -500,7 +506,7 @@ index 27e914a..27d9b93 100644
      source.hidden = true;
      source.textContent = '';
      inputLabel.textContent = 'Lời thoại tiếng Anh';
-@@ -2217,6 +2360,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -2217,6 +2359,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
        cancelPlayback('video-change');
        navigationPausePending = false;
        clearSeekPending();
@@ -508,60 +514,40 @@ index 27e914a..27d9b93 100644
        currentMs = null;
        renderedTime = undefined;
        playing = null;
-@@ -2627,7 +2771,51 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -2627,7 +2770,31 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      }
    });
    practiceHereButton.addEventListener('click', practiceHere);
 -  returnWatchButton.addEventListener('click', () => returnToWatch(selected));
-+  function captureDraftSelection() {
-+    if (!input) return;
-+    draftSelectionBeforeSpeed = {
-+      start: input.selectionStart,
-+      end: input.selectionEnd,
-+      direction: input.selectionDirection ?? 'none',
-+    };
-+  }
-+  for (const eventName of ['select', 'keyup', 'mouseup', 'input']) {
-+    input?.addEventListener(eventName, captureDraftSelection);
-+  }
 +  learningSpeedSelect?.addEventListener('pointerdown', () => {
-+    returnFocusToDraftAfterSpeed = document.activeElement === input;
-+    if (returnFocusToDraftAfterSpeed) captureDraftSelection();
++    draftSelectionForSpeedPointer = document.activeElement === input
++      ? { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection ?? 'none' }
++      : null;
 +  });
-+  learningSpeedSelect?.addEventListener('mousedown', () => {
-+    if (document.activeElement === input) {
-+      returnFocusToDraftAfterSpeed = true;
-+      captureDraftSelection();
-+    }
++  learningSpeedSelect?.addEventListener('blur', () => {
++    draftSelectionForSpeedPointer = null;
 +  });
 +  for (const speedSelect of speedSelects) {
 +    speedSelect.addEventListener('keydown', (event) => {
++      if (speedSelect === learningSpeedSelect) draftSelectionForSpeedPointer = null;
 +      if (event.key === 'Enter') event.stopPropagation();
 +    });
 +    speedSelect.addEventListener('change', () => {
 +      viewlog?.recordInteraction();
 +      const requested = Number(speedSelect.value);
 +      requestPlaybackRate(requested, speedSelect);
-+      if (speedSelect === learningSpeedSelect && practicesCue() && !dictationInputWrap?.hidden
-+        && !input.disabled && (returnFocusToDraftAfterSpeed || draftSelectionBeforeSpeed !== null)) {
-+        const savedSel = draftSelectionBeforeSpeed;
-+        returnFocusToDraftAfterSpeed = false;
-+        input.focus({ preventScroll: true });
-+        if (savedSel && typeof savedSel.start === 'number' && typeof savedSel.end === 'number') {
-+          const maxLen = input.value.length;
-+          input.setSelectionRange(
-+            Math.min(savedSel.start, maxLen),
-+            Math.min(savedSel.end, maxLen),
-+            savedSel.direction,
-+          );
-+        }
-+      }
++      if (speedSelect !== learningSpeedSelect) return;
++      const selection = draftSelectionForSpeedPointer;
++      draftSelectionForSpeedPointer = null;
++      if (!selection || !practicesCue() || dictationInputWrap?.hidden || input.disabled) return;
++      input.focus({ preventScroll: true });
++      input.setSelectionRange(selection.start, selection.end, selection.direction);
 +    });
 +  }
    savePositionButton?.addEventListener('click', saveCurrentPosition);
    sidebarSavePositionButton?.addEventListener('click', saveCurrentPosition);
    restorePositionButton?.addEventListener('click', () => { void restoreSavedPosition(); });
-@@ -3077,6 +3265,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -3077,6 +3244,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      closeConfirm();
      clearSeekPending();
      cancelPlayback('reset');
@@ -569,7 +555,7 @@ index 27e914a..27d9b93 100644
      lastPlayerState = null;
      navigationPausePending = false;
      replayButton.disabled = true;
-@@ -3100,6 +3289,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -3100,6 +3268,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      }
      canShowVideo = player.ready;
      replayButton.disabled = !player.ready || player.isAd === true || !selected;
@@ -595,12 +581,12 @@ index 7a96be0..9a23a5f 100644
 + *     playerState: number | null, playbackRate: number | null, availablePlaybackRates: number[] | null,
 + *     videoId: string | null, videoTitle?: string, isAd: boolean | null}} PlayerEvent
   */
- 
+
  /** @param {unknown} value @returns {Record<string, unknown> | null} */
 @@ -41,6 +44,25 @@ function asErrorCode(value) {
    return typeof code === 'number' && Number.isSafeInteger(code) && code > 0 ? code : null;
  }
- 
+
 +/** @param {unknown} value */
 +function asPlaybackRate(value) {
 +  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 4) return null;
@@ -641,7 +627,7 @@ index 7a96be0..9a23a5f 100644
 +  get playbackRate() { return this.#playbackRate; }
 +  get availablePlaybackRates() { return this.#availablePlaybackRates ? [...this.#availablePlaybackRates] : null; }
    get isAd() { return this.#isAd; }
- 
+
    /** @param {string} videoId @param {{privacyEnhanced?: boolean}} [options] */
 @@ -132,6 +160,8 @@ export class YouTubePlayer {
      this.#currentTime = null;
@@ -655,7 +641,7 @@ index 7a96be0..9a23a5f 100644
 @@ -160,6 +190,14 @@ export class YouTubePlayer {
      return this.#ready && this.#sendCommand('setOption', ['captions', 'track', {}]);
    }
- 
+
 +  /** @param {number} rate */
 +  setPlaybackRate(rate) {
 +    const valid = asPlaybackRate(rate);
@@ -704,7 +690,7 @@ index 7a96be0..9a23a5f 100644
 +    if (playbackRate !== null) this.#playbackRate = playbackRate;
 +    const availablePlaybackRates = this.#isAd ? null : asPlaybackRates(info.availablePlaybackRates);
 +    if (availablePlaybackRates !== null) this.#availablePlaybackRates = availablePlaybackRates;
- 
+
      this.onEvent({
        type: 'telemetry', currentTime, duration: this.#duration, playerState: this.#playerState,
 +      playbackRate: this.#playbackRate,
@@ -719,7 +705,7 @@ index 4da63f3..eae4e6e 100644
 @@ -1576,6 +1576,63 @@ test('Bridge: state events carry the current ad flag and keep cached content tim
    });
  });
- 
+
 +test('Bridge: synchronizes playback rates two-way, validates commands, ignores ads and resets on video switch', () => {
 +  return withPlayer(({ player, outbound, receive, events, load }) => {
 +    player.open(VIDEO_ID);
@@ -830,13 +816,13 @@ index 0f96414..44f2dd5 100644
        button.click();
        controlsToggle.click();
 diff --git a/tests/m2a_cases.js b/tests/m2a_cases.js
-index 741a55f..b42035f 100644
+index 741a55f..5f2aeb0 100644
 --- a/tests/m2a_cases.js
 +++ b/tests/m2a_cases.js
 @@ -269,9 +269,10 @@ test('Đợt 2a.3: Luyện đoạn này opens cue 42 while Tiếp tục keeps cu
        byId('learning-replay').click();
        equal(input.value, 'Cue number 42');
- 
+
 -      // Returning to Xem hiểu resumes from end of cue 42 (85.5s), NOT jumping back to cue 5.
 +      // Returning to Xem hiểu via mode-understand resumes from end of cue 42 (85.5s), NOT jumping back to cue 5.
 +      equal(byId('learning-return-watch'), null);
@@ -849,7 +835,7 @@ index 741a55f..b42035f 100644
 @@ -409,8 +410,8 @@ test('Đợt 2a vá: forward seek waits for destination, does not mark watched o
        byId('practice-here').click();
        equal(byId('learning-position').textContent, '4 / 4');
- 
+
 -      // Return to watch and verify forward seek past episode end (9.5s) does NOT mark watch task done.
 -      byId('learning-return-watch').click();
 +      // Return to watch via mode-understand and verify forward seek past episode end (9.5s) does NOT mark watch task done.
@@ -857,7 +843,7 @@ index 741a55f..b42035f 100644
        time(9.5);
        time(4.6);
        equal(byId('mode-understand').dataset.taskState, 'active');
-@@ -850,3 +851,230 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
+@@ -850,3 +851,239 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
      equal(events.filter(e => e.func === 'pause').length, pausesBeforeSwitch);
    });
  });
@@ -978,12 +964,9 @@ index 741a55f..b42035f 100644
 +      draft.value = "Today I'm very";
 +      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
 +      draft.setSelectionRange(6, 9);
-+      draft.dispatchEvent(new page.Event('select', { bubbles: true }));
 +
-+      learningSpeed.dispatchEvent(new page.Event('mousedown', { bubbles: true }));
++      learningSpeed.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
 +      learningSpeed.focus();
-+      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-+      equal(byId('dictation-feedback').hidden, true);
 +
 +      const beforeDictRate = commands.length;
 +      learningSpeed.value = '0.5';
@@ -992,6 +975,18 @@ index 741a55f..b42035f 100644
 +      equal([draft.value, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], ["Today I'm very", true, 6, 9]);
 +      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
 +      equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
++
++      // Keyboard users must stay in the select after changing one step.
++      learningSpeed.focus();
++      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
++      equal(byId('dictation-feedback').hidden, true);
++      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
++      learningSpeed.value = '0.75';
++      learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
++      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
++      equal([doc.activeElement === learningSpeed, draft.value, draft.selectionStart, draft.selectionEnd],
++        [true, "Today I'm very", 6, 9]);
++      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
 +
 +      // Replay at 0.5x keeps 0.5x and stops at Fix 01 padded range (9.7s -> 14.5s) with clock on original 10s -> 14s!
 +      emitPlayer(page, { event: 'onStateChange', info: 2 });
