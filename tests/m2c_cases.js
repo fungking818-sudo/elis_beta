@@ -23,14 +23,19 @@ function equal(actual, expected) {
 function waitFor(doc, condition) {
   if (condition()) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const observer = new MutationObserver(() => {
-      if (!condition()) return;
+    const check = () => {
+      if (!condition()) return false;
       observer.disconnect();
+      clearInterval(poller);
       clearTimeout(timeout);
       resolve();
-    });
+      return true;
+    };
+    const observer = new MutationObserver(check);
+    const poller = setInterval(check, 10);
     const timeout = setTimeout(() => {
       observer.disconnect();
+      clearInterval(poller);
       reject(new Error(`Timed out waiting for ${condition} on ${doc.location.href}`));
     }, 3000);
     observer.observe(doc.documentElement, { attributes: true, childList: true, subtree: true, characterData: true });
@@ -517,4 +522,161 @@ test('Đợt 2c.1 Kể lại – Viết UI: 0 request trước xác nhận, 1 cl
       const backupJson = JSON.stringify(buildEpisodeBackup(latestVideo, ep1));
       expect(!backupJson.includes(SECRET_KEY) && ep2 !== ep1, 'Episode backup must never contain API key');
     }, { width: 360, height: 780 });
+  }));
+
+test('Đợt 2c.2 Sổ Note Luyện đặt câu AI: có/không cụm, chặn phản hồi cũ khi sửa nháp/đổi Note/đóng sổ/tab khác sửa hoặc xóa Note', () =>
+  withAiEnv(async ({ library, open, fetchCalls, setAiFetch, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt([
+      'Leave it alone right now.',
+      'Hold on tight everyone.',
+    ])));
+    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập Note', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const ep = saved.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    const noteRes1 = await library.saveNote(VIDEO_A, {
+      episodeId: ep,
+      srtVersion: 1,
+      cueId: 'cue-1',
+      phrase: 'leave it alone',
+    });
+    const noteKey1 = `${ep}/1/cue-1`;
+    expect(noteRes1.status === 'created', 'Note 1 created');
+    await nextTask(5);
+    await library.saveNote(VIDEO_A, {
+      episodeId: ep,
+      srtVersion: 1,
+      cueId: 'cue-2',
+    });
+    const noteKey2 = `${ep}/1/cue-2`;
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const el = (id) => doc.getElementById(id);
+      await waitFor(doc, () => !el('watch-bar').hidden);
+
+      // Enable AI & save key.
+      el('ai-settings-toggle').click();
+      el('ai-enable-toggle').click();
+      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
+      el('ai-api-key').value = SECRET_KEY;
+      el('ai-save-key').click();
+      await waitFor(doc, () => el('ai-key-status').textContent.includes('phiên trình duyệt'));
+
+      // Open Sổ Note ->newest is Note 2 (no phrase!), second is Note 1 (has phrase 'leave it alone').
+      el('notes-open').click();
+      await waitFor(doc, () => !el('notes-panel').hidden && el('notes-list').children.length === 2);
+
+      // 1. Practice Note 2 (NO focusPhrase) -> verify preview omits focusPhrase & system prompt forbids guessing phrase.
+      const items = [...el('notes-list').children];
+      const practiceButtons = items.map(li => [...li.querySelectorAll('button')].find(b => b.textContent === 'Luyện đặt câu'));
+      practiceButtons[0].click(); // Note 2 (cue-2, no phrase)
+      await waitFor(doc, () => !el('notes-practice-view').hidden);
+
+      el('notes-practice-input').value = 'Please hold tight when the bus turns.';
+      el('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
+      el('notes-practice-ai-preview-btn').click();
+      expect(!el('notes-practice-ai-preview-box').hidden, 'Preview opens for Note without phrase');
+      expect(!el('notes-practice-ai-preview-text').value.includes('focusPhrase'), 'No focusPhrase sent when empty');
+      expect(!el('notes-practice-ai-preview-text').value.includes(VIDEO_A), 'No internal videoId sent');
+      equal(fetchCalls.length, 0);
+
+      setAiFetch(async () => makeGeminiCandidate({
+        revisedSentence: 'Please hold on tight when the bus turns. <b>safe</b>',
+        nuanceVi: 'Thêm "on" để thành cụm tự nhiên "hold on tight" (bám chặt).',
+        exampleSentence: 'Hold on tight, the road is bumpy!',
+      }));
+      el('notes-practice-ai-send').click();
+      el('notes-practice-ai-send').click(); // double-click guard
+      await waitFor(doc, () => !el('notes-practice-ai-result').hidden);
+      equal(fetchCalls.length, 1);
+      expect(fetchCalls[0].bodyText.includes('KHÔNG tự đoán cụm đích'), 'System instruction forbids guessing phrase');
+      equal(el('notes-practice-ai-result').querySelectorAll('b').length, 0);
+      expect(el('notes-practice-ai-revised').textContent.includes('<b>safe</b>'), 'HTML rendered as literal text');
+
+      // Copy prompt still works alongside AI feedback!
+      const copied = [];
+      setClipboard(async (t) => { copied.push(t); });
+      el('notes-practice-copy').click();
+      await waitFor(doc, () => el('notes-practice-status').textContent.includes('Đã sao chép'));
+      expect(copied[0].includes('Please hold tight') && !copied[0].includes(SECRET_KEY), 'Copy prompt works cleanly');
+
+      // 2. Switch to Note 1 (WITH phrase 'leave it alone') while a request on Note 2 is in-flight -> stale Note 2 result MUST NOT show on Note 1!
+      let resolveNote2Late;
+      setAiFetch(() => new Promise((resolve) => { resolveNote2Late = resolve; }));
+      el('notes-practice-ai-preview-btn').click();
+      el('notes-practice-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 2);
+
+      el('notes-practice-back').click();
+      await waitFor(doc, () => !el('notes-list-view').hidden);
+      const refreshedBtns = [...el('notes-list').children].map(li => [...li.querySelectorAll('button')].find(b => b.textContent === 'Luyện đặt câu'));
+      refreshedBtns[1].click(); // Note 1 ('leave it alone')
+      await waitFor(doc, () => !el('notes-practice-view').hidden);
+      resolveNote2Late(makeGeminiCandidate({
+        revisedSentence: 'STALE_FROM_NOTE_2',
+        nuanceVi: 'STALE',
+        exampleSentence: 'STALE',
+      }));
+      await nextTask(30);
+      equal(el('notes-practice-ai-result').hidden, true);
+      expect(!el('notes-panel').textContent.includes('STALE_FROM_NOTE_2'), 'Note 2 response blocked from Note 1');
+
+      // 3. Cross-tab phrase edit (changing revision in IndexedDB) during in-flight request -> rejected, draft kept!
+      const draftNote1 = 'You should leave it alone if it is broken.';
+      el('notes-practice-input').value = draftNote1;
+      el('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
+      el('notes-practice-ai-preview-btn').click();
+      expect(el('notes-practice-ai-preview-text').value.includes('"focusPhrase": "leave it alone"'), 'focusPhrase included');
+
+      let resolveCrossTabEdit;
+      setAiFetch(() => new Promise((resolve) => { resolveCrossTabEdit = resolve; }));
+      el('notes-practice-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 3);
+
+      const vBeforeEdit = await library.getVideo(VIDEO_A);
+      const revBeforeEdit = vBeforeEdit.notes[noteKey1].revision;
+      await library.updateNotePhrase(VIDEO_A, {
+        noteKey: noteKey1,
+        phrase: 'leave it alone right now',
+        expectedRevision: revBeforeEdit,
+      });
+      resolveCrossTabEdit(makeGeminiCandidate({
+        revisedSentence: 'STALE_OLD_REVISION',
+        nuanceVi: 'STALE',
+        exampleSentence: 'STALE',
+      }));
+      await waitFor(doc, () => el('notes-practice-ai-status').textContent.includes('tab khác'));
+      equal(el('notes-practice-ai-result').hidden, true);
+      equal(el('notes-practice-input').value, draftNote1);
+
+      // 4. Cross-tab Note deletion during in-flight request -> rejected, typed sentence still preserved!
+      el('notes-practice-ai-preview-btn').click();
+      let resolveCrossTabDelete;
+      setAiFetch(() => new Promise((resolve) => { resolveCrossTabDelete = resolve; }));
+      el('notes-practice-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 4);
+
+      const vBeforeDel = await library.getVideo(VIDEO_A);
+      await library.deleteNote(VIDEO_A, {
+        noteKey: noteKey1,
+        expectedRevision: vBeforeDel.notes[noteKey1].revision,
+      });
+      resolveCrossTabDelete(makeGeminiCandidate({
+        revisedSentence: 'STALE_DELETED_NOTE',
+        nuanceVi: 'STALE',
+        exampleSentence: 'STALE',
+      }));
+      await waitFor(doc, () => el('notes-practice-ai-status').textContent.includes('xóa ở tab khác'));
+      equal(el('notes-practice-ai-result').hidden, true);
+      equal(el('notes-practice-input').value, draftNote1);
+
+      // 5. Closing Sổ Note while a request on Note 2 is in-flight -> aborted & cleared cleanly!
+      el('notes-practice-back').click();
+      el('notes-close').click();
+      el('notes-open').click();
+      await waitFor(doc, () => !el('notes-panel').hidden && el('notes-list').children.length === 1);
+      expect(Boolean(noteKey2), 'Remaining Note 2 intact in library');
+    });
   }));

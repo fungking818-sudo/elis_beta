@@ -369,7 +369,33 @@
             <textarea id="notes-practice-input" rows="3" placeholder="Đặt một câu tiếng Anh mới theo tình huống của bạn…"></textarea>
             <div class="row">
               <button id="notes-practice-copy" class="primary" type="button" disabled>Sao chép prompt nhận xét</button>
+              <button id="notes-practice-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
             </div>
+            <div id="notes-practice-ai-preview-box" class="ai-preview-box tool-form" hidden>
+              <p id="notes-practice-ai-preview-meta" class="secondary"></p>
+              <label for="notes-practice-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ Note đang chọn và câu mới của bạn):</label>
+              <textarea id="notes-practice-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
+              <div class="row">
+                <button id="notes-practice-ai-send" class="primary" type="button">Gửi Google AI</button>
+                <button id="notes-practice-ai-cancel" type="button">Đóng xem trước</button>
+              </div>
+            </div>
+            <p id="notes-practice-ai-status" class="secondary" role="status" hidden></p>
+            <section id="notes-practice-ai-result" class="ai-result-box tool-form" aria-label="Nhận xét đặt câu từ Google AI" hidden>
+              <h3>Phản hồi Google AI</h3>
+              <div class="ai-result-block">
+                <strong>Bản sửa câu</strong>
+                <p id="notes-practice-ai-revised" class="cue-text"></p>
+              </div>
+              <div class="ai-result-block">
+                <strong>Sắc thái &amp; nhận xét</strong>
+                <p id="notes-practice-ai-nuance" class="cue-text"></p>
+              </div>
+              <div class="ai-result-block">
+                <strong>Ví dụ ngắn</strong>
+                <p id="notes-practice-ai-example" class="cue-text"></p>
+              </div>
+            </section>
             <p id="notes-practice-status" class="secondary" role="status" hidden></p>
             <div id="notes-practice-fallback-box" class="tool-form" hidden>
               <label for="notes-practice-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>

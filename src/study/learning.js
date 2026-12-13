@@ -9,7 +9,8 @@ import {
   MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
 } from './review.js';
 import {
-  buildWriteRetellAiPayload, validateWriteRetellResponse,
+  buildNotePracticeAiPayload, buildWriteRetellAiPayload,
+  validateNotePracticeResponse, validateWriteRetellResponse,
 } from '../ai/gemini.js';
 import {
   createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
@@ -144,6 +145,17 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const notesPracticeMeaning = byId('notes-practice-meaning');
   const notesPracticeInput = byId('notes-practice-input');
   const notesPracticeCopyButton = byId('notes-practice-copy');
+  const notesPracticeAiPreviewButton = byId('notes-practice-ai-preview-btn');
+  const notesPracticeAiPreviewBox = byId('notes-practice-ai-preview-box');
+  const notesPracticeAiPreviewMeta = byId('notes-practice-ai-preview-meta');
+  const notesPracticeAiPreviewText = byId('notes-practice-ai-preview-text');
+  const notesPracticeAiSendButton = byId('notes-practice-ai-send');
+  const notesPracticeAiCancelButton = byId('notes-practice-ai-cancel');
+  const notesPracticeAiStatus = byId('notes-practice-ai-status');
+  const notesPracticeAiResultBox = byId('notes-practice-ai-result');
+  const notesPracticeAiRevised = byId('notes-practice-ai-revised');
+  const notesPracticeAiNuance = byId('notes-practice-ai-nuance');
+  const notesPracticeAiExample = byId('notes-practice-ai-example');
   const notesPracticeStatus = byId('notes-practice-status');
   const notesPracticeFallbackBox = byId('notes-practice-fallback-box');
   const notesPracticeFallbackText = byId('notes-practice-fallback-text');
@@ -244,6 +256,19 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let noteSaveToken = 0;
   let noteCopyToken = 0;
   let noteOpenToken = 0;
+  let notePracticeDraftVersion = 0;
+  let notePracticeAiToken = 0;
+  /** @type {AbortController | null} */
+  let notePracticeAiAbort = null;
+  let notePracticeAiState = {
+    previewOpen: false,
+    previewSnapshotKey: '',
+    previewText: '',
+    sending: false,
+    statusText: '',
+    statusError: false,
+    result: null,
+  };
   let activeNoteNavToken = null;
   let pendingNoteSeek = null;
   let activeNoteSeekLabel = null;
@@ -468,6 +493,34 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
+  function notePracticeSnapshotKey(note, sentence) {
+    if (!note) return '';
+    return `${scope}::${note.id}::${note.revision ?? ''}::${notePracticeDraftVersion}::${sentence}`;
+  }
+
+  function invalidateNotePracticeAi({ clearResult = true, closePreview = true, statusText = '', isError = false } = {}) {
+    notePracticeAiToken += 1;
+    if (notePracticeAiAbort) {
+      try {
+        notePracticeAiAbort.abort();
+      } catch {
+        // Ignore already-aborted controller.
+      }
+      notePracticeAiAbort = null;
+    }
+    notePracticeAiState.sending = false;
+    if (closePreview) {
+      notePracticeAiState.previewOpen = false;
+      notePracticeAiState.previewSnapshotKey = '';
+      notePracticeAiState.previewText = '';
+    }
+    if (clearResult) {
+      notePracticeAiState.result = null;
+    }
+    notePracticeAiState.statusText = statusText;
+    notePracticeAiState.statusError = isError;
+  }
+
   function hideNotesPanel(restoreFocus = false, { cancelOpen = false } = {}) {
     const wasOpen = notesOpen;
     notesOpen = false;
@@ -475,6 +528,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     practiceMeaningRevealed = false;
     pendingDeleteNote = null;
     if (cancelOpen) cancelPendingNoteOpen();
+    invalidateNotePracticeAi({ clearResult: true, closePreview: true });
     clearNotePracticeCopyFeedback();
     setNotesBanner('');
     if (notesPanel) notesPanel.hidden = true;
@@ -541,7 +595,179 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       meaning.textContent = active.vi?.trim() ? active.vi.trim() : 'Note này chưa có bản dịch Việt.';
       notesPracticeMeaning.append(meaning);
     }
-    notesPracticeCopyButton.disabled = !notesPracticeInput.value.trim();
+    const hasSentence = Boolean(notesPracticeInput.value.trim());
+    notesPracticeCopyButton.disabled = !hasSentence;
+    if (notesPracticeAiPreviewButton) {
+      notesPracticeAiPreviewButton.disabled = !hasSentence || notePracticeAiState.sending;
+    }
+    if (notesPracticeAiPreviewBox) {
+      const showPreview = notePracticeAiState.previewOpen && hasSentence;
+      notesPracticeAiPreviewBox.hidden = !showPreview;
+      if (showPreview) {
+        const aiStatus = gemini?.getStatus?.();
+        if (notesPracticeAiPreviewMeta) {
+          notesPracticeAiPreviewMeta.textContent = aiStatus?.ready
+            ? `Model: ${aiStatus.model} · Bấm Gửi Google AI để tạo đúng 1 yêu cầu.`
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt nhận xét.';
+        }
+        if (notesPracticeAiPreviewText && notesPracticeAiPreviewText.value !== notePracticeAiState.previewText) {
+          notesPracticeAiPreviewText.value = notePracticeAiState.previewText;
+        }
+        if (notesPracticeAiSendButton) {
+          notesPracticeAiSendButton.disabled = notePracticeAiState.sending;
+        }
+      }
+    }
+    if (notesPracticeAiStatus) {
+      const showStatus = Boolean(notePracticeAiState.statusText);
+      notesPracticeAiStatus.hidden = !showStatus;
+      notesPracticeAiStatus.textContent = showStatus ? notePracticeAiState.statusText : '';
+      notesPracticeAiStatus.classList.toggle('error', Boolean(showStatus && notePracticeAiState.statusError));
+      notesPracticeAiStatus.classList.toggle('secondary', !notePracticeAiState.statusError);
+    }
+    if (notesPracticeAiResultBox) {
+      const showResult = Boolean(notePracticeAiState.result);
+      notesPracticeAiResultBox.hidden = !showResult;
+      if (showResult && notePracticeAiState.result) {
+        if (notesPracticeAiRevised) notesPracticeAiRevised.textContent = notePracticeAiState.result.revisedSentence;
+        if (notesPracticeAiNuance) notesPracticeAiNuance.textContent = notePracticeAiState.result.nuanceVi;
+        if (notesPracticeAiExample) notesPracticeAiExample.textContent = notePracticeAiState.result.exampleSentence;
+      }
+    }
+  }
+
+  function openNotePracticeAiPreview() {
+    if (!notesOpen || mode !== 'understand' || !activePracticeNoteId || notePracticeAiState.sending) return;
+    const active = notesItems.find(item => item.id === activePracticeNoteId);
+    const check = buildNotePracticePrompt({ note: active, sentence: notesPracticeInput.value });
+    if (!active || !check.ok) {
+      notePracticeAiState.previewOpen = false;
+      notePracticeAiState.statusText = check.message;
+      notePracticeAiState.statusError = true;
+      renderNotesPractice();
+      return;
+    }
+    const built = buildNotePracticeAiPayload({ note: active, sentence: notesPracticeInput.value });
+    notePracticeAiState.previewOpen = true;
+    notePracticeAiState.previewSnapshotKey = notePracticeSnapshotKey(active, notesPracticeInput.value);
+    notePracticeAiState.previewText = built.previewText;
+    notePracticeAiState.statusText = '';
+    notePracticeAiState.statusError = false;
+    renderNotesPractice();
+  }
+
+  async function sendNotePracticeAi() {
+    if (!notesOpen || mode !== 'understand' || !activePracticeNoteId) return;
+    if (notePracticeAiState.sending || notePracticeAiAbort) return;
+    const active = notesItems.find(item => item.id === activePracticeNoteId);
+    const sentenceSnapshot = notesPracticeInput.value;
+    const check = buildNotePracticePrompt({ note: active, sentence: sentenceSnapshot });
+    if (!active || !check.ok) {
+      notePracticeAiState.statusText = check.message;
+      notePracticeAiState.statusError = true;
+      renderNotesPractice();
+      return;
+    }
+    const snapKey = notePracticeSnapshotKey(active, sentenceSnapshot);
+    if (!notePracticeAiState.previewOpen || notePracticeAiState.previewSnapshotKey !== snapKey) {
+      notePracticeAiState.statusText = 'Hãy bấm Xem trước gửi Google AI để kiểm tra dữ liệu trước khi gửi.';
+      notePracticeAiState.statusError = true;
+      renderNotesPractice();
+      return;
+    }
+    if (!gemini) {
+      notePracticeAiState.statusText = 'Chưa cấu hình Google AI. Bạn vẫn có thể dùng Sao chép prompt nhận xét.';
+      notePracticeAiState.statusError = true;
+      renderNotesPractice();
+      return;
+    }
+
+    const capturedScope = scope;
+    const capturedNoteId = active.id;
+    const capturedVideoId = active.videoId;
+    const capturedNoteKey = active.noteKey;
+    const capturedRevision = active.revision ?? null;
+    const capturedDraftVersion = notePracticeDraftVersion;
+    const built = buildNotePracticeAiPayload({ note: active, sentence: sentenceSnapshot });
+    const token = ++notePracticeAiToken;
+    const controller = new AbortController();
+    notePracticeAiAbort = controller;
+    notePracticeAiState.sending = true;
+    notePracticeAiState.statusText = 'Đang gửi tới Google AI…';
+    notePracticeAiState.statusError = false;
+    renderNotesPractice();
+
+    const res = await gemini.sendStructured({
+      systemInstruction: built.systemInstruction,
+      userText: built.userText,
+      responseSchema: built.responseSchema,
+      validate: validateNotePracticeResponse,
+      signal: controller.signal,
+    });
+
+    if (notePracticeAiAbort === controller) {
+      notePracticeAiAbort = null;
+    }
+    if (token !== notePracticeAiToken || !notesOpen || mode !== 'understand'
+      || scope !== capturedScope || activePracticeNoteId !== capturedNoteId
+      || notePracticeDraftVersion !== capturedDraftVersion
+      || notesPracticeInput.value !== sentenceSnapshot) {
+      return;
+    }
+
+    // Verify Note still exists with the exact revision in IndexedDB (protects against cross-tab edit/delete).
+    if (noteStore?.getVideo) {
+      let latestVideo = null;
+      try {
+        latestVideo = await noteStore.getVideo(capturedVideoId);
+      } catch {
+        latestVideo = null;
+      }
+      if (token !== notePracticeAiToken || !notesOpen || mode !== 'understand'
+        || scope !== capturedScope || activePracticeNoteId !== capturedNoteId
+        || notePracticeDraftVersion !== capturedDraftVersion
+        || notesPracticeInput.value !== sentenceSnapshot) {
+        return;
+      }
+      const latestEntry = latestVideo?.notes?.[capturedNoteKey];
+      if (!latestEntry) {
+        notePracticeAiState.sending = false;
+        notePracticeAiState.previewOpen = false;
+        notePracticeAiState.result = null;
+        notePracticeAiState.statusText = 'Note này đã bị xóa ở tab khác trong lúc chờ phản hồi — kết quả cũ đã bỏ qua. Câu bạn viết vẫn giữ nguyên.';
+        notePracticeAiState.statusError = true;
+        renderNotesPractice();
+        return;
+      }
+      if ((latestEntry.revision ?? null) !== capturedRevision) {
+        await refreshNotesList();
+        if (token !== notePracticeAiToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== capturedNoteId) {
+          return;
+        }
+        notePracticeAiState.sending = false;
+        notePracticeAiState.previewOpen = false;
+        notePracticeAiState.result = null;
+        notePracticeAiState.statusText = 'Note đã được cập nhật ở tab khác trong lúc gửi — đã bỏ qua phản hồi cũ. Hãy xem trước lại với bản mới.';
+        notePracticeAiState.statusError = true;
+        renderNotesPractice();
+        return;
+      }
+    }
+
+    notePracticeAiState.sending = false;
+    if (res.ok) {
+      notePracticeAiState.result = res.data;
+      notePracticeAiState.previewOpen = false;
+      notePracticeAiState.statusText = `Đã nhận phản hồi từ Google AI (${res.model}).`;
+      notePracticeAiState.statusError = false;
+    } else if (res.stale) {
+      notePracticeAiState.statusText = 'Đã hủy phiên gửi Google AI do thay đổi khóa, quyền hoặc cấu hình.';
+      notePracticeAiState.statusError = true;
+    } else {
+      notePracticeAiState.statusText = res.message;
+      notePracticeAiState.statusError = true;
+    }
+    renderNotesPractice();
   }
 
   function renderNotesPanel() {
@@ -690,6 +916,8 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
       practiceBtn.textContent = 'Luyện đặt câu';
       practiceBtn.addEventListener('click', () => {
         cancelPendingNoteOpen();
+        invalidateNotePracticeAi({ clearResult: true, closePreview: true });
+        notePracticeDraftVersion += 1;
         activePracticeNoteId = note.id;
         practiceMeaningRevealed = false;
         notesPracticeInput.value = '';
@@ -765,6 +993,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
     pendingDeleteNote = null;
+    invalidateNotePracticeAi({ clearResult: true, closePreview: true });
     clearNotePracticeCopyFeedback();
     setNotesBanner('');
     try {
@@ -1708,6 +1937,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
     if (key !== scope) {
       invalidateRetellAi({ clearResult: false, closePreview: true });
+      invalidateNotePracticeAi({ clearResult: true, closePreview: true });
       scope = key;
       closeConfirm();
       clearSeekPending();
@@ -2166,6 +2396,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   gemini?.subscribe?.(() => {
     if (retellOpen && mode === 'understand') renderRetell();
+    if (notesOpen && mode === 'understand' && activePracticeNoteId) renderNotesPractice();
   });
   noteQuickSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('watch'); });
   sidebarNoteSaveButton?.addEventListener('mousedown', (event) => {
@@ -2175,6 +2406,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   notesOpenButton?.addEventListener('click', () => { void openNotesPanel(notesOpenButton); });
   notesCloseButton?.addEventListener('click', () => hideNotesPanel(true, { cancelOpen: true }));
   notesPracticeBackButton?.addEventListener('click', () => {
+    invalidateNotePracticeAi({ clearResult: true, closePreview: true });
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
     clearNotePracticeCopyFeedback();
@@ -2186,10 +2418,18 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   });
   notesPracticeInput?.addEventListener('input', () => {
     viewlog?.recordInteraction();
+    notePracticeDraftVersion += 1;
+    invalidateNotePracticeAi({ clearResult: true, closePreview: true });
     clearNotePracticeCopyFeedback();
-    if (notesPracticeCopyButton) notesPracticeCopyButton.disabled = !notesPracticeInput.value.trim();
+    renderNotesPractice();
   });
   notesPracticeCopyButton?.addEventListener('click', () => { void copyNotePracticePrompt(); });
+  notesPracticeAiPreviewButton?.addEventListener('click', openNotePracticeAiPreview);
+  notesPracticeAiSendButton?.addEventListener('click', () => { void sendNotePracticeAi(); });
+  notesPracticeAiCancelButton?.addEventListener('click', () => {
+    invalidateNotePracticeAi({ clearResult: false, closePreview: true });
+    renderNotesPractice();
+  });
   for (const area of [watchBar, byId('learning-sidebar'), retellPanel, notesPanel]) {
     area?.addEventListener('click', (event) => {
       if (event.target?.closest?.('button:not(:disabled), input, textarea, select, summary')) {
