@@ -902,3 +902,9 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Ưu tiên tiếp theo là phân biệt cắt âm với chia dở câu. Ba ca giả lập xác nhận chấm cả dòng dù phát theo mốc ước tính, giữ từ trùng giữa hai dòng và khoảng phát chồng khi hai dòng cùng giây. Chưa có âm thanh và hai dòng gốc của đoạn người học gặp lỗi.
 - Hướng UX thay cho đề xuất 2a ban đầu khi triển khai là bỏ nút tua riêng và Quay lại xem, chuyển toàn màn hình sang biểu tượng theo trạng thái. Tách thao tác xóa bài khỏi phát lại. Thanh ngang toàn màn hình và Tùy chọn học sẽ bàn riêng.
 - Nghiệm thu khi triển khai theo từng mục trong Bugreport. Nghe đủ phần cần gõ, không bắt nhập trùng, giữ tiến độ cũ, không che điều khiển YouTube và vẫn vào được Xem hiểu khi toàn màn hình.
+
+### 9.56. Xếp lại ưu tiên theo trải nghiệm học (13/12/2026)
+
+- Trên nền `560cc37`, người học xác nhận bấm thử Note. Giữ nguyên dữ liệu và xếp Note vào nhóm phụ. Đối chiếu `quickSaveCurrentNote` và `buildReviewQueue` cho thấy lưu Note và chọn câu ôn là hai thao tác riêng.
+- [Bugreport](../../Bugreport.md) xếp theo mục gốc **5 → 7 → 9 → 6 → 3 → 8 → 1 → 2 → 4**. Mục 9 ưu tiên bảng luyện, dọn đầu trang cùng lượt cuối. Chỉ phần hình thức chung của mục 4 để sau. Trở ngại che chữ hoặc cản gõ xử lý cùng bước học.
+- Kiểm tra đủ 9 mục và đường dẫn tài liệu. Chưa sửa mã, chưa build. Trước khi chọn cách chia đoạn, cần nghe đúng đoạn thật và đối chiếu hai dòng đáp án. Sau khi sửa cần thử 10 đoạn liên tiếp không cuộn, không mất bài khi nghe lại và không ép gõ từ bị cắt.

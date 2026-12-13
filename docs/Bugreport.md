@@ -4,6 +4,24 @@
 
 Mục tiêu khi học là nghe đủ phần phải gõ, gõ xong thì sang một đoạn có nghĩa. Khi xem phim, hình và phụ đề được ưu tiên. Dùng số 1–9 của người học để theo dõi tại file này.
 
+## Ưu tiên theo trải nghiệm học · cập nhật sau phản hồi về Note
+
+Các lần bấm Note được người học xác nhận là bấm thử. Giữ nguyên dữ liệu. Không suy ra nhu cầu ôn, mức khó hay tần suất sử dụng từ các lần đó. Số mục bên dưới là số phản hồi gốc, thứ hạng xử lý nằm trong bảng này.
+
+Ưu tiên lỗi có thể khiến người học bị chấm oan, tiếp đến là trở ngại lặp lại từng câu, khả năng tự sửa sau khi sai, rồi mới đến tiện ích và hình thức. Một lỗi giao diện che ô gõ hoặc phụ đề được xử lý ngay cùng luồng bị ảnh hưởng.
+
+| Hạng | Mục gốc | Phương án và dấu hiệu đạt |
+| --- | --- | --- |
+| 1 | 5 · Nghe đủ để chép | So âm thật với đáp án hai bên điểm cắt. Thử đệm ngắn nếu lệch mốc. Phải nghe được từ đầu và cuối, không phải đoán phần bị cắt. |
+| 2 | 7 · Chép trọn ý | Tách lỗi lặp tiếng khỏi lặp chữ. Thử ghép hai dòng dở ý cùng lượt nói. Mỗi từ chỉ nói một lần chỉ cần gõ một lần, giữ lặp thật. |
+| 3 | 9 · Luyện liền mạch | Ưu tiên bảng luyện trước đầu trang. Thử 10 đoạn liên tiếp bằng nghe lại, gõ, Enter và Sau. Không phải cuộn, tìm ô nhập hay mở menu giữa các đoạn. |
+| 4 | 6 · Sửa sai an toàn | Nghe lại vẫn giữ bài. Tách xóa bài khỏi điều hướng. Khi lời sai, cho tạm loại khỏi ôn và khôi phục. Note và sao là thao tác tùy chọn. |
+| 5 | 3 · Nghe ra từ vừa sai | Sau Enter cho nghe lại câu và tra từ vướng khi cần. Che chữ rồi thử nghe lại ở tốc độ gốc. BBC chỉ là tài liệu phụ. |
+| 6 | 8 · Quay về phim | Bỏ nút trùng, giữ đường Xem hiểu ở cả hai chế độ màn hình. Thử trở lại đúng chỗ mà không mất bài. Đổi biểu tượng khi chỉnh toàn màn hình. |
+| 7 | 1 · Bỏ tua trùng | Dùng tua YouTube rồi bấm Luyện đoạn này. Chọn đúng câu sau tua, không chiếm phím khi gõ. |
+| 8 | 2 · Thanh ngang toàn màn hình | Bàn riêng sau theo yêu cầu. Nếu che lời hoặc điều khiển, nâng ưu tiên cho phần bị che. |
+| 9 | 4 · Đồng bộ hình thức | Chỉnh khoảng cách, màu và kiểu nút toàn trang sau khi luồng ổn. Dọn đầu trang còn lại của mục 9 cùng lượt này. |
+
 ## 1. Hai nút tua trong Xem hiểu · đề nghị bỏ
 
 Ảnh 1 và 3. Đợt 2a thêm `#seek-back` và `#seek-forward` ở thanh Elis dưới video. Người học muốn dùng điều khiển YouTube sẵn có. Bỏ hai nút riêng, không chuyển lên hình. Giữ kiểm tra vị trí sau tua cho Luyện đoạn này, mở Note và mở vị trí đã lưu.
@@ -24,7 +42,7 @@ Mục tiêu khi học là nghe đủ phần phải gõ, gõ xong thì sang một
 
 Ảnh 1–4. Nút chính, công cụ phụ và trạng thái đều chiếm diện tích lớn. Mở Phụ đề Elis làm hàng chứa các nút khác cao theo. Chốt thao tác chính từng chế độ trước khi đổi màu và biểu tượng.
 
-- **Xem hiểu** ưu tiên phim, phụ đề, Song ngữ, Luyện đoạn này và Note một chạm.
+- **Xem hiểu** ưu tiên phim, phụ đề, Song ngữ và Luyện đoạn này. Note là công cụ phụ.
 - **Nghe chép** ưu tiên nghe lại, gõ, Enter và chuyển đoạn. **Ôn tập** giữ nhịp nghe trước rồi mới điền.
 - Bảng cài đặt mở riêng, không kéo giãn các nút khác. Dùng một kiểu nút chính, nhãn dễ hiểu cho biểu tượng, giữ tiêu điểm khi gõ.
 
@@ -44,7 +62,7 @@ Ví dụ người học nghe đến “Today I'm very”, nhưng phải gõ cả
 
 | Lệnh | Hiện tại | Đề xuất |
 | --- | --- | --- |
-| Note | Lưu câu và mốc để xem hoặc luyện đặt câu. Việc lưu Note tự nó không thêm lịch ôn. | Giữ một chạm. |
+| Note | Lưu câu và mốc để xem hoặc luyện đặt câu. Việc lưu Note tự nó không thêm lịch ôn. | Đề xuất thu vào nhóm phụ, giữ dữ liệu và khả năng lưu khi cần. |
 | Đánh sao | Ưu tiên câu đủ điều kiện trong Ôn tập, vẫn theo trần và ngày đến hạn. | Rút thành ★ với nhãn “Ưu tiên ôn”. |
 | Nghi sai phụ đề | Người học tự đánh dấu khi tiếng khác chữ. Tách khỏi hàng ôn thường, có thể đưa lại ở Ôn tập → Câu nghi sai phụ đề. Không tự sửa hay gửi báo cáo. | Đưa vào mục phụ “Tạm bỏ khỏi ôn vì nghi sai phụ đề”. |
 | Lưu vị trí | Đánh dấu nơi quay lại học. | Đưa vào mục phụ. |
@@ -82,4 +100,4 @@ Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi d�
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 
-**Thứ tự đề xuất.** Đầu tiên kiểm tra mục 5 và 7 bằng hai dòng gốc kèm âm thanh quanh điểm cắt. Sau đó dọn các lệnh trùng và giảm bấm nhầm theo 1, 6, 8. Thiết kế chung theo 4, 9, rồi bàn riêng toàn màn hình và Tùy chọn học theo 2, 8. Đưa trợ giúp phát âm mục 3 vào đúng lúc cần tra. Mỗi lượt cập nhật ngay file này.
+**Bước đầu.** Dùng cùng một đoạn thật để kiểm mục 5 và 7. Ghi riêng chữ trên hai dòng nguồn, tiếng thực nghe được, chữ bị yêu cầu gõ và kết quả sau khi nghe liền. Chọn biện pháp theo sai lệch quan sát được. Các con số đệm chỉ là phương án thử.
