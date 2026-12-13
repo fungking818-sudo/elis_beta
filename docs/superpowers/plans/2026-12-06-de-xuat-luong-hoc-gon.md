@@ -848,4 +848,10 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 
 **Kiểm chứng.** Build 46 tệp. Nhóm 2c **16/16 trên mỗi trình duyệt**. Hồi quy chạy lần lượt **251/251 Edge**, **251/251 Chrome** qua `review_2a.py --full`. Kiểm cú pháp và `git diff --check` đạt. Tài liệu Google ghi `minimal` là mức mặc định của 3.5 Flash-Lite. Chưa gọi API thật hoặc thử hộp thoại cấp lại quyền trên bản cài.
 
-**Bàn giao.** `docs/reviews/SONNET_REVIEW.md` và gói kèm diff `artifacts/local/reviews/ELIS_2C_FINAL_CLAUDE.md`. Chốt bản vá Git sau khi hai bộ hồi quy đạt. Nghiệm thu bản cài kiểm tiếp quyền và hai model bằng khóa thử.
+**Bàn giao.** `docs/reviews/SONNET_REVIEW.md` chứa review và diff của bản vá. Nghiệm thu bản cài kiểm tiếp quyền và hai model bằng khóa thử.
+
+### 9.50. Dùng một file review cố định (13/12/2026)
+
+- Theo yêu cầu người dùng, mỗi lượt ghi đè toàn bộ `docs/reviews/SONNET_REVIEW.md` và đính kèm diff ngay trong file đó. Ghi quy ước trong `AGENTS.md`. Dùng Git để xem các gói cũ.
+- Gom một lần các gói Claude cũ trong `artifacts/local/reviews/` vào một tệp ZIP, kiểm tra bản nén trước khi dọn các bản Markdown rời. Giữ riêng tài liệu Perplexity.
+- Chỉ đổi tài liệu và cách lưu gói review. Dùng lại kết quả Chrome/Edge 251/251 của `0b35203` cho bộ cài hiện tại.
