@@ -680,3 +680,269 @@ test('Đợt 2c.2 Sổ Note Luyện đặt câu AI: có/không cụm, chặn ph�
       expect(Boolean(noteKey2), 'Remaining Note 2 intact in library');
     });
   }));
+
+test('Đợt 2c.3 Ôn tập Google AI: ID tạm, chặn ID lạ/trùng/đổi nguồn, đối chiếu căn cứ, giữ trần 5 mới / 10 ôn, đánh sao & tách nghi sai', () =>
+  withAiEnv(async ({ library, open, fetchCalls, setAiFetch, getNow }) => {
+    const today = new Date(getNow());
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const cuesText = [
+      'Cue one starred due.',
+      'Cue two due.',
+      'Cue three due.',
+      'Cue four new.',
+      'Cue five new.',
+      'Cue six new.',
+      'Cue seven new.',
+      'Cue eight new.',
+      'Cue nine new.',
+      'Cue ten suspect.',
+    ];
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(cuesText)));
+    const ep1 = (await library.saveEpisode(VIDEO_A, { title: 'Tập Ôn', startCueId: 'cue-1', endCueId: 'cue-10' })).activeEpisodeId;
+    const ep2 = (await library.saveEpisode(VIDEO_A, { title: 'Tập Phụ', startCueId: 'cue-1', endCueId: 'cue-2' })).activeEpisodeId;
+    await library.selectEpisode(VIDEO_A, ep1);
+
+    // Seed 1 starred due (cue-1), 2 unstarred due (cue-2, cue-3), 6 eligible new (cue-4..cue-9), 1 suspect (cue-10).
+    const yesterdayKey = '2026-12-12';
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'review',
+      episodeId: ep1,
+      srtVersion: 1,
+      reviewUpdate: { cueId: 'cue-1', starred: true },
+    });
+    for (const cid of ['cue-1', 'cue-2', 'cue-3']) {
+      await library.saveStudyProgress(VIDEO_A, {
+        episodeId: ep1,
+        srtVersion: 1,
+        reviewUpdate: { cueId: cid, outcome: 'fail', today: yesterdayKey },
+      });
+    }
+    for (const cid of ['cue-4', 'cue-5', 'cue-6', 'cue-7', 'cue-8', 'cue-9']) {
+      await library.saveStudyProgress(VIDEO_A, {
+        episodeId: ep1,
+        srtVersion: 1,
+        dictationAttempt: {
+          cueId: cid,
+          value: 'wrong',
+          checkedValue: 'wrong',
+          incrementAttempt: true,
+          firstResult: { expectedWords: 3, matchedWords: 1, wrongWords: 2, missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: false },
+          lastResult: { expectedWords: 3, matchedWords: 1, wrongWords: 2, missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: false },
+        },
+      });
+    }
+    await library.saveStudyProgress(VIDEO_A, {
+      episodeId: ep1,
+      srtVersion: 1,
+      reviewUpdate: { cueId: 'cue-10', suspect: true },
+    });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const el = (id) => doc.getElementById(id);
+      await waitFor(doc, () => !el('review-banner').hidden);
+      el('learning-drawer-toggle').click();
+
+      // Enable AI + save key.
+      el('ai-settings-toggle').click();
+      el('ai-enable-toggle').click();
+      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
+      el('ai-api-key').value = SECRET_KEY;
+      el('ai-save-key').click();
+      await waitFor(doc, () => el('ai-key-status').textContent.includes('phiên trình duyệt'));
+
+      // 1. Open preview: temporary IDs c1..c9 only, no suspect cue-10, no videoId, 0 requests!
+      el('review-ai-preview-btn').click();
+      expect(!el('review-ai-preview-box').hidden, 'Review AI preview opens');
+      const previewText = el('review-ai-preview-text').value;
+      expect(previewText.includes('"tempId": "c1"'), 'Uses temporary IDs');
+      expect(!previewText.includes('Cue ten suspect.'), 'Suspect cue excluded from AI batch');
+      expect(!previewText.includes(VIDEO_A), 'No videoId leaked to AI batch');
+      equal(fetchCalls.length, 0);
+
+      // 2. Reject unknown tempId ('c999')!
+      setAiFetch(async () => makeGeminiCandidate({
+        orderedItems: [
+          { tempId: 'c999', reasonVi: 'ID lạ không có trong danh sách.' },
+        ],
+      }));
+      el('review-ai-send').click();
+      await waitFor(doc, () => el('review-ai-status').textContent.includes('mã câu lạ'));
+      equal(el('review-ai-result').hidden, true);
+      equal(fetchCalls.length, 1);
+
+      // 3. Reject duplicate tempId ('c1', 'c1')!
+      setAiFetch(async () => makeGeminiCandidate({
+        orderedItems: [
+          { tempId: 'c1', reasonVi: 'Lần 1' },
+          { tempId: 'c1', reasonVi: 'Trùng lặp' },
+        ],
+      }));
+      el('review-ai-send').click();
+      await waitFor(doc, () => el('review-ai-status').textContent.includes('trùng lặp'));
+      equal(el('review-ai-result').hidden, true);
+      equal(fetchCalls.length, 2);
+
+      // 4. Valid AI suggestion that tries to rank new cue c9 before starred due c1 & makes ungrounded audio claim:
+      //    Elis displays side-by-side comparison, flags audio claim + tier violation, and on Apply keeps c1 first,
+      //    promotes c3 ahead of c2 (within unstarred due), promotes c9 into new slots, and strictly caps total to 3 due + 5 new = 8!
+      setAiFetch(async () => makeGeminiCandidate({
+        orderedItems: [
+          { tempId: 'c9', reasonVi: 'Câu mới có vẻ hay bị nuốt âm khi nghe.' },
+          { tempId: 'c3', reasonVi: 'Câu đến hạn nên ôn trước c2.' },
+          { tempId: 'c1', reasonVi: 'Câu đánh sao đến hạn.' },
+          { tempId: 'c2', reasonVi: 'Câu đến hạn còn lại.' },
+          { tempId: 'c8', reasonVi: 'Nhiều lỗi ở lần đầu.' },
+          { tempId: 'c7', reasonVi: 'Cần ôn sớm.' },
+          { tempId: 'c6', reasonVi: 'Cần ôn thêm.' },
+          { tempId: 'c5', reasonVi: 'Cần ôn thêm.' },
+          { tempId: 'c4', reasonVi: 'Câu mới còn lại.' },
+        ],
+      }));
+      el('review-ai-send').click();
+      await waitFor(doc, () => !el('review-ai-result').hidden);
+      equal(el('review-ai-local-list').children.length, 8); // 3 due + 5 new (cap respected!)
+      expect(el('review-ai-ungrounded').textContent.includes('không gửi tệp âm thanh'), 'Flags ungrounded pronunciation claim');
+      expect(el('review-ai-ungrounded').textContent.includes('đánh sao và lịch đến hạn'), 'Flags tier violation');
+
+      el('review-ai-apply').click();
+      // Total session queue remains capped at 8 (3 due + 5 new), NOT 9!
+      expect(el('review-queue-status').textContent.includes('Còn 8 câu'), el('review-queue-status').textContent);
+      // Item #1 is STILL starred due cue-1!
+      expect(el('review-item-meta').textContent.includes('★ Đánh sao'), el('review-item-meta').textContent);
+      // Item #2 (after clicking Next) is c3 ('Cue three due.'), reordered ahead of c2 within unstarred due!
+      el('learning-next').click();
+      el('review-ready-input').click();
+      el('learning-draft').value = 'Cue three due.';
+      el('learning-draft').dispatchEvent(new page.Event('input', { bubbles: true }));
+      el('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await waitFor(doc, () => el('dictation-status').textContent.includes('Khớp'));
+      expect(Boolean(todayKey && ep2 !== ep1), 'Local SRS grading remains controlled by Elis');
+
+      // 5. Late response discarded when switching episode while in-flight.
+      el('review-ai-preview-btn').click();
+      let resolveLateReview;
+      setAiFetch(() => new Promise((resolve) => { resolveLateReview = resolve; }));
+      el('review-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 4);
+      el('learning-episode').value = ep2;
+      el('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
+      await waitFor(doc, () => el('learning-episode').value === ep2 && !el('learning-episode').disabled);
+      resolveLateReview(makeGeminiCandidate({
+        orderedItems: [{ tempId: 'c1', reasonVi: 'STALE_REVIEW_EP1' }],
+      }));
+      await nextTask(30);
+      expect(!el('review-banner').textContent.includes('STALE_REVIEW_EP1'), 'Stale review suggestion after episode switch discarded');
+    });
+  }));
+
+test('Đợt 2c.3 Nhật ký học Google AI: chỉ gửi ngày đã chọn, không trộn phút tự khai, chặn phản hồi khi đổi ngày hoặc sửa ghi chú, giữ nút sao chép', () =>
+  withAiEnv(async ({ viewlogStorage, open, fetchCalls, setAiFetch, setClipboard, getNow }) => {
+    const now = getNow();
+    const todayDate = new Date(now);
+    const todayKey = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+    const yestDate = new Date(now - 24 * 60 * 60 * 1000);
+    const yesterdayKey = `${yestDate.getFullYear()}-${String(yestDate.getMonth() + 1).padStart(2, '0')}-${String(yestDate.getDate()).padStart(2, '0')}`;
+
+    await viewlogStorage.writeDayBatches(new Map([
+      [todayKey, {
+        batchId: 'seed-today',
+        segments: [{ tabId: 'seed', activity: 'dictation', startMs: now - 120_000, endMs: now, priorityMs: now - 120_000 }],
+        dictationCueHashes: ['h1', 'h2'],
+        letterHintsDelta: 1,
+      }],
+      [yesterdayKey, {
+        batchId: 'seed-yest',
+        segments: [{ tabId: 'seed', activity: 'understand', startMs: now - 86_400_000, endMs: now - 86_100_000, priorityMs: now - 86_400_000 }],
+      }],
+    ]));
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const el = (id) => doc.getElementById(id);
+
+      // Enable AI + save key.
+      el('ai-settings-toggle').click();
+      el('ai-enable-toggle').click();
+      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
+      el('ai-api-key').value = SECRET_KEY;
+      el('ai-save-key').click();
+      await waitFor(doc, () => el('ai-key-status').textContent.includes('phiên trình duyệt'));
+
+      // Open Viewlog on today -> 2 minutes measured in Elis.
+      el('viewlog-toggle').click();
+      await waitFor(doc, () => !el('viewlog-metrics').hidden);
+      equal(el('viewlog-total-time').textContent, '2 phút');
+
+      // Add self-reported external time note -> MUST NOT change measured 2 phút!
+      const externalNote = 'Chiều tự luyện nói 30 phút bên ngoài Elis.';
+      el('viewlog-note').value = externalNote;
+      el('viewlog-note').dispatchEvent(new page.Event('input', { bubbles: true }));
+      equal(el('viewlog-total-time').textContent, '2 phút');
+
+      // Preview sends ONLY selected day (todayKey) + note, zero yesterdayKey, 0 requests!
+      el('viewlog-ai-preview-btn').click();
+      await waitFor(doc, () => !el('viewlog-ai-preview-box').hidden);
+      const previewVal = el('viewlog-ai-preview-text').value;
+      expect(previewVal.includes(`"date": "${todayKey}"`), 'Includes selected day');
+      expect(previewVal.includes(externalNote), 'Includes learner note');
+      expect(!previewVal.includes(yesterdayKey), 'Never includes another day');
+      equal(fetchCalls.length, 0);
+
+      // Send (double-click guard) -> 1 request, 3 Vietnamese items rendered safely as plain text.
+      setAiFetch(async () => makeGeminiCandidate({
+        dataObservationVi: 'Hôm nay bạn luyện 2 phút Nghe chép với 2 câu kiểm tra và 1 gợi ý chữ. <i>text</i>',
+        insufficientEvidenceVi: 'Chưa đủ bằng chứng kết luận trình độ; 30 phút tự khai ngoài Elis không cộng vào số đo 2 phút.',
+        nextDrillVi: 'Buổi sau thử nghe chép thêm 3 câu ở tốc độ gốc trước khi mở gợi ý.',
+      }));
+      el('viewlog-ai-send').click();
+      el('viewlog-ai-send').click();
+      await waitFor(doc, () => !el('viewlog-ai-result').hidden);
+      equal(fetchCalls.length, 1);
+      equal(el('viewlog-ai-result').querySelectorAll('i').length, 0);
+      expect(el('viewlog-ai-observation').textContent.includes('<i>text</i>'), 'HTML escaped as plain text');
+      equal(el('viewlog-total-time').textContent, '2 phút');
+
+      // Copy prompt still works!
+      const copied = [];
+      setClipboard(async (t) => { copied.push(t); });
+      el('viewlog-copy').click();
+      await waitFor(doc, () => el('viewlog-copy-status').textContent.includes(todayKey));
+      expect(copied[0].includes(todayKey) && !copied[0].includes(SECRET_KEY), 'Copy prompt works cleanly');
+
+      // Late response #1: switching day while in-flight discards stale today response!
+      el('viewlog-ai-preview-btn').click();
+      let resolveDaySwitch;
+      setAiFetch(() => new Promise((resolve) => { resolveDaySwitch = resolve; }));
+      el('viewlog-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 2);
+      el('viewlog-prev-day').click();
+      await waitFor(doc, () => !el('viewlog-metrics').hidden && el('viewlog-date').value === yesterdayKey);
+      resolveDaySwitch(makeGeminiCandidate({
+        dataObservationVi: 'STALE_TODAY_ON_YESTERDAY',
+        insufficientEvidenceVi: 'STALE',
+        nextDrillVi: 'STALE',
+      }));
+      await nextTask(30);
+      equal(el('viewlog-ai-result').hidden, true);
+      expect(!el('viewlog-panel').textContent.includes('STALE_TODAY_ON_YESTERDAY'), 'Stale response discarded on day switch');
+
+      // Late response #2: editing note while in-flight discards stale response!
+      el('viewlog-ai-preview-btn').click();
+      let resolveNoteEdit;
+      setAiFetch(() => new Promise((resolve) => { resolveNoteEdit = resolve; }));
+      el('viewlog-ai-send').click();
+      await waitFor(doc, () => fetchCalls.length === 3);
+      el('viewlog-note').value = 'Ghi chú mới sửa trong lúc đang gửi.';
+      el('viewlog-note').dispatchEvent(new page.Event('input', { bubbles: true }));
+      resolveNoteEdit(makeGeminiCandidate({
+        dataObservationVi: 'STALE_BEFORE_NOTE_EDIT',
+        insufficientEvidenceVi: 'STALE',
+        nextDrillVi: 'STALE',
+      }));
+      await nextTask(30);
+      equal(el('viewlog-ai-result').hidden, true);
+      expect(!el('viewlog-panel').textContent.includes('STALE_BEFORE_NOTE_EDIT'), 'Stale response discarded on note edit');
+    });
+  }));

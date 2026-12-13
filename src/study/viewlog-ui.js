@@ -1,8 +1,9 @@
 // @ts-check
 
+import { buildViewlogAiPayload, validateViewlogFeedbackResponse } from '../ai/gemini.js';
 import { addDays, isValidDateKey, localDateKey } from './review.js';
 import {
-  buildDailySummaryPrompt, createViewlogTracker, FLUSH_INTERVAL_MS, formatDurationVi,
+  buildDailySummaryPayload, buildDailySummaryPrompt, createViewlogTracker, FLUSH_INTERVAL_MS, formatDurationVi,
   VIEWLOG_ACTIVITIES, VIEWLOG_ACTIVITY_LABELS, VIEWLOG_NOTE_MAX_CHARS,
 } from './viewlog.js';
 
@@ -19,7 +20,7 @@ const TICK_INTERVAL_MS = 5_000;
  *   },
  * }} input
  */
-export function createViewlogController({ document, storage }) {
+export function createViewlogController({ document, storage, gemini }) {
   const win = document.defaultView;
   const byId = (id) => document.getElementById(id);
 
@@ -39,6 +40,17 @@ export function createViewlogController({ document, storage }) {
   const noteInput = /** @type {HTMLTextAreaElement | null} */ (byId('viewlog-note'));
   const noteCountEl = byId('viewlog-note-count');
   const copyButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-copy'));
+  const aiPreviewButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-ai-preview-btn'));
+  const aiPreviewBox = byId('viewlog-ai-preview-box');
+  const aiPreviewMeta = byId('viewlog-ai-preview-meta');
+  const aiPreviewText = /** @type {HTMLTextAreaElement | null} */ (byId('viewlog-ai-preview-text'));
+  const aiSendButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-ai-send'));
+  const aiCancelButton = /** @type {HTMLButtonElement | null} */ (byId('viewlog-ai-cancel'));
+  const aiStatusEl = byId('viewlog-ai-status');
+  const aiResultBox = byId('viewlog-ai-result');
+  const aiObservationEl = byId('viewlog-ai-observation');
+  const aiCaveatEl = byId('viewlog-ai-caveat');
+  const aiNextDrillEl = byId('viewlog-ai-next-drill');
   const copyStatus = byId('viewlog-copy-status');
   const fallbackBox = byId('viewlog-fallback-box');
   const fallbackText = /** @type {HTMLTextAreaElement | null} */ (byId('viewlog-fallback-text'));
@@ -59,6 +71,20 @@ export function createViewlogController({ document, storage }) {
   let lastTickDay = selectedDay;
   let loadToken = 0;
   let copyToken = 0;
+  let aiToken = 0;
+  let noteVersion = 0;
+  /** @type {AbortController | null} */
+  let aiAbort = null;
+  let aiState = {
+    previewOpen: false,
+    previewKey: '',
+    previewText: '',
+    payload: /** @type {Record<string, unknown> | null} */ (null),
+    sending: false,
+    statusText: '',
+    statusError: false,
+    result: /** @type {{dataObservationVi: string, insufficientEvidenceVi: string, nextDrillVi: string} | null} */ (null),
+  };
   let hasWriteError = false;
   let currentSummary = null;
   let listenersBound = false;
@@ -87,6 +113,144 @@ export function createViewlogController({ document, storage }) {
     hasWriteError = !res.ok;
     renderSyncWarning();
     return res;
+  }
+
+  function viewlogAiKey(day, note) {
+    return `${day}::${noteVersion}::${note}`;
+  }
+
+  function renderViewlogAi() {
+    const canPreview = Boolean(currentSummary) && !aiState.sending;
+    if (aiPreviewButton) aiPreviewButton.disabled = !canPreview;
+    if (aiPreviewBox) {
+      const showPreview = aiState.previewOpen && Boolean(currentSummary);
+      aiPreviewBox.hidden = !showPreview;
+      if (showPreview) {
+        const st = gemini?.getStatus?.();
+        if (aiPreviewMeta) {
+          aiPreviewMeta.textContent = st?.ready
+            ? `Model: ${st.model} · Chỉ gửi số liệu ngày ${selectedDay} và ghi chú (nếu có).`
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn có thể bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt tổng kết.';
+        }
+        if (aiPreviewText && aiPreviewText.value !== aiState.previewText) {
+          aiPreviewText.value = aiState.previewText;
+        }
+        if (aiSendButton) aiSendButton.disabled = aiState.sending;
+      }
+    }
+    if (aiStatusEl) {
+      const showStatus = Boolean(aiState.statusText);
+      aiStatusEl.hidden = !showStatus;
+      aiStatusEl.textContent = showStatus ? aiState.statusText : '';
+      aiStatusEl.classList.toggle('error', Boolean(showStatus && aiState.statusError));
+      aiStatusEl.classList.toggle('secondary', !aiState.statusError);
+    }
+    if (aiResultBox) {
+      const showResult = Boolean(aiState.result);
+      aiResultBox.hidden = !showResult;
+      if (showResult && aiState.result) {
+        if (aiObservationEl) aiObservationEl.textContent = aiState.result.dataObservationVi;
+        if (aiCaveatEl) aiCaveatEl.textContent = aiState.result.insufficientEvidenceVi;
+        if (aiNextDrillEl) aiNextDrillEl.textContent = aiState.result.nextDrillVi;
+      }
+    }
+  }
+
+  function invalidateViewlogAi({ clearResult = true, closePreview = true, statusText = '', isError = false } = {}) {
+    aiToken += 1;
+    if (aiAbort) {
+      try {
+        aiAbort.abort();
+      } catch {
+        // Ignore already-aborted controller.
+      }
+      aiAbort = null;
+    }
+    aiState.sending = false;
+    if (closePreview) {
+      aiState.previewOpen = false;
+      aiState.previewKey = '';
+      aiState.previewText = '';
+      aiState.payload = null;
+    }
+    if (clearResult) {
+      aiState.result = null;
+    }
+    aiState.statusText = statusText;
+    aiState.statusError = isError;
+    renderViewlogAi();
+  }
+
+  async function openViewlogAiPreview() {
+    if (!panel || panel.hidden || aiState.sending) return;
+    const targetDay = selectedDay;
+    const summary = currentSummary ?? await loadSelectedDay({ flushFirst: true, preserveCopyToken: true });
+    if (!summary || targetDay !== selectedDay || panel.hidden) return;
+    const note = dayNotes.get(targetDay) ?? '';
+    const dailyPayload = buildDailySummaryPayload({ summary, note });
+    const built = buildViewlogAiPayload(dailyPayload);
+    aiState.previewOpen = true;
+    aiState.previewKey = viewlogAiKey(targetDay, note);
+    aiState.previewText = built.previewText;
+    aiState.payload = dailyPayload;
+    aiState.statusText = '';
+    aiState.statusError = false;
+    renderViewlogAi();
+  }
+
+  async function sendViewlogAi() {
+    if (!panel || panel.hidden || aiState.sending || aiAbort) return;
+    const targetDay = selectedDay;
+    const note = dayNotes.get(targetDay) ?? '';
+    const snapKey = viewlogAiKey(targetDay, note);
+    if (!aiState.previewOpen || aiState.previewKey !== snapKey || !aiState.payload) {
+      aiState.statusText = 'Hãy bấm Xem trước gửi Google AI để kiểm tra số liệu ngày đã chọn trước khi gửi.';
+      aiState.statusError = true;
+      renderViewlogAi();
+      return;
+    }
+    if (!gemini) {
+      aiState.statusText = 'Chưa cấu hình Google AI. Bạn vẫn có thể dùng Sao chép prompt tổng kết.';
+      aiState.statusError = true;
+      renderViewlogAi();
+      return;
+    }
+    const built = buildViewlogAiPayload(aiState.payload);
+    const token = ++aiToken;
+    const capturedNoteVersion = noteVersion;
+    const controller = new AbortController();
+    aiAbort = controller;
+    aiState.sending = true;
+    aiState.statusText = 'Đang gửi số liệu ngày đã chọn tới Google AI…';
+    aiState.statusError = false;
+    renderViewlogAi();
+
+    const res = await gemini.sendStructured({
+      systemInstruction: built.systemInstruction,
+      userText: built.userText,
+      responseSchema: built.responseSchema,
+      validate: validateViewlogFeedbackResponse,
+      signal: controller.signal,
+    });
+
+    if (aiAbort === controller) aiAbort = null;
+    if (token !== aiToken || panel.hidden || targetDay !== selectedDay || capturedNoteVersion !== noteVersion) {
+      return;
+    }
+    aiState.sending = false;
+    if (res.ok) {
+      aiState.result = res.data;
+      aiState.previewOpen = false;
+      aiState.statusText = `Đã nhận nhận xét ngày ${targetDay} từ Google AI (${res.model}).`;
+      aiState.statusError = false;
+    } else if (res.stale) {
+      aiState.statusText = 'Đã hủy phiên gửi Google AI do thay đổi khóa, quyền hoặc cấu hình.';
+      aiState.statusError = true;
+    } else {
+      aiState.statusText = res.message;
+      aiState.statusError = true;
+    }
+    renderViewlogAi();
   }
 
   function clearCopyFeedback() {
@@ -128,6 +292,7 @@ export function createViewlogController({ document, storage }) {
       if (emptyBox) emptyBox.hidden = false;
       if (metricsBox) metricsBox.hidden = true;
       if (copyButton) copyButton.disabled = false;
+      renderViewlogAi();
       return;
     }
     if (emptyBox) emptyBox.hidden = true;
@@ -164,6 +329,7 @@ export function createViewlogController({ document, storage }) {
       }));
     }
     if (copyButton) copyButton.disabled = false;
+    renderViewlogAi();
   }
 
   function enterDayLoadingState({ preserveCopyToken = false } = {}) {
@@ -176,6 +342,7 @@ export function createViewlogController({ document, storage }) {
       errorBox.textContent = '';
     }
     if (copyButton) copyButton.disabled = true;
+    if (aiPreviewButton) aiPreviewButton.disabled = true;
   }
 
   async function loadSelectedDay({ flushFirst = true, preserveCopyToken = false } = {}) {
@@ -201,6 +368,7 @@ export function createViewlogController({ document, storage }) {
         errorBox.hidden = false;
       }
       if (copyButton) copyButton.disabled = true;
+      renderViewlogAi();
       return null;
     }
   }
@@ -210,6 +378,7 @@ export function createViewlogController({ document, storage }) {
     panel.hidden = !open;
     toggleButton.setAttribute('aria-expanded', String(open));
     clearCopyFeedback();
+    invalidateViewlogAi({ clearResult: !open, closePreview: true });
     if (open) {
       if (!isValidDateKey(selectedDay)) selectedDay = getTodayKey();
       void loadSelectedDay({ flushFirst: true });
@@ -220,6 +389,7 @@ export function createViewlogController({ document, storage }) {
     const today = getTodayKey();
     if (!isValidDateKey(day) || day > today) return;
     selectedDay = day;
+    invalidateViewlogAi({ clearResult: true, closePreview: true });
     enterDayLoadingState();
     if (panel && !panel.hidden) {
       void loadSelectedDay({ flushFirst: true });
@@ -314,9 +484,19 @@ export function createViewlogController({ document, storage }) {
       if (value) dayNotes.set(selectedDay, value);
       else dayNotes.delete(selectedDay);
       if (noteCountEl) noteCountEl.textContent = `${value.length} / ${VIEWLOG_NOTE_MAX_CHARS}`;
+      noteVersion += 1;
+      invalidateViewlogAi({ clearResult: true, closePreview: true });
       clearCopyFeedback();
     });
     copyButton?.addEventListener('click', () => { void copySummaryPrompt(); });
+    aiPreviewButton?.addEventListener('click', () => { void openViewlogAiPreview(); });
+    aiSendButton?.addEventListener('click', () => { void sendViewlogAi(); });
+    aiCancelButton?.addEventListener('click', () => {
+      invalidateViewlogAi({ clearResult: false, closePreview: true });
+    });
+    gemini?.subscribe?.(() => {
+      if (panel && !panel.hidden) renderViewlogAi();
+    });
     syncDateControls();
   }
 

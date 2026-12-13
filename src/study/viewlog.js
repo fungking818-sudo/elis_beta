@@ -344,12 +344,12 @@ export function formatDurationVi(ms) {
 }
 
 /**
- * Build an escaped daily summary prompt containing ONLY date, aggregated numbers, and optional learner note.
- * Never includes internal IDs, video titles, cue text, or private data.
+ * Build the day-scoped aggregated JSON payload shared by both clipboard prompt and optional Google AI.
+ * Never includes internal IDs, video titles, cue text, or other days' data.
  *
  * @param {{summary: ReturnType<typeof aggregateViewlogDay>, note?: string}} input
  */
-export function buildDailySummaryPrompt({ summary, note = '' }) {
+export function buildDailySummaryPayload({ summary, note = '' }) {
   const trimmedNote = typeof note === 'string' ? note.slice(0, VIEWLOG_NOTE_MAX_CHARS).trim() : '';
   const activityMinutes = {};
   for (const act of VIEWLOG_ACTIVITIES) {
@@ -358,7 +358,7 @@ export function buildDailySummaryPrompt({ summary, note = '' }) {
       activityMinutes[VIEWLOG_ACTIVITY_LABELS[act]] = Number((ms / 60000).toFixed(2));
     }
   }
-  const payload = {
+  return {
     date: summary.day,
     estimatedTimeInElisMinutes: Number((summary.totalMs / 60000).toFixed(2)),
     estimatedTimeInElisSeconds: Math.round(summary.totalMs / 1000),
@@ -378,6 +378,16 @@ export function buildDailySummaryPrompt({ summary, note = '' }) {
     measurementNote: 'Chỉ ước tính hoạt động trong Elis; thời gian luyện nói hoặc tra cứu ngoài Elis không được đo.',
     ...(trimmedNote ? { learnerNote: trimmedNote } : {}),
   };
+}
+
+/**
+ * Build an escaped daily summary prompt containing ONLY date, aggregated numbers, and optional learner note.
+ * Never includes internal IDs, video titles, cue text, or private data.
+ *
+ * @param {{summary: ReturnType<typeof aggregateViewlogDay>, note?: string}} input
+ */
+export function buildDailySummaryPrompt({ summary, note = '' }) {
+  const payload = buildDailySummaryPayload({ summary, note });
 
   return [
     'Bạn là người đồng hành đánh giá nhật ký học tiếng Anh cuối ngày. Hãy trả lời ngắn gọn bằng tiếng Việt theo đúng 3 mục:',

@@ -5,12 +5,12 @@ import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { createPracticeDrawer } from './drawer.js';
 import {
-  buildReviewQueue, classifyReviewOutcome, isValidDateKey, localDateKey,
-  MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
+  applyAiReviewSuggestion, auditReviewSuggestion, buildReviewQueue, classifyReviewOutcome,
+  collectReviewCandidateBatch, isValidDateKey, localDateKey, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
 } from './review.js';
 import {
-  buildNotePracticeAiPayload, buildWriteRetellAiPayload,
-  validateNotePracticeResponse, validateWriteRetellResponse,
+  buildNotePracticeAiPayload, buildReviewSuggestionAiPayload, buildWriteRetellAiPayload,
+  validateNotePracticeResponse, validateReviewSuggestionResponse, validateWriteRetellResponse,
 } from '../ai/gemini.js';
 import {
   createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
@@ -166,6 +166,20 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   const reviewQueueStatus = byId('review-queue-status');
   const reviewItemMeta = byId('review-item-meta');
   const reviewEmpty = byId('review-empty');
+  const reviewAiSection = byId('review-ai-section');
+  const reviewAiPreviewButton = byId('review-ai-preview-btn');
+  const reviewAiPreviewBox = byId('review-ai-preview-box');
+  const reviewAiPreviewMeta = byId('review-ai-preview-meta');
+  const reviewAiPreviewText = byId('review-ai-preview-text');
+  const reviewAiSendButton = byId('review-ai-send');
+  const reviewAiCancelButton = byId('review-ai-cancel');
+  const reviewAiStatus = byId('review-ai-status');
+  const reviewAiResultBox = byId('review-ai-result');
+  const reviewAiLocalList = byId('review-ai-local-list');
+  const reviewAiSuggestedList = byId('review-ai-suggested-list');
+  const reviewAiGroundedList = byId('review-ai-grounded');
+  const reviewAiUngroundedList = byId('review-ai-ungrounded');
+  const reviewAiApplyButton = byId('review-ai-apply');
   const cueFlags = byId('cue-flags');
   const cueStarToggle = byId('cue-star-toggle');
   const cueSuspectToggle = byId('cue-suspect-toggle');
@@ -237,6 +251,24 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   let reviewPhase = 'listen';
   let reviewTurn = null;
   let reviewSnapshot = null;
+  let reviewAiToken = 0;
+  /** @type {AbortController | null} */
+  let reviewAiAbort = null;
+  let reviewAiState = {
+    previewOpen: false,
+    previewSignature: '',
+    previewText: '',
+    batch: /** @type {ReturnType<typeof collectReviewCandidateBatch> | null} */ (null),
+    sending: false,
+    statusText: '',
+    statusError: false,
+    suggestion: /** @type {{
+      batch: ReturnType<typeof collectReviewCandidateBatch>,
+      orderedItems: Array<{tempId: string, reasonVi: string}>,
+      audit: ReturnType<typeof auditReviewSuggestion>,
+      applied: boolean,
+    } | null} */ (null),
+  };
   let retellOpen = false;
   let retellOpener = null;
   let retellTimerInterval = null;
@@ -1507,7 +1539,252 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     }
   }
 
+  function invalidateReviewAi({ clearResult = true, closePreview = true, statusText = '', isError = false } = {}) {
+    reviewAiToken += 1;
+    if (reviewAiAbort) {
+      try {
+        reviewAiAbort.abort();
+      } catch {
+        // Ignore already-aborted controller.
+      }
+      reviewAiAbort = null;
+    }
+    reviewAiState.sending = false;
+    if (closePreview) {
+      reviewAiState.previewOpen = false;
+      reviewAiState.previewSignature = '';
+      reviewAiState.previewText = '';
+      reviewAiState.batch = null;
+    }
+    if (clearResult) {
+      reviewAiState.suggestion = null;
+    }
+    reviewAiState.statusText = statusText;
+    reviewAiState.statusError = isError;
+  }
+
+  function currentReviewCandidateBatch() {
+    if (!cues.length) return null;
+    return collectReviewCandidateBatch({
+      cues,
+      dictation: dictationRecordForReview(),
+      review: currentReviewState(),
+      today: getTodayKey(),
+    });
+  }
+
+  function renderReviewAi() {
+    if (!reviewAiSection) return;
+    const reviewing = mode === 'review';
+    const batch = reviewing ? currentReviewCandidateBatch() : null;
+    const hasCandidates = Boolean(batch && batch.candidates.length > 0);
+    reviewAiSection.hidden = !reviewing || (!hasCandidates && !reviewAiState.statusText && !reviewAiState.suggestion);
+    if (reviewAiSection.hidden) return;
+
+    if (reviewAiPreviewButton) {
+      reviewAiPreviewButton.disabled = !hasCandidates || reviewAiState.sending;
+    }
+    if (reviewAiPreviewBox) {
+      const showPreview = reviewAiState.previewOpen && hasCandidates;
+      reviewAiPreviewBox.hidden = !showPreview;
+      if (showPreview) {
+        const st = gemini?.getStatus?.();
+        if (reviewAiPreviewMeta) {
+          reviewAiPreviewMeta.textContent = st?.ready
+            ? `Model: ${st.model} · Gửi ${reviewAiState.batch?.candidates.length ?? 0} ứng viên hợp lệ với ID tạm (giữ trần ${MAX_REVIEW_PER_DAY} ôn / ${MAX_NEW_PER_DAY} mới).`
+            : 'Chưa bật hoặc chưa nhập khóa Google AI — bạn vẫn có thể ôn theo thứ tự tại máy.';
+        }
+        if (reviewAiPreviewText && reviewAiPreviewText.value !== reviewAiState.previewText) {
+          reviewAiPreviewText.value = reviewAiState.previewText;
+        }
+        if (reviewAiSendButton) reviewAiSendButton.disabled = reviewAiState.sending;
+      }
+    }
+    if (reviewAiStatus) {
+      const showStatus = Boolean(reviewAiState.statusText);
+      reviewAiStatus.hidden = !showStatus;
+      reviewAiStatus.textContent = showStatus ? reviewAiState.statusText : '';
+      reviewAiStatus.classList.toggle('error', Boolean(showStatus && reviewAiState.statusError));
+      reviewAiStatus.classList.toggle('secondary', !reviewAiState.statusError);
+    }
+    if (reviewAiResultBox) {
+      const suggestion = reviewAiState.suggestion;
+      reviewAiResultBox.hidden = !suggestion;
+      if (suggestion) {
+        const byTempId = new Map(suggestion.batch.candidates.map(c => [c.tempId, c]));
+        if (reviewAiLocalList) {
+          reviewAiLocalList.replaceChildren(...suggestion.batch.localQueue.map((item, idx) => {
+            const li = document.createElement('li');
+            const badge = `${item.starred ? '★ ' : ''}${item.kind === 'due' ? 'Đến hạn' : 'Mới'}`;
+            li.textContent = `${idx + 1}. [${badge}] ${item.cue.text}`;
+            return li;
+          }));
+        }
+        if (reviewAiSuggestedList) {
+          reviewAiSuggestedList.replaceChildren(...suggestion.orderedItems.map((entry, idx) => {
+            const cand = byTempId.get(entry.tempId);
+            const li = document.createElement('li');
+            const title = document.createElement('strong');
+            const badge = cand ? `${cand.stats.starred ? '★ ' : ''}${cand.stats.kind === 'due' ? 'Đến hạn' : 'Mới'}` : entry.tempId;
+            title.textContent = `${idx + 1}. [${badge}] ${cand?.item.cue.text ?? entry.tempId}`;
+            const reason = document.createElement('p');
+            reason.textContent = entry.reasonVi;
+            li.append(title, reason);
+            return li;
+          }));
+        }
+        if (reviewAiGroundedList) {
+          reviewAiGroundedList.replaceChildren(...suggestion.audit.helpful.map((text) => {
+            const li = document.createElement('li');
+            li.textContent = text;
+            return li;
+          }));
+        }
+        if (reviewAiUngroundedList) {
+          reviewAiUngroundedList.replaceChildren(...suggestion.audit.ungrounded.map((text) => {
+            const li = document.createElement('li');
+            li.textContent = text;
+            return li;
+          }));
+        }
+        if (reviewAiApplyButton) {
+          reviewAiApplyButton.disabled = suggestion.applied || !suggestion.audit.appliedQueue.length;
+          reviewAiApplyButton.textContent = suggestion.applied
+            ? 'Đã áp dụng cho phiên này'
+            : 'Áp dụng thứ tự cho phiên này';
+        }
+      }
+    }
+  }
+
+  function openReviewAiPreview() {
+    if (mode !== 'review' || reviewAiState.sending) return;
+    const batch = currentReviewCandidateBatch();
+    if (!batch || !batch.candidates.length) {
+      reviewAiState.previewOpen = false;
+      reviewAiState.statusText = 'Hiện không có câu ứng viên hợp lệ để gợi ý.';
+      reviewAiState.statusError = true;
+      renderReviewAi();
+      return;
+    }
+    const built = buildReviewSuggestionAiPayload(batch);
+    reviewAiState.previewOpen = true;
+    reviewAiState.previewSignature = `${scope}::${batch.signature}`;
+    reviewAiState.previewText = built.previewText;
+    reviewAiState.batch = batch;
+    reviewAiState.statusText = '';
+    reviewAiState.statusError = false;
+    renderReviewAi();
+  }
+
+  async function sendReviewAi() {
+    if (mode !== 'review' || reviewAiState.sending || reviewAiAbort) return;
+    const batch = currentReviewCandidateBatch();
+    const currentSig = batch ? `${scope}::${batch.signature}` : '';
+    if (!batch || !batch.candidates.length) {
+      reviewAiState.statusText = 'Hiện không có câu ứng viên hợp lệ để gửi.';
+      reviewAiState.statusError = true;
+      renderReviewAi();
+      return;
+    }
+    if (!reviewAiState.previewOpen || reviewAiState.previewSignature !== currentSig) {
+      reviewAiState.statusText = 'Danh sách ứng viên đã đổi — hãy bấm Xem trước gợi ý câu ôn trước khi gửi.';
+      reviewAiState.statusError = true;
+      renderReviewAi();
+      return;
+    }
+    if (!gemini) {
+      reviewAiState.statusText = 'Chưa cấu hình Google AI. Bạn vẫn có thể ôn theo thứ tự tại máy.';
+      reviewAiState.statusError = true;
+      renderReviewAi();
+      return;
+    }
+
+    const built = buildReviewSuggestionAiPayload(batch);
+    const capturedScope = scope;
+    const capturedSig = currentSig;
+    const token = ++reviewAiToken;
+    const controller = new AbortController();
+    reviewAiAbort = controller;
+    reviewAiState.sending = true;
+    reviewAiState.statusText = 'Đang lấy gợi ý thứ tự câu ôn từ Google AI…';
+    reviewAiState.statusError = false;
+    renderReviewAi();
+
+    const res = await gemini.sendStructured({
+      systemInstruction: built.systemInstruction,
+      userText: built.userText,
+      responseSchema: built.responseSchema,
+      validate: (raw) => validateReviewSuggestionResponse(raw, batch.validTempIds),
+      signal: controller.signal,
+    });
+
+    if (reviewAiAbort === controller) reviewAiAbort = null;
+    if (token !== reviewAiToken || mode !== 'review' || scope !== capturedScope) {
+      return;
+    }
+    const latestBatch = currentReviewCandidateBatch();
+    const latestSig = latestBatch ? `${scope}::${latestBatch.signature}` : '';
+    if (latestSig !== capturedSig) {
+      reviewAiState.sending = false;
+      reviewAiState.previewOpen = false;
+      reviewAiState.suggestion = null;
+      reviewAiState.statusText = 'Nguồn hoặc trạng thái câu ôn đã thay đổi trong lúc chờ — đã bỏ qua gợi ý cũ.';
+      reviewAiState.statusError = true;
+      renderReviewAi();
+      return;
+    }
+
+    reviewAiState.sending = false;
+    if (res.ok) {
+      const audit = auditReviewSuggestion({ batch, orderedItems: res.data.orderedItems });
+      reviewAiState.suggestion = {
+        batch,
+        orderedItems: res.data.orderedItems,
+        audit,
+        applied: false,
+      };
+      reviewAiState.previewOpen = false;
+      reviewAiState.statusText = `Đã đối chiếu gợi ý từ Google AI (${res.model}). Bấm "Áp dụng thứ tự cho phiên này" nếu muốn dùng.`;
+      reviewAiState.statusError = false;
+    } else if (res.stale) {
+      reviewAiState.statusText = 'Đã hủy phiên gửi Google AI do thay đổi khóa, quyền hoặc cấu hình.';
+      reviewAiState.statusError = true;
+    } else {
+      reviewAiState.statusText = res.message;
+      reviewAiState.statusError = true;
+    }
+    renderReviewAi();
+  }
+
+  function applyReviewAiOrder() {
+    if (mode !== 'review' || !reviewAiState.suggestion) return;
+    const freshBatch = currentReviewCandidateBatch();
+    if (!freshBatch || `${scope}::${freshBatch.signature}` !== `${scope}::${reviewAiState.suggestion.batch.signature}`) {
+      invalidateReviewAi({
+        clearResult: true,
+        closePreview: true,
+        statusText: 'Danh sách câu ôn đã thay đổi — hãy xem trước và gợi ý lại.',
+        isError: true,
+      });
+      renderReviewAi();
+      return;
+    }
+    const reordered = applyAiReviewSuggestion({
+      batch: freshBatch,
+      orderedItems: reviewAiState.suggestion.orderedItems,
+    });
+    reviewQueue = reordered;
+    reviewAiState.suggestion.applied = true;
+    reviewAiState.statusText = 'Đã áp dụng thứ tự gợi ý cho phiên ôn hiện tại (lịch, điểm và trần 5 mới / 10 ôn vẫn do Elis quản lý).';
+    reviewAiState.statusError = false;
+    if (reviewQueue.length) enterReviewItem(0, false);
+    else enterReviewItem(-1, false);
+    renderReviewAi();
+  }
+
   function loadReviewQueue(autoPlay = true) {
+    invalidateReviewAi({ clearResult: true, closePreview: true });
     const snapshot = refreshReviewSnapshot();
     reviewQueue = snapshot.queue;
     if (reviewQueue.length) enterReviewItem(0, autoPlay);
@@ -1765,6 +2042,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
           ].filter(Boolean).join(' · ');
         }
       }
+      renderReviewAi();
     }
     if (reviewListenBox && dictationInputWrap) {
       if (reviewing) {
@@ -1938,6 +2216,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     if (key !== scope) {
       invalidateRetellAi({ clearResult: false, closePreview: true });
       invalidateNotePracticeAi({ clearResult: true, closePreview: true });
+      invalidateReviewAi({ clearResult: true, closePreview: true });
       scope = key;
       closeConfirm();
       clearSeekPending();
@@ -2069,6 +2348,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
     else delete state.cards[cueId];
     void persist({ reviewUpdate: { cueId, ...patch } }, `review:${cueId}`);
     if (mode === 'review') {
+      invalidateReviewAi({ clearResult: true, closePreview: true });
       if (patch.suspect === true && selected?.id === cueId) {
         loadReviewQueue(true);
       } else if (patch.suspect === false && !selected) {
@@ -2397,7 +2677,15 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
   gemini?.subscribe?.(() => {
     if (retellOpen && mode === 'understand') renderRetell();
     if (notesOpen && mode === 'understand' && activePracticeNoteId) renderNotesPractice();
+    if (mode === 'review') renderReviewAi();
   });
+  reviewAiPreviewButton?.addEventListener('click', openReviewAiPreview);
+  reviewAiSendButton?.addEventListener('click', () => { void sendReviewAi(); });
+  reviewAiCancelButton?.addEventListener('click', () => {
+    invalidateReviewAi({ clearResult: false, closePreview: true });
+    renderReviewAi();
+  });
+  reviewAiApplyButton?.addEventListener('click', applyReviewAiOrder);
   noteQuickSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('watch'); });
   sidebarNoteSaveButton?.addEventListener('mousedown', (event) => {
     if (document.activeElement === input) event.preventDefault();

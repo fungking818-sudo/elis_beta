@@ -79,6 +79,7 @@ createAiSettingsController({ document, gemini });
 const viewlog = createViewlogController({
   document,
   storage: { writeDayBatches, getDaySummary },
+  gemini,
 });
 const learning = createLearningView({ document, player, saveProgress: saveStudyProgress,
   selectEpisode: (episodeId) => updateStudyVideo('episode-error', (id) => selectEpisode(id, episodeId)),

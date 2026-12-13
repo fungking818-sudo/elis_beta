@@ -17,6 +17,7 @@
 
 export const MAX_NEW_PER_DAY = 5;
 export const MAX_REVIEW_PER_DAY = 10;
+export const MAX_REVIEW_AI_CANDIDATES = 20;
 export const REVIEW_INTERVAL_DAYS = Object.freeze([1, 3, 7, 14, 30]);
 
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -268,5 +269,282 @@ export function buildReviewQueue({
     maxReview,
     maxNew,
     suspectCues,
+  };
+}
+
+/**
+ * Collect a bounded finite batch of eligible review candidates (non-suspect, not reviewed today)
+ * with temporary batch IDs (`c1`..`cN`) for optional Google AI ranking suggestions.
+ * Never includes videoId, episodeId, cueId, translations, or suspect cues in the AI payload.
+ *
+ * @param {{
+ *   cues: import('../subtitles/srt.js').Cue[],
+ *   dictation?: Record<string, import('../storage/library.js').StoredDictationAttempt>,
+ *   review?: import('../storage/library.js').StudyEpisodeReview,
+ *   today: string,
+ *   maxNew?: number,
+ *   maxReview?: number,
+ *   maxBatchSize?: number,
+ * }} input
+ */
+export function collectReviewCandidateBatch({
+  cues,
+  dictation = {},
+  review,
+  today,
+  maxNew = MAX_NEW_PER_DAY,
+  maxReview = MAX_REVIEW_PER_DAY,
+  maxBatchSize = MAX_REVIEW_AI_CANDIDATES,
+}) {
+  const cards = review?.cards ?? {};
+  const todayStats = review?.daily?.[today] ?? { newCount: 0, reviewCount: 0 };
+  const newDoneToday = todayStats.newCount ?? 0;
+  const reviewDoneToday = todayStats.reviewCount ?? 0;
+  const dueBudget = Math.max(0, maxReview - reviewDoneToday);
+  const newBudget = Math.max(0, maxNew - newDoneToday);
+
+  const dueCandidates = [];
+  const newCandidates = [];
+
+  for (const [order, cue] of cues.entries()) {
+    const card = cards[cue.id];
+    const attempt = dictation[cue.id];
+    if (card?.suspect) continue;
+    if (card?.lastReviewedDay === today) continue;
+
+    if (card?.nextDueDay) {
+      if (card.nextDueDay <= today) {
+        const hintStats = summarizeHints(attempt?.hints);
+        dueCandidates.push({
+          cue,
+          kind: /** @type {'due'} */ ('due'),
+          starred: Boolean(card.starred),
+          fullSentenceMode: /** @type {true} */ (true),
+          legacySummaryOnly: isLegacySummaryOnly(attempt),
+          card,
+          attempt,
+          order,
+          dueDay: card.nextDueDay,
+          intervalDays: card.intervalDays ?? REVIEW_INTERVAL_DAYS[0],
+          firstErrors: countSummaryErrors(attempt?.firstResult),
+          letterHints: hintStats.totalLetters,
+          wordReveals: hintStats.revealedCount,
+          skipped: Boolean(attempt?.skipped),
+        });
+      }
+      continue;
+    }
+
+    if (isEligibleNewReviewCandidate(attempt, card)) {
+      const hintStats = summarizeHints(attempt?.hints);
+      newCandidates.push({
+        cue,
+        kind: /** @type {'new'} */ ('new'),
+        starred: Boolean(card?.starred),
+        fullSentenceMode: /** @type {true} */ (true),
+        legacySummaryOnly: isLegacySummaryOnly(attempt),
+        card,
+        attempt,
+        order,
+        firstErrors: countSummaryErrors(attempt?.firstResult),
+        letterHints: hintStats.totalLetters,
+        wordReveals: hintStats.revealedCount,
+        skipped: Boolean(attempt?.skipped),
+      });
+    }
+  }
+
+  dueCandidates.sort((a, b) =>
+    Number(b.starred) - Number(a.starred)
+    || a.dueDay.localeCompare(b.dueDay)
+    || a.intervalDays - b.intervalDays
+    || a.order - b.order);
+
+  newCandidates.sort((a, b) =>
+    Number(b.starred) - Number(a.starred)
+    || b.wordReveals - a.wordReveals
+    || b.letterHints - a.letterHints
+    || b.firstErrors - a.firstErrors
+    || Number(b.skipped) - Number(a.skipped)
+    || a.order - b.order);
+
+  // Respect daily caps: only include candidate pools that still have remaining budget today.
+  const eligiblePool = [
+    ...(dueBudget > 0 ? dueCandidates.filter(i => i.starred) : []),
+    ...(newBudget > 0 ? newCandidates.filter(i => i.starred) : []),
+    ...(dueBudget > 0 ? dueCandidates.filter(i => !i.starred) : []),
+    ...(newBudget > 0 ? newCandidates.filter(i => !i.starred) : []),
+  ].slice(0, Math.max(1, maxBatchSize));
+
+  const candidates = eligiblePool.map((item, idx) => ({
+    tempId: `c${idx + 1}`,
+    item: {
+      cue: item.cue,
+      kind: item.kind,
+      starred: item.starred,
+      fullSentenceMode: item.fullSentenceMode,
+      legacySummaryOnly: item.legacySummaryOnly,
+      card: item.card,
+      attempt: item.attempt,
+    },
+    stats: {
+      kind: item.kind,
+      starred: item.starred,
+      stage: typeof item.card?.stage === 'number' ? item.card.stage : null,
+      firstAttemptErrors: item.firstErrors,
+      letterHintsUsed: item.letterHints,
+      wordRevealsUsed: item.wordReveals,
+      skipped: item.skipped,
+      attempts: item.attempt?.attempts ?? 0,
+    },
+  }));
+
+  const localQueue = buildReviewQueue({ cues, dictation, review, today, maxNew, maxReview }).queue;
+  const signature = [
+    today,
+    dueBudget,
+    newBudget,
+    ...candidates.map(c => `${c.tempId}:${c.item.cue.id}:${c.stats.kind}:${c.stats.starred ? 1 : 0}:${c.stats.firstAttemptErrors}:${c.stats.wordRevealsUsed}:${c.stats.letterHintsUsed}`),
+  ].join('|');
+
+  return {
+    today,
+    dueBudget,
+    newBudget,
+    candidates,
+    validTempIds: candidates.map(c => c.tempId),
+    localQueue,
+    signature,
+  };
+}
+
+/**
+ * Apply AI-suggested ordering ONLY within the permitted tiers and daily caps for the current session.
+ * Strictly preserves:
+ * - Tier 1: starred due (<= dueBudget)
+ * - Tier 2: starred new (<= newBudget)
+ * - Tier 3: unstarred due (remaining dueBudget)
+ * - Tier 4: unstarred new (remaining newBudget)
+ *
+ * @param {{
+ *   batch: ReturnType<typeof collectReviewCandidateBatch>,
+ *   orderedItems: Array<{tempId: string, reasonVi: string}>,
+ * }} input
+ */
+export function applyAiReviewSuggestion({ batch, orderedItems }) {
+  const rankMap = new Map();
+  orderedItems.forEach((entry, idx) => {
+    if (!rankMap.has(entry.tempId)) rankMap.set(entry.tempId, idx);
+  });
+  const byAiRank = (a, b) => {
+    const ra = rankMap.has(a.tempId) ? rankMap.get(a.tempId) : Number.MAX_SAFE_INTEGER;
+    const rb = rankMap.has(b.tempId) ? rankMap.get(b.tempId) : Number.MAX_SAFE_INTEGER;
+    return ra - rb;
+  };
+
+  const starredDue = batch.candidates.filter(c => c.stats.kind === 'due' && c.stats.starred).sort(byAiRank);
+  const unstarredDue = batch.candidates.filter(c => c.stats.kind === 'due' && !c.stats.starred).sort(byAiRank);
+  const selectedDue = [...starredDue, ...unstarredDue].slice(0, batch.dueBudget);
+
+  const starredNew = batch.candidates.filter(c => c.stats.kind === 'new' && c.stats.starred).sort(byAiRank);
+  const unstarredNew = batch.candidates.filter(c => c.stats.kind === 'new' && !c.stats.starred).sort(byAiRank);
+  const selectedNew = [...starredNew, ...unstarredNew].slice(0, batch.newBudget);
+
+  return [
+    ...selectedDue.filter(c => c.stats.starred),
+    ...selectedNew.filter(c => c.stats.starred),
+    ...selectedDue.filter(c => !c.stats.starred),
+    ...selectedNew.filter(c => !c.stats.starred),
+  ].map(c => c.item);
+}
+
+const AUDIO_CLAIM_PATTERN = /(phát âm|nuốt âm|nối âm|giọng đọc|ngữ điệu|trọng âm âm thanh|nghe không rõ giọng|pronunciation|accent|connected speech)/iu;
+const ERROR_CLAIM_PATTERN = /(nhiều lỗi|sai nhiều|nghe sai|gõ sai|dùng gợi ý|lộ từ)/iu;
+
+/**
+ * Audit AI's candidate ordering & reasons against the local scheduler's measured data
+ * so the learner sees clearly what is data-backed and what lacks evidence or was clamped by Elis.
+ *
+ * @param {{
+ *   batch: ReturnType<typeof collectReviewCandidateBatch>,
+ *   orderedItems: Array<{tempId: string, reasonVi: string}>,
+ * }} input
+ */
+export function auditReviewSuggestion({ batch, orderedItems }) {
+  const byId = new Map(batch.candidates.map(c => [c.tempId, c]));
+  const appliedQueue = applyAiReviewSuggestion({ batch, orderedItems });
+  const localIds = batch.localQueue.map(i => i.cue.id);
+  const appliedIds = appliedQueue.map(i => i.cue.id);
+  const reorderedCount = appliedIds.filter((id, idx) => localIds[idx] !== id).length;
+
+  /** @type {string[]} */
+  const helpful = [];
+  /** @type {string[]} */
+  const ungrounded = [];
+
+  let groundedCount = 0;
+  let audioClaims = 0;
+  let zeroErrorClaims = 0;
+  let tierViolations = 0;
+
+  const tierOf = (cand) => {
+    if (cand.stats.kind === 'due' && cand.stats.starred) return 0;
+    if (cand.stats.kind === 'new' && cand.stats.starred) return 1;
+    if (cand.stats.kind === 'due') return 2;
+    return 3;
+  };
+
+  let maxTierSeen = -1;
+  for (const item of orderedItems) {
+    const cand = byId.get(item.tempId);
+    if (!cand) continue;
+    const t = tierOf(cand);
+    if (t < maxTierSeen) tierViolations++;
+    else maxTierSeen = t;
+
+    const hasMeasuredEvidence = cand.stats.firstAttemptErrors > 0
+      || cand.stats.wordRevealsUsed > 0
+      || cand.stats.letterHintsUsed > 0
+      || cand.stats.skipped
+      || cand.stats.starred
+      || cand.stats.kind === 'due';
+    if (hasMeasuredEvidence) groundedCount++;
+
+    if (AUDIO_CLAIM_PATTERN.test(item.reasonVi)) {
+      audioClaims++;
+    }
+    if (ERROR_CLAIM_PATTERN.test(item.reasonVi)
+      && cand.stats.firstAttemptErrors === 0
+      && cand.stats.wordRevealsUsed === 0
+      && cand.stats.letterHintsUsed === 0
+      && !cand.stats.skipped) {
+      zeroErrorClaims++;
+    }
+  }
+
+  helpful.push(`Có ${groundedCount}/${orderedItems.length} mục gắn với dữ liệu lỗi/gợi ý/đánh sao hoặc lịch đến hạn tại máy.`);
+  if (reorderedCount > 0) {
+    helpful.push(`Khi áp dụng, Elis chỉ đổi vị trí ${reorderedCount} mục trong các nhóm được phép (giữ nguyên trần ${batch.dueBudget} ôn / ${batch.newBudget} mới còn lại hôm nay).`);
+  } else {
+    helpful.push('Thứ tự sau khi giữ ưu tiên đánh sao và lịch đến hạn khớp với danh sách tại máy.');
+  }
+
+  if (audioClaims > 0) {
+    ungrounded.push(`AI nhắc tới phát âm/nối âm ở ${audioClaims} mục dù Elis không gửi tệp âm thanh — nhận xét này thiếu căn cứ.`);
+  }
+  if (zeroErrorClaims > 0) {
+    ungrounded.push(`AI nêu lỗi nghe/gợi ý ở ${zeroErrorClaims} mục chưa ghi nhận lỗi hoặc gợi ý nào tại máy.`);
+  }
+  if (tierViolations > 0) {
+    ungrounded.push('AI xếp câu mới hoặc câu thường lên trước câu đánh sao/đến hạn — Elis đã giữ nguyên ưu tiên đánh sao và lịch đến hạn.');
+  }
+  if (!ungrounded.length) {
+    ungrounded.push('Không phát hiện nhận xét vượt quá dữ liệu chữ và thống kê lỗi đã gửi; lịch ôn và điểm vẫn do Elis quản lý tại máy.');
+  }
+
+  return {
+    appliedQueue,
+    helpful,
+    ungrounded,
   };
 }
