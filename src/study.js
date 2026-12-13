@@ -223,7 +223,6 @@ function syncLearningFullscreen() {
   const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình học';
   learningFullscreen.dataset.fullscreenState = active ? 'on' : 'off';
   learningFullscreen.setAttribute('aria-label', label);
-  learningFullscreen.setAttribute('aria-pressed', String(active));
   learningFullscreen.title = label;
   const enterIcon = learningFullscreen.querySelector('.icon-fullscreen-enter');
   const exitIcon = learningFullscreen.querySelector('.icon-fullscreen-exit');

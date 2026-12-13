@@ -1,6 +1,6 @@
 # Gói Review Claude — Elis: Tốc độ phát + Điều hướng học + Khảo sát Fix 02
 
-- **Trạng thái:** Chờ review (đã commit local, chưa push).
+- **Trạng thái** · Đã đối chiếu phản hồi Claude về `9a86979`. Bản hiện tại có các thay đổi ghi ở mục 9.67 của kế hoạch.
 - **Commit nền local:** `445276e` (mã nguồn nền `8c32aa4`).
 - **Kế hoạch đối chiếu:** `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md` (mục 9.62, 9.63, 9.64) và `docs/Bugreport.md` (mục 7, 8, 10).
 - **Phạm vi sửa:**
@@ -10,15 +10,15 @@
   - **Không sửa:** `src/video/playback.js`, `src/storage/`, `src/subtitles/`, `src/translation/`, `src/ai/`, `public/manifest.json`, CSP, `scripts/build.py`, `scripts/test_m0.py`, nút tua ±5s, cài đặt phụ đề và 3 tệp kế hoạch khác đang chưa commit.
 
 ```text
- public/study.css       |  68 +++++++++++++-
- public/study.html      |  22 ++++-
- src/study.js           |  15 ++-
- src/study/learning.js  | 179 +++++++++++++++++++++++++++++++++++-
- src/video/player.js    |  61 +++++++++++-
- tests/m0_cases.js      |  57 ++++++++++++
- tests/m1_dot2_cases.js |  36 +++++++-
- tests/m2a_cases.js     | 245 ++++++++++++++++++++++++++++++++++++++++++++++++-
- 8 files changed, 662 insertions(+), 21 deletions(-)
+ public/study.css       |  68 +++++++++++-
+ public/study.html      |  22 +++-
+ src/study.js           |  14 ++-
+ src/study/learning.js  | 198 +++++++++++++++++++++++++++++++++-
+ src/video/player.js    |  61 ++++++++++-
+ tests/m0_cases.js      |  57 ++++++++++
+ tests/m1_dot2_cases.js |  40 ++++++-
+ tests/m2a_cases.js     | 284 +++++++++++++++++++++++++++++++++++++++++++++++--
+ 8 files changed, 721 insertions(+), 23 deletions(-)
 ```
 
 ## 1. Tóm tắt thay đổi theo tiêu chí nghiệm thu
@@ -54,7 +54,7 @@
 
 ### Phần chưa xác minh
 - Chưa bấm trực tiếp menu bánh răng của YouTube bên trong iframe cross-origin, chưa gặp quảng cáo thật hoặc video YouTube thật chỉ hỗ trợ `1×` (đã phủ bằng unit test cầu nối và fixture).
-- Chưa kiểm mắt trực quan / chụp ảnh độ tương phản icon toàn màn hình và popup dropdown gốc trong chế độ toàn màn hình thật (không chụp ảnh theo quy định).
+- Chưa đánh giá trực quan độ tương phản icon trên nền phim sáng và tối. Đã kiểm hộp chọn gốc và tiêu điểm trong toàn màn hình thật bằng fixture có giao diện, xem mục 9.67.
 - `scripts/test_m0.py` nguyên bản trên Edge chạm hạn cứng 30s (vì toàn bộ 259 ca chạy mất ~33.2s trên Edge ở máy này).
 
 ## 3. Tóm tắt khảo sát Fix 02 (chỉ nghiên cứu, chưa viết mã)
@@ -103,6 +103,16 @@
 - Lỗi tái hiện trước vá. Nhóm liên quan sau vá đạt 15/15 trên Chrome. Build 47 tệp và hồi quy 259/259 trên từng trình duyệt Chrome, Edge. Số đo video thật phía trên do Anti thực hiện trên 1476110, dùng lại cho đường đổi tốc độ và dừng đoạn. Bản vá mới chỉ đổi xử lý tiêu điểm.
 - Nếu rà thêm, kiểm luồng Tab, chọn bằng phím mũi tên và chọn bằng chuột khi đang gõ. Phần menu tốc độ gốc trong toàn màn hình thật vẫn cần thử mắt.
 - Với Fix 02, dùng mẫu có nhãn để thử ghép cục bộ. Ở bản chép lời YouTube, mốc cuối dòng trước thường chính là mốc đầu dòng sau nên khoảng trống tính từ hai mốc đó không đại diện cho khoảng lặng. Giữ nguyên chữ lặp khi chưa đối chiếu âm thanh.
+
+## Đối chiếu phản hồi Claude về 9a86979
+
+- Lỗi Esc tái hiện trong Chrome có giao diện. Hộp tốc độ gốc đóng mà không gửi `change` hay `keydown` vào DOM. Nhánh theo dõi `:open` chỉ chạy khi mở hộp bằng chuột từ ô gõ. Nếu danh sách đóng mà tiêu điểm vẫn ở hộp chọn, Elis trả đúng vùng chọn về bài. Chuyển sang phần tử khác sẽ hủy thao tác trả tiêu điểm.
+- Đã thử Chrome và Edge có giao diện với fixture Elis. Esc trong cửa sổ thường, Esc toàn màn hình và Enter chọn lại tốc độ hiện tại trong toàn màn hình đều trả đúng vùng chọn. Gõ số `2` vào bài mà không phát lệnh đổi tốc độ. Trạng thái toàn màn hình được giữ nguyên khi đóng hộp chọn.
+- CSS `[hidden]` áp dụng được cho SVG. Bổ sung kiểm kiểu hiển thị thực của cả hai biểu tượng. Nút dùng nhãn hành động theo trạng thái, bỏ `aria-pressed` dư.
+- Kiểm đường thử lại cùng ID qua iframe riêng tư. `openVideo` luôn reset playback và tốc độ trước khi khởi tạo iframe mới. Sau khi trình phát mới xác nhận, cả hai ô tốc độ dùng dữ liệu mới.
+- Lệnh trùng mức đang chờ được bỏ qua. Ca kiểm thử xác nhận phản hồi muộn sau hết hạn vẫn cập nhật tốc độ. Các phím liên tiếp dựa trên mức đã xác nhận.
+- Fix 02 sẽ cần ánh xạ vị trí từ cue thành viên. Nháp và lịch ôn cũ theo cue cần giữ đáp án gốc. Phần này mới ở bước thiết kế.
+- Bản cuối đạt 15/15 ca liên quan, build 47 tệp, hồi quy 259/259 Chrome và 259/259 Edge. Mục 9.67 lưu kết quả kiểm trên cửa sổ thật và phần còn thiếu.
 
 ## 5. Diff đầy đủ mã sản phẩm và kiểm thử so với `445276e`
 
@@ -212,7 +222,7 @@ index 22f7f7b..ecc88c8 100644
  #learning-progress { width: 100%; accent-color: var(--focus); }
  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 diff --git a/public/study.html b/public/study.html
-index 08ad892..11e9145 100644
+index 08ad892..2e2a9f2 100644
 --- a/public/study.html
 +++ b/public/study.html
 @@ -139,7 +139,20 @@
@@ -220,7 +230,7 @@ index 08ad892..11e9145 100644
            <div class="learning-frame-actions">
              <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Tùy chọn học</button>
 -            <button id="learning-fullscreen" type="button" disabled>Toàn màn hình học</button>
-+            <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Toàn màn hình học" aria-pressed="false" title="Toàn màn hình học" data-fullscreen-state="off">
++            <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Toàn màn hình học" title="Toàn màn hình học" data-fullscreen-state="off">
 +              <svg class="ui-icon icon-fullscreen-enter" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 +                <path d="M3.5 7.5V3.5h4"/>
 +                <path d="M12.5 3.5h4v4"/>
@@ -266,17 +276,16 @@ index 08ad892..11e9145 100644
            <div class="watch-bar-group">
              <button id="note-quick-save" class="watch-button" type="button" disabled aria-label="Ghi dấu câu đang phát vào Sổ Note" title="Ghi dấu câu đang phát vào Sổ Note">📌 Note</button>
 diff --git a/src/study.js b/src/study.js
-index 07f5a6c..4a3ac85 100644
+index 07f5a6c..cc72f4d 100644
 --- a/src/study.js
 +++ b/src/study.js
-@@ -221,7 +221,14 @@ function renderTransport() {
+@@ -221,7 +221,13 @@ function renderTransport() {
  function syncLearningFullscreen() {
    const active = document.fullscreenElement === studyWorkspace;
    const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình học';
 -  if (learningFullscreen.textContent !== label) learningFullscreen.textContent = label;
 +  learningFullscreen.dataset.fullscreenState = active ? 'on' : 'off';
 +  learningFullscreen.setAttribute('aria-label', label);
-+  learningFullscreen.setAttribute('aria-pressed', String(active));
 +  learningFullscreen.title = label;
 +  const enterIcon = learningFullscreen.querySelector('.icon-fullscreen-enter');
 +  const exitIcon = learningFullscreen.querySelector('.icon-fullscreen-exit');
@@ -285,7 +294,7 @@ index 07f5a6c..4a3ac85 100644
    learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
    if (fullscreenControlsToggle.hidden === active) {
      fullscreenControlsToggle.hidden = !active;
-@@ -256,6 +263,8 @@ learningFullscreen.addEventListener('click', async () => {
+@@ -256,6 +262,8 @@ learningFullscreen.addEventListener('click', async () => {
      else await studyWorkspace.requestFullscreen();
    } catch {
      showInlineError('learning-fullscreen-error', 'Trình duyệt chưa cho chuyển chế độ toàn màn hình.');
@@ -294,7 +303,7 @@ index 07f5a6c..4a3ac85 100644
    }
  });
  studyWorkspace.addEventListener('keydown', (event) => {
-@@ -1427,7 +1436,9 @@ function onPlayerEvent(event) {
+@@ -1427,7 +1435,9 @@ function onPlayerEvent(event) {
        void savePlayerTitle(event.videoId, event.videoTitle);
      }
    }
@@ -306,7 +315,7 @@ index 07f5a6c..4a3ac85 100644
      event.type === 'telemetry'
        ? event.videoId === requestedVideoId
 diff --git a/src/study/learning.js b/src/study/learning.js
-index 27e914a..e7614b8 100644
+index 27e914a..9c55865 100644
 --- a/src/study/learning.js
 +++ b/src/study/learning.js
 @@ -33,6 +33,11 @@ import {
@@ -367,7 +376,7 @@ index 27e914a..e7614b8 100644
    /** @type {'next' | 'finish' | null} */
    let pendingConfirmAction = null;
    let spokenCues = [];
-@@ -1864,6 +1883,130 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -1864,6 +1883,134 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      });
    }
 
@@ -470,6 +479,10 @@ index 27e914a..e7614b8 100644
 +      renderSpeedControls();
 +      return false;
 +    }
++    if (requestedRate === pendingRate) {
++      renderSpeedControls();
++      return true;
++    }
 +    if (requestedRate === confirmedRate) {
 +      clearPendingSpeed();
 +      renderSpeedControls();
@@ -498,7 +511,7 @@ index 27e914a..e7614b8 100644
    function clearSeekPending(reason = 'cancelled') {
      finishNoteSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
      document.defaultView.clearTimeout(seekTimer);
-@@ -1959,7 +2102,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -1959,7 +2106,6 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      modes.hidden = !cues.length;
      drawer.setAvailable(practicing && cues.length > 0);
      sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
@@ -506,7 +519,7 @@ index 27e914a..e7614b8 100644
      source.hidden = true;
      source.textContent = '';
      inputLabel.textContent = 'Lời thoại tiếng Anh';
-@@ -2217,6 +2359,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -2217,6 +2363,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
        cancelPlayback('video-change');
        navigationPausePending = false;
        clearSeekPending();
@@ -514,15 +527,35 @@ index 27e914a..e7614b8 100644
        currentMs = null;
        renderedTime = undefined;
        playing = null;
-@@ -2627,7 +2770,31 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -2627,7 +2774,46 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      }
    });
    practiceHereButton.addEventListener('click', practiceHere);
 -  returnWatchButton.addEventListener('click', () => returnToWatch(selected));
++  function restoreDraftAfterSpeed() {
++    const selection = draftSelectionForSpeedPointer;
++    draftSelectionForSpeedPointer = null;
++    if (!selection || document.activeElement !== learningSpeedSelect
++      || !practicesCue() || dictationInputWrap?.hidden || input.disabled) return;
++    input.focus({ preventScroll: true });
++    input.setSelectionRange(selection.start, selection.end, selection.direction);
++  }
 +  learningSpeedSelect?.addEventListener('pointerdown', () => {
 +    draftSelectionForSpeedPointer = document.activeElement === input
 +      ? { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection ?? 'none' }
 +      : null;
++  });
++  learningSpeedSelect?.addEventListener('click', () => {
++    const selection = draftSelectionForSpeedPointer;
++    const win = document.defaultView;
++    if (!selection || !win.CSS.supports('selector(:open)') || !learningSpeedSelect.matches(':open')) return;
++    // Dismissing the browser picker without a change does not dispatch a close event.
++    function checkPicker() {
++      if (draftSelectionForSpeedPointer !== selection) return;
++      if (learningSpeedSelect.matches(':open')) win.requestAnimationFrame(checkPicker);
++      else restoreDraftAfterSpeed();
++    }
++    win.requestAnimationFrame(checkPicker);
 +  });
 +  learningSpeedSelect?.addEventListener('blur', () => {
 +    draftSelectionForSpeedPointer = null;
@@ -536,18 +569,13 @@ index 27e914a..e7614b8 100644
 +      viewlog?.recordInteraction();
 +      const requested = Number(speedSelect.value);
 +      requestPlaybackRate(requested, speedSelect);
-+      if (speedSelect !== learningSpeedSelect) return;
-+      const selection = draftSelectionForSpeedPointer;
-+      draftSelectionForSpeedPointer = null;
-+      if (!selection || !practicesCue() || dictationInputWrap?.hidden || input.disabled) return;
-+      input.focus({ preventScroll: true });
-+      input.setSelectionRange(selection.start, selection.end, selection.direction);
++      if (speedSelect === learningSpeedSelect) restoreDraftAfterSpeed();
 +    });
 +  }
    savePositionButton?.addEventListener('click', saveCurrentPosition);
    sidebarSavePositionButton?.addEventListener('click', saveCurrentPosition);
    restorePositionButton?.addEventListener('click', () => { void restoreSavedPosition(); });
-@@ -3077,6 +3244,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -3077,6 +3263,7 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      closeConfirm();
      clearSeekPending();
      cancelPlayback('reset');
@@ -555,7 +583,7 @@ index 27e914a..e7614b8 100644
      lastPlayerState = null;
      navigationPausePending = false;
      replayButton.disabled = true;
-@@ -3100,6 +3268,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
+@@ -3100,6 +3287,9 @@ export function createLearningView({ document, player, saveProgress, selectEpiso
      }
      canShowVideo = player.ready;
      replayButton.disabled = !player.ready || player.isAd === true || !selected;
@@ -767,10 +795,10 @@ index 4da63f3..eae4e6e 100644
    await withFixturePage('/study.html', (study) => {
      const doc = study.document;
 diff --git a/tests/m1_dot2_cases.js b/tests/m1_dot2_cases.js
-index 0f96414..44f2dd5 100644
+index 0f96414..b15b57e 100644
 --- a/tests/m1_dot2_cases.js
 +++ b/tests/m1_dot2_cases.js
-@@ -300,10 +300,42 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
+@@ -300,10 +300,46 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
        byId('learning-draft').value = 'Câu đang làm';
        expect(active?.contains(byId('learning-caption')) && active.contains(byId('learning-sidebar')) && active.contains(byId('watch-bar')),
          'Fullscreen must contain the whole study area');
@@ -780,24 +808,28 @@ index 0f96414..44f2dd5 100644
 +      equal([
 +        button.getAttribute('aria-label'),
 +        button.title,
-+        button.getAttribute('aria-pressed'),
++        button.hasAttribute('aria-pressed'),
 +        button.dataset.fullscreenState,
 +        enterIcon?.hasAttribute('hidden'),
 +        exitIcon?.hasAttribute('hidden'),
++        page.getComputedStyle(enterIcon).display === 'none',
++        page.getComputedStyle(exitIcon).display === 'none',
 +        byId('learning-sidebar').hidden,
-+      ], ['Thoát toàn màn hình', 'Thoát toàn màn hình', 'true', 'on', true, false, false]);
++      ], ['Thoát toàn màn hình', 'Thoát toàn màn hình', false, 'on', true, false, true, false, false]);
        byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 -      equal([doc.fullscreenElement, button.textContent, byId('learning-draft').value], [null, 'Toàn màn hình học', 'Câu đang làm']);
 +      equal([
 +        doc.fullscreenElement,
 +        button.getAttribute('aria-label'),
 +        button.title,
-+        button.getAttribute('aria-pressed'),
++        button.hasAttribute('aria-pressed'),
 +        button.dataset.fullscreenState,
 +        enterIcon?.hasAttribute('hidden'),
 +        exitIcon?.hasAttribute('hidden'),
++        page.getComputedStyle(enterIcon).display === 'none',
++        page.getComputedStyle(exitIcon).display === 'none',
 +        byId('learning-draft').value,
-+      ], [null, 'Toàn màn hình học', 'Toàn màn hình học', 'false', 'off', false, true, 'Câu đang làm']);
++      ], [null, 'Toàn màn hình học', 'Toàn màn hình học', false, 'off', false, true, false, true, 'Câu đang làm']);
        equal([controlsToggle.hidden, controls.hidden], [true, false]);
 +
 +      // Rejected fullscreen request shows error and keeps icon/accessibility state synchronized.
@@ -816,9 +848,22 @@ index 0f96414..44f2dd5 100644
        button.click();
        controlsToggle.click();
 diff --git a/tests/m2a_cases.js b/tests/m2a_cases.js
-index 741a55f..5f2aeb0 100644
+index 741a55f..5daa806 100644
 --- a/tests/m2a_cases.js
 +++ b/tests/m2a_cases.js
+@@ -82,10 +82,10 @@ function withStudy(callback, transcriptOptions) {
+     };
+     const open = (action, options = { width: 1100 }, videoId = VIDEO_A) =>
+       withFixturePage(`/study-fixture.html?v=${videoId}&source=popup`, action, options);
+-    function emitPlayer(page, data) {
++    function emitPlayer(page, data, origin = 'https://www.youtube.com') {
+       const event = new page.Event('message');
+       Object.defineProperties(event, {
+-        origin: { value: 'https://www.youtube.com' },
++        origin: { value: origin },
+         source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
+         data: { value: JSON.stringify(data) },
+       });
 @@ -269,9 +269,10 @@ test('Đợt 2a.3: Luyện đoạn này opens cue 42 while Tiếp tục keeps cu
        byId('learning-replay').click();
        equal(input.value, 'Cue number 42');
@@ -843,7 +888,7 @@ index 741a55f..5f2aeb0 100644
        time(9.5);
        time(4.6);
        equal(byId('mode-understand').dataset.taskState, 'active');
-@@ -850,3 +851,239 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
+@@ -850,3 +851,274 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
      equal(events.filter(e => e.func === 'pause').length, pausesBeforeSwitch);
    });
  });
@@ -976,6 +1021,21 @@ index 741a55f..5f2aeb0 100644
 +      emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
 +      equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
 +
++      // The native picker can close without sending change or a DOM key event.
++      const nativeMatches = learningSpeed.matches.bind(learningSpeed);
++      let pickerOpen = false;
++      learningSpeed.matches = selector => selector === ':open' ? pickerOpen : nativeMatches(selector);
++      learningSpeed.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
++      learningSpeed.focus();
++      pickerOpen = true;
++      learningSpeed.click();
++      const beforeDismiss = commands.length;
++      pickerOpen = false;
++      await new Promise(resolve => page.requestAnimationFrame(resolve));
++      equal([doc.activeElement === draft, draft.value, draft.selectionStart, draft.selectionEnd, commands.length],
++        [true, "Today I'm very", 6, 9, beforeDismiss]);
++      delete learningSpeed.matches;
++
 +      // Keyboard users must stay in the select after changing one step.
 +      learningSpeed.focus();
 +      learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -1046,6 +1106,19 @@ index 741a55f..5f2aeb0 100644
 +        equal(Math.round(draft.getBoundingClientRect().top), Math.round(draftTopBefore));
 +        emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
 +      }
++
++      // Retry the same video in a new iframe. Its old speed must not carry over.
++      const originalEmbed = byId('player-embed').firstElementChild;
++      emitPlayer(page, { event: 'onError', info: 153 });
++      byId('retry-privacy').click();
++      await waitFor(doc, () => byId('player-embed').firstElementChild !== originalEmbed
++        && Boolean(byId('player-embed').firstElementChild));
++      emitPlayer(page, { event: 'onReady' }, 'https://www.youtube-nocookie.com');
++      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [true, true, '1', '1']);
++      emitPlayer(page, { event: 'infoDelivery', info: {
++        playbackRate: 1, availablePlaybackRates: [0.5, 1], videoData: { video_id: VIDEO_A },
++      } }, 'https://www.youtube-nocookie.com');
++      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [false, false, '1', '1']);
 +    }, { width: 1366, height: 768 });
 +
 +    // Speed must NOT be persisted in IndexedDB.
@@ -1059,10 +1132,11 @@ index 741a55f..5f2aeb0 100644
 +      const doc = frame.contentWindow.document;
 +      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
 +      const byId = id => doc.getElementById(id);
++      const speedCommands = [];
 +      const stubPlayer = {
 +        ready: true, isAd: false, playerState: 2, duration: 30, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5],
 +        hideCaptions() {}, pause() { return true; }, seekTo() { return true; }, playSegment() { return true; },
-+        setPlaybackRate() { return true; },
++        setPlaybackRate(rate) { speedCommands.push(rate); return true; },
 +      };
 +      const learning = createLearningView({
 +        document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {}, speedTimeoutMs: 20,
@@ -1073,8 +1147,14 @@ index 741a55f..5f2aeb0 100644
 +      byId('watch-speed').value = '1.5';
 +      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
 +      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'true']);
++      byId('watch-speed').value = '1.5';
++      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
++      equal(speedCommands, [1.5]);
 +      await new Promise(resolve => setTimeout(resolve, 35));
 +      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'false']);
++      learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [0.5, 1, 1.5], videoId: VIDEO_A, isAd: false }, true);
++      equal([byId('watch-speed').value, byId('learning-speed').value, byId('watch-speed').getAttribute('aria-busy')],
++        ['1.5', '1.5', 'false']);
 +
 +      // Wrong video resets speed controls cleanly.
 +      learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [1, 1.5], videoId: VIDEO_B, isAd: false }, false);

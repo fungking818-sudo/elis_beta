@@ -1982,6 +1982,10 @@ export function createLearningView({
       renderSpeedControls();
       return false;
     }
+    if (requestedRate === pendingRate) {
+      renderSpeedControls();
+      return true;
+    }
     if (requestedRate === confirmedRate) {
       clearPendingSpeed();
       renderSpeedControls();
@@ -2770,10 +2774,30 @@ export function createLearningView({
     }
   });
   practiceHereButton.addEventListener('click', practiceHere);
+  function restoreDraftAfterSpeed() {
+    const selection = draftSelectionForSpeedPointer;
+    draftSelectionForSpeedPointer = null;
+    if (!selection || document.activeElement !== learningSpeedSelect
+      || !practicesCue() || dictationInputWrap?.hidden || input.disabled) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(selection.start, selection.end, selection.direction);
+  }
   learningSpeedSelect?.addEventListener('pointerdown', () => {
     draftSelectionForSpeedPointer = document.activeElement === input
       ? { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection ?? 'none' }
       : null;
+  });
+  learningSpeedSelect?.addEventListener('click', () => {
+    const selection = draftSelectionForSpeedPointer;
+    const win = document.defaultView;
+    if (!selection || !win.CSS.supports('selector(:open)') || !learningSpeedSelect.matches(':open')) return;
+    // Dismissing the browser picker without a change does not dispatch a close event.
+    function checkPicker() {
+      if (draftSelectionForSpeedPointer !== selection) return;
+      if (learningSpeedSelect.matches(':open')) win.requestAnimationFrame(checkPicker);
+      else restoreDraftAfterSpeed();
+    }
+    win.requestAnimationFrame(checkPicker);
   });
   learningSpeedSelect?.addEventListener('blur', () => {
     draftSelectionForSpeedPointer = null;
@@ -2787,12 +2811,7 @@ export function createLearningView({
       viewlog?.recordInteraction();
       const requested = Number(speedSelect.value);
       requestPlaybackRate(requested, speedSelect);
-      if (speedSelect !== learningSpeedSelect) return;
-      const selection = draftSelectionForSpeedPointer;
-      draftSelectionForSpeedPointer = null;
-      if (!selection || !practicesCue() || dictationInputWrap?.hidden || input.disabled) return;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(selection.start, selection.end, selection.direction);
+      if (speedSelect === learningSpeedSelect) restoreDraftAfterSpeed();
     });
   }
   savePositionButton?.addEventListener('click', saveCurrentPosition);

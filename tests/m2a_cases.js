@@ -82,10 +82,10 @@ function withStudy(callback, transcriptOptions) {
     };
     const open = (action, options = { width: 1100 }, videoId = VIDEO_A) =>
       withFixturePage(`/study-fixture.html?v=${videoId}&source=popup`, action, options);
-    function emitPlayer(page, data) {
+    function emitPlayer(page, data, origin = 'https://www.youtube.com') {
       const event = new page.Event('message');
       Object.defineProperties(event, {
-        origin: { value: 'https://www.youtube.com' },
+        origin: { value: origin },
         source: { value: page.document.querySelector('#player-embed').firstElementChild.contentWindow },
         data: { value: JSON.stringify(data) },
       });
@@ -980,6 +980,21 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
       equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
 
+      // The native picker can close without sending change or a DOM key event.
+      const nativeMatches = learningSpeed.matches.bind(learningSpeed);
+      let pickerOpen = false;
+      learningSpeed.matches = selector => selector === ':open' ? pickerOpen : nativeMatches(selector);
+      learningSpeed.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
+      learningSpeed.focus();
+      pickerOpen = true;
+      learningSpeed.click();
+      const beforeDismiss = commands.length;
+      pickerOpen = false;
+      await new Promise(resolve => page.requestAnimationFrame(resolve));
+      equal([doc.activeElement === draft, draft.value, draft.selectionStart, draft.selectionEnd, commands.length],
+        [true, "Today I'm very", 6, 9, beforeDismiss]);
+      delete learningSpeed.matches;
+
       // Keyboard users must stay in the select after changing one step.
       learningSpeed.focus();
       learningSpeed.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -1050,6 +1065,19 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
         equal(Math.round(draft.getBoundingClientRect().top), Math.round(draftTopBefore));
         emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
       }
+
+      // Retry the same video in a new iframe. Its old speed must not carry over.
+      const originalEmbed = byId('player-embed').firstElementChild;
+      emitPlayer(page, { event: 'onError', info: 153 });
+      byId('retry-privacy').click();
+      await waitFor(doc, () => byId('player-embed').firstElementChild !== originalEmbed
+        && Boolean(byId('player-embed').firstElementChild));
+      emitPlayer(page, { event: 'onReady' }, 'https://www.youtube-nocookie.com');
+      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [true, true, '1', '1']);
+      emitPlayer(page, { event: 'infoDelivery', info: {
+        playbackRate: 1, availablePlaybackRates: [0.5, 1], videoData: { video_id: VIDEO_A },
+      } }, 'https://www.youtube-nocookie.com');
+      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [false, false, '1', '1']);
     }, { width: 1366, height: 768 });
 
     // Speed must NOT be persisted in IndexedDB.
@@ -1063,10 +1091,11 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       const doc = frame.contentWindow.document;
       doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
       const byId = id => doc.getElementById(id);
+      const speedCommands = [];
       const stubPlayer = {
         ready: true, isAd: false, playerState: 2, duration: 30, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5],
         hideCaptions() {}, pause() { return true; }, seekTo() { return true; }, playSegment() { return true; },
-        setPlaybackRate() { return true; },
+        setPlaybackRate(rate) { speedCommands.push(rate); return true; },
       };
       const learning = createLearningView({
         document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {}, speedTimeoutMs: 20,
@@ -1077,8 +1106,14 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       byId('watch-speed').value = '1.5';
       byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
       equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'true']);
+      byId('watch-speed').value = '1.5';
+      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
+      equal(speedCommands, [1.5]);
       await new Promise(resolve => setTimeout(resolve, 35));
       equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'false']);
+      learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [0.5, 1, 1.5], videoId: VIDEO_A, isAd: false }, true);
+      equal([byId('watch-speed').value, byId('learning-speed').value, byId('watch-speed').getAttribute('aria-busy')],
+        ['1.5', '1.5', 'false']);
 
       // Wrong video resets speed controls cleanly.
       learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [1, 1.5], videoId: VIDEO_B, isAd: false }, false);

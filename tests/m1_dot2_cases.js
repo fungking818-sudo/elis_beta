@@ -305,23 +305,27 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
       equal([
         button.getAttribute('aria-label'),
         button.title,
-        button.getAttribute('aria-pressed'),
+        button.hasAttribute('aria-pressed'),
         button.dataset.fullscreenState,
         enterIcon?.hasAttribute('hidden'),
         exitIcon?.hasAttribute('hidden'),
+        page.getComputedStyle(enterIcon).display === 'none',
+        page.getComputedStyle(exitIcon).display === 'none',
         byId('learning-sidebar').hidden,
-      ], ['Thoát toàn màn hình', 'Thoát toàn màn hình', 'true', 'on', true, false, false]);
+      ], ['Thoát toàn màn hình', 'Thoát toàn màn hình', false, 'on', true, false, true, false, false]);
       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       equal([
         doc.fullscreenElement,
         button.getAttribute('aria-label'),
         button.title,
-        button.getAttribute('aria-pressed'),
+        button.hasAttribute('aria-pressed'),
         button.dataset.fullscreenState,
         enterIcon?.hasAttribute('hidden'),
         exitIcon?.hasAttribute('hidden'),
+        page.getComputedStyle(enterIcon).display === 'none',
+        page.getComputedStyle(exitIcon).display === 'none',
         byId('learning-draft').value,
-      ], [null, 'Toàn màn hình học', 'Toàn màn hình học', 'false', 'off', false, true, 'Câu đang làm']);
+      ], [null, 'Toàn màn hình học', 'Toàn màn hình học', false, 'off', false, true, false, true, 'Câu đang làm']);
       equal([controlsToggle.hidden, controls.hidden], [true, false]);
 
       // Rejected fullscreen request shows error and keeps icon/accessibility state synchronized.
