@@ -90,9 +90,9 @@ Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi d�
 
 Ảnh 2. Dòng “3 làm / 0 bỏ qua / 3817” là kết quả, “4 / 3817” là vị trí. Đề xuất chỉ hiện vị trí cạnh Trước/Sau, mở chi tiết mới xem tổng kết. Khi đang gõ phải thấy nút phát, thời gian, ô nhập và điều hướng. Kiểm tra ở cửa sổ thường, toàn màn hình và chiều rộng 360 px, không để các nút phụ đẩy ô gõ ra khỏi tầm nhìn.
 
-## 10. Chỉnh tốc độ video trong Elis · ghi nhận để triển khai riêng
+## 10. Chỉnh tốc độ video trong Elis · ưu tiên tiếp theo
 
-Người học cần đổi tốc độ ngay khi xem hoặc luyện. Giao diện Elis hiện chưa có điều khiển riêng cho thao tác này. Đề xuất nút nhỏ hiện tốc độ đang dùng như `1×`, đặt cạnh phần điều khiển phát và dùng được trong toàn màn hình Elis. Khi triển khai, chỉ hiện các mức trình phát hỗ trợ. Kiểm tra đổi tốc độ rồi Nghe lại vẫn giữ bài đang gõ và dừng theo mốc video của đoạn.
+Người học cần đổi tốc độ ngay khi xem hoặc luyện. Đề xuất nút nhỏ hiện tốc độ đang dùng như `1× ▾`, cạnh Song ngữ khi Xem hiểu và cạnh thanh phát trong bảng Nghe chép hoặc Ôn tập. Danh sách thả xuống mở nổi, giữ nguyên chiều cao khung. Thử cửa sổ thường và toàn màn hình Elis. Chọn mức do trình phát hỗ trợ, giữ bài gõ và dừng theo mốc video của đoạn. Xem kế hoạch mục 9.62.
 
 ## Đối chiếu và thứ tự xử lý
 
@@ -105,4 +105,4 @@ Người học cần đổi tốc độ ngay khi xem hoặc luyện. Giao diện
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 
-**Bước tiếp theo.** Người học báo đoạn đã nghe ổn sau Fix 01, còn ngắt ở giữa ý. Dùng các dòng liền kề để thử cách chọn đoạn ở mục 7. Mục 10 đã ghi nhận và để riêng.
+**Bước tiếp theo.** Sau phản hồi dùng thử Fix 01, ưu tiên tốc độ phát (10), rồi ghép đoạn trọn ý (7), sau đó tinh gọn bảng luyện (9, 6). Xử lý việc mở Phụ đề Elis làm giãn khung trong đợt giao diện.
