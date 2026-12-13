@@ -1,0 +1,85 @@
+# Bugreport — Elis
+
+13/12/2026 · Mốc đối chiếu `92359af` · Mã sản phẩm `4784e70` · **Đang phân tích, chưa sửa ứng dụng.**
+
+Mục tiêu khi học là nghe đủ phần phải gõ, gõ xong thì sang một đoạn có nghĩa. Khi xem phim, hình và phụ đề được ưu tiên. Dùng số 1–9 của người học để theo dõi tại file này.
+
+## 1. Hai nút tua trong Xem hiểu · đề nghị bỏ
+
+Ảnh 1 và 3. Đợt 2a thêm `#seek-back` và `#seek-forward` ở thanh Elis dưới video. Người học muốn dùng điều khiển YouTube sẵn có. Bỏ hai nút riêng, không chuyển lên hình. Giữ kiểm tra vị trí sau tua cho Luyện đoạn này, mở Note và mở vị trí đã lưu.
+
+**Thử sau khi sửa.** Tua bằng YouTube khi khung phát có tiêu điểm, rồi luyện ngay. Phải vào đúng đoạn mới. Khi đang gõ, phím mũi tên vẫn di chuyển con trỏ. Cập nhật các ca đang bấm hai nút cũ bằng đường thao tác còn dùng.
+
+## 2. Thanh ngang dưới phim toàn màn hình · để sau
+
+`#watch-bar` có hàng riêng dưới `#player` khi Xem hiểu có phụ đề. Tắt bảng Tùy chọn học chỉ đóng `#video-controls`. Hai vùng này độc lập, nên bỏ nút tua vẫn còn thanh. Cần phân biệt với dải đen do tỷ lệ phim và thanh phát của YouTube.
+
+**Hướng để bàn riêng.** Khi xem yên, dành vùng này cho phim. Thử đưa lệnh học vào bảng gọi ra khi cần. Phải truy cập được bằng chuột, chạm và bàn phím, không che phụ đề, tốc độ phát hay nút YouTube. Chưa chốt cách mở, vị trí hay thời gian ẩn.
+
+## 3. Học IPA (BBC) · trợ giúp lệch ngữ cảnh
+
+Ảnh 1 và 3. `#link-bbc-ipa` mở trang phát âm chung bằng tiếng Anh, không biết người học vừa nghe hụt từ nào. Đề xuất chuyển BBC vào Tài liệu tham khảo. Sau khi kiểm tra, cho tra ngay từ vướng, nghe lại đúng đoạn, kèm giải thích Việt ngắn khi có nguồn phù hợp. Không hiện đáp án trước khi nộp. Phân biệt phiên âm từ điển với cách nhân vật thực sự nối hoặc nuốt âm. Chưa chốt nguồn phiên âm hay làm khóa IPA.
+
+## 4. Toàn trang thiếu thứ tự ưu tiên · thiết kế chung
+
+Ảnh 1–4. Nút chính, công cụ phụ và trạng thái đều chiếm diện tích lớn. Mở Phụ đề Elis làm hàng chứa các nút khác cao theo. Chốt thao tác chính từng chế độ trước khi đổi màu và biểu tượng.
+
+- **Xem hiểu** ưu tiên phim, phụ đề, Song ngữ, Luyện đoạn này và Note một chạm.
+- **Nghe chép** ưu tiên nghe lại, gõ, Enter và chuyển đoạn. **Ôn tập** giữ nhịp nghe trước rồi mới điền.
+- Bảng cài đặt mở riêng, không kéo giãn các nút khác. Dùng một kiểu nút chính, nhãn dễ hiểu cho biểu tượng, giữ tiêu điểm khi gõ.
+
+## 5. Âm dừng trước khi nghe đủ đáp án · ưu tiên kiểm chứng trước
+
+Ví dụ người học nghe đến “Today I'm very”, nhưng phải gõ cả “happy”. Cần xem chữ của hai dòng gốc và nghe liền qua điểm cắt. Nếu “happy” chỉ nằm ở dòng sau và dòng trước vẫn đòi gõ, phải kiểm tra chọn sai dòng hoặc chấm sai. Nếu “happy” đã nằm ở dòng trước nhưng tiếng phát sang đoạn sau, cần xử lý mốc phát.
+
+**Căn cứ.** `readEnglishTranscript` đọc giờ hiển thị chính xác tới giây. `buildTranscriptSrt` thường lấy đầu dòng kế làm cuối dòng trước, dòng cuối ước tính tối đa 4,5 giây hoặc tới cuối video. `startPractice` dùng mốc đó. `SegmentPlayback.observe` yêu cầu dừng khi nhận vị trí tới hoặc qua mốc cuối. Enter so với toàn bộ `selected.text`. Chưa có mốc từng từ hay dữ liệu khoảng lặng trong luồng này.
+
+**Thử nhỏ trước.** So bản gốc với bản phát sớm 0,3 giây và dừng muộn 0,5 giây trong Nghe chép. Đây là thông số thử. Giới hạn trong tập và video. Chỉ nới phần nghe, giữ nguyên chữ chấm, đồng hồ phân biệt phần đệm, không tự phát tiếp. Nếu phát chồng làm người học gõ thừa từ bên cạnh thì thử chỉ nới khi nghe lại. Không áp dụng đồng loạt một giây mỗi đầu. Khoảng trắng trong văn bản không xác định được khoảng nghỉ trong tiếng nói.
+
+**Nghiệm thu.** Đối chiếu đoạn thật có lỗi ở tốc độ gốc, đoạn nói nhanh liền nhau và đầu/cuối tập. Nghe trọn từ đầu và cuối, không phải đoán từ ngoài phần nghe, không bị buộc chép hai lần. Kiểm tra Nghe lại, Trước/Sau và Ôn tập vì dùng chung bộ phát. Nếu đệm không đủ, khảo sát nguồn mốc chi tiết hơn.
+
+## 6. Nhiều nút trông như cùng việc · tách tác dụng và rủi ro
+
+Ảnh 2. Bốn lệnh đầu cùng hàng `#cue-flags` nhưng có tác dụng khác nhau.
+
+| Lệnh | Hiện tại | Đề xuất |
+| --- | --- | --- |
+| Note | Lưu câu và mốc để xem hoặc luyện đặt câu. Việc lưu Note tự nó không thêm lịch ôn. | Giữ một chạm. |
+| Đánh sao | Ưu tiên câu đủ điều kiện trong Ôn tập, vẫn theo trần và ngày đến hạn. | Rút thành ★ với nhãn “Ưu tiên ôn”. |
+| Nghi sai phụ đề | Người học tự đánh dấu khi tiếng khác chữ. Tách khỏi hàng ôn thường, có thể đưa lại ở Ôn tập → Câu nghi sai phụ đề. Không tự sửa hay gửi báo cáo. | Đưa vào mục phụ “Tạm bỏ khỏi ôn vì nghi sai phụ đề”. |
+| Lưu vị trí | Đánh dấu nơi quay lại học. | Đưa vào mục phụ. |
+| ▶ Nghe lại | Phát lại đoạn, giữ chữ đã gõ. | Giữ ở vị trí chính. |
+| Làm lại | Xóa bài nhập, kết quả, gợi ý và lịch sử thử Nghe chép của riêng câu hiện tại. Có thể làm thay đổi căn cứ chọn câu mới để ôn. | Bỏ khỏi hàng Trước/Sau. Nếu giữ chức năng, đổi thành “Xóa bài làm câu này” trong mục phụ và báo rõ trước khi xóa. |
+
+**Thử sau khi sửa.** Nghe lại không xóa bài. Note không tự đánh sao. Đánh sao không tạo Note. Câu nghi sai có thể khôi phục. Không làm mất lịch sử chỉ vì bấm phát.
+
+## 7. Đoạn điền đứt ý hoặc lặp từ · tách riêng với lỗi thời gian
+
+Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi dòng chép lời có thể thành một bài riêng. Dấu chấm trong đáp án thuộc phần chấm, không quyết định nơi kết thúc bài. Nếu văn bản chỉ có một “have” nhưng nghe hai lần, quay về mục 5. Nếu nguồn ghi hai lần, phải nghe xem đó là lặp thật hay chép trùng.
+
+**Đề xuất thử.** Tạo đoạn luyện tạm từ hai dòng liền nhau khi dòng đầu rõ ràng dở ý, cùng lượt nói và tổng đoạn còn ngắn. Đọc dấu câu, đổi người nói và ngữ cảnh. Không nối mãi tới dấu chấm vì có nguồn thiếu dấu, có câu hỏi và đối đáp ngắn. Chưa đủ căn cứ thì giữ nguyên, cho nghe liền để đối chiếu. Không tự xóa từ lặp như “I, I” hoặc “very, very”.
+
+**Ràng buộc.** Giữ nguyên dòng nguồn, mã, thời gian, bản dịch, Note và tiến độ cũ. Trước khi bật chấm chung cần xác định cách gắn kết quả, gợi ý, Trước/Sau, tiếp tục sau tải lại và lịch ôn về từng dòng. Thử cả câu dở, câu hoàn chỉnh không có dấu, hai người đối đáp, lặp thật, lặp do chép trùng và hai dòng cùng giây. Một từ chỉ nói một lần không được bắt nhập hai lần.
+
+## 8. Quay lại xem và phóng to/thu nhỏ · hai quyết định riêng
+
+- Bỏ nút Quay lại xem trong bảng luyện. Ở cửa sổ thường chọn Xem hiểu, khi toàn màn hình chọn Tùy chọn học → Xem hiểu. Cả hai đường hiện gọi `returnToWatch(selected)`. Kiểm tra giữ bài gõ và từ Nghe chép trở về phát tiếp ở cuối đoạn. Thu bảng « vẫn chỉ là thu bảng.
+- Đổi chữ Toàn màn hình học thành biểu tượng bốn góc hướng ra khi chưa mở, hướng vào khi đã mở. Đồng bộ cả khi thoát bằng Esc, có nhãn đọc và gợi ý khi trỏ. Giữ toàn màn hình của Elis để còn phụ đề và bảng luyện. Nâng cấp Tùy chọn học để sau cùng mục 2.
+
+## 9. Đầu trang và bảng luyện quá nhiều thao tác · bố trí đề xuất
+
+Ảnh 4. Thư viện để đổi video, Nhật ký học để xem tiến độ, Google AI để cấu hình. Đề xuất giữ Thư viện dễ thấy, đưa Google AI vào Cài đặt và gộp đường vào Nhật ký với tiến độ. Không xóa tính năng hoặc thêm bước gửi AI tự động.
+
+Ảnh 2. Dòng “3 làm / 0 bỏ qua / 3817” là kết quả, “4 / 3817” là vị trí. Đề xuất chỉ hiện vị trí cạnh Trước/Sau, mở chi tiết mới xem tổng kết. Khi đang gõ phải thấy nút phát, thời gian, ô nhập và điều hướng. Kiểm tra ở cửa sổ thường, toàn màn hình và chiều rộng 360 px, không để các nút phụ đẩy ô gõ ra khỏi tầm nhìn.
+
+## Đối chiếu và thứ tự xử lý
+
+| Phạm vi | Nơi chịu trách nhiệm |
+| --- | --- |
+| 1, 2, 4, 8, 9 | `public/study.html`, `public/study.css`, `src/study.js` quản lý bố cục, toàn màn hình và menu. `src/study/learning.js` quản lý chế độ, tua, luyện và chuyển câu. |
+| 3, 6 | Liên kết trong `public/study.html`. Hành vi học ở `src/study/learning.js`, `src/study/notes.js`, `src/study/review.js`. Dữ liệu ở `src/storage/library.js`. |
+| 5, 7 | `src/subtitles/youtube.js` lấy dòng và mốc. `src/video/playback.js` quyết định dừng. `src/study/learning.js` chọn dòng phát và gửi văn bản cho `src/study/dictation.js` chấm. |
+
+Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
+
+**Thứ tự đề xuất.** Đầu tiên kiểm tra mục 5 và 7 bằng hai dòng gốc kèm âm thanh quanh điểm cắt. Sau đó dọn các lệnh trùng và giảm bấm nhầm theo 1, 6, 8. Thiết kế chung theo 4, 9, rồi bàn riêng toàn màn hình và Tùy chọn học theo 2, 8. Đưa trợ giúp phát âm mục 3 vào đúng lúc cần tra. Mỗi lượt cập nhật ngay file này.

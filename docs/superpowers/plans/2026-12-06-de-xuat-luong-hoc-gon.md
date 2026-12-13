@@ -895,3 +895,10 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Claude chốt không thấy lỗi chặn trên `4784e70`. Chấp nhận giới hạn khi đồng hồ bị chỉnh lùi giữa các phiên trình duyệt và mọi kho cùng không ghi được dấu thu hồi. Khi đó, mốc Bật cũ đã lưu có thể trông mới hơn mốc thu hồi. Máy ngủ rồi thức vẫn là giả thuyết chưa thử.
 - Đã thử bản `dist` trong hồ sơ tạm trên Chrome và Edge có giao diện. Cấp quyền ở hộp thoại thật, đóng Trang học và dừng worker, rồi tắt quyền website trong trang quản lý extension. Chrome dùng công tắc “Automatically allow access on the following sites”, Edge dùng công tắc trong “Site access”. Trên cả hai, quyền Google mất, worker ghi được dấu bền. Sau khởi động lại và cấp quyền lại, Elis vẫn tắt và có 0 yêu cầu.
 - Kịch bản cục bộ `artifacts/local/verification/smoke_2c_manager_permission.mjs` dùng khóa giả và chặn gọi mạng. Mã sản phẩm và bộ cài giữ nguyên, dùng lại hồi quy **256/256 trên mỗi trình duyệt** của `4784e70`. Nghiệm thu còn lại cần khóa thử thật, gồm gửi thành công và kiểm lại sau chu trình quyền. Ca 429 đã có kiểm thử mô phỏng.
+
+### 9.55. Rà thao tác xem và chất lượng Nghe chép (13/12/2026)
+
+- Ghi 9 phản hồi vào [Bugreport](../../Bugreport.md) trên nền `92359af`. Đối chiếu 4 ảnh với giao diện, bộ phát, nguồn phụ đề, chấm bài và hàng ôn. Chỉ cập nhật tài liệu, không sửa mã hay build.
+- Ưu tiên tiếp theo là phân biệt cắt âm với chia dở câu. Ba ca giả lập xác nhận chấm cả dòng dù phát theo mốc ước tính, giữ từ trùng giữa hai dòng và khoảng phát chồng khi hai dòng cùng giây. Chưa có âm thanh và hai dòng gốc của đoạn người học gặp lỗi.
+- Hướng UX thay cho đề xuất 2a ban đầu khi triển khai là bỏ nút tua riêng và Quay lại xem, chuyển toàn màn hình sang biểu tượng theo trạng thái. Tách thao tác xóa bài khỏi phát lại. Thanh ngang toàn màn hình và Tùy chọn học sẽ bàn riêng.
+- Nghiệm thu khi triển khai theo từng mục trong Bugreport. Nghe đủ phần cần gõ, không bắt nhập trùng, giữ tiến độ cũ, không che điều khiển YouTube và vẫn vào được Xem hiểu khi toàn màn hình.
