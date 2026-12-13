@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đạt hồi quy cho cả bản vá tắt/xóa khóa khi kho quyền lỗi và kiểm tra khởi động lại Edge tại mục 9.52. Còn nghiệm thu Gemini và hộp thoại quyền trên bản cài.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đạt hồi quy và chu trình quyền thật trên bản cài Chrome/Edge tại mục 9.53. Còn nghiệm thu Gemini bằng khóa thử thật.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -877,3 +877,15 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 **Kết quả.** Hai ca mới lỗi trên nền và đạt sau vá. `src/ai/gemini.js` giữ metadata khóa khi kho quyền IndexedDB đọc lỗi, chặn gửi và cho Tắt/Xóa dùng dữ liệu local dưới khóa. Lần ghi dấu phiên mà hai kho bền chưa ghi được sẽ được thử lại khi Chrome cấp quyền. Ca thông báo đến muộn sau một lần Bật đã hoàn tất và ca kiểm quyền lặp đều đạt.
 
 **Kiểm chứng.** Build 47 tệp. Ca 2c **20/20 mỗi trình duyệt**. Hồi quy **255/255 Edge và 255/255 Chrome**, chạy lần lượt. Smoke Edge dưới `chrome-extension://` xác nhận dấu bền còn sau lần khởi động lại với sự kiện thu hồi mô phỏng. Edge headless chờ xác nhận khi thử cấp quyền thật trong hồ sơ tạm. Không gọi Gemini bằng khóa thử thật. Dùng lại `docs/reviews/SONNET_REVIEW.md` kèm diff.
+
+### 9.53. Đối chiếu lần Bật với thời điểm thu hồi quyền (13/12/2026)
+
+- Nền `fc99d3d`. Dùng thời điểm Bật và thu hồi trên cùng trục thời gian đơn điệu của trình duyệt. Chỉ coi lần Bật là mới khi nó xảy ra sau thu hồi. Trạng thái khôi phục từ kho cũ không tự gỡ cờ trong tab.
+- Nghiệm thu hai ca đọc local lỗi lúc thu hồi: thông báo cấp quyền đến muộn sau lần Bật hợp lệ, và tab đọc lại cài đặt bật cũ sau khi các kho phục hồi. Giữ hành vi tắt/xóa khi IndexedDB lỗi đọc.
+- Kiểm phần còn mở trên bản nạp thực tế khi có trình duyệt và khóa thử. Ghi rõ phép thử nào có tương tác thật. Hai kho bền và kho phiên cùng lỗi thì cờ trong worker cũng có thể mất khi worker dừng.
+
+**Kết quả.** Hai ca thời điểm lỗi trên nền và đạt sau vá. `src/ai/gemini.js` so lần Bật được lưu với mốc thu hồi trên trục thời gian đơn điệu. Thông báo đến sau vẫn được xét theo lần Bật thực sự. `tests/m2c_cases.js` phủ cả cấp quyền đến muộn khi không đọc được local và tab mới đọc lại cấu hình cũ sau khi các kho phục hồi.
+
+**Kiểm chứng.** Build 47 tệp. Nhóm 2c **21/21**, hồi quy **256/256 Chrome và Edge**, chạy lần lượt. Cả hai bản cài có giao diện đều qua phép thử hồ sơ tạm: bấm hộp thoại cấp quyền thật, đóng Trang học, dừng worker, thu hồi qua API quyền của Chromium từ popup không có connector, xác nhận worker ghi dấu, khởi động lại và cấp quyền lại. AI vẫn tắt, 0 yêu cầu. Kịch bản cục bộ `artifacts/local/verification/smoke_2c_headed_permission.mjs` dùng khóa giả và chặn mạng trong phép thử. Chưa gọi Gemini bằng khóa thử thật.
+
+**Bàn giao.** Ghi đè `docs/reviews/SONNET_REVIEW.md` kèm diff. Giới hạn còn lại của kho là worker có thể dừng khi cả hai kho bền và kho phiên đều bị lỗi ghi.

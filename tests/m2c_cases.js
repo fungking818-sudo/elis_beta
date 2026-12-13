@@ -1717,16 +1717,74 @@ test('Đợt 2c.review: ghi lại dấu bền khi trước đó chỉ lưu đư�
   registerGeminiPermissionRevocation(chromeApi, navigator.locks, revocationStore);
   failMark = true;
   const setSession = session.set;
+  const readLocal = local.get;
   session.set = async () => { throw new Error('Cannot write the session mark'); };
+  local.get = async () => { throw new Error('Cannot read local at permission loss'); };
   granted = false;
   removed.forEach(fn => fn({ origins: scopes }));
   await drain();
   equal([mark, session.raw.has(sessionMarker)], [false, false]);
   failMark = false;
   session.set = setSession;
+  local.get = readLocal;
   granted = true;
+  await nextTask(10);
   equal((await b.enable()).ok, true);
   added.forEach(fn => fn({ origins: scopes }));
   await drain();
   equal([mark, session.raw.has(sessionMarker), (await create().init()).ready], [false, false, true]);
+});
+
+test('Đợt 2c.review: tab lỗi đọc không nhầm cấu hình bật cũ với một lần Bật mới', async () => {
+  const local = createMemoryStorageArea();
+  const session = createMemoryStorageArea();
+  let granted = true;
+  let mark = false;
+  let storageFails = false;
+  const revocationStore = {
+    async needsEnable() { return mark; },
+    async markRevoked() {
+      if (storageFails) throw new Error('IndexedDB write unavailable');
+      mark = true;
+    },
+    async clear() { mark = false; },
+  };
+  const get = local.get;
+  const set = session.set;
+  local.get = async key => {
+    if (storageFails) throw new Error('Local read unavailable at permission loss');
+    return get(key);
+  };
+  session.set = async items => {
+    if (storageFails) throw new Error('Session write unavailable at permission loss');
+    await set(items);
+  };
+  const create = () => createGeminiConnector({
+    window: /** @type {any} */ ({ location: { protocol: 'chrome-extension:' }, navigator }),
+    chromeApi: { storage: { local, session }, permissions: { contains: async () => granted } },
+    revocationStore,
+  });
+  const a = create();
+  await a.init();
+  await a.enable();
+  await a.setApiKey(SECRET_KEY, { remember: true });
+  equal(a.getStatus().ready, true);
+
+  granted = false;
+  storageFails = true;
+  const b = create();
+  equal((await b.init()).ready, false);
+  storageFails = false;
+  granted = true;
+  await b.refreshPermission();
+  equal(b.getStatus().ready, false);
+  equal((await b.sendStructured({
+    systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
+    validate: validateWriteRetellResponse,
+  })).code, 'disabled');
+
+  await nextTask(10);
+  await a.enable();
+  await b.refreshPermission();
+  equal(b.getStatus().ready, true);
 });
