@@ -14,6 +14,12 @@ Nền `fc99d3d`. Xem mục 9.53 của kế hoạch.
 - Đã nạp bản build trên Chrome và Edge có giao diện với hồ sơ tạm. Xác nhận quyền qua hộp thoại trình duyệt, đóng Trang học và chủ động dừng worker, thu hồi qua `chrome.permissions.remove` từ popup không chạy bộ kết nối Gemini. Worker thức lại và ghi dấu bền. Sau lần đóng/mở trình duyệt và cấp quyền lại, AI vẫn tắt và tạo 0 yêu cầu.
 - Dùng khóa giả và chặn gọi mạng trong phép thử quyền. Lần gọi Gemini thật bằng khóa thử còn mở.
 
+## Chốt vòng review
+
+Claude chốt không thấy lỗi chặn trên `4784e70`. Giữ giới hạn đã biết khi đồng hồ bị chỉnh lùi giữa các phiên và mọi kho cùng không ghi được dấu thu hồi. Lần Bật cũ khi đó có thể trông như đến sau lần thu hồi. Chưa thử máy ngủ rồi thức.
+
+Đã nghiệm thu thêm qua trang quản lý extension thật trên Chrome và Edge trong hồ sơ tạm. Tắt quyền website khi Trang học đóng và worker đã dừng. Google mất quyền, dấu thu hồi được ghi. Sau khởi động lại và cấp lại quyền, Elis vẫn tắt và tạo 0 yêu cầu. Dùng khóa giả và chặn gọi mạng. Còn kiểm Gemini bằng khóa thử thật.
+
 ## Diff từ fc99d3d
 
 ````diff

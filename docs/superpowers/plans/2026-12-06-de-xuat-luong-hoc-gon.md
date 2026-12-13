@@ -95,7 +95,7 @@ M0/M1 đã khép lại. Dùng kế hoạch này thay lộ trình M02–M04 cũ. 
 
 ## 9. Kế hoạch thực hiện đề xuất (12/12/2026, nền d9e911a)
 
-**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đạt hồi quy và chu trình quyền thật trên bản cài Chrome/Edge tại mục 9.53. Còn nghiệm thu Gemini bằng khóa thử thật.
+**Trạng thái ngày 13/12/2026** — Đã chốt 2a và 2b.1–2b.4. Viewlog đạt kiểm tra lại. Đợt 2c đã chốt review diff và qua chu trình thu hồi từ trang quản lý extension trên Chrome/Edge. Còn nghiệm thu Gemini bằng khóa thử thật. Xem mục 9.54.
 
 ### 9.1. Đợt 2a — Xem và luyện đúng câu
 
@@ -889,3 +889,9 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 **Kiểm chứng.** Build 47 tệp. Nhóm 2c **21/21**, hồi quy **256/256 Chrome và Edge**, chạy lần lượt. Cả hai bản cài có giao diện đều qua phép thử hồ sơ tạm: bấm hộp thoại cấp quyền thật, đóng Trang học, dừng worker, thu hồi qua API quyền của Chromium từ popup không có connector, xác nhận worker ghi dấu, khởi động lại và cấp quyền lại. AI vẫn tắt, 0 yêu cầu. Kịch bản cục bộ `artifacts/local/verification/smoke_2c_headed_permission.mjs` dùng khóa giả và chặn mạng trong phép thử. Chưa gọi Gemini bằng khóa thử thật.
 
 **Bàn giao.** Ghi đè `docs/reviews/SONNET_REVIEW.md` kèm diff. Giới hạn còn lại của kho là worker có thể dừng khi cả hai kho bền và kho phiên đều bị lỗi ghi.
+
+### 9.54. Chốt review diff và thử thu hồi từ trang quản lý extension (13/12/2026)
+
+- Claude chốt không thấy lỗi chặn trên `4784e70`. Chấp nhận giới hạn khi đồng hồ bị chỉnh lùi giữa các phiên trình duyệt và mọi kho cùng không ghi được dấu thu hồi. Khi đó, mốc Bật cũ đã lưu có thể trông mới hơn mốc thu hồi. Máy ngủ rồi thức vẫn là giả thuyết chưa thử.
+- Đã thử bản `dist` trong hồ sơ tạm trên Chrome và Edge có giao diện. Cấp quyền ở hộp thoại thật, đóng Trang học và dừng worker, rồi tắt quyền website trong trang quản lý extension. Chrome dùng công tắc “Automatically allow access on the following sites”, Edge dùng công tắc trong “Site access”. Trên cả hai, quyền Google mất, worker ghi được dấu bền. Sau khởi động lại và cấp quyền lại, Elis vẫn tắt và có 0 yêu cầu.
+- Kịch bản cục bộ `artifacts/local/verification/smoke_2c_manager_permission.mjs` dùng khóa giả và chặn gọi mạng. Mã sản phẩm và bộ cài giữ nguyên, dùng lại hồi quy **256/256 trên mỗi trình duyệt** của `4784e70`. Nghiệm thu còn lại cần khóa thử thật, gồm gửi thành công và kiểm lại sau chu trình quyền. Ca 429 đã có kiểm thử mô phỏng.
