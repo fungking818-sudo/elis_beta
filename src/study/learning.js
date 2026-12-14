@@ -33,6 +33,7 @@ import {
 
 const DICTATION_YT_LEAD_PAD_MS = 300;
 const DICTATION_YT_TAIL_PAD_MS = 500;
+const WATCH_YT_CAPTION_OFFSET_MS = 500;
 const SPEED_CONFIRM_TIMEOUT_MS = 2500;
 
 function formatPlaybackRate(rate) {
@@ -52,6 +53,25 @@ export function cueAt(cues, currentMs) {
     if (currentMs < cues[i].endMs) return cues[i];
   }
   return null;
+}
+
+function hasWholeSecondYouTubeTimestamps(cues, fileName) {
+  if (fileName !== YOUTUBE_TRANSCRIPT_LABEL || !Array.isArray(cues) || !cues.length) return false;
+  return cues.every(cue => cue.startMs % 1000 <= 1);
+}
+
+/**
+ * Compensate for whole-second floor truncation in YouTube transcript timestamps
+ * during Watch mode so captions do not jump to the next line before speech finishes.
+ */
+export function resolveWatchCaptionCue(cues, currentMs, fileName) {
+  if (currentMs === null || !Array.isArray(cues) || !cues.length) return null;
+  if (!hasWholeSecondYouTubeTimestamps(cues, fileName)) return cueAt(cues, currentMs);
+  const firstStart = cues[0].startMs;
+  const shiftedMs = currentMs >= firstStart
+    ? Math.max(firstStart, currentMs - WATCH_YT_CAPTION_OFFSET_MS)
+    : currentMs;
+  return cueAt(cues, shiftedMs);
 }
 
 export function buildExternalLookupUrls(rawQuery) {
@@ -2048,7 +2068,7 @@ export function createLearningView({
   function showCaption() {
     if (currentMs !== renderedTime) {
       renderedTime = currentMs;
-      playing = currentMs === null ? null : cueAt(cues, currentMs);
+      playing = currentMs === null ? null : resolveWatchCaptionCue(cues, currentMs, video?.srt?.fileName);
     }
     const translation = episode && video?.translations?.[episode.id];
     const bilingual = subtitleDisplay.isBilingual();

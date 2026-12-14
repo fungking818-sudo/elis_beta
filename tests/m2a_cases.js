@@ -1,6 +1,6 @@
 import { createLibrary } from '../src/storage/library.js';
 import { createFrameControls } from '../src/study/frame-controls.js';
-import { createLearningView } from '../src/study/learning.js';
+import { createLearningView, resolveWatchCaptionCue } from '../src/study/learning.js';
 import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { YOUTUBE_TRANSCRIPT_LABEL } from '../src/subtitles/youtube.js';
@@ -1516,3 +1516,36 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       equal([captionToggle.getAttribute('aria-label'), dock.dataset.open], ['Ẩn chữ phụ đề Elis', 'false']);
     }, { width: 1366, height: 768 });
   }));
+
+test('2a.2 Xem hiểu: bù mốc làm tròn giây bản chép lời YouTube để không đổi câu sớm, giữ sạch khoảng nghỉ và giữ nguyên nguồn SRT chính xác', () => {
+  const ytAdjacent = [
+    { id: 'cue-1', startMs: 10000, endMs: 14000, text: "Today I'm very happy." },
+    { id: 'cue-2', startMs: 14000, endMs: 18000, text: 'Let us keep going.' },
+    { id: 'cue-3', startMs: 22000, endMs: 25000, text: 'After a silence gap.' },
+  ];
+  equal(resolveWatchCaptionCue(ytAdjacent, 10000, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-1');
+  equal(resolveWatchCaptionCue(ytAdjacent, 14000, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-1');
+  equal(resolveWatchCaptionCue(ytAdjacent, 14450, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-1');
+  equal(resolveWatchCaptionCue(ytAdjacent, 14500, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-2');
+  equal(resolveWatchCaptionCue(ytAdjacent, 18450, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-2');
+  equal(resolveWatchCaptionCue(ytAdjacent, 18500, YOUTUBE_TRANSCRIPT_LABEL), null);
+  equal(resolveWatchCaptionCue(ytAdjacent, 21900, YOUTUBE_TRANSCRIPT_LABEL), null);
+  equal(resolveWatchCaptionCue(ytAdjacent, 22500, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-3');
+
+  // Non-YouTube SRT and sub-second YouTube transcripts keep exact cueAt boundaries.
+  equal(resolveWatchCaptionCue(ytAdjacent, 14000, 'manual.srt')?.id, 'cue-2');
+  const preciseYt = [
+    { id: 'cue-1', startMs: 10250, endMs: 14120, text: 'Precise one.' },
+    { id: 'cue-2', startMs: 14120, endMs: 18000, text: 'Precise two.' },
+  ];
+  equal(resolveWatchCaptionCue(preciseYt, 14120, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-2');
+
+  // Same-second collision (+1ms from buildTranscriptSrt) still recognized as whole-second YouTube transcript.
+  const sameSecond = [
+    { id: 'cue-1', startMs: 1000, endMs: 3000, text: 'First.' },
+    { id: 'cue-2', startMs: 1001, endMs: 3000, text: 'Second.' },
+    { id: 'cue-3', startMs: 3000, endMs: 6000, text: 'Third.' },
+  ];
+  equal(resolveWatchCaptionCue(sameSecond, 3200, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-2');
+  equal(resolveWatchCaptionCue(sameSecond, 3500, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-3');
+});
