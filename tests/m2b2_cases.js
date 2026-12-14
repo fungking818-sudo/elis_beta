@@ -444,7 +444,9 @@ test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 0, duration: 40, playerState: 5, videoData: { video_id: VIDEO_A } } });
       equal(restore.disabled, false);
       restore.click();
-      await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Đã mở'));
       expect(commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4.4), 'Expected seekTo(4.4) on restore');
+      expect(!byId('saved-position-status').textContent.includes('Đã mở'), 'Must wait for seek confirmation before reporting opened');
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 4.4, duration: 40, playerState: 2, videoData: { video_id: VIDEO_A } } });
+      await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Đã mở'));
     }, { width: 1100, today: TODAY });
   }));

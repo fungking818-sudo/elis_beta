@@ -1174,3 +1174,29 @@ Chốt khi 6/6 trên cả hai trình duyệt, các ca mới được giữ trong
 - **Phần chưa xác minh:**
   - Mức bù `500 ms` khi phát liên tục vẫn là ước lượng cho mốc làm tròn giây nguyên, chưa đo được độ lệch âm thanh thực trên video cụ thể của người học.
   - Dùng lại bằng chứng YouTube thật của mục 9.75 cho phần 2 (toàn màn hình trực tiếp) và phần 4 (CC gốc); chưa nghe thử trực tiếp bằng tai trên một tập phim dài nhiều nhóm Fix 02.
+
+### 9.78. Kiểm tra 82739b6 và giao vá hai ca tua còn lại (14/12/2026)
+
+Codex đã kiểm diff và đối chiếu `dist/` khớp mã. Trên cả Chrome và Edge, `artifacts/local/verification/review_974.py` đạt 6/6. Đóng các ca 9.76. Dùng lại kết quả 261/261 của Anti ở 9.77. Script bổ sung `artifacts/local/verification/review_977.py` đạt 3/5 trên mỗi trình duyệt. Đã nhập JSON qua giao diện trong cùng tab với bài có nháp/thẻ và bài chưa luyện, cả hai đúng. Tua ngược từ 6,7 về 4 giây sau khi mở vị trí cũng đúng. Hai ca dưới đây dùng trình phát mô phỏng, chưa đo tần suất trên YouTube thật. Chưa push.
+
+**Phạm vi Anti · 2a.2 → 2a.3.** Chỉ xử lý hai đường tua trong `src/study/learning.js` và test liên quan. Ba câu bắt đầu tại 2, 4, 6 giây. Video YouTube có mốc giây nguyên, đang tạm dừng.
+
+1. **Chờ đích khi mở vị trí.** Ở 2,5 giây, bấm Mở vị trí đã lưu tại 4 giây. Trình phát còn báo 2,6 giây. Lúc này bấm Luyện vẫn chuyển sang Nghe chép câu 1. `restoreSavedPosition` đặt `watchOffsetFloorMs` ngay sau `seekTo` nhưng chưa khóa như `dispatchConfirmedNoteSeek`. Dùng chung cơ chế xác nhận tua, khóa Luyện và Note khi chờ, không báo thành công sớm. Khi xác nhận 4 giây, chữ, Luyện và Note cùng trỏ câu 2. Kiểm thêm đã ở đích, quá hạn, thử lại và đổi video. Nếu test vị trí trong `tests/m2b2_cases.js` chờ “Đã mở” ngay sau lệnh, bổ sung mẫu xác nhận đích trước khi đòi báo thành công, giữ kiểm tra sẵn sàng và lệnh tua.
+2. **Tua ngắn trên YouTube khi tạm dừng.** Mốc 3,1 → 4,0 giây chỉ nhảy 900 ms, không qua ngưỡng 1.500 ms. Bù 500 ms làm hiện “First.” và mở 1/3. Khi người dùng đổi vị trí lúc đang tạm dừng, phải thấy “Second.” và vào 2/3, phát tiếp không quay về câu trước. Phân biệt với mẫu phát liên tục, vừa bấm dừng tại ranh giới và phản hồi cũ của lệnh tua chưa xong. Giữ hành vi SRT chính xác và mức bù khi phát liên tục.
+
+**Nghiệm thu.** Chạy `python -X utf8 artifacts/local/verification/review_977.py` đạt 5/5 và `review_974.py` vẫn 6/6 trên Chrome và Edge. Đưa ca lỗi vào bộ chính thức, giữ nguyên hai script cục bộ. Build và hồi quy cuối, cập nhật nhật ký và Bugreport mục 12, ghi đè gói review, commit local. Không mở lại phần ghép câu, CC hoặc toàn màn hình.
+
+### 9.79. Nhật ký vá hai ca tua mục 9.78 (14/12/2026)
+
+- **Nền:** `82739b6`. **Phạm vi sửa:** `src/study/learning.js`, `tests/m2a_cases.js`, `tests/m2b2_cases.js`, `docs/Bugreport.md` (mục 12), `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md` (mục `9.79`), `docs/reviews/SONNET_REVIEW.md`. Không sửa `review_977.py`, `review_974.py`, ghép câu, CC hay toàn màn hình.
+- **Tái hiện trước khi vá (`review_977.py`):** 3 PASS, 2 FAIL đúng như mục 9.78 (`977 paused seek stale`, `977 paused seek short`).
+- **Thay đổi trong `src/study/learning.js`:**
+  1. **Chờ xác nhận đích khi mở vị trí đã lưu (`restoreSavedPosition`):** Dùng chung `armSeek` / `clearSeekPending` / `watchSeekRetry` như `dispatchConfirmedNoteSeek`, thêm `finishSavedPositionSeekStatus` (`activeSavedPositionSeek` / `retrySavedPositionSeek`). Khi cần tua sang mốc khác, khóa `Luyện đoạn này` và `📌 Note` trong lúc chờ và chỉ hiển thị `Đang mở vị trí đã lưu…`; chỉ cập nhật `watchOffsetFloorMs` và báo `Đã mở vị trí đã lưu` sau khi trình phát xác nhận đích (trừ trường hợp đã ở đúng mốc thì báo ngay). Quá hạn cho phép Thử lại, đổi video hủy hẹn giờ sạch. Cập nhật `tests/m2b2_cases.js` bổ sung mẫu xác nhận đích `4.4s` trước khi đòi báo `Đã mở`.
+  2. **Tua ngắn trên YouTube khi đang tạm dừng (`observe`):** Phân biệt `pausedSeek = !seekPending && previousMs !== null && previousState === 2 && event.playerState === 2 && sampleMs !== previousMs` để cập nhật `watchOffsetFloorMs = sampleMs` khi người học tua ngắn lúc đang dừng (ví dụ `3.1s → 4.0s`), giúp hiện đúng `Second.` và mở `2 / 3`, phát tiếp không nhảy ngược về `First.`. Không ảnh hưởng trường hợp vừa bấm dừng tại ranh giới phát liên tục (`previousState === 1 → 2`), phản hồi cũ khi `seekPending`, bù `500 ms` khi phát liên tục hay SRT chính xác.
+- **Kiểm chứng trên bản build cuối (`dist/`, 49 tệp):**
+  - `python scripts/build.py`: **PASS** (`Built and validated 49 files in C:\Elis_Beta\dist`). `git diff --check`: **PASS**.
+  - `python -X utf8 artifacts/local/verification/review_977.py`: **5/5 PASS trên Chrome**, **5/5 PASS trên Edge**.
+  - `python -X utf8 artifacts/local/verification/review_974.py`: **6/6 PASS trên Chrome**, **6/6 PASS trên Edge**.
+  - Đã đưa ca chính thức `Vá 9.78` vào `tests/m2a_cases.js`.
+  - Hồi quy đầy đủ (hạn chờ cục bộ 90s): **Chrome `262 passed, 0 failed`** (`33.06s`), **Edge `262 passed, 0 failed`** (`35.05s`).
+- **Phần chưa xác minh:** Hai ca tua dùng trình phát mô phỏng trong fixture; chưa đo tần suất xảy ra phản hồi cũ/tua ngắn tạm dừng trên YouTube thật và chưa đo độ lệch âm thanh thực trên video cụ thể của người học.

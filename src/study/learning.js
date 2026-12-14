@@ -348,6 +348,10 @@ export function createLearningView({
   let pendingNoteSeek = null;
   let activeNoteSeekLabel = null;
   let retryNoteSeekLabel = null;
+  /** @type {{label: string, targetCueId: string, targetMs: number} | null} */
+  let activeSavedPositionSeek = null;
+  /** @type {{label: string, targetCueId: string, targetMs: number} | null} */
+  let retrySavedPositionSeek = null;
   let watchOffsetFloorMs = null;
   let renderedTime;
   let currentMs = null;
@@ -599,6 +603,36 @@ export function createLearningView({
     } else {
       noteQuickStatus.textContent = '';
       noteQuickStatus.hidden = true;
+    }
+  }
+
+  function finishSavedPositionSeekStatus(kind) {
+    if (!activeSavedPositionSeek) {
+      if (kind !== 'timeout') retrySavedPositionSeek = null;
+      return;
+    }
+    const pending = activeSavedPositionSeek;
+    const pendingText = `Đang mở vị trí đã lưu: ${pending.label}…`;
+    activeSavedPositionSeek = null;
+    if (kind === 'timeout') {
+      retrySavedPositionSeek = pending;
+    } else {
+      retrySavedPositionSeek = null;
+    }
+    if (kind === 'arrived') {
+      watchOffsetFloorMs = pending.targetMs;
+      renderedTime = undefined;
+      const targetItem = findDictationItem(dictationItems, pending.targetCueId) ?? cues.find(c => c.id === pending.targetCueId);
+      if (targetItem && mode !== 'understand') renderSelected(targetItem);
+      if (savedPositionStatus && savedPositionStatus.textContent === pendingText) {
+        savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${pending.label}.`;
+        savedPositionStatus.hidden = false;
+      }
+      return;
+    }
+    if (savedPositionStatus && savedPositionStatus.textContent === pendingText) {
+      savedPositionStatus.textContent = '';
+      savedPositionStatus.hidden = true;
     }
   }
 
@@ -1914,6 +1948,7 @@ export function createLearningView({
 
   function armSeek(originMs, targetMs, mustLeaveOrigin = false) {
     finishNoteSeekStatus('cancelled');
+    finishSavedPositionSeekStatus('cancelled');
     document.defaultView.clearTimeout(seekTimer);
     seekPending = true;
     seekTimedOut = false;
@@ -1925,6 +1960,7 @@ export function createLearningView({
       if (!seekPending) return;
       seekTimedOut = true;
       finishNoteSeekStatus('timeout');
+      finishSavedPositionSeekStatus('timeout');
       renderWatchBar();
     }, seekTimeoutMs);
     renderWatchBar();
@@ -2066,6 +2102,7 @@ export function createLearningView({
 
   function clearSeekPending(reason = 'cancelled') {
     finishNoteSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
+    finishSavedPositionSeekStatus(reason === 'arrived' ? 'arrived' : 'cancelled');
     document.defaultView.clearTimeout(seekTimer);
     seekTimer = null;
     seekPending = false;
@@ -2686,11 +2723,27 @@ export function createLearningView({
     }
     const seekMs = savedPosition.timeMs ?? targetCue.startMs;
     if (!player.ready || player.isAd === true || !player.seekTo(seekMs / 1000)) return;
-    watchOffsetFloorMs = seekMs;
-    renderedTime = undefined;
-    renderSelected(findDictationItem(dictationItems, targetCue.id) ?? targetCue);
+    const label = `${episode?.title ?? ''} · Câu ${cues.indexOf(targetCue) + 1}`;
+    if (currentMs !== null && seekMs === currentMs) {
+      activeSavedPositionSeek = null;
+      retrySavedPositionSeek = null;
+      watchOffsetFloorMs = seekMs;
+      renderedTime = undefined;
+      renderSelected(findDictationItem(dictationItems, targetCue.id) ?? targetCue);
+      if (savedPositionStatus) {
+        savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${label}.`;
+        savedPositionStatus.hidden = false;
+      }
+      return;
+    }
+    armSeek(currentMs, seekMs, false);
+    activeSavedPositionSeek = { label, targetCueId: targetCue.id, targetMs: seekMs };
+    retrySavedPositionSeek = null;
+    if (mode !== 'understand') {
+      renderSelected(findDictationItem(dictationItems, targetCue.id) ?? targetCue);
+    }
     if (savedPositionStatus) {
-      savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${episode?.title ?? ''} · Câu ${cues.indexOf(targetCue) + 1}.`;
+      savedPositionStatus.textContent = `Đang mở vị trí đã lưu: ${label}…`;
       savedPositionStatus.hidden = false;
     }
   }
@@ -2853,14 +2906,21 @@ export function createLearningView({
 
   watchSeekRetry?.addEventListener('click', () => {
     if (mode !== 'understand' || !seekPending || seekTargetMs === null || !player.ready || player.isAd === true) return;
-    const retryLabel = retryNoteSeekLabel;
+    const retryNoteLabel = retryNoteSeekLabel;
+    const retrySaved = retrySavedPositionSeek;
     if (player.seekTo(seekTargetMs / 1000)) {
       armSeek(seekOriginMs, seekTargetMs, false);
-      if (retryLabel) {
-        activeNoteSeekLabel = retryLabel;
+      if (retryNoteLabel) {
+        activeNoteSeekLabel = retryNoteLabel;
         if (noteQuickStatus) {
-          noteQuickStatus.textContent = `Đang mở đoạn: ${retryLabel}…`;
+          noteQuickStatus.textContent = `Đang mở đoạn: ${retryNoteLabel}…`;
           noteQuickStatus.hidden = false;
+        }
+      } else if (retrySaved) {
+        activeSavedPositionSeek = retrySaved;
+        if (savedPositionStatus) {
+          savedPositionStatus.textContent = `Đang mở vị trí đã lưu: ${retrySaved.label}…`;
+          savedPositionStatus.hidden = false;
         }
       }
     }
@@ -3401,7 +3461,9 @@ export function createLearningView({
       watchOffsetFloorMs = null;
     } else if (sampleMs !== null) {
       currentMs = sampleMs;
-      if (previousMs === null || previousMs - sampleMs >= 300 || sampleMs - previousMs > 1500) {
+      const pausedSeek = !seekPending && previousMs !== null && previousState === 2
+        && event.playerState === 2 && sampleMs !== previousMs;
+      if (previousMs === null || pausedSeek || (!seekPending && (previousMs - sampleMs >= 300 || sampleMs - previousMs > 1500))) {
         watchOffsetFloorMs = sampleMs;
       }
       if (seekPending) {

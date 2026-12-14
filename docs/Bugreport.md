@@ -121,9 +121,13 @@ Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](supe
 - **Trạng thái 14/12/2026 (đã hoàn thành local 5 phần theo mục 9.74 — xem mục 9.75 kế hoạch):**
   1. **Xem hiểu đổi câu sớm (`6b79fb2`):** Xác nhận bảng chép lời YouTube (`transcript-segment-view-model`) làm tròn xuống theo giây nguyên (`0..999 ms` sớm); đã bù 500 ms ở lớp hiển thị `resolveWatchCaptionCue` cho nguồn `YOUTUBE_TRANSCRIPT_LABEL` giây nguyên, giữ nguyên dữ liệu/bản dịch/mã cue cũ.
   2. **Nút toàn màn hình (`4649e97`):** Đưa icon 4 góc `#learning-fullscreen` ra hiển thị và bấm trực tiếp 1 chạm ở giữa cạnh trên `.video-card` (cả cửa sổ thường và toàn màn hình), cách xa bánh răng YouTube; giữ tự ẩn gọn cho `Tùy chọn học` trong toàn màn hình.
-  3. **Bỏ `−5s / +5s` (`472bd5b`):** Đã gỡ khỏi `#watch-bar` và dọn đường gọi riêng; bảo toàn `Luyện đoạn này` sau tua YouTube, `Sổ Note → Mở đoạn`, `Mở vị trí đã lưu`, `Trước / Sau` và phím mũi tên trong ô gõ.
+  3. **Bỏ `−5s / +5s` (`472bd5b`):** Đã gỡ khỏi `#watch-bar` và dọn đường gọi riêng; bảo toàn `Luyện đoạn này` sau tua YouTube, `Sổ Note → Mở đoạn`, `Mở vị trí đã lưu`, `Trước / Sau` và phím mũi tên trong ô gõ. Đã vá tiếp ở mục `9.79`: `Mở vị trí đã lưu` chờ xác nhận đích (khóa `Luyện đoạn này`/`📌 Note` khi còn phản hồi cũ, hỗ trợ quá hạn/thử lại/đổi video) và tua ngắn khi đang tạm dừng trên YouTube chọn đúng câu đích, phát tiếp không nhảy ngược.
   4. **Kiểm chứng CC (`ba3b1fe`):** Đã kiểm chứng trên bản `dist/` thật với YouTube `M7lc1UVf-VE` (cửa sổ thường + toàn màn hình API thật + Nghe chép): nút CC gốc YouTube bật/tắt ổn định và Nghe chép tự ẩn CC không lộ lời, chốt giữ bản gỡ nút CC trùng.
   5. **Fix 02 ghép đoạn Nghe chép (`d438606`):** Đã tạo `src/study/dictation-groups.js` ghép bảo thủ câu dở cùng lượt nói (tối đa 3 cue / 18 từ / 8,5 giây, giữ chữ lặp, dùng khóa riêng `grp:v...`), tương thích 2b.1, 2b.2 và bảo toàn nguyên phạm vi nháp/thẻ ôn đơn cũ.
+
+**Kiểm lại 14/12/2026 tại `82739b6`.** Chrome và Edge đạt 6/6 ca mục 9.76. Nháp và thẻ ôn giữ đúng khi nhập bản dịch cả trong cùng tab lẫn sau tải lại. Đã kiểm lại cách tách câu và mở đúng câu sau khi nhận mốc đích. Bù 500 ms là ước lượng từ độ phân giải mốc, chưa có số đo độ lệch trung bình bằng âm thanh.
+
+**Còn mở · 2a.2 → 2a.3.** Bấm Luyện ngay khi mở vị trí đã lưu và trình phát vẫn trả mốc cũ có thể vào nhầm câu. Tua ngắn lúc tạm dừng từ 3,1 tới 4 giây cũng hiện và luyện câu 1 thay vì câu 2. Cả hai tái hiện trong fixture Chrome và Edge, xem [mục 9.78](superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md).
 
 ## Đối chiếu và thứ tự xử lý
 
@@ -138,4 +142,4 @@ Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](supe
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 
-**Bước tiếp theo.** Giao Anti chạy tuần tự cả 5 việc theo mục 9.74 trong một lần giao. Kiểm tra chữ đổi sớm ở mục 12, tiếp đến nút toàn màn hình, nút tua trùng và CC. Cuối cùng triển khai riêng phần ghép đoạn Nghe chép trọn ý theo mục 9.66–9.67, bảo toàn bài cũ.
+**Bước tiếp theo.** Vá hai ca tua mục 9.78. Kiểm cùng lúc phụ đề, Luyện đoạn này và Note ở đích.

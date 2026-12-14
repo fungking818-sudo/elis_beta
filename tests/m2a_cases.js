@@ -1739,3 +1739,97 @@ test('Vá 9.76: siết điều kiện ghép câu, bảo toàn nhóm đã học k
     const savedNotes = (await library.getVideo(VIDEO_B)).notes ?? {};
     expect(Boolean(savedNotes[`${epB}/1/cue-2`]), 'Quick Note at confirmed seek 4.0s must save cue-2');
   }));
+
+test('Vá 9.78: mở vị trí chờ xác nhận đích (khóa Luyện/Note, đã ở đích, quá hạn/thử lại/đổi video) và tua ngắn khi tạm dừng trên YouTube', () =>
+  withLibrary(async (library) => {
+    const ytAdjacent = parseSrt([
+      '1\n00:00:02,000 --> 00:00:04,000\nFirst.',
+      '2\n00:00:04,000 --> 00:00:06,000\nSecond.',
+      '3\n00:00:06,000 --> 00:00:08,000\nThird.',
+    ].join('\n\n'));
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, ytAdjacent, { fileName: YOUTUBE_TRANSCRIPT_LABEL });
+    const savedA = await library.saveEpisode(VIDEO_A, { title: 'Tua 978', startCueId: 'cue-1', endCueId: 'cue-3' });
+    const epA = savedA.episodes[0];
+
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const doc = frame.contentWindow.document;
+      doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+      const byId = id => doc.getElementById(id);
+      const seeks = [];
+      const stubPlayer = {
+        ready: true, isAd: false, playerState: 2, duration: 10,
+        hideCaptions() {}, pause() { return true; },
+        seekTo(s) { seeks.push(s); return true; },
+        playSegment(s) { seeks.push(s); return true; },
+      };
+      const learning = createLearningView({
+        document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {},
+        seekTimeoutMs: 35,
+      });
+      const videoA = {
+        videoId: VIDEO_A,
+        srt: { version: 1, fileName: YOUTUBE_TRANSCRIPT_LABEL, cues: ytAdjacent.cues },
+        episodes: [epA],
+        studyProgress: {
+          mode: 'understand',
+          savedPosition: { episodeId: epA.id, srtVersion: 1, cueId: 'cue-2', timeMs: 4000 },
+          episodes: {},
+        },
+      };
+      learning.setContext(videoA, epA, ytAdjacent.cues);
+      const emit = (currentTime, playerState = 2) => learning.observe({
+        type: 'telemetry', currentTime, duration: 10, playerState, videoId: VIDEO_A, isAd: false,
+      }, true);
+
+      // 1. Stale 2.6s after restore-position (4.0s) keeps Luyện/Note locked and does not report "Đã mở" yet.
+      emit(2.5, 2);
+      byId('restore-position').click();
+      equal(seeks.at(-1), 4);
+      expect(byId('saved-position-status').textContent.includes('Đang mở'), byId('saved-position-status').textContent);
+      equal([byId('practice-here').disabled, byId('note-quick-save').disabled], [true, true]);
+      emit(2.6, 2);
+      equal([byId('practice-here').disabled, byId('note-quick-save').disabled], [true, true]);
+
+      // Timeout shows Retry; clicking Retry re-sends seekTo(4) and confirming 4.0s unlocks & reports "Đã mở".
+      await new Promise(resolve => setTimeout(resolve, 55));
+      equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
+      byId('watch-seek-retry').click();
+      equal([seeks.at(-1), byId('watch-seek-status').hidden], [4, true]);
+      emit(4.0, 2);
+      equal([byId('learning-caption').textContent, byId('practice-here').disabled], ['Second.', false]);
+      expect(byId('saved-position-status').textContent.includes('Đã mở'), byId('saved-position-status').textContent);
+
+      // Already at destination (4.0s) reports "Đã mở" immediately without locking.
+      byId('restore-position').click();
+      equal(byId('practice-here').disabled, false);
+      expect(byId('saved-position-status').textContent.includes('Đã mở'), byId('saved-position-status').textContent);
+
+      // 2. Short paused seek on YouTube (3.1s -> 4.0s) shows "Second." and playing forward never jumps back to "First.".
+      emit(2.5, 2);
+      emit(3.1, 2);
+      emit(4.0, 2);
+      equal(byId('learning-caption').textContent, 'Second.');
+      emit(4.2, 1);
+      equal(byId('learning-caption').textContent, 'Second.');
+
+      // Pausing right at continuous boundary (3.8s playing -> 4.2s paused) keeps "First." (does not flicker forward).
+      emit(2.5, 2);
+      emit(3.8, 1);
+      emit(4.2, 2);
+      equal(byId('learning-caption').textContent, 'First.');
+
+      // Switching video while restore seek is pending cancels timeout cleanly.
+      emit(2.5, 2);
+      byId('restore-position').click();
+      const cuesB = [{ id: 'cue-1', startMs: 1000, endMs: 3000, text: 'Beta.' }];
+      const epB = { id: 'ep-b', title: 'B', startCueId: 'cue-1', endCueId: 'cue-1', startMs: 1000, endMs: 3000, srtVersion: 1 };
+      learning.setContext({ videoId: VIDEO_B, srt: { version: 1, cues: cuesB }, episodes: [epB], studyProgress: { mode: 'understand', episodes: {} } }, epB, cuesB);
+      await new Promise(resolve => setTimeout(resolve, 55));
+      equal(byId('watch-seek-status').hidden, true);
+    } finally {
+      frame.remove();
+    }
+  }));
