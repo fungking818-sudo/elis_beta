@@ -127,7 +127,7 @@ Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](supe
 
 **Kiểm lại 14/12/2026 tại `82739b6`.** Chrome và Edge đạt 6/6 ca mục 9.76. Nháp và thẻ ôn giữ đúng khi nhập bản dịch cả trong cùng tab lẫn sau tải lại. Đã kiểm lại cách tách câu và mở đúng câu sau khi nhận mốc đích. Bù 500 ms là ước lượng từ độ phân giải mốc, chưa có số đo độ lệch trung bình bằng âm thanh.
 
-**Còn mở · 2a.2 → 2a.3.** Bấm Luyện ngay khi mở vị trí đã lưu và trình phát vẫn trả mốc cũ có thể vào nhầm câu. Tua ngắn lúc tạm dừng từ 3,1 tới 4 giây cũng hiện và luyện câu 1 thay vì câu 2. Cả hai tái hiện trong fixture Chrome và Edge, xem [mục 9.78](superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md).
+**Đã đóng hai ca tua · 2a.2 → 2a.3 · `c66e55c`.** Khi mở vị trí đã lưu, Luyện bị khóa trong lúc trình phát còn báo mốc cũ. Tua ngắn lúc tạm dừng từ 3,1 tới 4 giây hiện đúng câu 2 và mở bài 2/3. Codex kiểm lại trên Chrome và Edge với trình phát mô phỏng, xem mục 9.80 của kế hoạch.
 
 ## Đối chiếu và thứ tự xử lý
 
@@ -142,4 +142,4 @@ Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](supe
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 
-**Bước tiếp theo.** Vá hai ca tua mục 9.78. Kiểm cùng lúc phụ đề, Luyện đoạn này và Note ở đích.
+**Còn theo dõi.** Đối chiếu thời điểm đổi phụ đề với lời thoại thật trên đoạn người học gặp lỗi khi có URL và mốc cụ thể. Kiểm tra thêm phạm vi âm và đáp án nhóm Nghe chép trong một tập dài.

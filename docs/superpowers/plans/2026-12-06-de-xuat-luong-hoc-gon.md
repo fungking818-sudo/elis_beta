@@ -1200,3 +1200,10 @@ Codex đã kiểm diff và đối chiếu `dist/` khớp mã. Trên cả Chrome 
   - Đã đưa ca chính thức `Vá 9.78` vào `tests/m2a_cases.js`.
   - Hồi quy đầy đủ (hạn chờ cục bộ 90s): **Chrome `262 passed, 0 failed`** (`33.06s`), **Edge `262 passed, 0 failed`** (`35.05s`).
 - **Phần chưa xác minh:** Hai ca tua dùng trình phát mô phỏng trong fixture; chưa đo tần suất xảy ra phản hồi cũ/tua ngắn tạm dừng trên YouTube thật và chưa đo độ lệch âm thanh thực trên video cụ thể của người học.
+
+### 9.80. Codex nghiệm thu bản c66e55c (14/12/2026)
+
+- Đối chiếu `src/study/learning.js`, `tests/m2a_cases.js`, `tests/m2b2_cases.js` với `82739b6`. Kiểm tra `dist/` khớp nguồn và `git diff --check 032f716..c66e55c` đạt. Chỉ cập nhật kế hoạch và mục 12 của `docs/Bugreport.md`.
+- Chạy độc lập `artifacts/local/verification/review_974.py` và `review_977.py` với hồ sơ tạm trên Chrome và Edge. Mỗi trình duyệt đạt 6/6 và 5/5. Đóng hai ca 9.78. Dùng lại kết quả build 49 tệp và hồi quy 262/262 mỗi trình duyệt do Anti chạy trên cùng bản ở mục 9.79.
+- Đủ điều kiện đưa lên Git. Các ca tua dùng trình phát mô phỏng. Bù 500 ms vẫn là ước lượng, chưa đối chiếu âm thực trên đoạn người học báo hoặc kiểm thử nghe trọn tập dài nhiều nhóm.
+- Tiếp theo lập phương án tinh gọn thanh điều khiển theo chế độ học. Ưu tiên tránh nút trùng YouTube trong Xem hiểu, giữ thao tác nghe lại, tốc độ luyện và gõ bài trong Nghe chép. Chưa sửa giao diện ở lượt nghiệm thu.
