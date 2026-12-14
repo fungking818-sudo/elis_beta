@@ -1068,3 +1068,13 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Codex chạy lại 7 ca liên quan trên Chrome, build 48 tệp và hồi quy **261/261 trên mỗi trình duyệt Chrome và Edge** với hạn chờ cục bộ tối đa 90 giây. Bộ kiểm thử mặc định vẫn dùng 30 giây.
 - Dùng kết quả thử YouTube thật ở mục 9.69 cho thao tác đổi tốc độ qua bánh răng trên Edge. Giữ **Ẩn chữ / Hiện chữ** cho menu giữa dưới khi phụ đề dài đè lên. Chưa thử đổi chất lượng thật, chạm trên thiết bị vật lý hoặc đánh giá độ tương phản bằng mắt.
 - **Kế hoạch tiếp theo.** Thử ghép câu Nghe chép theo mục 9.66 trên transcript thật. Chỉ nối khi có căn cứ chúng cùng một câu và một lượt nói. Nghiệm thu bằng cách nghe, gõ và so khớp đúng đoạn đã nghe, đồng thời mở lại được nháp và câu ôn cũ.
+
+### 9.71. Vá Fix 03 sau review Claude (14/12/2026)
+
+- Nền `e4f035e`, mã Fix 03 `de1d67c`. Giữ cụm mở khi con trỏ nằm trên các nút. Sau khi mở Tùy chọn học bằng chuột, Esc rồi rời vùng phải thu gọn. Bấm dấu bằng chuột phải mở, thao tác bàn phím hoặc chạm có thể mở và đóng. Esc ở cửa sổ thường trả tiêu điểm về dấu.
+- Căn giữa phụ đề theo video và giữ nút **Ẩn chữ / Hiện chữ** cho menu ở giữa dưới. Chỉ chừa vùng bên phải khi bảng luyện Elis đang mở. Nhãn nút phụ đề khớp hành động hiển thị.
+- Nghiệm thu bằng ca mô phỏng trạng thái và ca toàn màn hình thật với chuột, phím và đo vùng bấm trên trình duyệt. Chạy lại build và hồi quy Chrome/Edge.
+- Đã sửa `src/study/frame-controls.js`, `src/study.js`, `public/study.html`, `public/study.css` và `src/study/learning.js`. Vùng chạm cao 24 px. Vùng chuột thường giữ dấu nhỏ ở cạnh trên để chừa vùng bấm video. `tests/m2a_cases.js` kiểm lại timer, focus, trạng thái ngắt dock và CSS ẩn SVG phụ đề.
+- Đã thử chuột và phím qua CDP với Fullscreen API thật trên fixture Chrome và Edge ở 1366×768, 360×768 và 844×390. Giữ được nút dưới con trỏ qua 2,5 giây, Esc đóng bảng mở bằng chuột rồi rời vùng thu gọn đúng. Bảng và cụm nút không chồng, các nút đo đều nhận lượt bấm. Ở cửa sổ thường, Tab vào cụm và Esc trả tiêu điểm về dấu.
+- Bản cuối đạt 7/7 ca liên quan, build 48 tệp, `git diff --check` và 261/261 ca trên mỗi Chrome và Edge với runner cục bộ có hạn 90 giây. Gói review ghi đè tại `docs/reviews/SONNET_REVIEW.md`.
+- Chưa thử lại bản vá với menu YouTube thật hoặc bằng tay trên thiết bị cảm ứng. Bản trước đã xác minh mở bánh răng và đổi tốc độ trên YouTube thật ở mục 9.69.

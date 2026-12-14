@@ -162,8 +162,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   .frame-actions-handle {
     width: 68px;
     min-width: 68px;
-    height: 22px;
-    min-height: 22px;
+    height: 24px;
+    min-height: 24px;
   }
 }
 .learning-frame-actions {
@@ -263,12 +263,12 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #player #learning-caption[data-placement="high"] { inset: 4% 12px auto 12px; }
 @media (min-width: 720px) {
   #player #learning-caption {
-    inset: auto min(290px, 32%) max(56px, 10%) 20px;
-    max-width: calc(100% - min(290px, 32%) - 20px);
+    inset: auto 20px max(56px, 10%) 20px;
+    max-width: calc(100% - 40px);
     max-height: min(68%, calc(100% - 76px));
   }
   #player #learning-caption[data-placement="high"] {
-    inset: max(20px, 4%) min(290px, 32%) auto 20px;
+    inset: max(20px, 4%) 20px auto 20px;
   }
 }
 #player .caption-line { display: block; }
@@ -707,6 +707,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #study-workspace:fullscreen > :not(.video-card),
 #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
 #study-workspace:fullscreen .video-card {
+  --frame-handle-height: 14px;
+  --study-options-top: calc(var(--frame-handle-height) + 54px);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -761,19 +763,22 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   box-shadow: 0 8px 24px #0008;
 }
 #study-workspace:fullscreen .frame-actions-handle {
-  height: 14px;
-  min-height: 14px;
+  height: var(--frame-handle-height);
+  min-height: var(--frame-handle-height);
   background: rgb(15 23 42 / 52%);
+}
+@media (pointer: coarse) {
+  #study-workspace:fullscreen .video-card { --frame-handle-height: 24px; }
 }
 #study-workspace:fullscreen #learning-caption[data-placement="high"] { inset-block-start: max(62px, 4%); }
 #study-workspace:fullscreen #learning-drawer { inset-block-start: max(54px, 6%); }
 #study-workspace:fullscreen #video-controls {
   position: absolute;
   z-index: 5;
-  inset: 62px auto auto 50%;
+  inset: var(--study-options-top) auto auto 50%;
   transform: translateX(-50%);
   width: min(480px, calc(100% - 24px));
-  max-height: calc(100% - 76px);
+  max-height: calc(100% - var(--study-options-top) - 12px);
   margin: 0;
   overflow: auto;
   padding: 12px;
@@ -794,8 +799,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 @media (min-width: 760px) {
   #study-workspace:fullscreen #player:has(#learning-drawer-toggle[aria-expanded="true"]) #learning-caption {
-    inset-inline-end: max(min(290px, 32%), calc(var(--drawer-width, 320px) + 48px));
-    max-width: calc(100% - max(min(290px, 32%), calc(var(--drawer-width, 320px) + 48px)) - 20px);
+    inset-inline-end: calc(var(--drawer-width, 320px) + 48px);
+    max-width: calc(100% - var(--drawer-width, 320px) - 68px);
   }
 }
 .telemetry { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-secondary); font-size: .92rem; }

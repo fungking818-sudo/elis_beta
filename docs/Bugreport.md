@@ -106,6 +106,8 @@ Ghi nhận 14/12/2026 trên nền `74bfc22`. Ảnh cho thấy nút toàn màn h�
 
 Codex đã rà Fix 03 ở `de1d67c` và xác nhận lại hồi quy Chrome và Edge. Khi phụ đề dài che bảng cài đặt YouTube ở giữa dưới, dùng **Ẩn chữ** để đọc và chọn mục, rồi bấm **Hiện chữ** để khôi phục phụ đề. Kết quả rà nằm ở mục 9.70 của kế hoạch hiện tại.
 
+Sau review Claude, cụm nút giữ hiện khi chuột đứng trên các nút. Mở Tùy chọn học bằng chuột rồi nhấn Esc và rời vùng vẫn tự thu gọn. Phụ đề được căn giữa theo video. Khi mở bảng luyện, phụ đề chừa khoảng bên phải cho bảng. Xem mục 9.71.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |

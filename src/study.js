@@ -70,8 +70,6 @@ const frameControls = createFrameControls({
   panel: element('learning-frame-actions'),
   videoControls,
   isFullscreen: () => document.fullscreenElement === studyWorkspace,
-  ...(typeof studyWindow.__elisFrameHideDelayMs === 'number' ? { hideDelayMs: studyWindow.__elisFrameHideDelayMs } : {}),
-  ...(typeof studyWindow.__elisFrameLeaveDelayMs === 'number' ? { leaveDelayMs: studyWindow.__elisFrameLeaveDelayMs } : {}),
 });
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');

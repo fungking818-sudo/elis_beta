@@ -44,6 +44,7 @@ export function createFrameControls({
   let open = false;
   let pinned = false;
   let pointerInside = false;
+  let hoveringActions = false;
   let keyboardActive = false;
   let recentPointerInput = false;
   /** @type {number | null} */
@@ -68,17 +69,17 @@ export function createFrameControls({
     dock.dataset.available = String(available);
     dock.dataset.open = String(effectiveOpen);
     handle.disabled = !available;
+    panel.inert = !effectiveOpen;
     handle.setAttribute('aria-expanded', String(effectiveOpen));
-    handle.setAttribute('aria-label', effectiveOpen ? 'Ẩn điều khiển khung video' : 'Hiện điều khiển khung video');
   }
 
   function scheduleHide(delay) {
     clearTimer();
-    if (destroyed || !available || !open || pinned || keyboardActive) return;
+    if (destroyed || !available || !open || pinned || keyboardActive || hoveringActions) return;
     if (!win) return;
     hideTimer = win.setTimeout(() => {
       hideTimer = null;
-      if (destroyed || pinned || keyboardActive) return;
+      if (destroyed || pinned || keyboardActive || hoveringActions) return;
       open = false;
       pointerInside = false;
       render();
@@ -102,6 +103,7 @@ export function createFrameControls({
     }
     open = false;
     pointerInside = false;
+    hoveringActions = false;
     render();
   }
 
@@ -112,6 +114,7 @@ export function createFrameControls({
       open = false;
       pinned = false;
       pointerInside = false;
+      hoveringActions = false;
       keyboardActive = false;
     }
     render();
@@ -125,7 +128,7 @@ export function createFrameControls({
       render();
       return;
     }
-    keyboardActive = hasActiveFocus() && isKeyboardFocus(document.activeElement);
+    keyboardActive = keyboardActive && hasActiveFocus();
     render();
     if (!pinned && open && !keyboardActive) {
       scheduleHide(pointerInside ? safeHideDelay : safeLeaveDelay);
@@ -135,8 +138,9 @@ export function createFrameControls({
   function reset() {
     clearTimer();
     pointerInside = false;
+    hoveringActions = false;
     if (!pinned) {
-      keyboardActive = hasActiveFocus() && isKeyboardFocus(document.activeElement);
+      keyboardActive = keyboardActive && hasActiveFocus();
       if (!keyboardActive) open = false;
     }
     render();
@@ -144,14 +148,14 @@ export function createFrameControls({
 
   /** @param {PointerEvent} event */
   function onDockPointerEnter(event) {
-    if (!available || event.pointerType === 'touch') return;
+    if (!available || event.pointerType !== 'mouse') return;
     pointerInside = true;
     show({ autoHide: true });
   }
 
   /** @param {PointerEvent} event */
   function onDockPointerMove(event) {
-    if (!available || event.pointerType === 'touch') return;
+    if (!available || event.pointerType !== 'mouse') return;
     pointerInside = true;
     if (!open) show({ autoHide: true });
     else if (!pinned && !keyboardActive) scheduleHide(safeHideDelay);
@@ -159,9 +163,24 @@ export function createFrameControls({
 
   /** @param {PointerEvent} event */
   function onDockPointerLeave(event) {
-    if (event.pointerType === 'touch') return;
+    if (event.pointerType !== 'mouse') return;
     pointerInside = false;
+    hoveringActions = false;
     if (open && !pinned && !keyboardActive) scheduleHide(safeLeaveDelay);
+  }
+
+  /** @param {PointerEvent} event */
+  function onActionsPointerEnter(event) {
+    if (!available || !open || event.pointerType !== 'mouse') return;
+    hoveringActions = true;
+    clearTimer();
+  }
+
+  /** @param {PointerEvent} event */
+  function onActionsPointerLeave(event) {
+    if (event.pointerType !== 'mouse') return;
+    hoveringActions = false;
+    scheduleHide(pointerInside ? safeHideDelay : safeLeaveDelay);
   }
 
   /** @param {MouseEvent} event */
@@ -175,7 +194,8 @@ export function createFrameControls({
   function onHandleClick(event) {
     if (!available) return;
     const keyboardClick = event.detail === 0;
-    if (open && !pinned) {
+    const mouseClick = 'pointerType' in event && event.pointerType === 'mouse';
+    if (open && !pinned && !mouseClick) {
       keyboardActive = false;
       hide({ force: true });
       return;
@@ -184,24 +204,11 @@ export function createFrameControls({
     show({ autoHide: !keyboardClick });
   }
 
-  function isKeyboardFocus(active) {
-    if (!recentPointerInput) return true;
-    try {
-      return active instanceof HtmlElementCtor && active.matches(':focus-visible');
-    } catch {
-      return false;
-    }
-  }
-
   function onFocusIn() {
     if (!available) return;
     if (!hasActiveFocus()) return;
-    const active = document.activeElement;
-    if (!isKeyboardFocus(active)) return;
-    keyboardActive = true;
-    clearTimer();
-    open = true;
-    render();
+    keyboardActive = !recentPointerInput;
+    if (keyboardActive) show({ autoHide: false });
   }
 
   /** @param {FocusEvent} event */
@@ -234,8 +241,11 @@ export function createFrameControls({
     hide({ force: true });
   }
 
-  function onDocumentKeyDown() {
-    recentPointerInput = false;
+  /** @param {KeyboardEvent} event */
+  function onDocumentKeyDown(event) {
+    // Tab can move focus into the dock. Escape may only restore the focus
+    // that opened Study Options, so keep its original input modality.
+    if (event.key === 'Tab') recentPointerInput = false;
   }
 
   /** @param {KeyboardEvent} event */
@@ -244,16 +254,16 @@ export function createFrameControls({
     if (pinned || isFullscreen()) return;
     if (!open) return;
     event.preventDefault();
+    handle.focus({ preventScroll: true });
     keyboardActive = false;
     hide({ force: true });
-    if (document.activeElement instanceof HtmlElementCtor && dock.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
   }
 
   dock.addEventListener('pointerenter', onDockPointerEnter);
   dock.addEventListener('pointermove', onDockPointerMove);
   dock.addEventListener('pointerleave', onDockPointerLeave);
+  panel.addEventListener('pointerenter', onActionsPointerEnter);
+  panel.addEventListener('pointerleave', onActionsPointerLeave);
   dock.addEventListener('focusin', onFocusIn);
   dock.addEventListener('focusout', onFocusOut);
   dock.addEventListener('keydown', onDockKeyDown);
@@ -269,16 +279,15 @@ export function createFrameControls({
   return {
     setAvailable,
     setPinned,
-    show,
-    hide,
     reset,
-    isOpen: () => available && (open || pinned || keyboardActive),
     destroy() {
       destroyed = true;
       clearTimer();
       dock.removeEventListener('pointerenter', onDockPointerEnter);
       dock.removeEventListener('pointermove', onDockPointerMove);
       dock.removeEventListener('pointerleave', onDockPointerLeave);
+      panel.removeEventListener('pointerenter', onActionsPointerEnter);
+      panel.removeEventListener('pointerleave', onActionsPointerLeave);
       dock.removeEventListener('focusin', onFocusIn);
       dock.removeEventListener('focusout', onFocusOut);
       dock.removeEventListener('keydown', onDockKeyDown);

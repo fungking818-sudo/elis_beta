@@ -363,8 +363,8 @@ export function createLearningView({
   function renderCaptionVisibilityButton() {
     if (!captionVisibilityButton) return;
     const hidden = captionTemporarilyHidden;
-    captionVisibilityButton.setAttribute('aria-pressed', String(hidden));
-    captionVisibilityButton.setAttribute('aria-label', hidden ? 'Hiện lại phụ đề Elis' : 'Tạm ẩn phụ đề Elis');
+    const action = hidden ? 'Hiện chữ' : 'Ẩn chữ';
+    captionVisibilityButton.setAttribute('aria-label', `${action} phụ đề Elis`);
     captionVisibilityButton.title = hidden
       ? 'Hiện lại phụ đề Elis theo cài đặt đã lưu'
       : 'Tạm ẩn phụ đề Elis (giữ nguyên cài đặt đã lưu)';
@@ -372,7 +372,7 @@ export function createLearningView({
     const hiddenIcon = captionVisibilityButton.querySelector('.icon-caption-hidden');
     if (visibleIcon instanceof SVGElement) visibleIcon.toggleAttribute('hidden', hidden);
     if (hiddenIcon instanceof SVGElement) hiddenIcon.toggleAttribute('hidden', !hidden);
-    if (captionVisibilityLabel) captionVisibilityLabel.textContent = hidden ? 'Hiện chữ' : 'Ẩn chữ';
+    if (captionVisibilityLabel) captionVisibilityLabel.textContent = action;
   }
   captionVisibilityButton?.addEventListener('click', () => {
     captionTemporarilyHidden = !captionTemporarilyHidden;

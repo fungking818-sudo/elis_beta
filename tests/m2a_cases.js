@@ -1181,12 +1181,18 @@ test('Fix 03 logic: điều khiển tự ẩn, ghim Tùy chọn học, chạm, b
     await new Promise(resolve => realSetTimeout(resolve, 65));
     equal([dock.dataset.open, activeTimers.size], ['false', 0]);
 
-    // Hover then leave auto-hides quickly.
+    // A mouse click on the handle keeps the hover-open dock open.
     dock.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+    handle.dispatchEvent(new win.PointerEvent('click', { pointerType: 'mouse', detail: 1, bubbles: true }));
     equal(dock.dataset.open, 'true');
+    panel.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    fsBtn.dispatchEvent(new win.PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true }));
+    await new Promise(resolve => realSetTimeout(resolve, 65));
+    equal([dock.dataset.open, panel.inert, activeTimers.size], ['true', false, 0]);
+    panel.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse' }));
     dock.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse', bubbles: false }));
     await new Promise(resolve => realSetTimeout(resolve, 35));
-    equal(dock.dataset.open, 'false');
+    equal([dock.dataset.open, panel.inert], ['false', true]);
 
     // Pinned Study Options prevents auto-hide even after pointerleave and outside pointerdown.
     inFullscreen = true;
@@ -1204,6 +1210,7 @@ test('Fix 03 logic: điều khiển tự ẩn, ghim Tùy chọn học, chạm, b
     // Keyboard focus (Tab) keeps dock open indefinitely; Enter toggles; Escape collapses when not fullscreen.
     inFullscreen = false;
     win.focus();
+    doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     handle.focus();
     if (doc.activeElement !== handle) {
       dock.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true }));
@@ -1215,8 +1222,28 @@ test('Fix 03 logic: điều khiển tự ẩn, ghim Tùy chọn học, chạm, b
     equal(dock.dataset.open, 'false');
     handle.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 0 }));
     equal(dock.dataset.open, 'true');
-    handle.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    equal(dock.dataset.open, 'false');
+    fsBtn.focus();
+    fsBtn.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    equal([dock.dataset.open, doc.activeElement === handle], ['false', true]);
+
+    // Escape restores a mouse-opened Options button without pinning the dock.
+    inFullscreen = true;
+    dock.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    controlsToggle.dispatchEvent(new win.PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }));
+    controlsToggle.focus();
+    controller.setPinned(true);
+    videoControls.hidden = false;
+    const optionsButton = byId('mode-understand');
+    byId('learning-modes').hidden = false;
+    optionsButton.focus();
+    optionsButton.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    videoControls.hidden = true;
+    controller.setPinned(false);
+    controlsToggle.focus();
+    dock.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    await new Promise(resolve => realSetTimeout(resolve, 35));
+    equal([dock.dataset.open, panel.inert, activeTimers.size], ['false', true, 0]);
+    inFullscreen = false;
 
     // Touch tap opens and auto-hides; outside tap collapses immediately.
     handle.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'touch', bubbles: false }));
@@ -1225,6 +1252,18 @@ test('Fix 03 logic: điều khiển tự ẩn, ghim Tùy chọn học, chạm, b
     equal(dock.dataset.open, 'true');
     doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
     equal(dock.dataset.open, 'false');
+
+    controller.setPinned(true);
+    controller.setAvailable(false);
+    equal([dock.dataset.open, handle.disabled, activeTimers.size], ['false', true, 0]);
+    controller.setAvailable(true);
+    equal([dock.dataset.open, panel.inert], ['false', true]);
+
+    doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    handle.focus();
+    equal(dock.dataset.open, 'true');
+    handle.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    equal([dock.dataset.open, activeTimers.size], ['false', 0]);
 
     // Repeated video-switch resets do not accumulate timers.
     for (let i = 0; i < 5; i++) {
@@ -1345,12 +1384,12 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       const shortCapRect = caption.getBoundingClientRect();
       expect(shortCapRect.width < playerRect.width * 0.45,
         `Short caption should shrink to content: width=${shortCapRect.width}, player=${playerRect.width}`);
-      expect(shortCapRect.right <= playerRect.right - 250,
-        `Short caption must clear right YouTube menu zone: caption.right=${shortCapRect.right}, player.right=${playerRect.right}`);
+      const center = rect => rect.left + rect.width / 2;
+      expect(Math.abs(center(shortCapRect) - center(playerRect)) <= 1, 'Short caption must be centered');
       const hitMenuShort = doc.elementFromPoint(playerRect.right - 80, playerRect.bottom - 90);
       expect(!caption.contains(hitMenuShort), `Short caption must not block YouTube menu zone: got #${hitMenuShort?.id}`);
 
-      // Long Bilingual caption at 1366x768 reserves right-side YouTube menu corridor AND keeps saved settings across temp hide/show.
+      // The bilingual caption is centered and keeps its settings across temporary hide/show.
       const savedSize = byId('caption-size').value;
       const savedOpacity = byId('caption-opacity').value;
       const savedPlacement = byId('caption-placement').value;
@@ -1366,33 +1405,34 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
 
         const storedBeforeHide = page.localStorage.getItem('elis:caption-settings:1');
         const longCapRect = caption.getBoundingClientRect();
-        expect(longCapRect.right <= playerRect.right - Math.min(290, playerRect.width * 0.32) + 2,
-          `Long caption at 1366px must reserve YouTube right menu zone: caption.right=${longCapRect.right}, player.right=${playerRect.right}`);
-        const hitMenuLong = doc.elementFromPoint(playerRect.right - 80, longCapRect.top + Math.min(40, longCapRect.height / 2));
-        expect(!caption.contains(hitMenuLong), `Long caption must not cover or block YouTube right zone: got #${hitMenuLong?.id}`);
+        expect(Math.abs(center(longCapRect) - center(playerRect)) <= 1, 'Long caption must be centered');
 
         // Temporary hide removes both visual cover and pointer blocking without touching saved settings.
         captionToggle.click();
         equal([
           caption.hidden,
           caption.classList.contains('caption-scrollable'),
-          captionToggle.getAttribute('aria-pressed'),
+          captionToggle.getAttribute('aria-label'),
+          page.getComputedStyle(captionToggle.querySelector('.icon-caption-visible')).display,
+          page.getComputedStyle(captionToggle.querySelector('.icon-caption-hidden')).display === 'none',
           page.localStorage.getItem('elis:caption-settings:1'),
           byId('toggle-bilingual').getAttribute('aria-pressed'),
-        ], [true, false, 'true', storedBeforeHide, 'true']);
+        ], [true, false, 'Hiện chữ phụ đề Elis', 'none', false, storedBeforeHide, 'true']);
 
         // Show again restores exact language, scale, opacity, placement, and character colors.
         captionToggle.click();
         equal([
           caption.hidden,
-          captionToggle.getAttribute('aria-pressed'),
+          captionToggle.getAttribute('aria-label'),
+          page.getComputedStyle(captionToggle.querySelector('.icon-caption-visible')).display === 'none',
+          page.getComputedStyle(captionToggle.querySelector('.icon-caption-hidden')).display,
           caption.dataset.placement,
           caption.style.getPropertyValue('--caption-scale'),
           caption.style.getPropertyValue('--caption-opacity'),
           Boolean(caption.querySelector('.caption-en') && caption.querySelector('.caption-vi')),
           [...caption.querySelectorAll('.subtitle-speaker')].slice(0, 2).map(s => s.style.color),
           page.localStorage.getItem('elis:caption-settings:1'),
-        ], [false, 'false', 'high', '1.25', '0.55', true, ['rgb(238, 167, 203)', 'rgb(253, 162, 103)'], storedBeforeHide]);
+        ], [false, 'Ẩn chữ phụ đề Elis', false, 'none', 'high', '1.25', '0.55', true, ['rgb(238, 167, 203)', 'rgb(253, 162, 103)'], storedBeforeHide]);
 
         // Test 360x768 & 844x390 layout: zero horizontal overflow, actions stay clear of right gear, long caption scrolls at 360px.
         for (const [width, height] of [[844, 390], [360, 768]]) {
@@ -1404,11 +1444,8 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
           const aRect = actions.getBoundingClientRect();
           expect(aRect.right < pRect.right - 56,
             `Actions must stay clear of right gear at ${width}x${height}: actions.right=${aRect.right}, player.right=${pRect.right}`);
-          if (width === 844) {
-            const cRect = caption.getBoundingClientRect();
-            expect(cRect.right <= pRect.right - Math.min(290, pRect.width * 0.32) + 2,
-              `Long caption at 844x390 must reserve right menu corridor: caption.right=${cRect.right}, player.right=${pRect.right}`);
-          }
+          expect(Math.abs(center(caption.getBoundingClientRect()) - center(pRect)) <= 1,
+            `Caption must be centered at ${width}x${height}`);
           if (width === 360) {
             byId('caption-size').value = '150';
             byId('caption-size').dispatchEvent(new page.Event('change', { bubbles: true }));
@@ -1465,12 +1502,12 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       // Switching video resets temporary caption hide state and collapses dock.
       byId('mode-understand').click();
       captionToggle.click();
-      equal(captionToggle.getAttribute('aria-pressed'), 'true');
+      equal(captionToggle.getAttribute('aria-label'), 'Hiện chữ phụ đề Elis');
       byId('library-toggle').click();
       const videoBBtn = [...byId('video-library').querySelectorAll('button')].find(b => b.textContent.includes(VIDEO_B));
       expect(Boolean(videoBBtn), 'Video B library button must exist');
       videoBBtn.click();
       await waitFor(doc, () => byId('video-id').textContent === VIDEO_B && !byId('watch-bar').hidden);
-      equal([captionToggle.getAttribute('aria-pressed'), dock.dataset.open], ['false', 'false']);
+      equal([captionToggle.getAttribute('aria-label'), dock.dataset.open], ['Ẩn chữ phụ đề Elis', 'false']);
     }, { width: 1366, height: 768 });
   }));
