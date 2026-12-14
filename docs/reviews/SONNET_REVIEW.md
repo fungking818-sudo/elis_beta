@@ -1,6 +1,6 @@
 # Gói Review Claude — Elis Fix 03: Điều khiển tự ẩn & vùng hiển thị phụ đề
 
-- **Trạng thái:** Chờ review (đã commit local, chưa push).
+- **Trạng thái:** Chờ review Claude. Codex đã rà mã `de1d67c`, đối chiếu diff trong gói và chạy lại build cùng hồi quy Chrome/Edge. Xem thêm mục 9.70 của kế hoạch.
 - **Commit nền:** `74bfc22`.
 - **Tài liệu đối chiếu:** `docs/Bugreport.md` (mục 11) và `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md` (mục 9.68, 9.69).
 - **Phạm vi sửa / thêm:**

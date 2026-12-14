@@ -104,6 +104,8 @@ Ghi nhận 14/12/2026 trên nền `74bfc22`. Ảnh cho thấy nút toàn màn h�
 - **Nghiệm thu.** Bấm bánh răng, đọc và chọn tốc độ hoặc chất lượng trong menu YouTube thật. Thử khi có phụ đề ngắn, dài và song ngữ, ở cửa sổ thường và toàn màn hình Elis. Kiểm cả mở/đóng Tùy chọn học và lối thoát toàn màn hình. Lượt này ghi nhận qua ảnh và mã, chưa thử trên iframe thật.
 - **Trạng thái 14/12/2026 (Fix 03 — đã triển khai local, chờ rà/review):** Đã chuyển cụm `Tùy chọn học` và `Toàn màn hình` sang neo giữa cạnh trên `#learning-frame-dock` tự ẩn (chỉ hiện dấu mờ sát viền ngoài iframe khi nghỉ, tự ẩn sau 2,5 giây / khi rời chuột, ghim khi mở `Tùy chọn học` hoặc thao tác bàn phím, ẩn không chặn chuột). Đã thu gọn nền `#learning-caption` theo nội dung (`fit-content`), chừa hành lang phải trên màn hình rộng và thêm nút tạm `Ẩn chữ` / `Hiện chữ` (`#toggle-caption-visibility`) trên `#watch-bar` giữ nguyên toàn bộ cài đặt đã lưu. Đã thử bản `dist/` thật trên Edge với YouTube `M7lc1UVf-VE` (cửa sổ thường và toàn màn hình API thật): bánh răng góc trên phải hoàn toàn không bị che/chặn, đổi được tốc độ trong menu YouTube thật; ghi nhận thêm menu YouTube nhúng bản mới mở dạng bảng giữa-dưới (`385×192 px`) nên khi phụ đề dài ở vị trí Thấp vẫn cần nút `Ẩn chữ` để không che mặt chữ menu. Xem mục `9.69` kế hoạch.
 
+Codex đã rà Fix 03 ở `de1d67c` và xác nhận lại hồi quy Chrome và Edge. Khi phụ đề dài che bảng cài đặt YouTube ở giữa dưới, dùng **Ẩn chữ** để đọc và chọn mục, rồi bấm **Hiện chữ** để khôi phục phụ đề. Kết quả rà nằm ở mục 9.70 của kế hoạch hiện tại.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |

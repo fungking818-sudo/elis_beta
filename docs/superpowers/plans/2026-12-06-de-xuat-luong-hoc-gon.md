@@ -1061,3 +1061,10 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
   - Chưa thử menu `Quality` đổi độ phân giải thực tế trên YouTube thật (đã xác minh đọc được mục `Quality 720p` trong menu thật và bấm chọn `Speed` đổi tốc độ thật).
   - Chưa kiểm mắt trực quan / chụp ảnh hiệu ứng chuyển mờ và độ tương phản trên nền video sáng/tối (không chụp ảnh theo quy định).
   - Lệnh `python -X utf8 scripts/test_m0.py` nguyên bản chạm hạn chờ 30s trên cả Chrome (~37s) và Edge (~38.5s) do tổng số ca lên 261; cần nới hạn chờ của `scripts/test_m0.py` ở lượt bảo trì harness riêng nếu muốn lệnh trần không timeout.
+
+### 9.70. Codex rà Fix 03 (14/12/2026)
+
+- Rà `de1d67c` trên nền `74bfc22`. Đối chiếu diff trong `docs/reviews/SONNET_REVIEW.md` với cả sáu tệp mã và kiểm thử. `git diff --check` đạt. Lượt rà chỉ cập nhật tài liệu.
+- Codex chạy lại 7 ca liên quan trên Chrome, build 48 tệp và hồi quy **261/261 trên mỗi trình duyệt Chrome và Edge** với hạn chờ cục bộ tối đa 90 giây. Bộ kiểm thử mặc định vẫn dùng 30 giây.
+- Dùng kết quả thử YouTube thật ở mục 9.69 cho thao tác đổi tốc độ qua bánh răng trên Edge. Giữ **Ẩn chữ / Hiện chữ** cho menu giữa dưới khi phụ đề dài đè lên. Chưa thử đổi chất lượng thật, chạm trên thiết bị vật lý hoặc đánh giá độ tương phản bằng mắt.
+- **Kế hoạch tiếp theo.** Thử ghép câu Nghe chép theo mục 9.66 trên transcript thật. Chỉ nối khi có căn cứ chúng cùng một câu và một lượt nói. Nghiệm thu bằng cách nghe, gõ và so khớp đúng đoạn đã nghe, đồng thời mở lại được nháp và câu ôn cũ.
