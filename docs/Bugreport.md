@@ -139,6 +139,8 @@ Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](supe
 
 **Đã nghiệm thu hai lỗi menu Thêm · 15/12/2026.** Codex chạy lại `review_982.py` trên bản `a46b841`, đạt 3/3 trên cả Chrome và Edge. Các lệnh trong bảng Nghe chép ở 360×768 nhận bấm sau khi cuộn menu. Lưu vị trí bằng bàn phím trả tiêu điểm về nút Thêm. Xem mục 9.84 trong [kế hoạch](superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md).
 
+**Đóng menu khi chuyển tiêu điểm vào trình phát · 15/12/2026.** Bản `811b6e9` đạt ca chuyển tiêu điểm vào iframe trên Chrome và Edge. Codex chỉnh trạng thái ban đầu của ca thử, sau đó bộ hồi quy đầy đủ đạt 268/268 trên mỗi trình duyệt. Còn kiểm tay trên YouTube thật theo checklist mục 9.86 của kế hoạch.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |

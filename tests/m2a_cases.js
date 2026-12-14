@@ -2294,6 +2294,12 @@ test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát 
     });
     createPopoverMenu({ document: view, toggle: el('watch-more-toggle'), menu });
 
+    // This fixture has an available episode and Note store. Other tests may leave these
+    // controls disabled in the workspace that was cloned above.
+    const noteAction = el('notes-open');
+    const saveAction = el('save-position');
+    noteAction.disabled = false;
+    saveAction.disabled = false;
     const player = view.createElement('iframe');
     player.srcdoc = '<button>Player action</button>';
     const loaded = new Promise(resolve => player.addEventListener('load', resolve, { once: true }));
@@ -2307,10 +2313,10 @@ test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát 
     pointer(watch, 'pointerenter');
     el('watch-more-toggle').focus();
     el('watch-more-toggle').click();
-    el('notes-open').focus();
-    // Moving focus within menu keeps menu open.
-    el('notes-open').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    equal([menu.hidden, menu.contains(view.activeElement)], [false, true]);
+    noteAction.focus();
+    equal(view.activeElement === noteAction, true);
+    noteAction.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    equal([menu.hidden, view.activeElement === saveAction], [false, true]);
 
     // Leave controls and move focus into player iframe -> menu closes, watchBar collapses after delay, focus stays in player!
     pointer(watch, 'pointerleave');

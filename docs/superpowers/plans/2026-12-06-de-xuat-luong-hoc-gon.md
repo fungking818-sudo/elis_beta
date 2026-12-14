@@ -1302,3 +1302,9 @@ Nền `de8dc39`. Làm tuần tự cả ba phần trong một lượt. Dùng skil
   - `src/study/frame-controls.js`: Khi `focusout` có `relatedTarget === null` hoặc `window` `blur` sang `HTMLIFrameElement`, kiểm tra lại ở microtask sau khi menu con đã đóng; nếu con trỏ đã rời vùng và không bị ghim, hẹn thu thanh theo `leaveDelayMs` và dọn listener `blur` trong `destroy()`.
   - `tests/m2a_cases.js`: Bổ sung ca hồi quy chính thức `Vá 9.87` kiểm tra di chuyển trong menu (`ArrowDown`), rồi chuyển tiêu điểm vào iframe trình phát → đóng menu, thu thanh và giữ tiêu điểm ở iframe.
   - **Kiểm thử trên bản build cuối (`dist/`, 50 tệp):** `python scripts/build.py` PASS; `review_986.py` đạt **4/4 PASS trên Chrome** và **4/4 PASS trên Edge**; `review_982.py` **3/3 PASS**; hồi quy nhóm liên quan (`9.87`, `9.85`, `9.83`, `9.81`, `Fix 03`, `2b.3`, `2b.4` — gồm `Esc`, Sổ Note và Kể lại) đạt **33/33 PASS**; dùng lại kết quả hồi quy 267/267 cho các mô-đun không đổi ở mục 9.86; `git diff --check de8dc39..HEAD` sạch. Phần nghiệm thu trên YouTube thật và màn hình cảm ứng giữ theo checklist mục `9.86`.
+
+### 9.88. Kiểm tra bản 811b6e9 trên toàn bộ bộ hồi quy (15/12/2026)
+
+- Codex xác nhận `review_986.py` đạt 4/4 trên Chrome và Edge, bản build 50 tệp khớp mã nguồn. Khi chạy toàn bộ, ca chính thức 9.87 lỗi ngay ở bước ArrowDown trong menu. Các nút được sao chép từ trang kiểm thử mang trạng thái disabled của ca trước.
+- Chỉnh riêng dữ liệu dựng ca trong `tests/m2a_cases.js` để Sổ Note và Lưu vị trí khả dụng. Kiểm ArrowDown chuyển đúng từ Sổ Note sang Lưu vị trí trước khi đưa tiêu điểm vào trình phát. Mã sản phẩm vẫn là `811b6e9`.
+- Sau chỉnh ca thử, Chrome và Edge đều đạt 268/268 với hạn chờ 90 giây. Chrome có một timeout ở ca sao chép prompt khi chạy đồng thời với Edge, rồi đạt toàn bộ khi chạy riêng. Cập nhật gói review và giữ bản local cho nghiệm thu tay 16/12 theo checklist 9.86.

@@ -18,7 +18,7 @@ Khi người học mở `Thêm`, đặt tiêu điểm vào một lệnh, rời v
 - `python -X utf8 artifacts/local/verification/review_986.py`: **4/4 PASS trên Chrome** và **4/4 PASS trên Edge**.
 - `python -X utf8 artifacts/local/verification/review_982.py`: **3/3 PASS**.
 - Hồi quy nhóm liên quan (`9.87`, `9.85`, `9.83`, `9.81`, `Fix 03`, `2b.3`, `2b.4` — gồm `Esc`, Sổ Note và Kể lại): **33/33 PASS**.
-- Dùng lại kết quả hồi quy `267/267` Chrome & Edge của mục `9.86` cho các mô-đun không đổi.
+- Codex chạy toàn bộ trên bản `811b6e9` sau khi khởi tạo lại trạng thái nút trong ca 9.87. Chrome và Edge đều đạt **268/268**. Chrome từng timeout ở ca sao chép prompt khi chạy đồng thời với Edge, sau đó đạt toàn bộ khi chạy riêng.
 - **Chưa xác minh:** YouTube nhúng thật có âm thanh và thiết bị cảm ứng vật lý (theo checklist mục `9.86`).
 
 ## 3. Câu hỏi review cho Claude
@@ -29,6 +29,7 @@ Khi người học mở `Thêm`, đặt tiêu điểm vào một lệnh, rời v
 ## 4. Diff thực tế (so với `aa4db8c`)
 
 ```diff
+warning: in the working copy of 'tests/m2a_cases.js', LF will be replaced by CRLF the next time Git touches it
 diff --git a/src/study/frame-controls.js b/src/study/frame-controls.js
 index e188815..17f2812 100644
 --- a/src/study/frame-controls.js
@@ -138,7 +139,7 @@ index 10179a3..f4a28c0 100644
    function handleOutside(event) {
      if (!isOpen()) return;
 diff --git a/tests/m2a_cases.js b/tests/m2a_cases.js
-index b7b2781..88ba3f2 100644
+index b7b2781..1e7e825 100644
 --- a/tests/m2a_cases.js
 +++ b/tests/m2a_cases.js
 @@ -1,6 +1,7 @@
@@ -149,7 +150,7 @@ index b7b2781..88ba3f2 100644
  import { createLearningView, resolveWatchCaptionCue } from '../src/study/learning.js';
  import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
  import { parseSrt } from '../src/subtitles/srt.js';
-@@ -2268,3 +2269,58 @@ test('Mục 9.85 phần 3: bấm từ trong đáp án để tra Oxford/Cambridge
+@@ -2268,3 +2269,64 @@ test('Mục 9.85 phần 3: bấm từ trong đáp án để tra Oxford/Cambridge
        expect(byId('lookup-oxford').href.includes('q=Today%20I%27m%20very%20happy.'), byId('lookup-oxford').href);
      }, { width: 1366, height: 768 });
    }));
@@ -178,6 +179,12 @@ index b7b2781..88ba3f2 100644
 +    });
 +    createPopoverMenu({ document: view, toggle: el('watch-more-toggle'), menu });
 +
++    // This fixture has an available episode and Note store. Other tests may leave these
++    // controls disabled in the workspace that was cloned above.
++    const noteAction = el('notes-open');
++    const saveAction = el('save-position');
++    noteAction.disabled = false;
++    saveAction.disabled = false;
 +    const player = view.createElement('iframe');
 +    player.srcdoc = '<button>Player action</button>';
 +    const loaded = new Promise(resolve => player.addEventListener('load', resolve, { once: true }));
@@ -191,10 +198,10 @@ index b7b2781..88ba3f2 100644
 +    pointer(watch, 'pointerenter');
 +    el('watch-more-toggle').focus();
 +    el('watch-more-toggle').click();
-+    el('notes-open').focus();
-+    // Moving focus within menu keeps menu open.
-+    el('notes-open').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-+    equal([menu.hidden, menu.contains(view.activeElement)], [false, true]);
++    noteAction.focus();
++    equal(view.activeElement === noteAction, true);
++    noteAction.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
++    equal([menu.hidden, view.activeElement === saveAction], [false, true]);
 +
 +    // Leave controls and move focus into player iframe -> menu closes, watchBar collapses after delay, focus stays in player!
 +    pointer(watch, 'pointerleave');
