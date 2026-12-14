@@ -1,4 +1,5 @@
 import { createLibrary } from '../src/storage/library.js';
+import { createFrameControls } from '../src/study/frame-controls.js';
 import { createLearningView } from '../src/study/learning.js';
 import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
 import { parseSrt } from '../src/subtitles/srt.js';
@@ -1121,4 +1122,355 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
     } finally {
       frame.remove();
     }
+  }));
+
+test('Fix 03 logic: điều khiển tự ẩn, ghim Tùy chọn học, chạm, bàn phím (Tab/Enter/Escape) và không tích lũy timer khi đổi video', async () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const win = frame.contentWindow;
+    const doc = win.document;
+    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+    const byId = id => doc.getElementById(id);
+
+    const activeTimers = new Set();
+    const realSetTimeout = win.setTimeout.bind(win);
+    const realClearTimeout = win.clearTimeout.bind(win);
+    win.setTimeout = (fn, delay) => {
+      const id = realSetTimeout(() => {
+        activeTimers.delete(id);
+        fn();
+      }, delay);
+      activeTimers.add(id);
+      return id;
+    };
+    win.clearTimeout = (id) => {
+      activeTimers.delete(id);
+      realClearTimeout(id);
+    };
+
+    const dock = byId('learning-frame-dock');
+    const handle = byId('frame-actions-handle');
+    const panel = byId('learning-frame-actions');
+    const fsBtn = byId('learning-fullscreen');
+    const controlsToggle = byId('fullscreen-controls-toggle');
+    const videoControls = byId('video-controls');
+    let inFullscreen = false;
+
+    const controller = createFrameControls({
+      document: doc,
+      dock,
+      handle,
+      panel,
+      videoControls,
+      isFullscreen: () => inFullscreen,
+      hideDelayMs: 40,
+      leaveDelayMs: 15,
+    });
+
+    // Disabled/unavailable before player ready.
+    equal([dock.dataset.available, dock.dataset.open, handle.disabled], ['false', 'false', true]);
+    controller.setAvailable(true);
+    fsBtn.disabled = false;
+    equal([dock.dataset.available, dock.dataset.open, handle.disabled], ['true', 'false', false]);
+
+    // Hover reveals and auto-hides after inactivity.
+    dock.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+    equal([dock.dataset.open, handle.getAttribute('aria-expanded')], ['true', 'true']);
+    expect(activeTimers.size <= 1, `Expected at most 1 active timer, got ${activeTimers.size}`);
+    await new Promise(resolve => realSetTimeout(resolve, 65));
+    equal([dock.dataset.open, activeTimers.size], ['false', 0]);
+
+    // Hover then leave auto-hides quickly.
+    dock.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+    equal(dock.dataset.open, 'true');
+    dock.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse', bubbles: false }));
+    await new Promise(resolve => realSetTimeout(resolve, 35));
+    equal(dock.dataset.open, 'false');
+
+    // Pinned Study Options prevents auto-hide even after pointerleave and outside pointerdown.
+    inFullscreen = true;
+    controlsToggle.hidden = false;
+    controller.setPinned(true);
+    equal(dock.dataset.open, 'true');
+    dock.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse', bubbles: false }));
+    doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }));
+    await new Promise(resolve => realSetTimeout(resolve, 60));
+    equal(dock.dataset.open, 'true');
+    controller.setPinned(false);
+    await new Promise(resolve => realSetTimeout(resolve, 35));
+    equal(dock.dataset.open, 'false');
+
+    // Keyboard focus (Tab) keeps dock open indefinitely; Enter toggles; Escape collapses when not fullscreen.
+    inFullscreen = false;
+    win.focus();
+    handle.focus();
+    if (doc.activeElement !== handle) {
+      dock.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true }));
+    }
+    equal(dock.dataset.open, 'true');
+    await new Promise(resolve => realSetTimeout(resolve, 60));
+    equal(dock.dataset.open, 'true');
+    handle.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    equal(dock.dataset.open, 'false');
+    handle.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    equal(dock.dataset.open, 'true');
+    handle.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    equal(dock.dataset.open, 'false');
+
+    // Touch tap opens and auto-hides; outside tap collapses immediately.
+    handle.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'touch', bubbles: false }));
+    equal(dock.dataset.open, 'false');
+    handle.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 1 }));
+    equal(dock.dataset.open, 'true');
+    doc.body.dispatchEvent(new win.PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    equal(dock.dataset.open, 'false');
+
+    // Repeated video-switch resets do not accumulate timers.
+    for (let i = 0; i < 5; i++) {
+      dock.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+      controller.reset();
+    }
+    equal([dock.dataset.open, activeTimers.size], ['false', 0]);
+
+    controller.destroy();
+    equal(activeTimers.size, 0);
+  } finally {
+    frame.remove();
+  }
+});
+
+test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không chặn chuột, co nền phụ đề, tạm ẩn/hiện giữ cài đặt, giữ nháp/focus và không đổi chiều cao video ở 1366/360/844 + toàn màn hình', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    const longEn = "He said he'd teach me the finger touch heart disintegrating move so I could use it on that kid who pushed me off the seesaw. Hey, I asked first and he said we'd practice wheelbarrow racing for the county fair.";
+    const longVi = '**Anais**: Anh ấy bảo sẽ dạy em tuyệt chiêu điểm huyệt phá tim để em xử đứa đã đẩy em khỏi cầu bập bênh.\n**Darwin**: Này, em nhờ trước mà! Anh ấy hứa sẽ tập đua xe cút kít với em để thi ở hội chợ quận!';
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt([
+      '1\n00:00:02,000 --> 00:00:05,000\nHello world.',
+      `2\n00:00:06,000 --> 00:00:12,000\n${longEn}`,
+      '3\n00:00:14,000 --> 00:00:18,000\nFinal line.',
+    ].join('\n\n')));
+    const savedA = await library.saveEpisode(VIDEO_A, { title: 'Tập Fix 03', startCueId: 'cue-1', endCueId: 'cue-3' });
+    const exported = await library.createTranslationExport(VIDEO_A, { episodeId: savedA.activeEpisodeId, schemaVersion: 2 });
+    await library.saveEpisodeTranslations(VIDEO_A, {
+      episodeId: savedA.activeEpisodeId,
+      rawText: JSON.stringify({
+        schemaVersion: 2,
+        exportId: exported.translationExports.at(-1).exportId,
+        videoId: VIDEO_A,
+        episodeId: savedA.activeEpisodeId,
+        srtVersion: 1,
+        part: 1,
+        totalParts: 1,
+        characters: {
+          Anais: { role: '', pronouns: '', color: '#EEA7CB' },
+          Darwin: { role: '', pronouns: '', color: '#FDA267' },
+        },
+        lines: [
+          { id: 'cue-1', vi: 'Xin chào thế giới.' },
+          { id: 'cue-2', vi: longVi },
+          { id: 'cue-3', vi: 'Câu cuối.' },
+        ],
+      }),
+    });
+
+    await library.upsertVideo(VIDEO_B);
+    await library.saveVideoSrt(VIDEO_B, parseSrt('1\n00:00:01,000 --> 00:00:04,000\nSecond video caption.'));
+    const savedB = await library.saveEpisode(VIDEO_B, { title: 'Tập B', startCueId: 'cue-1', endCueId: 'cue-1' });
+    await library.saveStudyProgress(VIDEO_B, { mode: 'understand', episodeId: savedB.activeEpisodeId, srtVersion: 1, cueId: 'cue-1' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      const hostFrame = [...document.querySelectorAll('iframe')].find(f => f.contentWindow === page);
+      expect(Boolean(hostFrame), 'Fixture host iframe must exist');
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+
+      const workspace = byId('study-workspace');
+      let fsActive = null;
+      Object.defineProperties(doc, {
+        fullscreenElement: { get: () => fsActive, configurable: true },
+        fullscreenEnabled: { value: true, configurable: true },
+      });
+      const setFs = (el) => {
+        fsActive = el;
+        doc.dispatchEvent(new page.Event('fullscreenchange'));
+      };
+      workspace.requestFullscreen = async () => setFs(workspace);
+      doc.exitFullscreen = async () => setFs(null);
+
+      emitPlayer(page, { event: 'onReady' });
+      byId('mode-understand').click();
+
+      const dock = byId('learning-frame-dock');
+      const handle = byId('frame-actions-handle');
+      const actions = byId('learning-frame-actions');
+      const fsBtn = byId('learning-fullscreen');
+      const controlsToggle = byId('fullscreen-controls-toggle');
+      const videoControls = byId('video-controls');
+      const player = byId('player');
+      const caption = byId('learning-caption');
+      const captionToggle = byId('toggle-caption-visibility');
+
+      // 1 & 2. Hidden controls must not block pointer events (elementFromPoint passes through to player/iframe).
+      equal([dock.dataset.available, dock.dataset.open], ['true', 'false']);
+      equal(page.getComputedStyle(actions).pointerEvents, 'none');
+      equal(page.getComputedStyle(fsBtn).pointerEvents, 'none');
+      const playerHeightHidden = player.getBoundingClientRect().height;
+      const hiddenFsRect = fsBtn.getBoundingClientRect();
+      const hitWhenHidden = doc.elementFromPoint(hiddenFsRect.left + hiddenFsRect.width / 2, hiddenFsRect.top + hiddenFsRect.height / 2);
+      expect(!actions.contains(hitWhenHidden), `Hidden fullscreen button must not intercept pointer: got #${hitWhenHidden?.id}`);
+
+      // Faint edge handle sits in outer top border of .video-card in normal mode, completely outside YouTube top-right gear.
+      const handleRect = handle.getBoundingClientRect();
+      const playerRect = player.getBoundingClientRect();
+      expect(handleRect.bottom <= playerRect.top + 2, `Idle handle should stay in outer border: handle.bottom=${handleRect.bottom}, player.top=${playerRect.top}`);
+      expect(handleRect.right < playerRect.right - 100, `Idle handle must stay away from top-right gear: handle.right=${handleRect.right}, player.right=${playerRect.right}`);
+
+      // Hovering dock reveals controls smoothly without changing player height, and stays clear of YouTube gear/menu.
+      dock.dispatchEvent(new page.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+      equal(dock.dataset.open, 'true');
+      equal(page.getComputedStyle(actions).pointerEvents, 'auto');
+      equal(Math.round(player.getBoundingClientRect().height), Math.round(playerHeightHidden));
+      const openActionsRect = actions.getBoundingClientRect();
+      expect(openActionsRect.right < playerRect.right - 200,
+        `Revealed actions must stay clear of YouTube top-right gear at 1366px: actions.right=${openActionsRect.right}, player.right=${playerRect.right}`);
+      expect(openActionsRect.bottom < playerRect.bottom - 100,
+        `Revealed actions must stay clear of YouTube bottom-right menu: actions.bottom=${openActionsRect.bottom}, player.bottom=${playerRect.bottom}`);
+
+      // Short English caption shrinks tightly to content and does not block clicks anywhere.
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.0, playerState: 1, videoData: { video_id: VIDEO_A } } });
+      equal([caption.hidden, caption.textContent, caption.classList.contains('caption-scrollable')], [false, 'Hello world.', false]);
+      equal(page.getComputedStyle(caption).pointerEvents, 'none');
+      const shortCapRect = caption.getBoundingClientRect();
+      expect(shortCapRect.width < playerRect.width * 0.45,
+        `Short caption should shrink to content: width=${shortCapRect.width}, player=${playerRect.width}`);
+      expect(shortCapRect.right <= playerRect.right - 250,
+        `Short caption must clear right YouTube menu zone: caption.right=${shortCapRect.right}, player.right=${playerRect.right}`);
+      const hitMenuShort = doc.elementFromPoint(playerRect.right - 80, playerRect.bottom - 90);
+      expect(!caption.contains(hitMenuShort), `Short caption must not block YouTube menu zone: got #${hitMenuShort?.id}`);
+
+      // Long Bilingual caption at 1366x768 reserves right-side YouTube menu corridor AND keeps saved settings across temp hide/show.
+      const savedSize = byId('caption-size').value;
+      const savedOpacity = byId('caption-opacity').value;
+      const savedPlacement = byId('caption-placement').value;
+      try {
+        byId('caption-size').value = '125';
+        byId('caption-size').dispatchEvent(new page.Event('change', { bubbles: true }));
+        byId('caption-opacity').value = '55';
+        byId('caption-opacity').dispatchEvent(new page.Event('input', { bubbles: true }));
+        byId('caption-placement').value = 'high';
+        byId('caption-placement').dispatchEvent(new page.Event('change', { bubbles: true }));
+        byId('toggle-bilingual').click();
+        emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 8.0, playerState: 1, videoData: { video_id: VIDEO_A } } });
+
+        const storedBeforeHide = page.localStorage.getItem('elis:caption-settings:1');
+        const longCapRect = caption.getBoundingClientRect();
+        expect(longCapRect.right <= playerRect.right - Math.min(290, playerRect.width * 0.32) + 2,
+          `Long caption at 1366px must reserve YouTube right menu zone: caption.right=${longCapRect.right}, player.right=${playerRect.right}`);
+        const hitMenuLong = doc.elementFromPoint(playerRect.right - 80, longCapRect.top + Math.min(40, longCapRect.height / 2));
+        expect(!caption.contains(hitMenuLong), `Long caption must not cover or block YouTube right zone: got #${hitMenuLong?.id}`);
+
+        // Temporary hide removes both visual cover and pointer blocking without touching saved settings.
+        captionToggle.click();
+        equal([
+          caption.hidden,
+          caption.classList.contains('caption-scrollable'),
+          captionToggle.getAttribute('aria-pressed'),
+          page.localStorage.getItem('elis:caption-settings:1'),
+          byId('toggle-bilingual').getAttribute('aria-pressed'),
+        ], [true, false, 'true', storedBeforeHide, 'true']);
+
+        // Show again restores exact language, scale, opacity, placement, and character colors.
+        captionToggle.click();
+        equal([
+          caption.hidden,
+          captionToggle.getAttribute('aria-pressed'),
+          caption.dataset.placement,
+          caption.style.getPropertyValue('--caption-scale'),
+          caption.style.getPropertyValue('--caption-opacity'),
+          Boolean(caption.querySelector('.caption-en') && caption.querySelector('.caption-vi')),
+          [...caption.querySelectorAll('.subtitle-speaker')].slice(0, 2).map(s => s.style.color),
+          page.localStorage.getItem('elis:caption-settings:1'),
+        ], [false, 'false', 'high', '1.25', '0.55', true, ['rgb(238, 167, 203)', 'rgb(253, 162, 103)'], storedBeforeHide]);
+
+        // Test 360x768 & 844x390 layout: zero horizontal overflow, actions stay clear of right gear, long caption scrolls at 360px.
+        for (const [width, height] of [[844, 390], [360, 768]]) {
+          hostFrame.style.width = `${width}px`;
+          hostFrame.style.height = `${height}px`;
+          expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+            `Horizontal overflow at ${width}x${height}: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
+          const pRect = player.getBoundingClientRect();
+          const aRect = actions.getBoundingClientRect();
+          expect(aRect.right < pRect.right - 56,
+            `Actions must stay clear of right gear at ${width}x${height}: actions.right=${aRect.right}, player.right=${pRect.right}`);
+          if (width === 844) {
+            const cRect = caption.getBoundingClientRect();
+            expect(cRect.right <= pRect.right - Math.min(290, pRect.width * 0.32) + 2,
+              `Long caption at 844x390 must reserve right menu corridor: caption.right=${cRect.right}, player.right=${pRect.right}`);
+          }
+          if (width === 360) {
+            byId('caption-size').value = '150';
+            byId('caption-size').dispatchEvent(new page.Event('change', { bubbles: true }));
+            expect(caption.scrollHeight > caption.clientHeight && caption.classList.contains('caption-scrollable'),
+              'Long caption at 360x768 150% must stay scrollable');
+            captionToggle.click();
+            equal([caption.hidden, caption.classList.contains('caption-scrollable')], [true, false]);
+            captionToggle.click();
+            equal(caption.hidden, false);
+          }
+        }
+      } finally {
+        hostFrame.style.width = '1366px';
+        hostFrame.style.height = '768px';
+        byId('caption-size').value = savedSize;
+        byId('caption-size').dispatchEvent(new page.Event('change', { bubbles: true }));
+        byId('caption-opacity').value = savedOpacity;
+        byId('caption-opacity').dispatchEvent(new page.Event('input', { bubbles: true }));
+        byId('caption-placement').value = savedPlacement;
+        byId('caption-placement').dispatchEvent(new page.Event('change', { bubbles: true }));
+        if (byId('toggle-bilingual').getAttribute('aria-pressed') === 'true') byId('toggle-bilingual').click();
+      }
+
+      // Fullscreen enter, Study Options pinned open, Escape closes menu then exits fullscreen cleanly.
+      fsBtn.click();
+      equal([doc.fullscreenElement === workspace, controlsToggle.hidden], [true, false]);
+      controlsToggle.click();
+      equal([videoControls.hidden, dock.dataset.open], [false, 'true']);
+      workspace.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([videoControls.hidden, doc.fullscreenElement === workspace, doc.activeElement === controlsToggle], [true, true, true]);
+      workspace.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal(doc.fullscreenElement, null);
+
+      // Dictation & Review: hovering/toggling handle preserves draft text, selection, focus, and player height.
+      byId('mode-dictation').click();
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+      const draft = byId('learning-draft');
+      draft.focus();
+      draft.value = 'Hello world';
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+      draft.setSelectionRange(2, 7);
+      const dictPlayerHeight = player.getBoundingClientRect().height;
+      dock.dispatchEvent(new page.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+      handle.dispatchEvent(new page.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      handle.click();
+      equal([
+        draft.value,
+        doc.activeElement === draft,
+        draft.selectionStart,
+        draft.selectionEnd,
+        Math.round(player.getBoundingClientRect().height),
+      ], ['Hello world', true, 2, 7, Math.round(dictPlayerHeight)]);
+
+      // Switching video resets temporary caption hide state and collapses dock.
+      byId('mode-understand').click();
+      captionToggle.click();
+      equal(captionToggle.getAttribute('aria-pressed'), 'true');
+      byId('library-toggle').click();
+      const videoBBtn = [...byId('video-library').querySelectorAll('button')].find(b => b.textContent.includes(VIDEO_B));
+      expect(Boolean(videoBBtn), 'Video B library button must exist');
+      videoBBtn.click();
+      await waitFor(doc, () => byId('video-id').textContent === VIDEO_B && !byId('watch-bar').hidden);
+      equal([captionToggle.getAttribute('aria-pressed'), dock.dataset.open], ['false', 'false']);
+    }, { width: 1366, height: 768 });
   }));

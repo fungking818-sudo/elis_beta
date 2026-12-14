@@ -1,0 +1,293 @@
+// @ts-check
+
+const DEFAULT_HIDE_DELAY_MS = 2500;
+const DEFAULT_LEAVE_DELAY_MS = 350;
+
+/**
+ * Auto-hide controller for the Elis video frame controls dock
+ * (#learning-frame-dock: faint top-edge handle + Fullscreen / Study Options buttons).
+ *
+ * Designed strictly outside the cross-origin YouTube iframe:
+ * - Never relies on mousemove inside the iframe.
+ * - Never covers the iframe with an invisible hit-testing layer.
+ * - Keeps actions open while Study Options is pinned or keyboard focus is inside.
+ * - Cleans up all timers on reset() and destroy().
+ *
+ * @param {{
+ *   document: Document,
+ *   dock: HTMLElement,
+ *   handle: HTMLButtonElement,
+ *   panel: HTMLElement,
+ *   videoControls: HTMLElement,
+ *   isFullscreen?: () => boolean,
+ *   hideDelayMs?: number,
+ *   leaveDelayMs?: number,
+ * }} options
+ */
+export function createFrameControls({
+  document,
+  dock,
+  handle,
+  panel,
+  videoControls,
+  isFullscreen = () => false,
+  hideDelayMs = DEFAULT_HIDE_DELAY_MS,
+  leaveDelayMs = DEFAULT_LEAVE_DELAY_MS,
+}) {
+  const win = document.defaultView;
+  const NodeCtor = win?.Node ?? Node;
+  const HtmlElementCtor = win?.HTMLElement ?? HTMLElement;
+  const safeHideDelay = Number.isFinite(hideDelayMs) && hideDelayMs > 0 ? hideDelayMs : DEFAULT_HIDE_DELAY_MS;
+  const safeLeaveDelay = Number.isFinite(leaveDelayMs) && leaveDelayMs >= 0 ? leaveDelayMs : DEFAULT_LEAVE_DELAY_MS;
+
+  let available = false;
+  let open = false;
+  let pinned = false;
+  let pointerInside = false;
+  let keyboardActive = false;
+  let recentPointerInput = false;
+  /** @type {number | null} */
+  let hideTimer = null;
+  let destroyed = false;
+
+  function clearTimer() {
+    if (hideTimer !== null) {
+      win?.clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+  }
+
+  function hasActiveFocus() {
+    const active = document.activeElement;
+    if (!(active instanceof NodeCtor)) return false;
+    return dock.contains(active) || (pinned && videoControls.contains(active));
+  }
+
+  function render() {
+    const effectiveOpen = available && (open || pinned || keyboardActive);
+    dock.dataset.available = String(available);
+    dock.dataset.open = String(effectiveOpen);
+    handle.disabled = !available;
+    handle.setAttribute('aria-expanded', String(effectiveOpen));
+    handle.setAttribute('aria-label', effectiveOpen ? 'Ẩn điều khiển khung video' : 'Hiện điều khiển khung video');
+  }
+
+  function scheduleHide(delay) {
+    clearTimer();
+    if (destroyed || !available || !open || pinned || keyboardActive) return;
+    if (!win) return;
+    hideTimer = win.setTimeout(() => {
+      hideTimer = null;
+      if (destroyed || pinned || keyboardActive) return;
+      open = false;
+      pointerInside = false;
+      render();
+    }, delay);
+  }
+
+  function show({ autoHide = true } = {}) {
+    if (destroyed || !available) return;
+    open = true;
+    render();
+    if (autoHide && !pinned && !keyboardActive) scheduleHide(safeHideDelay);
+    else clearTimer();
+  }
+
+  function hide({ force = false } = {}) {
+    clearTimer();
+    if (destroyed) return;
+    if (!force && (pinned || keyboardActive)) {
+      render();
+      return;
+    }
+    open = false;
+    pointerInside = false;
+    render();
+  }
+
+  function setAvailable(next) {
+    available = Boolean(next);
+    if (!available) {
+      clearTimer();
+      open = false;
+      pinned = false;
+      pointerInside = false;
+      keyboardActive = false;
+    }
+    render();
+  }
+
+  function setPinned(next) {
+    pinned = Boolean(next);
+    if (pinned && available) {
+      clearTimer();
+      open = true;
+      render();
+      return;
+    }
+    keyboardActive = hasActiveFocus() && isKeyboardFocus(document.activeElement);
+    render();
+    if (!pinned && open && !keyboardActive) {
+      scheduleHide(pointerInside ? safeHideDelay : safeLeaveDelay);
+    }
+  }
+
+  function reset() {
+    clearTimer();
+    pointerInside = false;
+    if (!pinned) {
+      keyboardActive = hasActiveFocus() && isKeyboardFocus(document.activeElement);
+      if (!keyboardActive) open = false;
+    }
+    render();
+  }
+
+  /** @param {PointerEvent} event */
+  function onDockPointerEnter(event) {
+    if (!available || event.pointerType === 'touch') return;
+    pointerInside = true;
+    show({ autoHide: true });
+  }
+
+  /** @param {PointerEvent} event */
+  function onDockPointerMove(event) {
+    if (!available || event.pointerType === 'touch') return;
+    pointerInside = true;
+    if (!open) show({ autoHide: true });
+    else if (!pinned && !keyboardActive) scheduleHide(safeHideDelay);
+  }
+
+  /** @param {PointerEvent} event */
+  function onDockPointerLeave(event) {
+    if (event.pointerType === 'touch') return;
+    pointerInside = false;
+    if (open && !pinned && !keyboardActive) scheduleHide(safeLeaveDelay);
+  }
+
+  /** @param {MouseEvent} event */
+  function onHandleMouseDown(event) {
+    if (document.activeElement instanceof HtmlElementCtor && document.activeElement.id === 'learning-draft') {
+      event.preventDefault();
+    }
+  }
+
+  /** @param {MouseEvent} event */
+  function onHandleClick(event) {
+    if (!available) return;
+    const keyboardClick = event.detail === 0;
+    if (open && !pinned) {
+      keyboardActive = false;
+      hide({ force: true });
+      return;
+    }
+    if (keyboardClick) keyboardActive = true;
+    show({ autoHide: !keyboardClick });
+  }
+
+  function isKeyboardFocus(active) {
+    if (!recentPointerInput) return true;
+    try {
+      return active instanceof HtmlElementCtor && active.matches(':focus-visible');
+    } catch {
+      return false;
+    }
+  }
+
+  function onFocusIn() {
+    if (!available) return;
+    if (!hasActiveFocus()) return;
+    const active = document.activeElement;
+    if (!isKeyboardFocus(active)) return;
+    keyboardActive = true;
+    clearTimer();
+    open = true;
+    render();
+  }
+
+  /** @param {FocusEvent} event */
+  function onFocusOut(event) {
+    const next = event.relatedTarget;
+    if (next instanceof NodeCtor && (dock.contains(next) || (pinned && videoControls.contains(next)))) return;
+    keyboardActive = false;
+    if (pinned) {
+      render();
+      return;
+    }
+    if (pointerInside) {
+      render();
+      scheduleHide(safeHideDelay);
+    } else {
+      hide({ force: true });
+    }
+  }
+
+  /** @param {PointerEvent} event */
+  function onDocumentPointerDown(event) {
+    recentPointerInput = true;
+    if (!open || pinned) return;
+    const target = event.target;
+    if (target instanceof NodeCtor && (dock.contains(target) || videoControls.contains(target))) {
+      if (!keyboardActive) scheduleHide(safeHideDelay);
+      return;
+    }
+    keyboardActive = false;
+    hide({ force: true });
+  }
+
+  function onDocumentKeyDown() {
+    recentPointerInput = false;
+  }
+
+  /** @param {KeyboardEvent} event */
+  function onDockKeyDown(event) {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (pinned || isFullscreen()) return;
+    if (!open) return;
+    event.preventDefault();
+    keyboardActive = false;
+    hide({ force: true });
+    if (document.activeElement instanceof HtmlElementCtor && dock.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
+  dock.addEventListener('pointerenter', onDockPointerEnter);
+  dock.addEventListener('pointermove', onDockPointerMove);
+  dock.addEventListener('pointerleave', onDockPointerLeave);
+  dock.addEventListener('focusin', onFocusIn);
+  dock.addEventListener('focusout', onFocusOut);
+  dock.addEventListener('keydown', onDockKeyDown);
+  videoControls.addEventListener('focusin', onFocusIn);
+  videoControls.addEventListener('focusout', onFocusOut);
+  handle.addEventListener('mousedown', onHandleMouseDown);
+  handle.addEventListener('click', onHandleClick);
+  document.addEventListener('pointerdown', onDocumentPointerDown, true);
+  document.addEventListener('keydown', onDocumentKeyDown, true);
+
+  render();
+
+  return {
+    setAvailable,
+    setPinned,
+    show,
+    hide,
+    reset,
+    isOpen: () => available && (open || pinned || keyboardActive),
+    destroy() {
+      destroyed = true;
+      clearTimer();
+      dock.removeEventListener('pointerenter', onDockPointerEnter);
+      dock.removeEventListener('pointermove', onDockPointerMove);
+      dock.removeEventListener('pointerleave', onDockPointerLeave);
+      dock.removeEventListener('focusin', onFocusIn);
+      dock.removeEventListener('focusout', onFocusOut);
+      dock.removeEventListener('keydown', onDockKeyDown);
+      videoControls.removeEventListener('focusin', onFocusIn);
+      videoControls.removeEventListener('focusout', onFocusOut);
+      handle.removeEventListener('mousedown', onHandleMouseDown);
+      handle.removeEventListener('click', onHandleClick);
+      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+      document.removeEventListener('keydown', onDocumentKeyDown, true);
+    },
+  };
+}

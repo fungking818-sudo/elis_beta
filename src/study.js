@@ -17,6 +17,7 @@ import { inspectTranslationImport, revisionPartMatches } from './translation/imp
 import { appendSubtitle } from './study/captions.js';
 import { renderCharacterManager } from './study/character-manager.js';
 import { createAiSettingsController } from './study/ai-settings.js';
+import { createFrameControls } from './study/frame-controls.js';
 import { createLearningView } from './study/learning.js';
 import { createQuickEditor } from './study/quick-edit.js';
 import { createViewlogController } from './study/viewlog-ui.js';
@@ -61,12 +62,22 @@ const learningFullscreen = button('learning-fullscreen');
 const fullscreenControlsToggle = button('fullscreen-controls-toggle');
 const videoControls = element('video-controls');
 const studyWorkspace = element('study-workspace');
+const studyWindow = /** @type {any} */ (window);
+const frameControls = createFrameControls({
+  document,
+  dock: element('learning-frame-dock'),
+  handle: button('frame-actions-handle'),
+  panel: element('learning-frame-actions'),
+  videoControls,
+  isFullscreen: () => document.fullscreenElement === studyWorkspace,
+  ...(typeof studyWindow.__elisFrameHideDelayMs === 'number' ? { hideDelayMs: studyWindow.__elisFrameHideDelayMs } : {}),
+  ...(typeof studyWindow.__elisFrameLeaveDelayMs === 'number' ? { leaveDelayMs: studyWindow.__elisFrameLeaveDelayMs } : {}),
+});
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
 const captionsStatus = element('captions-status');
 const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
-const studyWindow = /** @type {any} */ (window);
 const gemini = createGeminiConnector({
   window,
   chromeApi: globalThis.chrome,
@@ -229,15 +240,18 @@ function syncLearningFullscreen() {
   if (enterIcon instanceof SVGElement) enterIcon.toggleAttribute('hidden', active);
   if (exitIcon instanceof SVGElement) exitIcon.toggleAttribute('hidden', !active);
   learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
+  frameControls.setAvailable(active || !learningFullscreen.disabled);
   if (fullscreenControlsToggle.hidden === active) {
     fullscreenControlsToggle.hidden = !active;
     setFullscreenControlsOpen(false);
+    frameControls.reset();
   }
 }
 
 function setFullscreenControlsOpen(open) {
   fullscreenControlsToggle.setAttribute('aria-expanded', String(open));
   videoControls.hidden = !fullscreenControlsToggle.hidden && !open;
+  frameControls.setPinned(!fullscreenControlsToggle.hidden && open);
 }
 
 document.addEventListener('fullscreenchange', syncLearningFullscreen);
@@ -1359,6 +1373,7 @@ export async function openVideo(id, source, privacy = false) {
   const request = ++openRequest;
   player.destroy();
   learning.resetPlayback();
+  frameControls.reset();
   requestedVideoId = id;
   embeddedVideoTitle = '';
   launchSource = source;

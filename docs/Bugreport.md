@@ -94,6 +94,16 @@ Ví dụ “And if I did have” / “have something to tell”. Hiện mỗi d�
 
 Người học cần đổi tốc độ ngay khi xem hoặc luyện. Đề xuất nút nhỏ hiện tốc độ đang dùng như `1× ▾`, cạnh Song ngữ khi Xem hiểu và cạnh thanh phát trong bảng Nghe chép hoặc Ôn tập. Danh sách thả xuống mở nổi, giữ nguyên chiều cao khung. Thử cửa sổ thường và toàn màn hình Elis. Chọn mức do trình phát hỗ trợ, giữ bài gõ và dừng theo mốc video của đoạn. Xem kế hoạch mục 9.62.
 
+## 11. Điều khiển Elis và phụ đề che cài đặt YouTube
+
+Ghi nhận 14/12/2026 trên nền `74bfc22`. Ảnh cho thấy nút toàn màn hình Elis chồng lên một phần bánh răng ở góc trên phải của YouTube nhúng. Người học báo cụm Tùy chọn học cũng che vùng này và phụ đề Elis che chữ hoặc mục bấm khi menu YouTube đã mở. Ảnh chỉ xác nhận phần chồng ở góc phải.
+
+- **Cụm nút.** `.learning-frame-actions` là lớp nằm trên iframe. Đề xuất chuyển Toàn màn hình và Tùy chọn học vào khu vực điều khiển Elis bên ngoài phần hình YouTube, ưu tiên tận dụng hàng hiện có. Giữ lối thoát và mở tùy chọn trong mọi chế độ học. Tránh dùng thêm một thanh rộng chỉ để chứa hai nút.
+- **Cách hiện nút để thử.** Khi xem, chỉ để một dấu mờ sát viền ngoài khung. Rê chuột vào vùng mép của Elis thì hiện hai nút. Tự ẩn sau khoảng 2–3 giây không thao tác hoặc khi rời vùng. Giữ hiện khi nút có tiêu điểm bàn phím hoặc bảng Tùy chọn học đang mở. Màn hình cảm ứng có thể chạm dấu mờ để hiện. Vùng kích hoạt và nút khi mở cần nằm ngoài vùng bánh răng và menu YouTube. Không dựa vào sự kiện chuột bên trong iframe.
+- **Phụ đề.** Kiểm vùng che chữ riêng với vùng chặn chuột. `#learning-caption` thường cho chuột đi qua nhưng chặn lại khi có `.caption-scrollable`. Thu nền phụ đề theo nội dung và chừa vùng menu bên phải nếu bố cục cho phép. Nếu màn hình hẹp hoặc phụ đề dài vẫn che, cân nhắc cách tạm ẩn phụ đề bằng thao tác rõ ràng của người học, rồi hiện lại đúng vị trí và cỡ chữ đã chọn. Giữ khả năng cuộn đoạn dài trong lúc học. Không dựa vào việc đọc menu bên trong iframe để xác định khi nào nó mở.
+- **Nghiệm thu.** Bấm bánh răng, đọc và chọn tốc độ hoặc chất lượng trong menu YouTube thật. Thử khi có phụ đề ngắn, dài và song ngữ, ở cửa sổ thường và toàn màn hình Elis. Kiểm cả mở/đóng Tùy chọn học và lối thoát toàn màn hình. Lượt này ghi nhận qua ảnh và mã, chưa thử trên iframe thật.
+- **Trạng thái 14/12/2026 (Fix 03 — đã triển khai local, chờ rà/review):** Đã chuyển cụm `Tùy chọn học` và `Toàn màn hình` sang neo giữa cạnh trên `#learning-frame-dock` tự ẩn (chỉ hiện dấu mờ sát viền ngoài iframe khi nghỉ, tự ẩn sau 2,5 giây / khi rời chuột, ghim khi mở `Tùy chọn học` hoặc thao tác bàn phím, ẩn không chặn chuột). Đã thu gọn nền `#learning-caption` theo nội dung (`fit-content`), chừa hành lang phải trên màn hình rộng và thêm nút tạm `Ẩn chữ` / `Hiện chữ` (`#toggle-caption-visibility`) trên `#watch-bar` giữ nguyên toàn bộ cài đặt đã lưu. Đã thử bản `dist/` thật trên Edge với YouTube `M7lc1UVf-VE` (cửa sổ thường và toàn màn hình API thật): bánh răng góc trên phải hoàn toàn không bị che/chặn, đổi được tốc độ trong menu YouTube thật; ghi nhận thêm menu YouTube nhúng bản mới mở dạng bảng giữa-dưới (`385×192 px`) nên khi phụ đề dài ở vị trí Thấp vẫn cần nút `Ẩn chữ` để không che mặt chữ menu. Xem mục `9.69` kế hoạch.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |
@@ -102,6 +112,7 @@ Người học cần đổi tốc độ ngay khi xem hoặc luyện. Đề xuấ
 | 3, 6 | Liên kết trong `public/study.html`. Hành vi học ở `src/study/learning.js`, `src/study/notes.js`, `src/study/review.js`. Dữ liệu ở `src/storage/library.js`. |
 | 5, 7 | `src/subtitles/youtube.js` lấy dòng và mốc. `src/video/playback.js` quyết định dừng. `src/study/learning.js` chọn dòng phát và gửi văn bản cho `src/study/dictation.js` chấm. |
 | 10 | `src/video/player.js` nối với trình phát. `public/study.html` và phần điều khiển học phụ trách chỗ đặt nút. |
+| 11 | `public/study.html` và `public/study.css` bố trí cụm nút và phụ đề. `src/study.js` quản lý toàn màn hình và `src/study/learning.js` quản lý phụ đề cuộn. |
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 

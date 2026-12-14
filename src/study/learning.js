@@ -93,6 +93,8 @@ export function createLearningView({
   const seekBackButton = byId('seek-back');
   const seekForwardButton = byId('seek-forward');
   const bilingualButton = byId('toggle-bilingual');
+  const captionVisibilityButton = byId('toggle-caption-visibility');
+  const captionVisibilityLabel = byId('toggle-caption-visibility-label');
   const watchSpeedSelect = /** @type {HTMLSelectElement | null} */ (byId('watch-speed'));
   const practiceHereButton = byId('practice-here');
   const savePositionButton = byId('save-position');
@@ -349,6 +351,7 @@ export function createLearningView({
   let navigationPausePending = false;
   let watchdog;
   let renderedCaption;
+  let captionTemporarilyHidden = false;
   let writeQueue = Promise.resolve();
   const captionSettings = setupCaptionSettings({ controls: byId('caption-settings'), caption, onChange: () => {
     showCaption();
@@ -357,6 +360,26 @@ export function createLearningView({
   const subtitleDisplay = setupSubtitleDisplay({ button: bilingualButton, onChange: () => {
     showCaption();
   } });
+  function renderCaptionVisibilityButton() {
+    if (!captionVisibilityButton) return;
+    const hidden = captionTemporarilyHidden;
+    captionVisibilityButton.setAttribute('aria-pressed', String(hidden));
+    captionVisibilityButton.setAttribute('aria-label', hidden ? 'Hiện lại phụ đề Elis' : 'Tạm ẩn phụ đề Elis');
+    captionVisibilityButton.title = hidden
+      ? 'Hiện lại phụ đề Elis theo cài đặt đã lưu'
+      : 'Tạm ẩn phụ đề Elis (giữ nguyên cài đặt đã lưu)';
+    const visibleIcon = captionVisibilityButton.querySelector('.icon-caption-visible');
+    const hiddenIcon = captionVisibilityButton.querySelector('.icon-caption-hidden');
+    if (visibleIcon instanceof SVGElement) visibleIcon.toggleAttribute('hidden', hidden);
+    if (hiddenIcon instanceof SVGElement) hiddenIcon.toggleAttribute('hidden', !hidden);
+    if (captionVisibilityLabel) captionVisibilityLabel.textContent = hidden ? 'Hiện chữ' : 'Ẩn chữ';
+  }
+  captionVisibilityButton?.addEventListener('click', () => {
+    captionTemporarilyHidden = !captionTemporarilyHidden;
+    renderCaptionVisibilityButton();
+    showCaption();
+  });
+  renderCaptionVisibilityButton();
   new document.defaultView.ResizeObserver(updateCaptionOverflow).observe(caption);
 
   const practicesCue = () => mode === 'dictation' || mode === 'review';
@@ -2029,7 +2052,7 @@ export function createLearningView({
     }
     const translation = episode && video?.translations?.[episode.id];
     const bilingual = subtitleDisplay.isBilingual();
-    const showing = mode === 'understand' && canShowVideo && !player.isAd && Boolean(playing);
+    const showing = mode === 'understand' && canShowVideo && !player.isAd && Boolean(playing) && !captionTemporarilyHidden;
     const vi = showing ? translation?.lines?.[playing.id]?.vi : undefined;
     const language = bilingual ? 'bilingual' : 'en';
     const text = showing ? playing.text ?? '' : '';
@@ -2364,6 +2387,10 @@ export function createLearningView({
       navigationPausePending = false;
       clearSeekPending();
       resetSpeedState();
+      if (captionTemporarilyHidden) {
+        captionTemporarilyHidden = false;
+        renderCaptionVisibilityButton();
+      }
       currentMs = null;
       renderedTime = undefined;
       playing = null;
