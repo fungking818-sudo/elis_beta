@@ -19,6 +19,7 @@ const DEFAULT_LEAVE_DELAY_MS = 350;
  *   handle: HTMLButtonElement,
  *   panel: HTMLElement,
  *   videoControls: HTMLElement,
+ *   watchBar?: HTMLElement | null,
  *   isFullscreen?: () => boolean,
  *   hideDelayMs?: number,
  *   leaveDelayMs?: number,
@@ -30,6 +31,7 @@ export function createFrameControls({
   handle,
   panel,
   videoControls,
+  watchBar = null,
   isFullscreen = () => false,
   hideDelayMs = DEFAULT_HIDE_DELAY_MS,
   leaveDelayMs = DEFAULT_LEAVE_DELAY_MS,
@@ -59,15 +61,22 @@ export function createFrameControls({
     }
   }
 
+  function isWatchSubmenuOpen() {
+    return Boolean(isFullscreen() && watchBar && !watchBar.hidden && watchBar.querySelector('.popover-menu:not([hidden])'));
+  }
+
   function hasActiveFocus() {
     const active = document.activeElement;
     if (!(active instanceof NodeCtor)) return false;
-    return dock.contains(active) || (pinned && videoControls.contains(active));
+    return dock.contains(active)
+      || (isFullscreen() && Boolean(watchBar && !watchBar.hidden && watchBar.contains(active)))
+      || (pinned && videoControls.contains(active));
   }
 
   function render() {
     const canOpen = available && hasActions;
-    const effectiveOpen = canOpen && (open || pinned || keyboardActive);
+    const submenuOpen = isWatchSubmenuOpen();
+    const effectiveOpen = canOpen && (open || pinned || keyboardActive || submenuOpen);
     dock.dataset.available = String(available);
     dock.dataset.hasActions = String(canOpen);
     dock.dataset.open = String(effectiveOpen);
@@ -75,15 +84,20 @@ export function createFrameControls({
     handle.disabled = !canOpen;
     panel.inert = !effectiveOpen;
     handle.setAttribute('aria-expanded', String(effectiveOpen));
+    if (watchBar) {
+      const fs = Boolean(isFullscreen());
+      watchBar.dataset.fsOpen = String(effectiveOpen);
+      watchBar.inert = fs && !effectiveOpen;
+    }
   }
 
   function scheduleHide(delay) {
     clearTimer();
-    if (destroyed || !available || !hasActions || !open || pinned || keyboardActive || hoveringActions) return;
+    if (destroyed || !available || !hasActions || !open || pinned || keyboardActive || hoveringActions || isWatchSubmenuOpen()) return;
     if (!win) return;
     hideTimer = win.setTimeout(() => {
       hideTimer = null;
-      if (destroyed || pinned || keyboardActive || hoveringActions) return;
+      if (destroyed || pinned || keyboardActive || hoveringActions || isWatchSubmenuOpen()) return;
       open = false;
       pointerInside = false;
       render();
@@ -219,9 +233,13 @@ export function createFrameControls({
   /** @param {FocusEvent} event */
   function onFocusOut(event) {
     const next = event.relatedTarget;
-    if (next instanceof NodeCtor && (dock.contains(next) || (pinned && videoControls.contains(next)))) return;
+    if (next instanceof NodeCtor && (
+      dock.contains(next)
+      || (isFullscreen() && Boolean(watchBar && watchBar.contains(next)))
+      || (pinned && videoControls.contains(next))
+    )) return;
     keyboardActive = false;
-    if (pinned) {
+    if (pinned || isWatchSubmenuOpen()) {
       render();
       return;
     }
@@ -238,10 +256,21 @@ export function createFrameControls({
     recentPointerInput = true;
     if (!open || pinned) return;
     const target = event.target;
-    if (target instanceof NodeCtor && (dock.contains(target) || videoControls.contains(target))) {
-      if (!keyboardActive) scheduleHide(safeHideDelay);
+    if (target instanceof NodeCtor && (dock.contains(target) || videoControls.contains(target) || (isFullscreen() && Boolean(watchBar?.contains(target))))) {
+      if (!keyboardActive && !isWatchSubmenuOpen()) scheduleHide(safeHideDelay);
       return;
     }
+    keyboardActive = false;
+    hide({ force: true });
+  }
+
+  /** @param {KeyboardEvent} event */
+  function onWatchBarKeyDown(event) {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (!isFullscreen() || pinned || isWatchSubmenuOpen()) return;
+    if (!open) return;
+    event.preventDefault();
+    handle.focus({ preventScroll: true });
     keyboardActive = false;
     hide({ force: true });
   }
@@ -274,6 +303,11 @@ export function createFrameControls({
   dock.addEventListener('keydown', onDockKeyDown);
   videoControls.addEventListener('focusin', onFocusIn);
   videoControls.addEventListener('focusout', onFocusOut);
+  watchBar?.addEventListener('pointerenter', onActionsPointerEnter);
+  watchBar?.addEventListener('pointerleave', onActionsPointerLeave);
+  watchBar?.addEventListener('focusin', onFocusIn);
+  watchBar?.addEventListener('focusout', onFocusOut);
+  watchBar?.addEventListener('keydown', onWatchBarKeyDown);
   dock.addEventListener('mousedown', onDockMouseDown);
   handle.addEventListener('click', onHandleClick);
   document.addEventListener('pointerdown', onDocumentPointerDown, true);
@@ -298,6 +332,11 @@ export function createFrameControls({
       dock.removeEventListener('keydown', onDockKeyDown);
       videoControls.removeEventListener('focusin', onFocusIn);
       videoControls.removeEventListener('focusout', onFocusOut);
+      watchBar?.removeEventListener('pointerenter', onActionsPointerEnter);
+      watchBar?.removeEventListener('pointerleave', onActionsPointerLeave);
+      watchBar?.removeEventListener('focusin', onFocusIn);
+      watchBar?.removeEventListener('focusout', onFocusOut);
+      watchBar?.removeEventListener('keydown', onWatchBarKeyDown);
       dock.removeEventListener('mousedown', onDockMouseDown);
       handle.removeEventListener('click', onHandleClick);
       document.removeEventListener('pointerdown', onDocumentPointerDown, true);

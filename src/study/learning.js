@@ -390,7 +390,7 @@ export function createLearningView({
     toggle: watchMoreToggle,
     menu: watchMoreMenuEl,
     getBoundary: () => document.fullscreenElement || document.documentElement,
-    preferUp: () => Boolean(document.fullscreenElement),
+    preferUp: () => false,
     onBeforeOpen: () => sidebarMoreMenu.close(),
   });
   const sidebarMoreMenu = createPopoverMenu({
@@ -544,8 +544,11 @@ export function createLearningView({
     invalidateRetellAi({ clearResult: false, closePreview: true });
     if (retellPanel) retellPanel.hidden = true;
     if (retellNudge && mode !== 'understand') retellNudge.hidden = true;
-    if (restoreFocus && wasOpen && retellOpener && retellOpener.isConnected && !retellOpener.hidden && !retellOpener.disabled) {
-      retellOpener.focus({ preventScroll: true });
+    if (restoreFocus && wasOpen) {
+      const target = retellOpener && retellOpener.isConnected && !retellOpener.hidden && !retellOpener.disabled && !retellOpener.closest?.('[inert]')
+        ? retellOpener
+        : byId('frame-actions-handle');
+      if (target && !target.hidden && !target.disabled) target.focus({ preventScroll: true });
     }
     if (!retellOpen) retellOpener = null;
     syncViewlogActivity();
@@ -702,8 +705,11 @@ export function createLearningView({
     clearNotePracticeCopyFeedback();
     setNotesBanner('');
     if (notesPanel) notesPanel.hidden = true;
-    if (restoreFocus && wasOpen && notesOpener && notesOpener.isConnected && !notesOpener.hidden && !notesOpener.disabled) {
-      notesOpener.focus({ preventScroll: true });
+    if (restoreFocus && wasOpen) {
+      const target = notesOpener && notesOpener.isConnected && !notesOpener.hidden && !notesOpener.disabled && !notesOpener.closest?.('[inert]')
+        ? notesOpener
+        : byId('frame-actions-handle');
+      if (target && !target.hidden && !target.disabled) target.focus({ preventScroll: true });
     }
     if (!notesOpen) notesOpener = null;
     syncViewlogActivity();

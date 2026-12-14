@@ -68,6 +68,7 @@ const frameControls = createFrameControls({
   handle: button('frame-actions-handle'),
   panel: element('learning-frame-actions'),
   videoControls,
+  watchBar: element('watch-bar'),
   isFullscreen: () => document.fullscreenElement === studyWorkspace,
 });
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));

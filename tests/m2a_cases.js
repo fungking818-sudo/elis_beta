@@ -2073,6 +2073,7 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
     }, { width: 1366, height: 768 });
 
     // Case 2: Every item in #sidebar-more-menu is clickable via elementFromPoint at 360x768 after scrolling inside menu.
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
@@ -2096,3 +2097,74 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
       }
     }, { width: 360, height: 768 });
   }));
+
+test('Mục 9.85 phần 1: toàn màn hình Xem hiểu thu thanh lệnh trả chiều cao video, gọi bằng rê chuột/chạm/Tab, ghim khi chọn và Esc đúng lớp', async () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const win = frame.contentWindow;
+    const doc = win.document;
+    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+    const byId = id => doc.getElementById(id);
+    const dock = byId('learning-frame-dock');
+    const handle = byId('frame-actions-handle');
+    const panel = byId('learning-frame-actions');
+    const videoControls = byId('video-controls');
+    const watchBar = byId('watch-bar');
+    const watchMoreMenu = byId('watch-more-menu');
+    watchBar.hidden = false;
+
+    let inFs = true;
+    const fc = createFrameControls({
+      document: doc,
+      dock,
+      handle,
+      panel,
+      videoControls,
+      watchBar,
+      isFullscreen: () => inFs,
+      hideDelayMs: 40,
+      leaveDelayMs: 25,
+    });
+    fc.setAvailable(true, { actions: true });
+
+    // Quiet fullscreen: watchBar collapsed and inert.
+    equal([dock.dataset.open, watchBar.dataset.fsOpen, watchBar.inert], ['false', 'false', true]);
+
+    // Hover dock -> reveals watchBar; moving pointer onto watchBar pins it past hideDelayMs.
+    dock.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: true }));
+    equal([dock.dataset.open, watchBar.dataset.fsOpen, watchBar.inert], ['true', 'true', false]);
+    watchBar.dispatchEvent(new win.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: true }));
+    await new Promise(r => setTimeout(r, 70));
+    equal([dock.dataset.open, watchBar.dataset.fsOpen], ['true', 'true']);
+
+    // Open submenu inside watchBar -> leaving pointer keeps bar pinned while submenu is open.
+    watchMoreMenu.hidden = false;
+    watchBar.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse', bubbles: true }));
+    dock.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse', bubbles: true }));
+    await new Promise(r => setTimeout(r, 60));
+    equal([dock.dataset.open, watchBar.dataset.fsOpen], ['true', 'true']);
+
+    // Close submenu -> leaving collapses watchBar after leaveDelayMs.
+    watchMoreMenu.hidden = true;
+    watchBar.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'mouse', bubbles: true }));
+    await new Promise(r => setTimeout(r, 60));
+    equal([dock.dataset.open, watchBar.dataset.fsOpen, watchBar.inert], ['false', 'false', true]);
+
+    // Touch tap on handle opens watchBar; Escape inside watchBar closes watchBar & returns focus to handle.
+    handle.click();
+    equal([watchBar.dataset.fsOpen, watchBar.inert], ['true', false]);
+    byId('watch-more-toggle').focus();
+    const esc = new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    byId('watch-more-toggle').dispatchEvent(esc);
+    equal([esc.defaultPrevented, watchBar.dataset.fsOpen, watchBar.inert, doc.activeElement === handle], [true, 'false', true, true]);
+
+    // Exit fullscreen -> watchBar is never inert in normal window.
+    inFs = false;
+    fc.setAvailable(true, { actions: false });
+    equal(watchBar.inert, false);
+    fc.destroy();
+  } finally {
+    frame.remove();
+  }
+});
