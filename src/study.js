@@ -235,7 +235,7 @@ function syncLearningFullscreen() {
   if (enterIcon instanceof SVGElement) enterIcon.toggleAttribute('hidden', active);
   if (exitIcon instanceof SVGElement) exitIcon.toggleAttribute('hidden', !active);
   learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
-  frameControls.setAvailable(active || !learningFullscreen.disabled);
+  frameControls.setAvailable(active || !learningFullscreen.disabled, { actions: active });
   if (fullscreenControlsToggle.hidden === active) {
     fullscreenControlsToggle.hidden = !active;
     setFullscreenControlsOpen(false);

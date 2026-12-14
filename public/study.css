@@ -113,7 +113,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .learning-frame-dock {
   position: absolute;
   z-index: 6;
-  inset: 0 auto auto 50%;
+  inset: 4px auto auto 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -125,27 +125,37 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   pointer-events: none;
 }
 .learning-frame-dock[data-available="false"] * { pointer-events: none; }
+.frame-dock-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.frame-dock-bar > :not([hidden]) {
+  pointer-events: auto;
+}
 .frame-actions-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  min-width: 56px;
-  height: 12px;
-  min-height: 12px;
+  width: 40px;
+  min-width: 40px;
+  height: 36px;
+  min-height: 36px;
   padding: 0;
-  border: 0;
-  border-radius: 0 0 8px 8px;
-  background: rgb(15 23 42 / 34%);
-  opacity: .55;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 8px;
+  background: rgb(15 23 42 / 78%);
+  opacity: .84;
   cursor: pointer;
-  pointer-events: auto;
-  transition: opacity 160ms ease, background-color 160ms ease;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  transition: opacity 160ms ease, background-color 160ms ease, border-color 160ms ease;
 }
 .frame-actions-handle:is(:hover, :focus-visible),
 .learning-frame-dock[data-open="true"] .frame-actions-handle {
-  opacity: .92;
-  background: rgb(15 23 42 / 78%);
+  opacity: 1;
+  background: rgb(15 23 42 / 94%);
+  border-color: rgb(255 255 255 / 65%);
 }
 .frame-actions-handle:focus-visible {
   outline: 2px solid var(--focus);
@@ -153,18 +163,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 .frame-actions-pill {
   display: block;
-  width: 26px;
-  height: 3px;
+  width: 18px;
+  height: 2.5px;
   border-radius: 999px;
-  background: rgb(248 250 252 / 82%);
-}
-@media (pointer: coarse) {
-  .frame-actions-handle {
-    width: 68px;
-    min-width: 68px;
-    height: 24px;
-    min-height: 24px;
-  }
+  background: #F8FAFC;
+  box-shadow: 0 -5px 0 #F8FAFC, 0 5px 0 #F8FAFC;
 }
 .learning-frame-actions {
   display: flex;
@@ -174,12 +177,15 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   padding: 4px 6px;
   border: 1px solid rgb(255 255 255 / 26%);
   border-radius: 10px;
-  background: rgb(15 23 42 / 82%);
+  background: rgb(15 23 42 / 86%);
   box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
   opacity: 0;
   transform: translateY(-6px);
   pointer-events: none;
   transition: opacity 180ms ease, transform 180ms ease;
+}
+.learning-frame-dock[data-has-actions="false"] .learning-frame-actions {
+  display: none;
 }
 .learning-frame-dock[data-open="false"] .learning-frame-actions,
 .learning-frame-dock[data-open="false"] .learning-frame-actions * {
@@ -707,8 +713,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #study-workspace:fullscreen > :not(.video-card),
 #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
 #study-workspace:fullscreen .video-card {
-  --frame-handle-height: 14px;
-  --study-options-top: calc(var(--frame-handle-height) + 54px);
+  --study-options-top: 98px;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -762,13 +767,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   margin-inline-start: auto;
   box-shadow: 0 8px 24px #0008;
 }
-#study-workspace:fullscreen .frame-actions-handle {
-  height: var(--frame-handle-height);
-  min-height: var(--frame-handle-height);
-  background: rgb(15 23 42 / 52%);
-}
-@media (pointer: coarse) {
-  #study-workspace:fullscreen .video-card { --frame-handle-height: 24px; }
+#study-workspace:fullscreen .learning-frame-dock {
+  inset-block-start: 6px;
 }
 #study-workspace:fullscreen #learning-caption[data-placement="high"] { inset-block-start: max(62px, 4%); }
 #study-workspace:fullscreen #learning-drawer { inset-block-start: max(54px, 6%); }

@@ -135,11 +135,10 @@
     <div id="study-workspace" class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
         <div id="learning-frame-dock" class="learning-frame-dock" data-available="false" data-open="false">
-          <button id="frame-actions-handle" class="frame-actions-handle" type="button" disabled aria-label="Điều khiển khung video" aria-expanded="false" aria-controls="learning-frame-actions" title="Điều khiển khung video">
-            <span class="frame-actions-pill" aria-hidden="true"></span>
-          </button>
-          <div id="learning-frame-actions" class="learning-frame-actions" inert>
-            <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Tùy chọn học</button>
+          <div class="frame-dock-bar">
+            <button id="frame-actions-handle" class="frame-actions-handle" type="button" disabled hidden aria-label="Điều khiển khung video" aria-expanded="false" aria-controls="learning-frame-actions" title="Mở Tùy chọn học">
+              <span class="frame-actions-pill" aria-hidden="true"></span>
+            </button>
             <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Toàn màn hình học" title="Toàn màn hình học" data-fullscreen-state="off">
               <svg class="ui-icon icon-fullscreen-enter" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3.5 7.5V3.5h4"/>
@@ -154,6 +153,9 @@
                 <path d="M3.5 12.5h4v4"/>
               </svg>
             </button>
+          </div>
+          <div id="learning-frame-actions" class="learning-frame-actions" inert>
+            <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Tùy chọn học</button>
           </div>
         </div>
         <div id="player" class="player">

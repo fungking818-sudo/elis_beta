@@ -1351,31 +1351,30 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       const caption = byId('learning-caption');
       const captionToggle = byId('toggle-caption-visibility');
 
-      // 1 & 2. Hidden controls must not block pointer events (elementFromPoint passes through to player/iframe).
-      equal([dock.dataset.available, dock.dataset.open], ['true', 'false']);
-      equal(page.getComputedStyle(actions).pointerEvents, 'none');
-      equal(page.getComputedStyle(fsBtn).pointerEvents, 'none');
+      // 1 & 2. Fullscreen icon button is immediately visible and directly clickable in normal window, clear of YouTube gear.
+      equal([dock.dataset.available, dock.dataset.hasActions, dock.dataset.open, handle.hidden], ['true', 'false', 'false', true]);
+      equal(page.getComputedStyle(fsBtn).pointerEvents, 'auto');
       const playerHeightHidden = player.getBoundingClientRect().height;
-      const hiddenFsRect = fsBtn.getBoundingClientRect();
-      const hitWhenHidden = doc.elementFromPoint(hiddenFsRect.left + hiddenFsRect.width / 2, hiddenFsRect.top + hiddenFsRect.height / 2);
-      expect(!actions.contains(hitWhenHidden), `Hidden fullscreen button must not intercept pointer: got #${hitWhenHidden?.id}`);
-
-      // Faint edge handle sits in outer top border of .video-card in normal mode, completely outside YouTube top-right gear.
-      const handleRect = handle.getBoundingClientRect();
+      const fsRectNormal = fsBtn.getBoundingClientRect();
+      const hitFsNormal = doc.elementFromPoint(fsRectNormal.left + fsRectNormal.width / 2, fsRectNormal.top + fsRectNormal.height / 2);
+      expect(fsBtn.contains(hitFsNormal), `Fullscreen button must be directly clickable in normal mode: got #${hitFsNormal?.id}`);
       const playerRect = player.getBoundingClientRect();
-      expect(handleRect.bottom <= playerRect.top + 2, `Idle handle should stay in outer border: handle.bottom=${handleRect.bottom}, player.top=${playerRect.top}`);
-      expect(handleRect.right < playerRect.right - 100, `Idle handle must stay away from top-right gear: handle.right=${handleRect.right}, player.right=${playerRect.right}`);
+      expect(fsRectNormal.right < playerRect.right - 200,
+        `Fullscreen button must stay clear of YouTube top-right gear at 1366px: fs.right=${fsRectNormal.right}, player.right=${playerRect.right}`);
+      expect(fsRectNormal.bottom < playerRect.bottom - 100,
+        `Fullscreen button must stay clear of YouTube bottom-right menu: fs.bottom=${fsRectNormal.bottom}, player.bottom=${playerRect.bottom}`);
 
-      // Hovering dock reveals controls smoothly without changing player height, and stays clear of YouTube gear/menu.
+      // Entering fullscreen reveals handle for Study Options while keeping exit-fullscreen icon directly clickable; hidden Study Options does not block pointer.
+      fsBtn.click();
+      equal([doc.fullscreenElement === workspace, dock.dataset.hasActions, dock.dataset.open, handle.hidden], [true, 'true', 'false', false]);
+      equal(page.getComputedStyle(actions).pointerEvents, 'none');
+      const hiddenActionsRect = actions.getBoundingClientRect();
+      const hitHiddenActions = doc.elementFromPoint(hiddenActionsRect.left + hiddenActionsRect.width / 2, hiddenActionsRect.top + hiddenActionsRect.height / 2);
+      expect(!actions.contains(hitHiddenActions), `Hidden Study Options actions must not intercept pointer: got #${hitHiddenActions?.id}`);
       dock.dispatchEvent(new page.PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
-      equal(dock.dataset.open, 'true');
-      equal(page.getComputedStyle(actions).pointerEvents, 'auto');
-      equal(Math.round(player.getBoundingClientRect().height), Math.round(playerHeightHidden));
-      const openActionsRect = actions.getBoundingClientRect();
-      expect(openActionsRect.right < playerRect.right - 200,
-        `Revealed actions must stay clear of YouTube top-right gear at 1366px: actions.right=${openActionsRect.right}, player.right=${playerRect.right}`);
-      expect(openActionsRect.bottom < playerRect.bottom - 100,
-        `Revealed actions must stay clear of YouTube bottom-right menu: actions.bottom=${openActionsRect.bottom}, player.bottom=${playerRect.bottom}`);
+      equal([dock.dataset.open, page.getComputedStyle(actions).pointerEvents], ['true', 'auto']);
+      fsBtn.click();
+      equal([doc.fullscreenElement, Math.round(player.getBoundingClientRect().height)], [null, Math.round(playerHeightHidden)]);
 
       // Short English caption shrinks tightly to content and does not block clicks anywhere.
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.0, playerState: 1, videoData: { video_id: VIDEO_A } } });
@@ -1441,9 +1440,9 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
           expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
             `Horizontal overflow at ${width}x${height}: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
           const pRect = player.getBoundingClientRect();
-          const aRect = actions.getBoundingClientRect();
-          expect(aRect.right < pRect.right - 56,
-            `Actions must stay clear of right gear at ${width}x${height}: actions.right=${aRect.right}, player.right=${pRect.right}`);
+          const fRect = fsBtn.getBoundingClientRect();
+          expect(fRect.width >= 32 && fRect.right < pRect.right - 56,
+            `Fullscreen button must be visible and clear of right gear at ${width}x${height}: fs.right=${fRect.right}, player.right=${pRect.right}`);
           expect(Math.abs(center(caption.getBoundingClientRect()) - center(pRect)) <= 1,
             `Caption must be centered at ${width}x${height}`);
           if (width === 360) {

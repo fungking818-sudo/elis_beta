@@ -41,6 +41,7 @@ export function createFrameControls({
   const safeLeaveDelay = Number.isFinite(leaveDelayMs) && leaveDelayMs >= 0 ? leaveDelayMs : DEFAULT_LEAVE_DELAY_MS;
 
   let available = false;
+  let hasActions = false;
   let open = false;
   let pinned = false;
   let pointerInside = false;
@@ -65,17 +66,20 @@ export function createFrameControls({
   }
 
   function render() {
-    const effectiveOpen = available && (open || pinned || keyboardActive);
+    const canOpen = available && hasActions;
+    const effectiveOpen = canOpen && (open || pinned || keyboardActive);
     dock.dataset.available = String(available);
+    dock.dataset.hasActions = String(canOpen);
     dock.dataset.open = String(effectiveOpen);
-    handle.disabled = !available;
+    handle.hidden = !canOpen;
+    handle.disabled = !canOpen;
     panel.inert = !effectiveOpen;
     handle.setAttribute('aria-expanded', String(effectiveOpen));
   }
 
   function scheduleHide(delay) {
     clearTimer();
-    if (destroyed || !available || !open || pinned || keyboardActive || hoveringActions) return;
+    if (destroyed || !available || !hasActions || !open || pinned || keyboardActive || hoveringActions) return;
     if (!win) return;
     hideTimer = win.setTimeout(() => {
       hideTimer = null;
@@ -87,7 +91,7 @@ export function createFrameControls({
   }
 
   function show({ autoHide = true } = {}) {
-    if (destroyed || !available) return;
+    if (destroyed || !available || !hasActions) return;
     open = true;
     render();
     if (autoHide && !pinned && !keyboardActive) scheduleHide(safeHideDelay);
@@ -107,9 +111,10 @@ export function createFrameControls({
     render();
   }
 
-  function setAvailable(next) {
+  function setAvailable(next, { actions = Boolean(next) } = {}) {
     available = Boolean(next);
-    if (!available) {
+    hasActions = available && Boolean(actions);
+    if (!hasActions) {
       clearTimer();
       open = false;
       pinned = false;
@@ -184,7 +189,7 @@ export function createFrameControls({
   }
 
   /** @param {MouseEvent} event */
-  function onHandleMouseDown(event) {
+  function onDockMouseDown(event) {
     if (document.activeElement instanceof HtmlElementCtor && document.activeElement.id === 'learning-draft') {
       event.preventDefault();
     }
@@ -269,7 +274,7 @@ export function createFrameControls({
   dock.addEventListener('keydown', onDockKeyDown);
   videoControls.addEventListener('focusin', onFocusIn);
   videoControls.addEventListener('focusout', onFocusOut);
-  handle.addEventListener('mousedown', onHandleMouseDown);
+  dock.addEventListener('mousedown', onDockMouseDown);
   handle.addEventListener('click', onHandleClick);
   document.addEventListener('pointerdown', onDocumentPointerDown, true);
   document.addEventListener('keydown', onDocumentKeyDown, true);
@@ -293,7 +298,7 @@ export function createFrameControls({
       dock.removeEventListener('keydown', onDockKeyDown);
       videoControls.removeEventListener('focusin', onFocusIn);
       videoControls.removeEventListener('focusout', onFocusOut);
-      handle.removeEventListener('mousedown', onHandleMouseDown);
+      dock.removeEventListener('mousedown', onDockMouseDown);
       handle.removeEventListener('click', onHandleClick);
       document.removeEventListener('pointerdown', onDocumentPointerDown, true);
       document.removeEventListener('keydown', onDocumentKeyDown, true);
