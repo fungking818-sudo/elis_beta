@@ -14,8 +14,8 @@
       <h1>Trang học Elis</h1>
       <div class="row header-actions">
         <button id="library-toggle" type="button" aria-expanded="true" aria-controls="library-panel">Thư viện</button>
-        <button id="viewlog-toggle" type="button" aria-expanded="false" aria-controls="viewlog-panel">Nhật ký học</button>
-        <button id="ai-settings-toggle" type="button" aria-expanded="false" aria-controls="ai-settings-panel">Google AI (tùy chọn)</button>
+        <button id="viewlog-toggle" type="button" aria-expanded="false" aria-controls="viewlog-panel">Tiến độ</button>
+        <button id="ai-settings-toggle" type="button" aria-expanded="false" aria-controls="ai-settings-panel">Cài đặt</button>
       </div>
     </header>
     <section id="library-panel" class="card tool-card" aria-labelledby="library-heading">
@@ -33,7 +33,7 @@
     </section>
     <section id="viewlog-panel" class="card tool-card" aria-labelledby="viewlog-heading" hidden>
       <div class="viewlog-header">
-        <h2 id="viewlog-heading">Nhật ký học</h2>
+        <h2 id="viewlog-heading">Tiến độ &amp; Nhật ký học</h2>
         <div class="row viewlog-date-controls" role="group" aria-label="Chọn ngày nhật ký">
           <button id="viewlog-prev-day" type="button" aria-label="Ngày trước">‹ Ngày trước</button>
           <input id="viewlog-date" type="date" aria-label="Chọn ngày xem nhật ký">
@@ -102,9 +102,10 @@
     </section>
     <section id="ai-settings-panel" class="card tool-card" aria-labelledby="ai-settings-heading" hidden>
       <div class="viewlog-header">
-        <h2 id="ai-settings-heading">Google AI (tùy chọn)</h2>
+        <h2 id="ai-settings-heading">Cài đặt</h2>
         <span id="ai-status-badge" class="secondary" role="status">Đang tắt</span>
       </div>
+      <h3>Google AI (tùy chọn)</h3>
       <p class="secondary">Chỉ kết nối tới generativelanguage.googleapis.com khi bạn đã bật, xem trước nội dung và bấm Gửi Google AI. Khóa riêng gửi qua header, không ghi vào URL, log hay bản sao lưu.</p>
       <div class="row">
         <button id="ai-enable-toggle" class="primary" type="button" aria-pressed="false">Bật Google AI</button>
@@ -131,6 +132,13 @@
         </select>
         <p id="ai-settings-feedback" class="secondary" role="status" hidden></p>
       </div>
+      <section id="reference-materials" class="settings-subsection" aria-labelledby="reference-heading">
+        <h3 id="reference-heading">Tài liệu tham khảo</h3>
+        <p class="secondary">Dùng khi muốn tự ôn thêm quy tắc phát âm chung ngoài đoạn phim hiện tại.</p>
+        <div class="row">
+          <a id="link-bbc-ipa" class="button" href="https://www.bbc.co.uk/learningenglish/english/features/pronunciation" target="_blank" rel="noopener noreferrer">Học IPA (BBC)</a>
+        </div>
+      </section>
     </section>
     <div id="study-workspace" class="workspace">
       <section class="card video-card" aria-label="Video YouTube">
@@ -531,8 +539,7 @@
           </div>
           <div class="row captions">
             <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị nội dung</button>
-            <a id="link-bbc-ipa" class="button" href="https://www.bbc.co.uk/learningenglish/english/features/pronunciation" target="_blank" rel="noopener noreferrer">Học IPA (BBC)</a>
-            <details id="caption-settings">
+            <details id="caption-settings" class="caption-settings-popover">
               <summary>Phụ đề Elis</summary>
               <div class="tool-form">
                 <label for="caption-size">Cỡ chữ</label>

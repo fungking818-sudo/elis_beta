@@ -288,6 +288,35 @@ studyWorkspace.addEventListener('keydown', (event) => {
   }
 });
 
+const captionSettingsDetails = document.getElementById('caption-settings');
+if (captionSettingsDetails instanceof HTMLDetailsElement) {
+  captionSettingsDetails.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && captionSettingsDetails.open && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      captionSettingsDetails.open = false;
+      const summary = captionSettingsDetails.querySelector('summary');
+      if (summary instanceof HTMLElement) summary.focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!captionSettingsDetails.open) return;
+    if (event.target instanceof Node && captionSettingsDetails.contains(event.target)) return;
+    captionSettingsDetails.open = false;
+  }, true);
+}
+for (const [panelId, toggleId] of [['viewlog-panel', 'viewlog-toggle'], ['ai-settings-panel', 'ai-settings-toggle']]) {
+  const panelEl = document.getElementById(panelId);
+  const toggleEl = document.getElementById(toggleId);
+  panelEl?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panelEl.hidden && !event.isComposing) {
+      event.preventDefault();
+      toggleEl?.click();
+      toggleEl?.focus({ preventScroll: true });
+    }
+  });
+}
+
 /** @param {string} id @param {string} message */
 function showInlineError(id, message) {
   const output = element(id);

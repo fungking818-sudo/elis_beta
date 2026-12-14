@@ -454,7 +454,52 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   .task-button[data-task-state="done"] .task-state { color: var(--status-success); }
   .task-button[data-task-state="missing"] .task-state { color: #F7CE58; }
 }
-#caption-settings > .tool-form { padding: 8px; }
+#caption-settings {
+  position: relative;
+}
+#caption-settings > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  cursor: pointer;
+  list-style: none;
+}
+#caption-settings > summary::-webkit-details-marker { display: none; }
+#caption-settings > .tool-form {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  min-width: 240px;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--background-secondary);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 22%);
+}
+#study-workspace:fullscreen #video-controls #caption-settings > .tool-form {
+  position: static;
+  margin-top: 6px;
+  min-width: 0;
+  max-width: none;
+  box-shadow: none;
+}
+.settings-subsection {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--card-border);
+  display: grid;
+  gap: 6px;
+}
+.settings-subsection h3 { margin: 0; font-size: .95rem; }
+.settings-subsection p { margin: 0; }
+.card.log:not([open]) { padding: 8px 14px; }
+.card.log > summary { cursor: pointer; font-weight: 600; color: var(--text-secondary); }
 #learning-draft { field-sizing: content; min-height: 5.5rem; max-height: 10rem; }
 .dictation-input-row {
   display: grid;

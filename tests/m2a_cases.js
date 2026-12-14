@@ -2168,3 +2168,51 @@ test('Mục 9.85 phần 1: toàn màn hình Xem hiểu thu thanh lệnh trả ch
     frame.remove();
   }
 });
+
+test('Mục 9.85 phần 2: đầu trang Thư viện / Tiến độ / Cài đặt (kèm BBC IPA), mở Phụ đề Elis nổi giữ kích thước hàng nút & video', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A, { title: 'Video 985-2' });
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First sentence.', 'Second sentence.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+
+      // Header structure: Thư viện, Tiến độ, Cài đặt.
+      expect(byId('library-toggle').textContent.trim().startsWith('Thư viện'), byId('library-toggle').textContent);
+      equal(byId('viewlog-toggle').textContent.trim(), 'Tiến độ');
+      equal(byId('ai-settings-toggle').textContent.trim(), 'Cài đặt');
+
+      // BBC IPA lives inside Cài đặt -> Tài liệu tham khảo, NOT in #video-controls.
+      expect(byId('ai-settings-panel').contains(byId('link-bbc-ipa')), 'BBC IPA must be inside ai-settings-panel');
+      equal(byId('video-controls').contains(byId('link-bbc-ipa')), false);
+      equal(byId('log-details').open, false);
+
+      // Open Tiến độ & Cài đặt via buttons, Escape closes and returns focus.
+      byId('viewlog-toggle').click();
+      equal(byId('viewlog-panel').hidden, false);
+      byId('viewlog-panel').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([byId('viewlog-panel').hidden, doc.activeElement === byId('viewlog-toggle')], [true, true]);
+
+      byId('ai-settings-toggle').click();
+      equal(byId('ai-settings-panel').hidden, false);
+      byId('ai-settings-panel').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([byId('ai-settings-panel').hidden, doc.activeElement === byId('ai-settings-toggle')], [true, true]);
+
+      // Opening #caption-settings popover does NOT change #player height or #mode-prepare height!
+      const playerH0 = byId('player').getBoundingClientRect().height;
+      const prepH0 = byId('mode-prepare').getBoundingClientRect().height;
+      const capDetails = byId('caption-settings');
+      capDetails.open = true;
+      equal(Math.round(byId('player').getBoundingClientRect().height), Math.round(playerH0));
+      equal(Math.round(byId('mode-prepare').getBoundingClientRect().height), Math.round(prepH0));
+
+      // Escape inside #caption-settings closes it and returns focus to summary.
+      byId('caption-size').focus();
+      byId('caption-size').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([capDetails.open, doc.activeElement === capDetails.querySelector('summary')], [false, true]);
+    }, { width: 1366, height: 768 });
+  }));
