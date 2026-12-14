@@ -1078,3 +1078,9 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Đã thử chuột và phím qua CDP với Fullscreen API thật trên fixture Chrome và Edge ở 1366×768, 360×768 và 844×390. Giữ được nút dưới con trỏ qua 2,5 giây, Esc đóng bảng mở bằng chuột rồi rời vùng thu gọn đúng. Bảng và cụm nút không chồng, các nút đo đều nhận lượt bấm. Ở cửa sổ thường, Tab vào cụm và Esc trả tiêu điểm về dấu.
 - Bản cuối đạt 7/7 ca liên quan, build 48 tệp, `git diff --check` và 261/261 ca trên mỗi Chrome và Edge với runner cục bộ có hạn 90 giây. Gói review ghi đè tại `docs/reviews/SONNET_REVIEW.md`.
 - Chưa thử lại bản vá với menu YouTube thật hoặc bằng tay trên thiết bị cảm ứng. Bản trước đã xác minh mở bánh răng và đổi tốc độ trên YouTube thật ở mục 9.69.
+
+### 9.72. Bỏ nút Tắt CC trùng YouTube (14/12/2026)
+
+- Nền `032f716`. Bỏ nút **Tắt CC** của Elis khỏi Tùy chọn học. Người học dùng điều khiển **CC** trong YouTube. Nút **Ẩn chữ / Hiện chữ** tiếp tục điều khiển lớp phụ đề Elis. Giữ cơ chế thử tắt CC khi vào chế độ học để tránh hai lớp chữ và tránh lộ lời khi Nghe chép.
+- Nghiệm thu trang mở được trước và sau khi trình phát sẵn sàng. Khi mở Tùy chọn học toàn màn hình mà chưa có tác vụ đang chọn, tiêu điểm vào mục **Phụ đề Elis**.
+- Đã gỡ nút và trạng thái tại `public/study.html` và `src/study.js`. Đã cập nhật ca cũ trong `tests/m0_cases.js`, `tests/m1_cases.js`, `tests/m1_dot2_cases.js` và ca tiêu điểm trong `tests/m2a_cases.js`. Build 48 tệp, 9/9 ca liên quan, hồi quy 261/261 trên mỗi Chrome và Edge với hạn chờ cục bộ 90 giây. Chưa kiểm thủ công trên YouTube thật sau bản vá.

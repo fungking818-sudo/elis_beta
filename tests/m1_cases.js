@@ -845,7 +845,6 @@ test('M1 Study: requests permission on click, preserves saved data on denial and
     equal([transcript.permissions.length, transcript.injections.length], [1, 0]);
     playerEvent(page, { event: 'onReady' });
     equal(doc.querySelector('#player-error-box').hidden, true);
-    equal(doc.querySelector('#hide-captions').disabled, false);
     equal((await library.getVideo(VIDEO_A)).srt, null);
     equal(await library.getVideo(VIDEO_B), old);
     equal(doc.querySelector(MANUAL_SRT), null);
@@ -884,7 +883,6 @@ test('M1 Study: retries missing English captions, an empty transcript and a load
     equal(/tiếng Anh/i.test(error.textContent), true);
     await waitFor(doc, () => doc.querySelector('#player-embed').firstElementChild);
     playerEvent(page, { event: 'onReady' });
-    equal(doc.querySelector('#hide-captions').disabled, false);
 
     transcript.meta = englishMetadata;
     transcript.read = (id) => ({ id, rows: [] });

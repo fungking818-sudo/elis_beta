@@ -57,7 +57,6 @@ const stepSrt = details('step-srt');
 const stepEpisode = details('step-episode');
 const stepTranslate = details('step-translate');
 const original = /** @type {HTMLAnchorElement} */ (element('open-original'));
-const captionsButton = /** @type {HTMLButtonElement} */ (element('hide-captions'));
 const learningFullscreen = button('learning-fullscreen');
 const fullscreenControlsToggle = button('fullscreen-controls-toggle');
 const videoControls = element('video-controls');
@@ -73,7 +72,6 @@ const frameControls = createFrameControls({
 });
 const logOutput = /** @type {HTMLTextAreaElement} */ (element('log-output'));
 const playerStatus = element('player-status');
-const captionsStatus = element('captions-status');
 const playerEmbed = element('player-embed');
 const player = new YouTubePlayer(playerEmbed, onPlayerEvent);
 const gemini = createGeminiConnector({
@@ -215,7 +213,6 @@ function record(event) {
 }
 
 function renderTransport() {
-  captionsButton.disabled = !player.ready;
   syncLearningFullscreen();
   const canReplay = player.ready && !reportedAnotherVideo;
   if (canReplayCue !== canReplay) {
@@ -258,7 +255,8 @@ fullscreenControlsToggle.addEventListener('click', () => {
   setFullscreenControlsOpen(open);
   if (open) {
     const activeTask = videoControls.querySelector('#learning-modes:not([hidden]) [aria-pressed="true"]:not([hidden])');
-    (activeTask instanceof HTMLElement ? activeTask : captionsButton).focus({ preventScroll: true });
+    const focusTarget = activeTask ?? videoControls.querySelector('#caption-settings > summary');
+    if (focusTarget instanceof HTMLElement) focusTarget.focus({ preventScroll: true });
   }
 });
 videoControls.addEventListener('click', (event) => {
@@ -1384,7 +1382,6 @@ export async function openVideo(id, source, privacy = false) {
   reportedVideoId = '';
   reportedAnotherVideo = false;
   showStatus(playerStatus, 'Đang kết nối với trình phát YouTube…');
-  showStatus(captionsStatus, '');
   element('player-error-box').hidden = true;
   original.hidden = true;
   original.removeAttribute('href');
@@ -1629,11 +1626,6 @@ element('retry-privacy').addEventListener('click', () => {
   void openVideo(requestedVideoId, launchSource, true);
 });
 original.addEventListener('click', () => record({ type: 'open-original', url: original.href }));
-captionsButton.addEventListener('click', () => {
-  if (!player.hideCaptions()) return;
-  showStatus(captionsStatus, 'Đã gửi lệnh tắt CC.');
-  record({ type: 'hide-captions-requested', currentMs: toMilliseconds(player.currentTime) });
-});
 element('copy-log').addEventListener('click', async () => {
   const status = element('copy-status');
   try {

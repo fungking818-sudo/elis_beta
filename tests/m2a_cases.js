@@ -1472,6 +1472,11 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       // Fullscreen enter, Study Options pinned open, Escape closes menu then exits fullscreen cleanly.
       fsBtn.click();
       equal([doc.fullscreenElement === workspace, controlsToggle.hidden], [true, false]);
+      byId('learning-modes').hidden = true;
+      controlsToggle.click();
+      equal(doc.activeElement === doc.querySelector('#caption-settings > summary'), true);
+      controlsToggle.click();
+      byId('learning-modes').hidden = false;
       controlsToggle.click();
       equal([videoControls.hidden, dock.dataset.open], [false, 'true']);
       workspace.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

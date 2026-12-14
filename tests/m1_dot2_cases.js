@@ -669,8 +669,7 @@ test('M1 Đợt 2 study: opens the current step and preserves drafts and preview
       await waitFor(doc, () => !grant.hidden && !grant.disabled);
       equal(openSteps(), [true, false, false]);
       equal(summaries(), ['Chưa nạp', 'Cần lấy phụ đề trước', 'Cần có phụ đề và chọn tập trước']);
-      equal([cueCard.hidden, byId('log-details').open, byId('hide-captions').classList.contains('primary')],
-        [true, false, false]);
+      equal([cueCard.hidden, byId('log-details').open], [true, false]);
       equal(byId('copy-log').textContent, 'Sao chép log kỹ thuật');
       equal(grant.textContent, 'Lấy phụ đề');
       equal(fetchSubtitles.disabled, true);

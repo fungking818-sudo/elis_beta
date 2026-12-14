@@ -1644,9 +1644,7 @@ test('Study: has no video-form and shows "Mở popup Elis để nạp video" whe
     equal(doc.querySelector('#player p')?.textContent.trim(), 'Mở popup Elis để nạp video');
     equal(doc.getElementById('player-status')?.textContent.trim(), 'Mở popup Elis để nạp video');
     equal(doc.getElementById('player-status')?.classList.contains('warning'), false);
-    const captions = doc.getElementById('hide-captions');
-    equal(captions.textContent.trim(), 'Tắt CC');
-    equal(captions.disabled, true);
+    equal(doc.getElementById('hide-captions'), null);
   }, { width: 1100 });
 
   await withFixturePage('/study.html?v=%20%20', (study) => {
@@ -1943,23 +1941,17 @@ function studyLog() {
   return JSON.parse(document.getElementById('log-output').value);
 }
 
-test('Study: Tắt CC sends only a caption command and leaves video playback continuous', () => {
+test('Study: uses YouTube CC without a second button when playback is ready', () => {
   return withStudyPlayer(({ outbound, receive }) => {
-    const captions = document.getElementById('hide-captions');
-    equal(captions.textContent.trim(), 'Tắt CC');
-    equal(captions.disabled, false);
+    equal(document.getElementById('hide-captions'), null);
+    equal(document.getElementById('captions-status'), null);
     receive({ event: 'infoDelivery', info: { currentTime: 50, playerState: 1 } });
     const sent = outbound.length;
-    captions.click();
     receive({ event: 'infoDelivery', info: { currentTime: 56, playerState: 1 } });
     receive({ event: 'infoDelivery', info: { currentTime: 72, playerState: 1 } });
-    sequence(outbound.slice(sent).map(({ func, args }) => [func, args]), [
-      ['setOption', ['captions', 'track', {}]],
-    ]);
+    equal(outbound.slice(sent).some(({ func }) => ['pauseVideo', 'seekTo'].includes(func)), false);
     equal(document.getElementById('position').textContent, formatTime(72000));
     equal(document.getElementById('transport-state').textContent, 'Đang phát');
-    equal(studyLog().at(-1).type, 'hide-captions-requested');
-    equal(studyLog().at(-1).currentMs, 50000);
   });
 });
 
