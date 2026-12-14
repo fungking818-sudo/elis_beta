@@ -308,8 +308,10 @@ test('Đợt 2b.1 vá: Enter hides obsolete hint while preserving hint history, 
         equal(entryOf(afterThirdEnter)?.hints, { '1': { letters: 1 } });
         equal(entryOf(afterThirdEnter)?.firstResult?.wrongWords, 1);
 
-        // Làm lại intentionally resets the cue entry in IndexedDB.
+        // Xóa bài làm đoạn này intentionally resets the cue entry in IndexedDB after confirmation.
+        a.byId('sidebar-more-toggle').click();
         a.byId('learning-redo').click();
+        a.byId('dictation-reset-confirm-yes').click();
         await waitForSaved(library, VIDEO_A, v => entryOf(v) === undefined);
       });
     });
@@ -380,9 +382,11 @@ test('Đợt 2b.1 vá hai tab: gõ nháp ở tab cũ không ghi đè kết quả
         equal(entryOf(afterDraft)?.attempts, 2);
         equal(entryOf(afterDraft)?.hints, { '1': { letters: 1 } });
 
-        // Case 2: Tab A clicks Làm lại (deletes cue-1) -> Tab B (still holding stale history) types a draft.
+        // Case 2: Tab A confirms Xóa bài làm đoạn này (deletes cue-1) -> Tab B (still holding stale history) types a draft.
         // Tab B must save ONLY { value: 'Leave it' } and NOT resurrect checkedValue/attempts/firstResult/lastResult/hints!
+        a.byId('sidebar-more-toggle').click();
         a.byId('learning-redo').click();
+        a.byId('dictation-reset-confirm-yes').click();
         await waitForSaved(library, VIDEO_A, v => entryOf(v) === undefined);
 
         b.type('Leave it');

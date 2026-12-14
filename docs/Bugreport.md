@@ -129,6 +129,8 @@ Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](supe
 
 **Đã đóng hai ca tua · 2a.2 → 2a.3 · `c66e55c`.** Khi mở vị trí đã lưu, Luyện bị khóa trong lúc trình phát còn báo mốc cũ. Tua ngắn lúc tạm dừng từ 3,1 tới 4 giây hiện đúng câu 2 và mở bài 2/3. Codex kiểm lại trên Chrome và Edge với trình phát mô phỏng, xem mục 9.80 của kế hoạch.
 
+**Tinh gọn điều khiển học · mục 6, 9, 10 · 15/12/2026 (mục 9.81–9.82 kế hoạch):** Đã gỡ `#watch-speed` khỏi thanh Xem hiểu (giữ `#learning-speed` ở bảng luyện đồng bộ tốc độ từ YouTube), gom `Sổ Note`, `Lưu vị trí`, `Mở vị trí đã lưu`, `Kể lại` vào nút `Thêm ▾` trên `#watch-bar`; ưu tiên bố cục Nghe chép từ trên xuống (`Nghe lại + thời gian + tốc độ` → `ô nhập + gợi ý` → `Trước · vị trí · Sau`), chuyển tổng kết vào `<details>`, đưa `Xóa bài làm đoạn này` vào mục phụ có hộp xác nhận riêng mặc định `Hủy` (không xóa thẻ ôn/Note); thu gọn `★` (`Ưu tiên ôn`), `📌 Note` và gom `Lưu vị trí`, `Tạm bỏ khỏi ôn vì nghi sai phụ đề` vào mục phụ bảng luyện (ẩn lệnh xóa bài trong Ôn tập). Đã kiểm tra Chrome/Edge (`263/263`) và đo UI thực ở `1366×768`, `360×768`, `844×390` cả cửa sổ thường và Fullscreen API thật. Thanh dưới toàn màn hình, IPA và đầu trang để lượt riêng.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |

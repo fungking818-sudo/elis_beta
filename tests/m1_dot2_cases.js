@@ -2973,10 +2973,13 @@ test('Đợt 2a.4 Luồng gọn: Trước / Làm lại / Sau / Kết thúc confi
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       equal([byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
         ['2 làm / 1 bỏ qua / 3', 'done']);
-      // Làm lại clears only cue 2 and hides feedback/answer/lookup without touching cue 1 or cue 3.
+      // Xóa bài làm đoạn này clears only cue 2 after confirmation, without touching cue 1 or cue 3.
       byId('dictation-show-answer').click();
       equal(byId('dictation-answer').hidden, false);
+      byId('sidebar-more-toggle').click();
       byId('learning-redo').click();
+      equal(byId('dictation-reset-confirm').hidden, false);
+      byId('dictation-reset-confirm-yes').click();
       equal([input.value, byId('dictation-feedback').hidden, byId('dictation-answer').hidden, byId('learning-lookup').hidden,
         byId('dictation-summary').textContent, byId('mode-dictation').dataset.taskState],
         ['', true, true, true, '1 làm / 1 bỏ qua / 3', 'active']);

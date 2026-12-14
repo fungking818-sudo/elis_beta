@@ -353,13 +353,16 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       equal([byId('dictation-confirm').hidden, doc.fullscreenElement === workspace, byId('learning-position').textContent],
         [true, true, '2 / 2']);
 
-      // Type wrong answer on cue 2, reveal answer, then click Làm lại -> clears only cue 2.
+      // Type wrong answer on cue 2, reveal answer, then confirm Xóa bài làm đoạn này -> clears only cue 2.
       input.value = 'Wrong text';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       byId('dictation-show-answer').click();
       equal(byId('dictation-answer').hidden, false);
+      byId('sidebar-more-toggle').click();
       byId('learning-redo').click();
+      equal(byId('dictation-reset-confirm').hidden, false);
+      byId('dictation-reset-confirm-yes').click();
       equal([input.value, byId('dictation-answer').hidden, byId('dictation-summary').textContent],
         ['', true, '1 làm / 0 bỏ qua / 2']);
 
@@ -778,13 +781,13 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
       equal(byId('learning-return-watch'), null);
 
-      const watchSpeed = byId('watch-speed');
+      equal(byId('watch-speed'), null);
       const learningSpeed = byId('learning-speed');
-      expect(Boolean(watchSpeed && learningSpeed), 'Both speed selects must exist');
-      equal([watchSpeed.disabled, learningSpeed.disabled], [true, true]);
+      expect(Boolean(learningSpeed), 'Learning speed select must exist');
+      equal(learningSpeed.disabled, true);
 
       emitPlayer(page, { event: 'onReady' });
-      // Video supporting only 1x keeps speed controls disabled.
+      // Video supporting only 1x keeps speed control disabled.
       emitPlayer(page, {
         event: 'initialDelivery',
         info: {
@@ -796,9 +799,9 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
           videoData: { video_id: VIDEO_A },
         },
       });
-      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [true, true, '1', '1']);
+      equal([learningSpeed.disabled, learningSpeed.value], [true, '1']);
 
-      // Full rate list arrives -> both selects enable and show exact player options.
+      // Full rate list arrives -> learning speed enables and shows exact player options.
       emitPlayer(page, {
         event: 'infoDelivery',
         info: {
@@ -810,48 +813,47 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
           videoData: { video_id: VIDEO_A },
         },
       });
-      equal([watchSpeed.disabled, learningSpeed.disabled], [false, false]);
-      equal([...watchSpeed.options].map(o => o.textContent), ['0.25×', '0.5×', '0.75×', '1×', '1.25×', '1.5×', '1.75×', '2×']);
+      equal(learningSpeed.disabled, false);
+      equal([...learningSpeed.options].map(o => o.textContent), ['0.25×', '0.5×', '0.75×', '1×', '1.25×', '1.5×', '1.75×', '2×']);
 
       // Request 0.75x while paused -> sends ONLY setPlaybackRate(0.75) (stays paused!), keeps confirmed '1' until player confirms.
       const beforeRateCmd = commands.length;
-      watchSpeed.value = '0.75';
-      watchSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+      learningSpeed.value = '0.75';
+      learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
       const rateCmds = commands.slice(beforeRateCmd);
       equal(rateCmds.map(c => [c.func, c.args]), [['setPlaybackRate', [0.75]]]);
-      equal([watchSpeed.value, learningSpeed.value, watchSpeed.getAttribute('aria-busy')], ['1', '1', 'true']);
+      equal([learningSpeed.value, learningSpeed.getAttribute('aria-busy')], ['1', 'true']);
 
       // Periodic telemetry repeating old rate 1 keeps pending until player confirms 0.75.
       emitPlayer(page, {
         event: 'infoDelivery',
         info: { currentTime: 2.5, duration: 30, playerState: 2, playbackRate: 1, videoData: { video_id: VIDEO_A } },
       });
-      equal([watchSpeed.value, watchSpeed.getAttribute('aria-busy')], ['1', 'true']);
+      equal([learningSpeed.value, learningSpeed.getAttribute('aria-busy')], ['1', 'true']);
 
-      // Player confirms 0.75 via onPlaybackRateChange -> BOTH controls sync to 0.75.
+      // Player confirms 0.75 via onPlaybackRateChange -> control syncs to 0.75.
       emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.75 });
-      equal([watchSpeed.value, learningSpeed.value, watchSpeed.getAttribute('aria-busy'), learningSpeed.getAttribute('aria-busy')],
-        ['0.75', '0.75', 'false', 'false']);
+      equal([learningSpeed.value, learningSpeed.getAttribute('aria-busy')], ['0.75', 'false']);
 
       // Changing speed while playing sends ONLY setPlaybackRate (does NOT pause!).
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.0, duration: 30, playerState: 1, playbackRate: 0.75, videoData: { video_id: VIDEO_A } } });
       const beforePlayingRate = commands.length;
-      watchSpeed.value = '1.25';
-      watchSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
+      learningSpeed.value = '1.25';
+      learningSpeed.dispatchEvent(new page.Event('change', { bubbles: true }));
       equal(commands.slice(beforePlayingRate).map(c => [c.func, c.args]), [['setPlaybackRate', [1.25]]]);
       emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.25 });
-      equal([watchSpeed.value, learningSpeed.value], ['1.25', '1.25']);
+      equal(learningSpeed.value, '1.25');
 
-      // Native YouTube menu change to 1.5x syncs both Elis controls without sending commands back.
+      // Native YouTube menu change to 1.5x in Xem hiểu syncs learning-speed without sending commands back.
       const beforeNative = commands.length;
       emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.5 });
-      equal([watchSpeed.value, learningSpeed.value, commands.length], ['1.5', '1.5', beforeNative]);
+      equal([learningSpeed.value, commands.length], ['1.5', beforeNative]);
 
-      // Ad disables controls and preserves confirmed 1.5x when ad ends.
+      // Ad disables control and preserves confirmed 1.5x when ad ends.
       emitPlayer(page, { event: 'infoDelivery', info: { isAdPlaying: true, playbackRate: 1 } });
-      equal([watchSpeed.disabled, learningSpeed.disabled], [true, true]);
+      equal(learningSpeed.disabled, true);
       emitPlayer(page, { event: 'infoDelivery', info: { isAdPlaying: false, currentTime: 2.6, playerState: 1, videoData: { video_id: VIDEO_A } } });
-      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [false, false, '1.5', '1.5']);
+      equal([learningSpeed.disabled, learningSpeed.value], [false, '1.5']);
 
       // Switch to Nghe chép -> keeps 1.5x, drawer opens/closes independently.
       byId('mode-dictation').click();
@@ -878,7 +880,7 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       equal(commands.slice(beforeDictRate).map(c => [c.func, c.args]), [['setPlaybackRate', [0.5]]]);
       equal([draft.value, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], ["Today I'm very", true, 6, 9]);
       emitPlayer(page, { event: 'onPlaybackRateChange', info: 0.5 });
-      equal([watchSpeed.value, learningSpeed.value], ['0.5', '0.5']);
+      equal(learningSpeed.value, '0.5');
 
       // The native picker can close without sending change or a DOM key event.
       const nativeMatches = learningSpeed.matches.bind(learningSpeed);
@@ -930,7 +932,7 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       const beforeBack = commands.length;
       byId('mode-understand').click();
       equal(commands.slice(beforeBack).find(c => c.func === 'seekTo')?.args, [14, true]);
-      equal(watchSpeed.value, '0.5');
+      equal(learningSpeed.value, '0.5');
 
       // DOM layout checks across 1366x768, 360x768, 844x390 and narrow 240px sidebar.
       for (const [width, height] of [[1366, 768], [360, 768], [844, 390]]) {
@@ -939,8 +941,8 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
         if (byId('mode-understand').getAttribute('aria-pressed') !== 'true') byId('mode-understand').click();
         expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
           `Horizontal overflow at ${width}x${height}: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
-        const watchSpeedRect = watchSpeed.getBoundingClientRect();
-        expect(watchSpeedRect.width > 0 && watchSpeedRect.height > 0, `watch-speed visible at ${width}x${height}`);
+        const watchMoreRect = byId('watch-more-toggle').getBoundingClientRect();
+        expect(watchMoreRect.width > 0 && watchMoreRect.height > 0, `watch-more-toggle visible at ${width}x${height}`);
         const fsRect = byId('learning-fullscreen').getBoundingClientRect();
         expect(fsRect.width >= 32 && fsRect.width <= 48 && fsRect.height >= 32 && fsRect.height <= 48,
           `Fullscreen icon button compact at ${width}x${height}: ${fsRect.width}x${fsRect.height}`);
@@ -973,11 +975,11 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       await waitFor(doc, () => byId('player-embed').firstElementChild !== originalEmbed
         && Boolean(byId('player-embed').firstElementChild));
       emitPlayer(page, { event: 'onReady' }, 'https://www.youtube-nocookie.com');
-      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [true, true, '1', '1']);
+      equal([learningSpeed.disabled, learningSpeed.value], [true, '1']);
       emitPlayer(page, { event: 'infoDelivery', info: {
         playbackRate: 1, availablePlaybackRates: [0.5, 1], videoData: { video_id: VIDEO_A },
       } }, 'https://www.youtube-nocookie.com');
-      equal([watchSpeed.disabled, learningSpeed.disabled, watchSpeed.value, learningSpeed.value], [false, false, '1', '1']);
+      equal([learningSpeed.disabled, learningSpeed.value], [false, '1']);
     }, { width: 1366, height: 768 });
 
     // Speed must NOT be persisted in IndexedDB.
@@ -1003,21 +1005,21 @@ test('Nhiệm vụ 1–3 & bố cục DOM: tốc độ hai chiều, giữ nháp/
       const ep = { id: 'ep-1', title: 'A', startCueId: 'cue-1', endCueId: 'cue-3', startMs: 2000, endMs: 20000, srtVersion: 1 };
       learning.setContext({ videoId: VIDEO_A, srt: { version: 1, cues: ytSrt.cues }, episodes: [ep], studyProgress: { mode: 'understand', episodes: {} } }, ep, ytSrt.cues);
       learning.observe({ type: 'telemetry', currentTime: 2.5, duration: 30, playerState: 2, playbackRate: 1, availablePlaybackRates: [0.5, 1, 1.5], videoId: VIDEO_A, isAd: false }, true);
-      byId('watch-speed').value = '1.5';
-      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
-      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'true']);
-      byId('watch-speed').value = '1.5';
-      byId('watch-speed').dispatchEvent(new Event('change', { bubbles: true }));
+      byId('learning-speed').value = '1.5';
+      byId('learning-speed').dispatchEvent(new Event('change', { bubbles: true }));
+      equal([byId('learning-speed').value, byId('learning-speed').getAttribute('aria-busy')], ['1', 'true']);
+      byId('learning-speed').value = '1.5';
+      byId('learning-speed').dispatchEvent(new Event('change', { bubbles: true }));
       equal(speedCommands, [1.5]);
       await new Promise(resolve => setTimeout(resolve, 35));
-      equal([byId('watch-speed').value, byId('watch-speed').getAttribute('aria-busy')], ['1', 'false']);
+      equal([byId('learning-speed').value, byId('learning-speed').getAttribute('aria-busy')], ['1', 'false']);
       learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [0.5, 1, 1.5], videoId: VIDEO_A, isAd: false }, true);
-      equal([byId('watch-speed').value, byId('learning-speed').value, byId('watch-speed').getAttribute('aria-busy')],
-        ['1.5', '1.5', 'false']);
+      equal([byId('learning-speed').value, byId('learning-speed').getAttribute('aria-busy')],
+        ['1.5', 'false']);
 
-      // Wrong video resets speed controls cleanly.
+      // Wrong video resets speed control cleanly.
       learning.observe({ type: 'playbackRate', playbackRate: 1.5, availablePlaybackRates: [1, 1.5], videoId: VIDEO_B, isAd: false }, false);
-      equal([byId('watch-speed').disabled, byId('learning-speed').disabled], [true, true]);
+      equal(byId('learning-speed').disabled, true);
     } finally {
       frame.remove();
     }
@@ -1832,4 +1834,185 @@ test('Vá 9.78: mở vị trí chờ xác nhận đích (khóa Luyện/Note, đ�
     } finally {
       frame.remove();
     }
+  }));
+
+test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nhận xóa câu đơn/nhóm, mục phụ bảng luyện và đo layout', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    // 3 cues: cue-1 + cue-2 merge into a Fix 02 group, cue-3 is a standalone cue.
+    const ytSrt = parseSrt(
+      '1\n00:00:02,000 --> 00:00:04,000\nIf I had known\n\n'
+      + '2\n00:00:04,000 --> 00:00:06,500\nyou were coming.\n\n'
+      + '3\n00:00:09,000 --> 00:00:12,000\nWe waited for you.\n',
+    );
+    ytSrt.sourceLabel = YOUTUBE_TRANSCRIPT_LABEL;
+    await library.upsertVideo(VIDEO_A, { title: 'Video 981' });
+    await library.saveVideoSrt(VIDEO_A, ytSrt);
+    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-3' });
+    const episodeId = saved.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      const hostFrame = [...document.querySelectorAll('iframe')].find(f => f.contentWindow === page);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+
+      // Part 1: #watch-speed removed; direct watch-bar commands preserved; 4 secondary commands inside #watch-more-menu.
+      equal(byId('watch-speed'), null);
+      for (const id of ['toggle-bilingual', 'toggle-caption-visibility', 'note-quick-save', 'watch-more-toggle', 'practice-here']) {
+        expect(byId('watch-bar').contains(byId(id)) && !byId('watch-more-menu').contains(byId(id)), `${id} must be directly on watch-bar`);
+      }
+      for (const id of ['notes-open', 'save-position', 'restore-position', 'retell-open']) {
+        expect(byId('watch-more-menu').contains(byId(id)), `${id} must be inside watch-more-menu`);
+      }
+
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, {
+        event: 'initialDelivery',
+        info: {
+          currentTime: 2.5, duration: 20, playerState: 2,
+          playbackRate: 1, availablePlaybackRates: [0.5, 0.75, 1, 1.25, 1.5],
+          videoData: { video_id: VIDEO_A },
+        },
+      });
+      // Native YouTube speed change in Xem hiểu syncs into #learning-speed.
+      emitPlayer(page, { event: 'onPlaybackRateChange', info: 1.5 });
+
+      // Open/close #watch-more-menu via click, outside click, keyboard ArrowDown & Escape, without pushing video height.
+      const playerH0 = byId('player').getBoundingClientRect().height;
+      byId('watch-more-toggle').click();
+      equal([byId('watch-more-menu').hidden, byId('watch-more-toggle').getAttribute('aria-expanded')], [false, 'true']);
+      equal(Math.round(byId('player').getBoundingClientRect().height), Math.round(playerH0));
+      byId('player').dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
+      equal([byId('watch-more-menu').hidden, byId('watch-more-toggle').getAttribute('aria-expanded')], [true, 'false']);
+
+      byId('watch-more-toggle').focus();
+      byId('watch-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      equal([byId('watch-more-menu').hidden, byId('watch-more-menu').contains(doc.activeElement)], [false, true]);
+      doc.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([byId('watch-more-menu').hidden, doc.activeElement === byId('watch-more-toggle')], [true, true]);
+
+      // Enter Nghe chép -> #learning-speed reflects 1.5x from YouTube.
+      byId('practice-here').click();
+      equal([byId('mode-dictation').getAttribute('aria-pressed'), byId('learning-speed').value], ['true', '1.5']);
+      equal(byId('watch-more-menu').hidden, true);
+
+      // Part 2: Priority order top-to-bottom: transport -> input -> navigate (Trước · pos · Sau), summary in collapsed <details>.
+      const transport = doc.querySelector('.learning-transport');
+      const input = byId('learning-draft');
+      const nav = doc.querySelector('.learning-navigate');
+      expect(transport.getBoundingClientRect().bottom <= input.getBoundingClientRect().top + 2, 'Transport must precede input');
+      expect(input.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top + 2, 'Input must precede navigation');
+      equal(nav.contains(byId('learning-redo')), false);
+      expect(byId('sidebar-more-menu').contains(byId('learning-redo')), 'learning-redo must be inside sidebar-more-menu');
+      equal([byId('dictation-details').hidden, byId('dictation-details').open], [false, false]);
+      equal(byId('learning-position').textContent, '1 / 2'); // Item 1 is merged group (cue-1 + cue-2), Item 2 is single cue-3.
+
+      // Star + Note on grouped item 1, type + check + hint -> test reset confirmation & cancellation.
+      byId('cue-star-toggle').click();
+      equal([byId('cue-star-toggle').getAttribute('aria-pressed'), byId('cue-star-toggle').textContent], ['true', '★']);
+      byId('sidebar-note-save').click();
+      await waitFor(doc, () => (byId('sidebar-note-status').textContent || '').includes('Đã ghi dấu'));
+      equal(byId('dictation-answer').hidden, true); // Note never reveals answer!
+
+      input.focus();
+      input.value = 'If I had';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      byId('dictation-hint-letter').click();
+      equal(byId('dictation-hint-output').hidden, false);
+
+      // Open Xóa bài làm đoạn này -> default focus Hủy, separate from Skip confirm.
+      byId('sidebar-more-toggle').click();
+      byId('learning-redo').click();
+      equal([
+        byId('dictation-reset-confirm').hidden,
+        byId('dictation-confirm').hidden,
+        doc.activeElement === byId('dictation-reset-confirm-no'),
+      ], [false, true, true]);
+      expect(byId('dictation-reset-confirm-text').textContent.includes('chữ đã gõ'), byId('dictation-reset-confirm-text').textContent);
+
+      // Cancel via Hủy -> keeps draft & result.
+      byId('dictation-reset-confirm-no').click();
+      equal([byId('dictation-reset-confirm').hidden, input.value, byId('dictation-feedback').hidden], [true, 'If I had', false]);
+
+      // Cancel via Escape -> keeps draft & result.
+      byId('sidebar-more-toggle').click();
+      byId('learning-redo').click();
+      byId('dictation-reset-confirm-no').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([byId('dictation-reset-confirm').hidden, input.value], [true, 'If I had']);
+
+      // Switching segment cancels reset confirm without deleting item 1.
+      byId('sidebar-more-toggle').click();
+      byId('learning-redo').click();
+      byId('learning-next').click(); // Opens Skip confirm -> closes reset confirm!
+      equal([byId('dictation-reset-confirm').hidden, byId('dictation-confirm').hidden], [true, false]);
+      byId('dictation-confirm-no').click();
+
+      // Switching mode cancels reset confirm without deleting item 1.
+      byId('sidebar-more-toggle').click();
+      byId('learning-redo').click();
+      byId('mode-understand').click();
+      equal(byId('dictation-reset-confirm').hidden, true);
+      byId('mode-dictation').click();
+      equal(input.value, 'If I had');
+
+      // Confirm reset on grouped item 1 -> clears ONLY dictation of item 1, preserves star & Note!
+      byId('sidebar-more-toggle').click();
+      byId('learning-redo').click();
+      byId('dictation-reset-confirm-yes').click();
+      equal([input.value, byId('dictation-feedback').hidden, byId('dictation-hint-output').hidden], ['', true, true]);
+      equal(byId('cue-star-toggle').getAttribute('aria-pressed'), 'true'); // Review star untouched!
+
+      // Move to single cue item 2 -> type, check, cancel then confirm reset -> clears single cue cleanly.
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      equal(byId('learning-position').textContent, '2 / 2');
+      input.value = 'We waited';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      byId('sidebar-more-toggle').click();
+      byId('learning-redo').click();
+      byId('dictation-reset-confirm-yes').click();
+      equal([input.value, byId('dictation-feedback').hidden], ['', true]);
+
+      // Part 3: Suspect toggle in sidebar-more-menu + restore in Ôn tập + no reset in Ôn tập + listen-first preserved.
+      byId('sidebar-more-toggle').click();
+      byId('cue-suspect-toggle').click();
+      equal(byId('cue-suspect-toggle').getAttribute('aria-pressed'), 'true');
+      byId('mode-review').click();
+      equal([byId('learning-redo').hidden, byId('review-suspect-box').hidden], [true, false]);
+      // Restore suspect cue in Ôn tập.
+      byId('review-suspect-list').querySelector('button').click();
+      equal(byId('review-suspect-box').hidden, true);
+      // Listen-first phase preserved when review queue has an item (item 1 is starred!).
+      equal([byId('review-listen-box').hidden, byId('dictation-input-wrap').hidden], [false, true]);
+
+      // Layout measurements across 1366x768, 360x768, 844x390 with popovers open in normal mode.
+      for (const [width, height] of [[1366, 768], [360, 768], [844, 390]]) {
+        hostFrame.style.width = `${width}px`;
+        hostFrame.style.height = `${height}px`;
+        byId('mode-understand').click();
+        byId('watch-more-toggle').click();
+        const wmRect = byId('watch-more-menu').getBoundingClientRect();
+        expect(wmRect.width > 0 && wmRect.left >= 0 && wmRect.right <= width + 1,
+          `watch-more-menu clipped at ${width}x${height}: [${wmRect.left}, ${wmRect.right}]`);
+        byId('watch-more-toggle').click();
+
+        byId('mode-dictation').click();
+        if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+        byId('sidebar-more-toggle').click();
+        const smRect = byId('sidebar-more-menu').getBoundingClientRect();
+        expect(smRect.width > 0 && smRect.left >= 0 && smRect.right <= width + 1,
+          `sidebar-more-menu clipped at ${width}x${height}: [${smRect.left}, ${smRect.right}]`);
+        byId('sidebar-more-toggle').click();
+        expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+          `Horizontal overflow at ${width}x${height}`);
+      }
+      await new Promise(resolve => setTimeout(resolve, 60));
+    }, { width: 1366, height: 768 });
+
+    // Confirm Note was NOT deleted by dictation reset!
+    const storedAfter = await library.getVideo(VIDEO_A);
+    expect(Object.keys(storedAfter.notes ?? {}).length >= 1, 'Notes must survive dictation reset');
   }));

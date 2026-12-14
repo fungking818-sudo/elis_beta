@@ -198,13 +198,14 @@ test('Đợt 2b.3 điểm vào & gợi ý cuối tập: chỉ nhắc 1 lần khi
 
       // Manual open works before watched and does NOT mark watched.
       equal(byId('retell-open').disabled, false);
+      byId('watch-more-toggle').click();
       byId('retell-open').click();
       equal(byId('retell-panel').hidden, false);
       byId('retell-copy-speak').click();
       await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Đã sao chép'));
       expect(copied[0].includes('We solved the puzzle.'), 'Speak prompt should contain English source');
       byId('retell-close').click();
-      equal([byId('retell-panel').hidden, doc.activeElement === byId('retell-open')], [true, true]);
+      equal([byId('retell-panel').hidden, doc.activeElement === byId('watch-more-toggle')], [true, true]);
       equal(byId('mode-understand').dataset.taskState, 'active'); // still not marked watched!
 
       // Continuous play across end of episode (endMs = 5500) -> nudge appears ONCE without opening panel or stealing focus.
