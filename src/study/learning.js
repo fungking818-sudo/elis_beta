@@ -22,7 +22,7 @@ import {
 } from './notes.js';
 import { resolveViewlogActivity } from './viewlog.js';
 import {
-  clampSeekTarget, isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, SEEK_STEP_MS, setupSubtitleDisplay,
+  isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, setupSubtitleDisplay,
 } from './view-controls.js';
 
 /** @typedef {import('../subtitles/srt.js').Cue} Cue */
@@ -110,8 +110,6 @@ export function createLearningView({
   const watchSeekStatus = byId('watch-seek-status');
   const watchSeekMessage = byId('watch-seek-message');
   const watchSeekRetry = byId('watch-seek-retry');
-  const seekBackButton = byId('seek-back');
-  const seekForwardButton = byId('seek-forward');
   const bilingualButton = byId('toggle-bilingual');
   const captionVisibilityButton = byId('toggle-caption-visibility');
   const captionVisibilityLabel = byId('toggle-caption-visibility-label');
@@ -2106,9 +2104,6 @@ export function createLearningView({
         watchSeekMessage.textContent = 'Chưa nhận được vị trí mới sau khi tua. Hãy thử lại.';
       }
     }
-    const canSeek = watching && canShowVideo && player.ready && player.isAd !== true && currentMs !== null;
-    seekBackButton.disabled = !canSeek;
-    seekForwardButton.disabled = !canSeek;
     practiceHereButton.disabled = !isPracticeHereAvailable({
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet,
     });
@@ -2724,21 +2719,6 @@ export function createLearningView({
     return true;
   }
 
-  function seekBy(deltaMs) {
-    if (mode !== 'understand' || !canShowVideo || !player.ready || player.isAd === true || currentMs === null) return;
-    const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
-    const baseMs = seekPending && !seekTimedOut && seekTargetMs !== null ? seekTargetMs : currentMs;
-    const targetMs = clampSeekTarget(baseMs, deltaMs, durationMs);
-    if (targetMs === null) return;
-    if (!player.seekTo(targetMs / 1000)) return;
-    if (targetMs !== currentMs) {
-      armSeek(seekPending ? seekOriginMs : currentMs, targetMs, false);
-    } else if (seekPending) {
-      // A reversed seek returning to the current position must still wait for any in-flight earlier seek to settle.
-      armSeek(seekOriginMs ?? currentMs, targetMs, true);
-    }
-  }
-
   function practiceHere() {
     if (practiceHereButton.disabled || !playing || !spokenSet.has(playing.id)) return;
     const targetCue = playing;
@@ -2804,8 +2784,6 @@ export function createLearningView({
     }
   });
 
-  seekBackButton.addEventListener('click', () => seekBy(-SEEK_STEP_MS));
-  seekForwardButton.addEventListener('click', () => seekBy(SEEK_STEP_MS));
   watchSeekRetry?.addEventListener('click', () => {
     if (mode !== 'understand' || !seekPending || seekTargetMs === null || !player.ready || player.isAd === true) return;
     const retryLabel = retryNoteSeekLabel;

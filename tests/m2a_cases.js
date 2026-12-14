@@ -163,26 +163,14 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
         emitPlayer(page, { event: 'onReady' });
         emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 6, playerState: 1, videoData: { video_id: VIDEO_A } } });
         equal([byId('watch-bar').hidden, byId('toggle-bilingual').getAttribute('aria-pressed')], [false, 'false']);
+        equal([byId('seek-back'), byId('seek-forward')], [null, null]);
         equal([byId('learning-caption').textContent, byId('learning-caption').querySelectorAll('.subtitle-speaker').length], ['Hello world.', 0]);
 
-        // Seek -5s at 2.5s clamps to 0 and locks practice-here until fresh telemetry arrives.
-        const fromBack = commands.length;
-        byId('seek-back').click();
-        equal(commands.slice(fromBack).find(c => c.func === 'seekTo')?.args, [0, true]);
-        equal(byId('practice-here').disabled, true);
-        // Stale pre-seek telemetry keeps practice-here locked.
-        emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.6, duration: 6, playerState: 1, videoData: { video_id: VIDEO_A } } });
-        equal(byId('practice-here').disabled, true);
-        // Fresh telemetry at 2.1s (or 0.2s -> gap) updates state; move to 4.5s to verify +5s clamps to duration 6s.
+        // Native YouTube seek updates caption and practice-here target cleanly without -5s/+5s buttons.
         emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 0.2, duration: 6, playerState: 1, videoData: { video_id: VIDEO_A } } });
         equal(byId('practice-here').disabled, true); // gap before cue-1
         emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 4.5, duration: 6, playerState: 1, videoData: { video_id: VIDEO_A } } });
-        equal(byId('practice-here').disabled, false);
-
-        const fromForward = commands.length;
-        byId('seek-forward').click();
-        equal(commands.slice(fromForward).find(c => c.func === 'seekTo')?.args, [6, true]);
-        equal(byId('practice-here').disabled, true);
+        equal([byId('practice-here').disabled, byId('learning-caption').textContent], [false, 'Second line.']);
 
         // Toggle bilingual -> persists in localStorage independently of IndexedDB.
         byId('toggle-bilingual').click();
@@ -399,26 +387,35 @@ test('Đợt 2a vá: forward seek waits for destination, does not mark watched o
         currentTime, duration: 30, playerState: 1, videoData: { video_id: VIDEO_A },
       } });
 
-      // 1. Forward seek from 3.2s to 8.2s stays locked on stale 4.3s telemetry and unlocks on 8.2s (cue 4/4).
+      // 1. Native YouTube seek from 3.2s to 8.2s unlocks practice-here on cue 4/4, and returnToWatch seeks to cue end (9.5s) without marking watch done.
+      equal([byId('seek-back'), byId('seek-forward')], [null, null]);
       time(3.2);
-      byId('seek-forward').click();
-      equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [8.2, true]);
-      equal(byId('practice-here').disabled, true);
-      time(4.3);
-      equal(byId('practice-here').disabled, true);
+      equal(byId('practice-here').disabled, false);
       time(8.2);
       equal(byId('practice-here').disabled, false);
       byId('practice-here').click();
       equal(byId('learning-position').textContent, '4 / 4');
 
-      // Return to watch via mode-understand and verify forward seek past episode end (9.5s) does NOT mark watch task done.
+      // Arrow keys inside dictation input are not intercepted, and Trước/Sau still step cues cleanly.
+      const draft = byId('learning-draft');
+      draft.focus();
+      draft.value = 'Destination';
+      const arrowEvent = new page.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+      draft.dispatchEvent(arrowEvent);
+      equal(arrowEvent.defaultPrevented, false);
+      byId('learning-previous').click();
+      equal(byId('learning-position').textContent, '3 / 4');
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      equal(byId('learning-position').textContent, '4 / 4');
+
+      // Return to watch via mode-understand seeks to cue end (9.5s), stays locked on stale 8.4s, and does NOT mark watch task done on arrival.
       byId('mode-understand').click();
+      equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [9.5, true]);
+      equal(byId('practice-here').disabled, true);
+      time(8.4);
+      equal(byId('practice-here').disabled, true);
       time(9.5);
-      time(4.6);
-      equal(byId('mode-understand').dataset.taskState, 'active');
-      byId('seek-forward').click();
-      equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [9.6, true]);
-      time(9.6);
       equal(byId('mode-understand').dataset.taskState, 'active');
 
       // Continuous playback crossing episode end (9.2s -> 9.6s) DOES mark watch task done.
@@ -428,9 +425,9 @@ test('Đợt 2a vá: forward seek waits for destination, does not mark watched o
     });
   }));
 
-test('Đợt 2a vá: seek timeout offers retry without using stale position, handles second seek/scrub/video switch, and onlyIfMissing protects concurrent mode', () =>
+test('Đợt 2a vá: returnToWatch seek timeout offers retry without using stale position, handles video switch, and onlyIfMissing protects concurrent mode', () =>
   withLibrary(async (library) => {
-    const srtA = parseSrt(makeSrt(['Alpha one.', 'Alpha two.', 'Alpha three.', 'Alpha four.']));
+    const srtA = parseSrt(makeSrt(['Alpha one.', 'Alpha two.', 'Alpha three.', 'Destination.']));
     const srtB = parseSrt(makeSrt(['Beta one.', 'Beta two.']));
     await library.upsertVideo(VIDEO_A);
     await library.saveVideoSrt(VIDEO_A, srtA);
@@ -450,7 +447,7 @@ test('Đợt 2a vá: seek timeout offers retry without using stale position, han
         ready: true, isAd: false, playerState: 1, duration: 30,
         hideCaptions() {}, pause() { return true; },
         seekTo(s) { seeks.push(s); return true; },
-        playSegment() { return true; },
+        playSegment(s) { seeks.push(s); return true; },
       };
       const learning = createLearningView({
         document: doc, player: stubPlayer, saveProgress: async () => {}, selectEpisode: async () => {},
@@ -464,140 +461,41 @@ test('Đợt 2a vá: seek timeout offers retry without using stale position, han
       }, true);
       const byId = id => doc.getElementById(id);
 
-      emit(3.2);
+      emit(2.5);
       equal(byId('practice-here').disabled, false);
-      byId('seek-forward').click();
-      equal([seeks.at(-1), byId('practice-here').disabled, byId('watch-seek-status').hidden], [8.2, true, true]);
+      byId('practice-here').click();
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      // Return to watch from cue-3 (endMs = 7.5s) arms pending seek from 2.5s -> 7.5s.
+      byId('mode-understand').click();
+      equal([seeks.at(-1), byId('practice-here').disabled, byId('watch-seek-status').hidden], [7.5, true, true]);
 
-      // Timeout expires without iframe confirmation -> shows retry, keeps practice-here locked (does not use stale 3.2s).
+      // Timeout expires without iframe confirmation -> shows retry, keeps practice-here locked (does not use stale 2.5s).
       await new Promise(resolve => setTimeout(resolve, 65));
       equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
+      // Unconfirmed intermediate telemetry (5.0s) keeps Retry visible and practice-here locked.
+      emit(5.0);
+      equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
 
-      // Retry seeks to 8.2s again and hides timeout banner until confirmed.
+      // Retry seeks to 7.5s again and hides timeout banner until confirmed.
       byId('watch-seek-retry').click();
-      equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [8.2, true, true]);
+      equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [7.5, true, true]);
+      emit(7.5);
+      equal(byId('watch-seek-status').hidden, true);
       emit(8.2);
       equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [true, false]);
 
-      // Rapid double +5s chains target (8.2 -> 13.2 -> 18.2); switching video clears pending seek timer cleanly.
-      byId('seek-forward').click();
-      byId('seek-forward').click();
-      equal(seeks.slice(-2), [13.2, 18.2]);
+      // Switching video while a seek is pending clears pending seek timer cleanly.
+      byId('practice-here').click();
+      byId('mode-understand').click();
       learning.setContext({ videoId: VIDEO_B, srt: { version: 1, cues: srtB.cues }, episodes: [epB], studyProgress: { mode: 'understand', episodes: {} } }, epB, srtB.cues);
       await new Promise(resolve => setTimeout(resolve, 65));
       equal(byId('watch-seek-status').hidden, true);
     } finally {
       frame.remove();
     }
-  }));
-
-function withSeekHarness(callback, texts = ['First line.', 'Second line.', 'Third line.', 'Destination.']) {
-  const frame = document.createElement('iframe');
-  document.body.append(frame);
-  try {
-    const doc = frame.contentWindow.document;
-    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
-    const byId = id => doc.getElementById(id);
-    const seeks = [];
-    const player = {
-      ready: true, isAd: false, playerState: 1, duration: 30,
-      hideCaptions() {}, pause() { return true; },
-      seekTo(seconds) { seeks.push(seconds); return true; },
-      playSegment() { return true; },
-    };
-    const view = createLearningView({
-      document: doc, player, saveProgress: async () => {}, selectEpisode: async () => {}, seekTimeoutMs: 40,
-    });
-    const srt = parseSrt(makeSrt(texts));
-    const last = srt.cues.at(-1);
-    const episode = {
-      id: 'ep-1', title: 'A', startCueId: 'cue-1', endCueId: last.id,
-      startMs: 2000, endMs: last.endMs, srtVersion: 1,
-    };
-    view.setContext({
-      videoId: VIDEO_A, srt: { version: 1, cues: srt.cues }, episodes: [episode],
-      studyProgress: { mode: 'understand', episodes: {} },
-    }, episode, srt.cues);
-    const time = currentTime => view.observe({
-      type: 'telemetry', currentTime, duration: 30, playerState: 1, videoId: VIDEO_A, isAd: false,
-    }, true);
-    return Promise.resolve().then(() => callback({ byId, seeks, time })).finally(() => frame.remove());
-  } catch (error) {
-    frame.remove();
-    throw error;
-  }
-}
-
-test('Đợt 2a vá 2: reversing a pending seek (+5s then -5s) stays locked on stale 3.2s and earlier 8.2s until return to 3.2s', () =>
-  withSeekHarness(({ byId, seeks, time }) => {
-    time(3.2);
-    byId('seek-forward').click();
-    byId('seek-back').click();
-    equal(seeks, [8.2, 3.2]);
-    // Stale 3.2s before first seek lands stays locked.
-    time(3.2);
-    equal(byId('practice-here').disabled, true);
-    // Earlier 8.2s response stays locked.
-    time(8.2);
-    equal(byId('practice-here').disabled, true);
-    // Confirmed return to 3.2s unlocks and opens cue 1 / 4.
-    time(3.2);
-    equal(byId('practice-here').disabled, false);
-    byId('practice-here').click();
-    equal(byId('learning-position').textContent, '1 / 4');
-  }));
-
-test('Đợt 2a vá 2: unconfirmed movement after timeout keeps Retry visible and practice-here locked until destination confirms', () =>
-  withSeekHarness(async ({ byId, seeks, time }) => {
-    time(3.2);
-    byId('seek-forward').click();
-    equal(seeks, [8.2]);
-    await new Promise(resolve => setTimeout(resolve, 65));
-    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
-    // Unconfirmed 6.1s sample after timeout keeps Retry visible and practice-here locked.
-    time(6.1);
-    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
-    byId('watch-seek-retry').click();
-    equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [8.2, true, true]);
-    time(8.2);
-    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [true, false]);
-  }));
-
-test('Đợt 2a vá 2: double forward seek (+5s twice) ignores intermediate 8.2s and allows continuous play completion', () =>
-  withSeekHarness(({ byId, seeks, time }) => {
-    time(3.2);
-    byId('seek-forward').click();
-    byId('seek-forward').click();
-    equal(seeks, [8.2, 13.2]);
-    time(4.3);
-    equal(byId('practice-here').disabled, true);
-    time(8.2);
-    equal(byId('practice-here').disabled, true);
-    time(13.2);
-    equal([byId('practice-here').disabled, byId('mode-understand').dataset.taskState], [false, 'active']);
-    time(13.6);
-    equal(byId('mode-understand').dataset.taskState, 'done');
-  }, ['First line.', 'Second line.', 'Third line.', 'Intermediate.', 'Fifth line.', 'Final destination.']));
-
-test('Đợt 2a vá 3: retry recovers on final target (3.3s) after coalesced +5s/-5s while still rejecting late 8.2s', () =>
-  withSeekHarness(async ({ byId, seeks, time }) => {
-    time(3.2);
-    byId('seek-forward').click();
-    byId('seek-back').click();
-    equal(seeks, [8.2, 3.2]);
-    // Player coalesces and only reports 3.2s, then times out.
-    time(3.2);
-    await new Promise(resolve => setTimeout(resolve, 65));
-    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [false, true]);
-    // Retry re-sends 3.2s; late 8.2s from earlier seek still stays locked; 3.3s confirms and unlocks.
-    byId('watch-seek-retry').click();
-    equal([seeks.at(-1), byId('watch-seek-status').hidden, byId('practice-here').disabled], [3.2, true, true]);
-    time(8.2);
-    equal(byId('practice-here').disabled, true);
-    time(3.3);
-    equal([byId('watch-seek-status').hidden, byId('practice-here').disabled], [true, false]);
-    byId('practice-here').click();
-    equal(byId('learning-position').textContent, '1 / 4');
   }));
 
 test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+500ms, chặn biên, giữ đồng hồ/đáp án/nháp, không ảnh hưởng Ôn tập hay nguồn khác', () => {

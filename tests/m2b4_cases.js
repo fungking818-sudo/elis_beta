@@ -185,10 +185,11 @@ test('Đợt 2b.4 ghi dấu một chạm & chống lộ đáp án: Xem hiểu (p
       time(2.5, 1, { isAdPlaying: true });
       equal(byId('note-quick-save').disabled, true);
       time(2.5, 1, { isAdPlaying: false });
-      byId('seek-forward').click();
+      // Return to watch from dictation cue-1 (endMs = 3.5s) arms pending seek -> disables quick-save until confirmed.
+      byId('mode-dictation').click();
+      byId('mode-understand').click();
       equal(byId('note-quick-save').disabled, true);
-      time(2.5, 1); // settle back on cue-1 (7.5s not reached, clear by emitting 7.5 then 2.5)
-      time(7.5, 1);
+      time(3.5, 1);
       time(2.5, 1);
       equal(byId('note-quick-save').disabled, false);
 
