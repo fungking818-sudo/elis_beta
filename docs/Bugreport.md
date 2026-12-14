@@ -108,6 +108,23 @@ Codex đã rà Fix 03 ở `de1d67c` và xác nhận lại hồi quy Chrome và E
 
 Sau review Claude, cụm nút giữ hiện khi chuột đứng trên các nút. Mở Tùy chọn học bằng chuột rồi nhấn Esc và rời vùng vẫn tự thu gọn. Phụ đề được căn giữa theo video. Khi mở bảng luyện, phụ đề chừa khoảng bên phải cho bảng. Xem mục 9.71.
 
+## 12. Xem hiểu đổi câu sớm và nút toàn màn hình khó tìm
+
+Ghi nhận 14/12/2026 theo phản hồi người học. Khi xem video, câu trước có lúc chưa nghe hết mà câu mới đã hiện. Người học thấy đỡ hơn một chút so với trước nhưng lỗi vẫn còn. Cần nghe lại đúng đoạn lỗi và đối chiếu thời điểm đổi phụ đề với lời nói. Rà mốc nguồn tại `src/subtitles/youtube.js` và cách chọn câu đang hiện tại `src/study/learning.js`. Xác định mốc nào lệch trước khi chỉnh. Kiểm cả nói nhanh sát câu, đổi người nói và câu có khoảng nghỉ để tránh giữ chữ cũ quá lâu.
+
+- **Toàn màn hình.** Người học không thấy nút vào hoặc thoát toàn màn hình. Đặt biểu tượng bốn góc dễ thấy ở viền Elis, có thể bấm trực tiếp và đổi trạng thái khi vào hoặc thoát. Kiểm cửa sổ thường và toàn màn hình, nhất là người dùng lần đầu và màn hình hẹp. Chừa bánh răng và vùng bấm của YouTube.
+- **Tua.** Bỏ cặp `−5s / +5s` khỏi thanh Xem hiểu. Dùng điều khiển tua của YouTube. Kiểm tra sau khi tua, **Luyện đoạn này** vẫn chọn đúng câu. Giữ **Trước / Sau** theo câu trong Nghe chép.
+- **CC.** Bản local `ba3b1fe` đã gỡ nút **Tắt CC** trùng YouTube. Chỉ chốt bỏ sau khi thử trên YouTube thật và xác nhận nút **CC** gốc dùng ổn. Nếu cách này không dùng được, giữ nút CC Elis ở bản đang phát hành, chưa đưa phần gỡ lên. Để nguyên cơ chế phụ đề hiện tại trong lượt này.
+
+Thứ tự giao Anti nằm ở mục 9.74 của [kế hoạch hiện tại](superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md). Xem hiểu đổi chữ sớm, bỏ nút tua và kiểm CC thuộc **2a.2**. Nút toàn màn hình thuộc **2a.4**. Nghe chép bị cắt âm hoặc dở ý thuộc **2a.3**, kiểm chấm ở **2b.1** nếu cần. Chưa có mốc video cụ thể để xác nhận nguyên nhân đổi câu sớm.
+
+- **Trạng thái 14/12/2026 (đã hoàn thành local 5 phần theo mục 9.74 — xem mục 9.75 kế hoạch):**
+  1. **Xem hiểu đổi câu sớm (`6b79fb2`):** Xác nhận bảng chép lời YouTube (`transcript-segment-view-model`) làm tròn xuống theo giây nguyên (`0..999 ms` sớm); đã bù 500 ms ở lớp hiển thị `resolveWatchCaptionCue` cho nguồn `YOUTUBE_TRANSCRIPT_LABEL` giây nguyên, giữ nguyên dữ liệu/bản dịch/mã cue cũ.
+  2. **Nút toàn màn hình (`4649e97`):** Đưa icon 4 góc `#learning-fullscreen` ra hiển thị và bấm trực tiếp 1 chạm ở giữa cạnh trên `.video-card` (cả cửa sổ thường và toàn màn hình), cách xa bánh răng YouTube; giữ tự ẩn gọn cho `Tùy chọn học` trong toàn màn hình.
+  3. **Bỏ `−5s / +5s` (`472bd5b`):** Đã gỡ khỏi `#watch-bar` và dọn đường gọi riêng; bảo toàn `Luyện đoạn này` sau tua YouTube, `Sổ Note → Mở đoạn`, `Mở vị trí đã lưu`, `Trước / Sau` và phím mũi tên trong ô gõ.
+  4. **Kiểm chứng CC (`ba3b1fe`):** Đã kiểm chứng trên bản `dist/` thật với YouTube `M7lc1UVf-VE` (cửa sổ thường + toàn màn hình API thật + Nghe chép): nút CC gốc YouTube bật/tắt ổn định và Nghe chép tự ẩn CC không lộ lời, chốt giữ bản gỡ nút CC trùng.
+  5. **Fix 02 ghép đoạn Nghe chép (`d438606`):** Đã tạo `src/study/dictation-groups.js` ghép bảo thủ câu dở cùng lượt nói (tối đa 3 cue / 18 từ / 8,5 giây, giữ chữ lặp, dùng khóa riêng `grp:v...`), tương thích 2b.1, 2b.2 và bảo toàn nguyên phạm vi nháp/thẻ ôn đơn cũ.
+
 ## Đối chiếu và thứ tự xử lý
 
 | Phạm vi | Nơi chịu trách nhiệm |
@@ -117,7 +134,8 @@ Sau review Claude, cụm nút giữ hiện khi chuột đứng trên các nút. 
 | 5, 7 | `src/subtitles/youtube.js` lấy dòng và mốc. `src/video/playback.js` quyết định dừng. `src/study/learning.js` chọn dòng phát và gửi văn bản cho `src/study/dictation.js` chấm. |
 | 10 | `src/video/player.js` nối với trình phát. `public/study.html` và phần điều khiển học phụ trách chỗ đặt nút. |
 | 11 | `public/study.html` và `public/study.css` bố trí cụm nút và phụ đề. `src/study.js` quản lý toàn màn hình và `src/study/learning.js` quản lý phụ đề cuộn. |
+| 12 | `src/subtitles/youtube.js` và `src/study/learning.js` phụ trách mốc và chữ khi xem (2a.2). `public/study.html`, `public/study.css`, `src/study.js` và `src/study/frame-controls.js` phụ trách nút toàn màn hình (2a.4). |
 
 Kiểm tra bằng dữ liệu giả ngay trên ba mô-đun hiện có, không phát video thật. (1) Yêu cầu dừng tại 4.000 ms vẫn chấm thiếu “happy” khi từ này nằm trong đáp án. (2) Hai dòng có “have” ở cả hai đầu vẫn yêu cầu nhập hai lần. (3) Hai dòng khác chữ ở giây 1 cùng kết thúc ở giây 3 có mốc đầu 1.000 và 1.001 ms, gần như chồng toàn bộ. Chưa biết video trong ảnh thuộc trường hợp nào.
 
-**Bước tiếp theo.** Sau phản hồi dùng thử Fix 01, ưu tiên tốc độ phát (10), rồi ghép đoạn trọn ý (7), sau đó tinh gọn bảng luyện (9, 6). Xử lý việc mở Phụ đề Elis làm giãn khung trong đợt giao diện.
+**Bước tiếp theo.** Giao Anti chạy tuần tự cả 5 việc theo mục 9.74 trong một lần giao. Kiểm tra chữ đổi sớm ở mục 12, tiếp đến nút toàn màn hình, nút tua trùng và CC. Cuối cùng triển khai riêng phần ghép đoạn Nghe chép trọn ý theo mục 9.66–9.67, bảo toàn bài cũ.

@@ -1084,3 +1084,64 @@ Nền `d515830`. Dist khớp mã nguồn. Neon báo 231/231 trên mỗi trình d
 - Nền `032f716`. Bỏ nút **Tắt CC** của Elis khỏi Tùy chọn học. Người học dùng điều khiển **CC** trong YouTube. Nút **Ẩn chữ / Hiện chữ** tiếp tục điều khiển lớp phụ đề Elis. Giữ cơ chế thử tắt CC khi vào chế độ học để tránh hai lớp chữ và tránh lộ lời khi Nghe chép.
 - Nghiệm thu trang mở được trước và sau khi trình phát sẵn sàng. Khi mở Tùy chọn học toàn màn hình mà chưa có tác vụ đang chọn, tiêu điểm vào mục **Phụ đề Elis**.
 - Đã gỡ nút và trạng thái tại `public/study.html` và `src/study.js`. Đã cập nhật ca cũ trong `tests/m0_cases.js`, `tests/m1_cases.js`, `tests/m1_dot2_cases.js` và ca tiêu điểm trong `tests/m2a_cases.js`. Build 48 tệp, 9/9 ca liên quan, hồi quy 261/261 trên mỗi Chrome và Edge với hạn chờ cục bộ 90 giây. Chưa kiểm thủ công trên YouTube thật sau bản vá.
+
+### 9.73. Phản hồi sau dùng thử Xem hiểu (14/12/2026)
+
+- Nền local `ba3b1fe`. Xem mục 12 trong [Bugreport](../../Bugreport.md). Ưu tiên tái hiện lỗi phụ đề đổi sang câu mới khi phần lời câu trước chưa dứt. Người học báo đỡ hơn một chút. Chưa xác nhận nguyên nhân. Nghiệm thu bằng đoạn âm thanh thật và mốc hiển thị, cả câu sát nhau và câu có khoảng nghỉ.
+- Ở lượt tinh gọn tiếp theo, bỏ `−5s / +5s` trong Xem hiểu, giữ **Trước / Sau** của Nghe chép. Kiểm tra tua từ YouTube xong thì **Luyện đoạn này** mở đúng câu. Đưa nút vào và thoát toàn màn hình Elis ra vị trí có thể nhận ra và bấm ngay, tránh vùng điều khiển của YouTube.
+- Với nút **Tắt CC** trùng YouTube, bản gỡ nút mới có ở local. Chỉ đưa thay đổi lên sau khi xác nhận nút **CC** gốc dùng được trên video thật. Nếu không dùng được, giữ nút hiện có và để nguyên cơ chế phụ đề.
+- Lượt này cập nhật Markdown và chạy `git diff --check`. Chưa sửa mã hoặc kiểm lại trên trình duyệt.
+
+### 9.74. Phân loại và thứ tự giao Anti (14/12/2026)
+
+Đối chiếu tên các đợt ở mục 9.1–9.3. Số trước mỗi việc là thứ tự xử lý. **Fix 01, Fix 02 và Fix 03 là tên các bản vá, không tương ứng với 2b.1, 2b.2 hoặc 2b.3.**
+
+| Thứ tự | Thuộc phần | Việc giao và nơi bắt đầu | Dấu hiệu đạt |
+| --- | --- | --- | --- |
+| 1 | **2a.2 · Phụ đề khi Xem hiểu** | Điều tra câu mới hiện trước khi lời câu trước dứt. Nghe đoạn thật, ghi thời điểm phát, mốc hai cue và lúc chữ đổi. Đối chiếu `cueAt` và `showCaption` ở `src/study/learning.js` với `buildTranscriptSrt` ở `src/subtitles/youtube.js`. Nếu chưa tái hiện được, ghi video, đoạn đã thử và phần thiếu bằng chứng. | Chữ đổi khớp lời ở đoạn người học gặp lỗi, đoạn thoại sát nhau và đoạn có khoảng nghỉ. Dùng mốc đã đo để quyết định sửa nguồn hay hiển thị. Giữ bản dịch, mã cue và tiến độ cũ. |
+| 2 | **2a.4 · Điều khiển toàn màn hình** | Nối tiếp Fix 03. Đặt một biểu tượng bốn góc dễ nhận ra ở viền Elis và có thể bấm trực tiếp. Rà `public/study.html`, `public/study.css`, `src/study.js` và `src/study/frame-controls.js`. | Tìm và bấm vào/thoát được ngay bằng chuột, chạm hoặc Tab. Biểu tượng đổi trạng thái khi thoát bằng Esc. Vùng bấm tránh bánh răng YouTube và giữ được bảng luyện. |
+| 3 | **2a.2 · Bỏ nút tua trùng**, kiểm tiếp **2a.3 · Luyện đoạn này** | Bỏ `−5s / +5s` khỏi thanh Xem hiểu trong `public/study.html` và dọn các đường gọi dành riêng cho hai nút tại `src/study/learning.js`. Rà các đường chờ xác nhận tua vẫn còn dùng khi mở Note hoặc vị trí đã lưu. | Tua bằng YouTube rồi bấm **Luyện đoạn này** vào đúng câu mới. Vẫn mở đúng Note, vị trí đã lưu và còn nút Trước/Sau theo câu. Mũi tên trong ô gõ vẫn di chuyển con trỏ. |
+| 4 | **2a.2 · Kiểm chứng CC** | Thử riêng bản gỡ nút `ba3b1fe` trên YouTube thật, ở cửa sổ thường và toàn màn hình Elis. Việc này có thể kiểm cùng lượt 2–3, nhưng chốt riêng kết quả trước khi đưa bản gỡ lên Git. | Bật/tắt được CC gốc, thấy rõ phụ đề Elis khi CC gốc tắt và Nghe chép không lộ lời. Nếu CC gốc không dùng ổn, giữ nút Elis và giữ cơ chế phụ đề hiện có. |
+| 5 | **2a.3 · Phạm vi phát đoạn Nghe chép** | Tách khỏi lỗi chữ đổi sớm khi Xem hiểu. Fix 01 mới nới phần âm. Nếu bài vẫn bị ngắt giữa ý, giao Fix 02 theo mục 9.66 để thử ghép cùng câu, cùng lượt nói. Đối chiếu đáp án và âm thanh trước, kiểm thêm **2b.1** nếu Enter chấm sai phần đã nghe và **2b.2** nếu nhóm câu ảnh hưởng thẻ ôn. | Replay nghe đúng phần phải gõ, Sau sang đúng đoạn, chữ lặp thật được giữ, nháp và thẻ ôn cũ vẫn mở đúng. |
+
+**Các phần để phân đúng nơi nếu phát sinh việc khác**
+
+- **2a.1** tạo và khôi phục tập học mặc định. Các phản hồi ở mục 12 chưa cần sửa phần này. Ý tưởng gom lựa chọn phụ đề hoặc bỏ tốc độ trùng YouTube trong Xem hiểu thuộc **2a.2**, tách khỏi lượt kiểm CC theo yêu cầu hiện tại.
+- **2b.1** phụ trách chấm Enter, dấu câu, gợi ý và số lần thử. **2b.2** phụ trách ôn tại máy, đánh sao, câu nghi sai và vị trí đã lưu. **2b.3** phụ trách Kể lại Nói/Viết. **2b.4** phụ trách Sổ Note. **2b.5** phụ trách Nhật ký học. Khi dọn nút ở thanh chung, kiểm tra đường vào từng tính năng liên quan và giữ nguyên dữ liệu.
+- **2c.1** là kết nối Gemini và nhận xét bài Viết. **2c.2** là nhận xét câu tự đặt trong Sổ Note. **2c.3** là gợi ý thứ tự ôn và nhận xét Nhật ký học. Các lỗi xem, tua, phụ đề và toàn màn hình ở trên xử lý tại máy, chưa cần giao 2c.
+
+**Giao Anti một lần, thực hiện tuần tự 1 → 2 → 3 → 4 → 5.** Nếu đã có bằng chứng đạt việc 1 trên mã hiện tại, dùng lại và bắt đầu từ 2. Kiểm tra riêng, ghi kết quả và commit local từng phần có thay đổi trước khi sang phần tiếp theo, không chờ duyệt giữa các phần. Nếu thiếu bằng chứng, ghi rõ việc còn mở và tiếp tục phần độc lập. Ở việc 4, nếu chưa xác minh được CC gốc, khôi phục riêng nút dự phòng theo `032f716` trước khi bàn giao. Việc 5 triển khai Fix 02 theo 9.66–9.67 sau khi kiểm được mẫu nên ghép và mẫu phải tách. Không chắc thì giữ câu đơn. Cuối lượt build và chạy hồi quy cả Chrome và Edge, ghi đè một gói review chung. Codex rà và push.
+
+Nền lập kế hoạch `ba3b1fe`. Đã đối chiếu mục 12 của Bugreport và 9.66–9.67, kiểm `git diff --check`. Lượt giao việc chỉ cập nhật Markdown, chưa sửa sản phẩm hoặc kiểm chứng trên video thật.
+
+### 9.75. Nhật ký triển khai 5 phần theo mục 9.74 (14/12/2026)
+
+- **Nền:** `ba3b1fe`. Triển khai tuần tự 1 → 5, commit local từng phần (không push), bảo toàn 3 tệp kế hoạch ngoài phạm vi đang chưa commit.
+- **Phần 1 · [2a.2] Phụ đề Xem hiểu đổi câu sớm — commit `6b79fb2`:**
+  - *Điều tra nguồn thật (`M7lc1UVf-VE`):* Kiểm tra DOM YouTube xác nhận bảng chép lời (`transcript-segment-view-model`) chỉ xuất mốc làm tròn xuống theo giây nguyên (`0:10`, `0:19`, `0:24`, `0:32`...), không có trường `startMs`/`endMs` mili-giây (`dataStartMs: null`, `timedtext` fetch trả rỗng). Vì làm tròn xuống `Math.floor`, mốc `startMs` của câu kế và `endMs` của câu trước sớm hơn lời nói thật trung bình `~500 ms` (`0..999 ms`), khiến `cueAt` đổi chữ trước khi câu trước dứt.
+  - *Giải pháp (`src/study/learning.js`):* Bổ sung `resolveWatchCaptionCue(cues, currentMs, fileName)` chỉ bù `WATCH_YT_CAPTION_OFFSET_MS = 500` ở lớp hiển thị Xem hiểu khi nguồn là `YOUTUBE_TRANSCRIPT_LABEL` và toàn bộ mốc là giây nguyên (`startMs % 1000 <= 1`), kẹp tại `cues[0].startMs` khi mới vào đầu tập để không trễ câu mở đầu. Giữ nguyên hoàn toàn `video.srt.cues`, `cue.id`, bản dịch, tiến độ cũ và không dịch mốc với nguồn SRT chính xác mili-giây; khoảng nghỉ giữa câu vẫn tắt sạch chữ sau `endMs + 500 ms`.
+  - *Kiểm thử:* 3/3 ca liên quan đạt (bao gồm ca mới `2a.2 Xem hiểu` trong `tests/m2a_cases.js`).
+- **Phần 2 · [2a.4] Nút vào/thoát toàn màn hình dễ thấy và bấm ngay — commit `4649e97`:**
+  - *Thay đổi (`public/study.html`, `public/study.css`, `src/study/frame-controls.js`, `src/study.js`):* Đưa `#learning-fullscreen` (icon SVG 4 góc mở/thu `36×36 px`) ra khỏi vùng ẩn `inert`, đặt trực tiếp trên `.frame-dock-bar` giữa cạnh trên `.video-card` (`pointer-events: auto`, luôn nhìn thấy và bấm trực tiếp 1 chạm ở cả cửa sổ thường lẫn toàn màn hình, cách xa bánh răng YouTube). Trong toàn màn hình, nút mở `Tùy chọn học` (`#frame-actions-handle` + `#learning-frame-actions`) vẫn tự ẩn gọn ngay cạnh và giữ ghim khi mở bảng hoặc dùng bàn phím (`Tab`/`Esc`). Cập nhật `tests/m2a_cases.js`.
+  - *Kiểm thử:* 7/7 ca liên quan đạt trên Chrome; xác nhận bấm 1 chạm trực tiếp vào và thoát toàn màn hình API thật trên Edge với YouTube thật `M7lc1UVf-VE`.
+- **Phần 3 · [2a.2] Bỏ `−5s / +5s`, bảo toàn điều hướng luyện tập — commit `472bd5b`:**
+  - *Thay đổi (`public/study.html`, `src/study/learning.js`, `tests/m2a_cases.js`, `tests/m2b4_cases.js`):* Gỡ `#seek-back` và `#seek-forward` khỏi `#watch-bar` cùng `seekBy()` dành riêng cho hai nút. Bảo toàn cơ chế `armSeek` / `watch-seek-retry` cho `returnToWatch`, `Sổ Note → Mở đoạn`, `Mở vị trí đã lưu`, giữ nút `Trước / Sau` trong Nghe chép và phím mũi tên trong ô gõ `#learning-draft`.
+  - *Kiểm thử:* 21/21 ca liên quan (`m2a`, `m2b2`, `m2b4`) đạt trên Chrome.
+- **Phần 4 · [2a.2] Kiểm chứng CC YouTube thật — chốt giữ `ba3b1fe` (không cần khôi phục nút CC dự phòng):**
+  - *Bằng chứng trên YouTube thật (`M7lc1UVf-VE`, bản `dist/` 49 tệp cài dưới `chrome-extension://` trên Edge):*
+    - Cửa sổ thường: nút CC gốc YouTube (`ytmClosedCaptioningButtonButton`, góc trên phải `1014..1062 × 0..48`) bật/tắt sạch (`ccText: ""` khi tắt, hiện lại đầy đủ khi bật); phụ đề Elis hiển thị rõ khi CC gốc tắt.
+    - Toàn màn hình API thật: nút CC gốc (`1416..1464 × 0..48`) bật/tắt sạch tương tự.
+    - Nghe chép: khi chuyển sang Nghe chép ngay sau khi vừa bật CC gốc, `player.hideCaptions()` tự tắt CC gốc (`ytCcTextInDictation: ""`, `elisCaptionHidden: true`), không lộ lời thoại.
+- **Phần 5 · [2a.3] Triển khai Fix 02 ghép đoạn Nghe chép trọn ý — commit `d438606`:**
+  - *Thay đổi:* Tạo module thuần hàm `src/study/dictation-groups.js` (`buildDictationGroups`, `shouldMergeDictationCues`, `findDictationItem`, `parseDictationGroupId`, `isValidDictationKey`); nối vào `src/storage/library.js` (`saveStudyProgress`) và `src/study/learning.js`; thêm 2 ca kiểm thử mới trong `tests/m2a_cases.js`.
+  - *Quy tắc ghép bảo thủ theo 9.66–9.67:* Chỉ ghép tối đa `3` cue liên tiếp, `<= 18` từ, `<= 8.500 ms`, không vượt khoảng nghỉ `> 600 ms`, không vượt dấu kết câu, dấu đổi lượt/tên nhân vật (kể cả khác nhân vật trong bản dịch) hay `[Music]`; giữ nguyên chữ lặp trong văn bản gốc; khi không chắc thì giữ câu đơn.
+  - *Khóa tách biệt và tương thích 2b.1 / 2b.2 / dữ liệu cũ:* Nhóm ghép dùng khóa riêng `grp:v<srtVersion>:<cue1>+<cue2>+...` (không dùng chung khóa với cue đơn); bất kỳ cue nào đã có nháp/kết quả `dictation` hoặc thẻ `review.cards` đơn cũ đều được đưa vào `protectedCueIds` để giữ nguyên phạm vi đáp án gốc; mở lại hoặc bấm `Luyện đoạn này` / `Mở vị trí đã lưu` ở cue giữa nhóm ánh xạ về đúng nhóm; `Lưu vị trí` và `📌 Note` vẫn neo vào `anchorCueId` nguồn để giữ nguyên schema.
+  - *Kiểm thử:* 12/12 ca `Fix 02 + Fix 01 + 2b.1 + 2b.2` đạt trên Chrome.
+- **Build cuối, hồi quy toàn bộ và YouTube thật:**
+  - `python scripts/build.py`: **PASS** (`Built and validated 49 files in C:\Elis_Beta\dist`).
+  - Hồi quy bản build cuối (hạn chờ cục bộ 90s; mốc 261 → 260 sau khi gỡ 4 ca riêng của `−5s/+5s` và thêm 3 ca mới cho Phần 1 & 5): **Chrome `260 passed, 0 failed`** (`34.06s`), **Edge `260 passed, 0 failed`** (`34.42s`).
+  - YouTube thật (`M7lc1UVf-VE`) trên bản `dist/` 49 tệp cuối cùng (Edge): xác nhận trực tiếp Phần 2 (bấm 1 chạm vào/thoát toàn màn hình thật) và Phần 4 (CC gốc bật/tắt sạch ở cửa sổ thường + toàn màn hình, Nghe chép không lộ CC).
+- **Phần chưa xác minh:**
+  - Chưa đo trực tiếp bằng tai người trên đoạn video bị người học báo lỗi cụ thể ở mục 12 (vì chưa có URL/mốc giây video đó); phần 1 đã đo cấu trúc mốc giây nguyên trên `M7lc1UVf-VE` và bù hiển thị 500 ms.
+  - Chưa thử thực tế bằng tai/mắt người trên một tập dài nhiều câu ghép Fix 02 trên YouTube thật (đã kiểm đầy đủ qua unit test thuần hàm và fixture tích hợp 2a.3 + 2b.1 + 2b.2).
+  - Chưa thử trên thiết bị cảm ứng vật lý; lệnh `scripts/test_m0.py` nguyên bản vẫn chạm hạn cứng 30s của harness (~34s cho 260 ca trên máy này).
