@@ -1,4 +1,5 @@
 import { createLibrary } from '../src/storage/library.js';
+import { buildDictationGroups, findDictationItem, isValidDictationKey, parseDictationGroupId } from '../src/study/dictation-groups.js';
 import { createFrameControls } from '../src/study/frame-controls.js';
 import { createLearningView, resolveWatchCaptionCue } from '../src/study/learning.js';
 import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
@@ -1446,3 +1447,181 @@ test('2a.2 Xem hiểu: bù mốc làm tròn giây bản chép lời YouTube đ�
   equal(resolveWatchCaptionCue(sameSecond, 3200, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-2');
   equal(resolveWatchCaptionCue(sameSecond, 3500, YOUTUBE_TRANSCRIPT_LABEL)?.id, 'cue-3');
 });
+
+test('Fix 02 logic: ghép câu dở cùng lượt nói, tách khi đổi vai/dấu kết/nghỉ/quá dài/nghi ngờ, giữ từ lặp và bảo vệ cue cũ', () => {
+  const cue = (id, startMs, endMs, text) => ({ id, index: Number(id.split('-')[1]), startMs, endMs, text });
+
+  // 1. Merge incomplete 3-cue conditional & 2-cue clause, keep repeated word verbatim, separate complete sentences & Q&A.
+  const mixed = [
+    cue('cue-1', 1000, 3000, 'If I had known'),
+    cue('cue-2', 3000, 5000, 'you were coming'),
+    cue('cue-3', 5000, 7200, 'I would have waited for you.'),
+    cue('cue-4', 7200, 9000, "I don't know"),
+    cue('cue-5', 9000, 11000, 'what to say.'),
+    cue('cue-6', 11000, 13000, 'Are you ready?'),
+    cue('cue-7', 13000, 15000, "Yes, let's go."),
+    cue('cue-8', 15000, 17000, 'And if I did have'),
+    cue('cue-9', 17000, 19000, 'have something to tell.'),
+  ];
+  const groups = buildDictationGroups(mixed, { srtVersion: 2 });
+  equal(groups.map(g => [g.id, g.cueIds, g.startMs, g.endMs, g.text]), [
+    ['grp:v2:cue-1+cue-2+cue-3', ['cue-1', 'cue-2', 'cue-3'], 1000, 7200, 'If I had known you were coming I would have waited for you.'],
+    ['grp:v2:cue-4+cue-5', ['cue-4', 'cue-5'], 7200, 11000, "I don't know what to say."],
+    ['cue-6', ['cue-6'], 11000, 13000, 'Are you ready?'],
+    ['cue-7', ['cue-7'], 13000, 15000, "Yes, let's go."],
+    ['grp:v2:cue-8+cue-9', ['cue-8', 'cue-9'], 15000, 19000, 'And if I did have have something to tell.'],
+  ]);
+  // Lookup maps both group ID and any member cue ID back to its group.
+  equal(findDictationItem(groups, 'cue-2')?.id, 'grp:v2:cue-1+cue-2+cue-3');
+  equal(findDictationItem(groups, 'grp:v2:cue-4+cue-5')?.anchorCueId, 'cue-4');
+
+  // 2. Must-split samples: speaker markers, translation speaker change, silence gap > 600ms, sound-only, long cues, unpunctuated long auto-caption.
+  const mustSplit = [
+    cue('cue-1', 1000, 3000, 'Anais: Wait a second'),
+    cue('cue-2', 3000, 5000, 'Darwin: what happened'),
+    cue('cue-3', 5000, 7000, '- Hold on'),
+    cue('cue-4', 7000, 9000, '- no way'),
+    cue('cue-5', 9000, 11000, "I don't know"),
+    cue('cue-6', 12000, 14000, 'what to say.'), // 1000ms silence gap -> split
+    cue('cue-7', 14000, 16000, '[Music]'),
+    cue('cue-8', 16000, 18000, 'and then we walked away'),
+    cue('cue-9', 18000, 27000, 'these guys are fully grown adults and they drive cars around town every single morning'),
+    cue('cue-10', 27000, 29000, 'while everyone watches from home'),
+  ];
+  const splitGroups = buildDictationGroups(mustSplit, { srtVersion: 1 });
+  equal(splitGroups.every(g => !g.isGroup), true);
+
+  // Translation speaker change prevents merging even when English lines lack labels.
+  const twoSpeakers = [
+    cue('cue-1', 1000, 3000, "I don't know"),
+    cue('cue-2', 3000, 5000, 'what to say.'),
+  ];
+  const speakerSplit = buildDictationGroups(twoSpeakers, {
+    srtVersion: 1,
+    translations: { lines: { 'cue-1': { vi: '**Anais**: Em không biết' }, 'cue-2': { vi: '**Darwin**: nói gì nữa.' } } },
+  });
+  equal(speakerSplit.map(g => g.id), ['cue-1', 'cue-2']);
+
+  // 3. Legacy protected cues stay ungrouped so old drafts and review cards keep original single-cue scope.
+  const protectedGroups = buildDictationGroups(mixed.slice(0, 5), { srtVersion: 2, protectedCueIds: ['cue-2'] });
+  equal(protectedGroups.map(g => g.id), ['cue-1', 'cue-2', 'cue-3', 'grp:v2:cue-4+cue-5']);
+
+  // 4. Key parser & validator accept valid consecutive group keys and reject bad versions/gaps/duplicates.
+  equal(parseDictationGroupId('grp:v2:cue-1+cue-2'), { srtVersion: 2, cueIds: ['cue-1', 'cue-2'] });
+  equal(parseDictationGroupId('grp:v2:cue-1'), null);
+  equal(parseDictationGroupId('grp:v2:cue-1+cue-1'), null);
+  equal(isValidDictationKey('grp:v2:cue-1+cue-2+cue-3', mixed, 2), true);
+  equal(isValidDictationKey('grp:v1:cue-1+cue-2+cue-3', mixed, 2), false);
+  equal(isValidDictationKey('grp:v2:cue-1+cue-3', mixed, 2), false);
+});
+
+test('Fix 02 tích hợp 2a.3 + 2b.1 + 2b.2: phát trọn đoạn, Enter/💡/👁 chấm đúng, Sau nhảy qua nhóm, lưu tách khóa, ôn tập & bảo toàn dữ liệu cũ', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    const srt = parseSrt([
+      '1\n00:00:02,000 --> 00:00:04,000\nIf I had known',
+      '2\n00:00:04,000 --> 00:00:06,000\nyou were coming',
+      '3\n00:00:06,000 --> 00:00:08,000\nI would have waited for you.',
+      '4\n00:00:08,000 --> 00:00:10,000\nNext standalone sentence.',
+    ].join('\n\n'));
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, srt, { fileName: YOUTUBE_TRANSCRIPT_LABEL });
+    const savedA = await library.saveEpisode(VIDEO_A, { title: 'Tập Fix 02', startCueId: 'cue-1', endCueId: 'cue-4' });
+    const epA = savedA.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand', episodeId: epA, srtVersion: 1, cueId: 'cue-1' });
+
+    // Video B has legacy single-cue dictation progress + review card on cue-2 -> must stay ungrouped!
+    await library.upsertVideo(VIDEO_B);
+    await library.saveVideoSrt(VIDEO_B, srt);
+    const savedB = await library.saveEpisode(VIDEO_B, { title: 'Tập Legacy', startCueId: 'cue-1', endCueId: 'cue-4' });
+    const epB = savedB.activeEpisodeId;
+    await library.saveStudyProgress(VIDEO_B, {
+      mode: 'dictation',
+      episodeId: epB,
+      srtVersion: 1,
+      dictationCueId: 'cue-2',
+      dictationAttempt: {
+        cueId: 'cue-2',
+        value: 'you were',
+        checkedValue: 'you were',
+        incrementAttempt: true,
+        firstResult: { expectedWords: 3, matchedWords: 2, wrongWords: 0, missingWords: 1, extraWords: 0, punctuationErrors: 0, complete: false },
+        lastResult: { expectedWords: 3, matchedWords: 2, wrongWords: 0, missingWords: 1, extraWords: 0, punctuationErrors: 0, complete: false },
+      },
+      reviewUpdate: { cueId: 'cue-2', starred: true },
+    });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      // Watch at 5.0s -> inside cue-2 (middle of group 1..3), click Luyện đoạn này -> opens merged group (1 / 2)!
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 5.0, duration: 20, playerState: 2, videoData: { video_id: VIDEO_A } } });
+      const beforePractice = commands.length;
+      byId('practice-here').click();
+      equal(byId('learning-position').textContent, '1 / 2');
+      // Replay range spans cue-1..cue-3 (2.0s..8.0s) with Fix 01 padding -> 2.0s (clamped to ep start) .. 8.5s.
+      equal(commands.slice(beforePractice).find(c => c.func === 'seekTo')?.args, [2, true]);
+
+      // 2b.1 hint (💡) and Enter grading work on full merged sentence, persisting under distinct group key.
+      const draft = byId('learning-draft');
+      draft.value = 'If I had known you were';
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+      byId('dictation-hint-letter').click();
+      expect(byId('dictation-hint-output').textContent.includes('c_____'), `Expected letter hint for "coming", got ${byId('dictation-hint-output').textContent}`);
+      draft.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal(byId('dictation-feedback').hidden, false);
+
+      // Complete the merged sentence -> Sau jumps directly to cue-4 (position 2 / 2)!
+      draft.value = 'If I had known you were coming I would have waited for you.';
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+      draft.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      byId('learning-next').click();
+      equal(byId('learning-position').textContent, '2 / 2');
+
+      // 2b.2 review queue includes the missed/hinted merged group and plays its full range.
+      byId('mode-review').click();
+      equal(byId('learning-position').textContent, '1 / 1');
+      const beforeRev = commands.length;
+      byId('learning-replay').click();
+      equal(commands.slice(beforeRev).find(c => c.func === 'seekTo')?.args, [2, true]);
+      byId('review-ready-input').click();
+      draft.value = 'If I had known you were coming I would have waited for you.';
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+      draft.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await waitFor(doc, () => !byId('review-outcome-status').hidden);
+      expect(!byId('review-outcome-status').hidden, 'Review outcome must appear for merged group');
+    });
+
+    // Verify stored progress uses distinct group key (never shared with single-cue 'cue-1'), and source cues/IDs are untouched.
+    const storedA = await library.getVideo(VIDEO_A);
+    equal(storedA.srt.cues.map(c => c.id), ['cue-1', 'cue-2', 'cue-3', 'cue-4']);
+    const epData = storedA.studyProgress.episodes[epA];
+    const groupKey = 'grp:v1:cue-1+cue-2+cue-3';
+    expect(Boolean(epData.dictation[groupKey]), 'Merged group progress must persist under grp:v1:cue-1+cue-2+cue-3');
+    equal(epData.dictation['cue-1'], undefined);
+    expect(Boolean(epData.review?.cards?.[groupKey]?.nextDueDay), 'Merged group review card must be scheduled under group key');
+
+    // Reopen VIDEO_B (legacy single-cue progress on cue-2): must stay ungrouped (4 items) and preserve legacy draft + single-cue review!
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      byId('library-toggle').click();
+      const btnB = [...byId('video-library').querySelectorAll('button')].find(b => b.textContent.includes(VIDEO_B));
+      btnB.click();
+      await waitFor(doc, () => byId('video-id').textContent === VIDEO_B && !byId('learning-drawer').hidden);
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+      equal([byId('learning-position').textContent, byId('learning-draft').value], ['2 / 4', 'you were']);
+      byId('mode-review').click();
+      equal(byId('learning-position').textContent, '1 / 1');
+      byId('review-ready-input').click();
+      const draft = byId('learning-draft');
+      draft.value = 'you were coming';
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+      draft.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await waitFor(doc, () => !byId('review-outcome-status').hidden);
+      expect(byId('review-outcome-status').textContent.includes('3 ngày') || byId('review-outcome-status').textContent.includes('Đạt'),
+        `Legacy single-cue review must still grade against original cue-2 text: got "${byId('review-outcome-status').textContent}"`);
+    });
+  }));

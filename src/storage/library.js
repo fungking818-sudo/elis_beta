@@ -1,6 +1,7 @@
 // @ts-check
 
 import { validateEpisodeSelection } from '../subtitles/episodes.js';
+import { isValidDictationKey } from '../study/dictation-groups.js';
 import { readCharacterRegistry } from '../translation/characters.js';
 import { inspectTranslationImport } from '../translation/import.js';
 import { buildV121Prompt, MAX_V121_PROMPT_CHARS, protectedPromptProfile } from '../translation/prompt-v121.js';
@@ -516,17 +517,18 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       }
       const range = validateEpisodeSelection(srt, episode);
       const hasCue = (id) => typeof id === 'string' && range.cues.some((cue) => cue.id === id);
+      const hasDictationKey = (id) => isValidDictationKey(id, range.cues, srt.version);
       const needsCueId = cueId !== undefined || draft !== undefined
         || (!watched && dictationCueId === undefined && dictationAttempt === undefined && reviewUpdate === undefined);
       if (!range.ok || (needsCueId && !hasCue(cueId))) {
         throw new Error('Câu đã chọn nằm ngoài phạm vi tập.');
       }
       if (draft !== undefined && typeof draft !== 'string') throw new Error('Bản nháp phải là văn bản.');
-      if (dictationCueId !== undefined && !hasCue(dictationCueId)) {
+      if (dictationCueId !== undefined && !hasDictationKey(dictationCueId)) {
         throw new Error('Câu nghe chép đã chọn nằm ngoài phạm vi tập.');
       }
       if (reviewUpdate !== undefined) {
-        if (!isPlainRecord(reviewUpdate) || !hasCue(reviewUpdate.cueId)) {
+        if (!isPlainRecord(reviewUpdate) || !hasDictationKey(reviewUpdate.cueId)) {
           throw new Error('Dữ liệu ôn tập không hợp lệ hoặc nằm ngoài phạm vi tập.');
         }
         if ((reviewUpdate.starred !== undefined && typeof reviewUpdate.starred !== 'boolean')
@@ -538,7 +540,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         }
       }
       if (dictationAttempt !== undefined) {
-        if (!dictationAttempt || typeof dictationAttempt !== 'object' || Array.isArray(dictationAttempt) || !hasCue(dictationAttempt.cueId)) {
+        if (!dictationAttempt || typeof dictationAttempt !== 'object' || Array.isArray(dictationAttempt) || !hasDictationKey(dictationAttempt.cueId)) {
           throw new Error('Dữ liệu nghe chép không hợp lệ hoặc nằm ngoài phạm vi tập.');
         }
         const isNonNegInt = (v) => Number.isSafeInteger(v) && v >= 0;
