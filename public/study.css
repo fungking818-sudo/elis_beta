@@ -546,8 +546,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 #dictation-actions { justify-content: space-between; margin-top: 4px; }
 #dictation-summary { font-size: .8rem; font-variant-numeric: tabular-nums; }
-.learning-lookup { display: flex; flex-wrap: wrap; gap: 6px; }
-.learning-lookup a {
+.learning-lookup { display: grid; gap: 6px; }
+.lookup-context-label { margin: 0; font-size: .78rem; line-height: 1.35; }
+.lookup-links-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.learning-lookup a,
+.lookup-replay-btn {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
@@ -559,7 +562,35 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   background: var(--background-primary);
   text-decoration: none;
 }
-.learning-lookup a:hover { border-color: var(--focus); }
+.learning-lookup a:hover,
+.lookup-replay-btn:hover:not(:disabled) { border-color: var(--focus); }
+.answer-word-btn {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  padding: 1px 3px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-decoration: underline dotted var(--card-border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.answer-word-btn:hover,
+.answer-word-btn:focus-visible {
+  border-color: var(--focus);
+  background: var(--background-primary);
+}
+.answer-word-btn[aria-pressed="true"] {
+  border-color: var(--focus);
+  background: var(--background-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
 #dictation-feedback { display: grid; gap: 8px; }
 #dictation-feedback button { justify-self: start; }
 #dictation-words { display: flex; flex-wrap: wrap; gap: 4px 8px; list-style: none; padding: 0; margin: 0; }

@@ -282,11 +282,15 @@
                   <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
                 </section>
-                <nav id="learning-lookup" class="learning-lookup" aria-label="Tra cứu ngoài" hidden>
-                  <a id="lookup-oxford" target="_blank" rel="noopener noreferrer">Oxford</a>
-                  <a id="lookup-cambridge" target="_blank" rel="noopener noreferrer">Cambridge</a>
-                  <a id="lookup-youglish" target="_blank" rel="noopener noreferrer">YouGlish</a>
-                  <a id="lookup-deepl" target="_blank" rel="noopener noreferrer">DeepL</a>
+                <nav id="learning-lookup" class="learning-lookup" aria-label="Tra cứu phát âm và nghĩa ngoài" hidden>
+                  <p id="lookup-context-label" class="lookup-context-label secondary"></p>
+                  <div class="lookup-links-row">
+                    <a id="lookup-oxford" target="_blank" rel="noopener noreferrer">Oxford (từ điển)</a>
+                    <a id="lookup-cambridge" target="_blank" rel="noopener noreferrer">Cambridge (từ điển)</a>
+                    <a id="lookup-youglish" target="_blank" rel="noopener noreferrer">YouGlish (nghe mẫu)</a>
+                    <a id="lookup-deepl" target="_blank" rel="noopener noreferrer">DeepL</a>
+                    <button id="lookup-replay-cue" type="button" class="lookup-replay-btn">▶ Nghe lời nhân vật</button>
+                  </div>
                 </nav>
                 <div id="dictation-confirm" class="dictation-confirm" role="alertdialog" aria-labelledby="dictation-confirm-text" hidden>
                   <p id="dictation-confirm-text">Are you sure?</p>

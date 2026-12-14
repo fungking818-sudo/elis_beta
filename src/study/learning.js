@@ -269,12 +269,15 @@ export function createLearningView({
   const resetConfirmYesButton = byId('dictation-reset-confirm-yes');
   const resetConfirmNoButton = byId('dictation-reset-confirm-no');
   const lookupNav = byId('learning-lookup');
+  const lookupContextLabel = byId('lookup-context-label');
+  const lookupReplayButton = byId('lookup-replay-cue');
   const lookupLinks = {
     oxford: byId('lookup-oxford'),
     cambridge: byId('lookup-cambridge'),
     youglish: byId('lookup-youglish'),
     deepl: byId('lookup-deepl'),
   };
+  let selectedAnswerWord = '';
   const playback = new SegmentPlayback();
   const draftWrites = new Map();
   const dictationAttempts = new Map();
@@ -2298,6 +2301,7 @@ export function createLearningView({
     closeResetConfirm();
     sidebarMoreMenu.close();
     clearHintOutput();
+    selectedAnswerWord = '';
     selected = cue ?? null;
     if (mode === 'dictation' && selected) dictationPositions.set(scope, selected.id);
     cuePosition.textContent = mode === 'review'
@@ -2448,9 +2452,11 @@ export function createLearningView({
   function selectedLookupText() {
     const selection = document.defaultView?.getSelection?.();
     const text = selection?.toString().trim();
-    if (!text) return selected?.text ?? '';
-    const inAllowed = node => Boolean(node && answer.contains(node));
-    if (inAllowed(selection.anchorNode) && inAllowed(selection.focusNode)) return text;
+    if (text) {
+      const inAllowed = node => Boolean(node && answer.contains(node));
+      if (inAllowed(selection.anchorNode) && inAllowed(selection.focusNode)) return text;
+    }
+    if (selectedAnswerWord) return selectedAnswerWord;
     return selected?.text ?? '';
   }
 
@@ -2458,12 +2464,66 @@ export function createLearningView({
     const active = mode === 'review' ? reviewTurn : currentAttempt();
     const allowed = practicesCue() && Boolean(selected?.text?.trim())
       && (Boolean(active?.result) || Boolean(active?.revealed));
-    const urls = allowed ? buildExternalLookupUrls(selectedLookupText()) : null;
+    const term = allowed ? selectedLookupText() : '';
+    const urls = allowed ? buildExternalLookupUrls(term) : null;
     lookupNav.hidden = !urls;
+    if (lookupContextLabel) {
+      if (!urls) {
+        lookupContextLabel.textContent = '';
+      } else if (selectedAnswerWord || term !== (selected?.text ?? '')) {
+        lookupContextLabel.textContent = `Tra từ điển cho “${term}” (khác nối/nuốt âm trong phim — bấm Nghe lời nhân vật để đối chiếu):`;
+      } else if (active?.revealed) {
+        lookupContextLabel.textContent = 'Bấm một từ trong đáp án để tra phát âm từ điển, hoặc nghe lại lời nhân vật:';
+      } else {
+        lookupContextLabel.textContent = 'Tra từ điển / nghe mẫu ngoài, hoặc nghe lại lời nhân vật:';
+      }
+    }
+    if (lookupReplayButton) {
+      lookupReplayButton.disabled = !player.ready || player.isAd === true || !selected;
+    }
     for (const [key, link] of Object.entries(lookupLinks)) {
       if (urls) link.href = urls[key];
       else link.removeAttribute('href');
     }
+  }
+
+  function renderAnswerWords(revealed) {
+    answer.hidden = !revealed;
+    if (!revealed || !selected) {
+      selectedAnswerWord = '';
+      answer.replaceChildren();
+      return;
+    }
+    const parts = selected.text.split(/(\s+)/);
+    const nodes = [];
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        nodes.push(document.createTextNode(part));
+        continue;
+      }
+      const cleanWord = part.replace(/^[^\p{L}\p{N}'’]+|[^\p{L}\p{N}'’]+$/gu, '');
+      if (!cleanWord) {
+        nodes.push(document.createTextNode(part));
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'answer-word-btn';
+      btn.dataset.word = cleanWord;
+      btn.setAttribute('aria-pressed', String(selectedAnswerWord === cleanWord));
+      btn.title = `Chọn “${cleanWord}” để tra Oxford, Cambridge hoặc YouGlish`;
+      btn.textContent = part;
+      btn.addEventListener('click', () => {
+        selectedAnswerWord = selectedAnswerWord === cleanWord ? '' : cleanWord;
+        for (const el of answer.querySelectorAll('.answer-word-btn')) {
+          el.setAttribute('aria-pressed', String(el.dataset.word === selectedAnswerWord));
+        }
+        renderLookupLinks();
+      });
+      nodes.push(btn);
+    }
+    answer.replaceChildren(...nodes);
   }
 
   function renderDictationControls() {
@@ -2515,8 +2575,7 @@ export function createLearningView({
     const revealed = !showAnswer.hidden && active?.revealed;
     showAnswer.setAttribute('aria-expanded', String(Boolean(revealed)));
     showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
-    answer.hidden = !revealed;
-    answer.textContent = revealed && selected ? selected.text : '';
+    renderAnswerWords(Boolean(revealed));
     renderDictationControls();
   }
 
@@ -3381,6 +3440,12 @@ export function createLearningView({
       event.preventDefault();
       closeConfirm(true);
     }
+  });
+  lookupReplayButton?.addEventListener('click', () => {
+    closeConfirm();
+    closeResetConfirm();
+    replay();
+    if (!dictationInputWrap?.hidden && !input.disabled) input.focus({ preventScroll: true });
   });
   showAnswer.addEventListener('click', () => {
     if (mode === 'review') {

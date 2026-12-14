@@ -2216,3 +2216,55 @@ test('Mục 9.85 phần 2: đầu trang Thư viện / Tiến độ / Cài đặt
       equal([capDetails.open, doc.activeElement === capDetails.querySelector('summary')], [false, true]);
     }, { width: 1366, height: 768 });
   }));
+
+test('Mục 9.85 phần 3: bấm từ trong đáp án để tra Oxford/Cambridge/YouGlish, nghe lại lời nhân vật không mất nháp và che trước khi nộp', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    await library.upsertVideo(VIDEO_A, { title: 'Video 985-3' });
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(["Today I'm very happy.", 'See you soon.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.0, duration: 12, playerState: 2, videoData: { video_id: VIDEO_A } } });
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+
+      // Anti-spoiler before Enter: answer & lookup stay hidden.
+      equal([byId('dictation-answer').hidden, byId('learning-lookup').hidden], [true, true]);
+
+      // Submit incomplete draft -> reveal answer -> click "happy." word chip.
+      const input = byId('learning-draft');
+      input.value = "Today I'm very";
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      equal([byId('dictation-answer').hidden, byId('learning-lookup').hidden], [true, false]);
+
+      byId('dictation-show-answer').click();
+      equal(byId('dictation-answer').hidden, false);
+      equal(byId('dictation-answer').textContent, "Today I'm very happy.");
+      const wordBtns = [...byId('dictation-answer').querySelectorAll('.answer-word-btn')];
+      const happyBtn = wordBtns.find(b => b.dataset.word === 'happy');
+      expect(Boolean(happyBtn), 'Expected clickable word button for happy');
+
+      happyBtn.click();
+      equal(happyBtn.getAttribute('aria-pressed'), 'true');
+      expect(byId('lookup-oxford').href.includes('q=happy'), byId('lookup-oxford').href);
+      expect(byId('lookup-cambridge').href.includes('q=happy'), byId('lookup-cambridge').href);
+      expect(byId('lookup-youglish').href.includes('/happy/'), byId('lookup-youglish').href);
+      expect(byId('lookup-context-label').textContent.includes('happy'), byId('lookup-context-label').textContent);
+
+      // Clicking "Nghe lời nhân vật" replays the cue and returns focus to draft without losing typed text!
+      const beforeReplay = commands.length;
+      byId('lookup-replay-cue').click();
+      expect(commands.slice(beforeReplay).some(c => c.func === 'seekTo'), 'Expected seekTo on replay');
+      equal([input.value, doc.activeElement === input], ["Today I'm very", true]);
+
+      // Clicking the same word again toggles back to whole-sentence lookup.
+      happyBtn.click();
+      equal(happyBtn.getAttribute('aria-pressed'), 'false');
+      expect(byId('lookup-oxford').href.includes('q=Today%20I%27m%20very%20happy.'), byId('lookup-oxford').href);
+    }, { width: 1366, height: 768 });
+  }));
