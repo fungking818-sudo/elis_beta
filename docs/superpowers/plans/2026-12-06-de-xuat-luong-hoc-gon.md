@@ -1145,3 +1145,32 @@ Nền lập kế hoạch `ba3b1fe`. Đã đối chiếu mục 12 của Bugreport
   - Chưa đo trực tiếp bằng tai người trên đoạn video bị người học báo lỗi cụ thể ở mục 12 (vì chưa có URL/mốc giây video đó); phần 1 đã đo cấu trúc mốc giây nguyên trên `M7lc1UVf-VE` và bù hiển thị 500 ms.
   - Chưa thử thực tế bằng tai/mắt người trên một tập dài nhiều câu ghép Fix 02 trên YouTube thật (đã kiểm đầy đủ qua unit test thuần hàm và fixture tích hợp 2a.3 + 2b.1 + 2b.2).
   - Chưa thử trên thiết bị cảm ứng vật lý; lệnh `scripts/test_m0.py` nguyên bản vẫn chạm hạn cứng 30s của harness (~34s cho 260 ca trên máy này).
+
+### 9.76. Codex kiểm tra 9.75 và giao vá trước khi push (14/12/2026)
+
+Nền `9c08a57`, mã sản phẩm `d438606`. Đã đối chiếu diff từ `032f716`, kiểm `dist/` khớp mã, chạy `python -X utf8 artifacts/local/verification/review_974.py` với hồ sơ tạm Chrome và Edge. Cả hai cùng **1 đạt, 5 lỗi** trong 6 ca bổ sung. Bộ 260 ca cũ và thử CC, toàn màn hình thật dùng bằng chứng 9.75 của Anti. Chưa xác minh âm thanh video cụ thể của người học. Chưa push. Không cần làm lại phần 2 và 4.
+
+Vá theo thứ tự dưới đây, chạy lại script cục bộ sau từng nhóm. Giữ nguyên kiểm tra ban đầu, đưa các ca vào `tests/m2a_cases.js` hoặc bộ 2b tương ứng. Không đưa script cục bộ vào Git.
+
+1. **Phần 5 · 2a.3 + 2b.1/2b.2, bảo toàn bài đã học.** Trong `src/study/learning.js`, `setContext` chỉ bảo vệ mã câu đơn. Khi nhập bản dịch khác người nói rồi tải lại, nhóm cũ mất khỏi danh sách, bước khôi phục bỏ qua nháp và thẻ dù IndexedDB còn nguyên. Tái hiện với “I was very” + “happy.”, nháp “I was ve” và sao trên nhóm. Giữ phạm vi nhóm cũ từ mã hợp lệ cùng phiên bản, đúng thứ tự, trong tập, có nháp/kết quả/thẻ. Không ghép lấn nhóm đó. Bài mới dùng quy tắc hiện hành. Sau tải lại phải mở đúng nháp, đúng đáp án và thẻ ôn 1/1. Giữ được cả bài đơn cũ, không ghi đè, tự chấm lại hay đổi lịch. Thử thêm khi đổi bản dịch trong cùng tab.
+2. **Phần 1 và 3 · 2a.2 → 2a.3, chọn đúng câu khi tua.** Phụ đề YouTube có hai câu kề nhau tại 4.000 ms. Đang ở 2.500 ms, mở vị trí câu 2 đã lưu tại 4.000 ms, trình phát xác nhận 4.000 ms và dừng. Hiện ra câu 1, bấm Luyện cũng vào 1/3. Tách đích đã xác nhận khỏi bù hiển thị khi phát liên tục. Chữ, Luyện và Note phải cùng đúng câu 2 ngay khi đã tới đích, không nhảy ngược khi phát tiếp. Kiểm mốc đầu, giữa, cuối, khoảng nghỉ, mở Note, tua gốc, tín hiệu vị trí cũ và SRT chính xác. 500 ms là ước lượng, chưa đo được độ lệch âm từ mốc giây nguyên.
+3. **Phần 5 · 2a.3, tránh ghép nhầm bài mới.** Trong `src/study/dictation-groups.js`, không dùng riêng tiêu chí câu ngắn + chữ thường để ghép. “we are home” / “the phone is ringing” phải tách. “I was just” / “[Music] waiting for you” phải tách cả khi dấu âm thanh đi kèm lời. Giữ ca đạt “can you” / “no I cannot”, các mẫu ghép dở ý mục 9.66, giới hạn và chữ lặp. Thử cả ranh giới sát nhau, kiểm lại nhóm đã học sau khi đổi quy tắc.
+
+Chốt khi 6/6 trên cả hai trình duyệt, các ca mới được giữ trong bộ hồi quy, build và hồi quy cuối đạt. Ghi bằng chứng, phần chưa đo và ghi đè gói review duy nhất. Anti commit local phần liên quan, Codex kiểm tra trước khi push.
+
+### 9.77. Nhật ký vá 3 nhóm lỗi mục 9.76 (14/12/2026)
+
+- **Nền:** `9c08a57`. **Tệp sửa:** `src/study/dictation-groups.js`, `src/study/learning.js`, `tests/m2a_cases.js`, `docs/superpowers/plans/2026-12-06-de-xuat-luong-hoc-gon.md`, `docs/reviews/SONNET_REVIEW.md`. Không sửa `artifacts/local/verification/review_974.py`, không làm lại phần 2 & 4 của mục 9.74, giữ nguyên 3 tệp kế hoạch ngoài phạm vi.
+- **Tái hiện trước khi vá (`review_974.py`):** 1 PASS, 5 FAIL đúng như mục 9.76 (`lowercase is not evidence`, `sound transition`, `restore draft after importing speakers`, `restore review after importing speakers`, `cue at exact saved seek + practice`).
+- **3 nhóm bản vá:**
+  1. **Bảo toàn nháp nhóm và thẻ ôn (`dictation-groups.js`, `learning.js`):** Bổ sung `preservedGroupIds` vào `buildDictationGroups` (kiểm tra hợp lệ cùng `srtVersion`, đúng thứ tự liên tiếp trong tập, không trùng lấn cue đơn cũ hoặc nhóm khác, đánh dấu toàn bộ cue thành viên vào `reservedCueIds` để quy tắc mới không ghép lấn). Trong `learning.js` (`setContext`), thu thập cả `protectedCueIds` lẫn `preservedGroupIds` từ `dictation` và `review.cards` khi tải lại lẫn khi đổi bản dịch trong cùng tab (`key === scope`), giữ nguyên nháp, đáp án nhóm và thẻ ôn 1/1 mà không ghi đè hay đổi lịch.
+  2. **Chọn đúng câu sau khi tua (`learning.js`):** Bổ sung `watchOffsetFloorMs` và tùy chọn `{ floorMs }` trong `resolveWatchCaptionCue` để tách đích tua đã xác nhận (`restoreSavedPosition`, `dispatchConfirmedNoteSeek`, `returnToWatch`, mẫu đầu hoặc tua/nhảy gốc trên YouTube `previousMs - sampleMs >= 300` / `sampleMs - previousMs > 1500`) khỏi mức bù hiển thị `500 ms` khi phát liên tục. Khi tới đích `4.000 ms` và dừng, phụ đề, `Luyện đoạn này` và `📌 Note` đều trỏ đúng câu 2 (`Second.`, `2 / 3`), phát tiếp không nhảy ngược câu 1 và vẫn giữ câu 2 qua ranh giới phát liên tục `6.0s..6.45s`.
+  3. **Siết điều kiện ghép câu Fix 02 (`dictation-groups.js`):** Bỏ tiêu chí ghép lỏng `nextStartsLower && prevWords <= 7`; thay bằng đối chiếu động từ/vị ngữ cần bổ ngữ + từ mở mệnh đề/giới từ thường (`COMPLEMENT_TAIL_WORDS` + `COMPLEMENT_STARTER`, vẫn giữ `"I don't know"` + `"what to say."`, tách `"we are home"` / `"the phone is ringing"`). Thêm chặn `SOUND_ANNOTATION` (`/\[[^\]]+\]|\([^)]+\)|[♪♫♬]/u`) để tách `"I was just"` / `"[Music] waiting for you"` cả khi dấu âm thanh đi kèm lời. Giữ nguyên ca `"can you"` / `"no I cannot"`, các mẫu ghép dở ý mục 9.66, giới hạn độ dài/thời lượng, chữ lặp nguyên trạng và nhóm đã học qua `preservedGroupIds`.
+- **Kiểm chứng trên bản build cuối (`dist/`, 49 tệp):**
+  - `python scripts/build.py`: **PASS** (`Built and validated 49 files in C:\Elis_Beta\dist`). `git diff --check`: **PASS**.
+  - `python -X utf8 artifacts/local/verification/review_974.py`: **6/6 PASS trên Chrome** và **6/6 PASS trên Edge**.
+  - Đã đưa ca hồi quy chính thức (`Vá 9.76`) vào `tests/m2a_cases.js`.
+  - Hồi quy đầy đủ bản build cuối (hạn chờ cục bộ 90s): **Chrome `261 passed, 0 failed`** (`31.97s`), **Edge `261 passed, 0 failed`** (`33.31s`).
+- **Phần chưa xác minh:**
+  - Mức bù `500 ms` khi phát liên tục vẫn là ước lượng cho mốc làm tròn giây nguyên, chưa đo được độ lệch âm thanh thực trên video cụ thể của người học.
+  - Dùng lại bằng chứng YouTube thật của mục 9.75 cho phần 2 (toàn màn hình trực tiếp) và phần 4 (CC gốc); chưa nghe thử trực tiếp bằng tai trên một tập phim dài nhiều nhóm Fix 02.

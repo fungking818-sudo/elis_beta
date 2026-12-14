@@ -4,7 +4,7 @@ import { formatTime } from '../video/time.js';
 import { normalizeYouTubeTitle } from '../video/url.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
-import { buildDictationGroups, findDictationItem } from './dictation-groups.js';
+import { buildDictationGroups, findDictationItem, parseDictationGroupId } from './dictation-groups.js';
 import { createPracticeDrawer } from './drawer.js';
 import {
   applyAiReviewSuggestion, auditReviewSuggestion, buildReviewQueue, classifyReviewOutcome,
@@ -63,14 +63,20 @@ function hasWholeSecondYouTubeTimestamps(cues, fileName) {
 
 /**
  * Compensate for whole-second floor truncation in YouTube transcript timestamps
- * during Watch mode so captions do not jump to the next line before speech finishes.
+ * during continuous Watch playback so captions do not jump before speech finishes,
+ * while never shifting backward behind an explicit confirmed seek target (`floorMs`).
+ * @param {Cue[]} cues
+ * @param {number | null} currentMs
+ * @param {string | undefined} fileName
+ * @param {{floorMs?: number | null}} [options]
  */
-export function resolveWatchCaptionCue(cues, currentMs, fileName) {
+export function resolveWatchCaptionCue(cues, currentMs, fileName, options = {}) {
   if (currentMs === null || !Array.isArray(cues) || !cues.length) return null;
   if (!hasWholeSecondYouTubeTimestamps(cues, fileName)) return cueAt(cues, currentMs);
   const firstStart = cues[0].startMs;
-  const shiftedMs = currentMs >= firstStart
-    ? Math.max(firstStart, currentMs - WATCH_YT_CAPTION_OFFSET_MS)
+  const minMs = Number.isFinite(options.floorMs) ? Math.max(firstStart, /** @type {number} */ (options.floorMs)) : firstStart;
+  const shiftedMs = currentMs >= minMs
+    ? Math.max(minMs, currentMs - WATCH_YT_CAPTION_OFFSET_MS)
     : currentMs;
   return cueAt(cues, shiftedMs);
 }
@@ -342,6 +348,7 @@ export function createLearningView({
   let pendingNoteSeek = null;
   let activeNoteSeekLabel = null;
   let retryNoteSeekLabel = null;
+  let watchOffsetFloorMs = null;
   let renderedTime;
   let currentMs = null;
   let canShowVideo = false;
@@ -1153,6 +1160,8 @@ export function createLearningView({
   function dispatchConfirmedNoteSeek(note) {
     const targetMs = note.startMs;
     if (!player.ready || player.isAd === true || !player.seekTo(targetMs / 1000)) return false;
+    watchOffsetFloorMs = targetMs;
+    renderedTime = undefined;
     const label = formatNoteMeta(note);
     hideNotesPanel(false);
     if (currentMs !== null && targetMs === currentMs) {
@@ -2069,7 +2078,9 @@ export function createLearningView({
   function showCaption() {
     if (currentMs !== renderedTime) {
       renderedTime = currentMs;
-      playing = currentMs === null ? null : resolveWatchCaptionCue(cues, currentMs, video?.srt?.fileName);
+      playing = currentMs === null
+        ? null
+        : resolveWatchCaptionCue(cues, currentMs, video?.srt?.fileName, { floorMs: watchOffsetFloorMs });
     }
     const translation = episode && video?.translations?.[episode.id];
     const bilingual = subtitleDisplay.isBilingual();
@@ -2392,6 +2403,7 @@ export function createLearningView({
 
   function setContext(nextVideo, nextEpisode, nextCues) {
     const videoChanged = video?.videoId !== nextVideo?.videoId;
+    const prevTranslationRef = episode ? video?.translations?.[episode.id] : undefined;
     const nextSavedMode = normalizeMode(nextVideo?.studyProgress?.mode);
     if (videoChanged || (!cues.length && nextCues.length > 0 && mode === 'prepare' && nextSavedMode !== 'prepare')) {
       mode = nextSavedMode;
@@ -2410,6 +2422,7 @@ export function createLearningView({
         renderCaptionVisibilityButton();
       }
       currentMs = null;
+      watchOffsetFloorMs = null;
       renderedTime = undefined;
       playing = null;
       if (savedPositionStatus) {
@@ -2453,15 +2466,19 @@ export function createLearningView({
       draftWrites.clear();
       const sourceCueIds = new Set(cues.map(cue => cue.id));
       const protectedCueIds = new Set();
+      const preservedGroupIds = new Set();
       for (const id of Object.keys(resume?.dictation ?? {})) {
         if (sourceCueIds.has(id)) protectedCueIds.add(id);
+        else if (parseDictationGroupId(id)) preservedGroupIds.add(id);
       }
       for (const id of Object.keys(resume?.review?.cards ?? {})) {
         if (sourceCueIds.has(id)) protectedCueIds.add(id);
+        else if (parseDictationGroupId(id)) preservedGroupIds.add(id);
       }
       dictationItems = buildDictationGroups(cues, {
         srtVersion: episode?.srtVersion ?? 1,
         protectedCueIds,
+        preservedGroupIds,
         translations: episode ? video?.translations?.[episode.id] : undefined,
       });
       spokenSourceSet = new Set(cues.filter(cue => checkDictation(cue.text, '').expectedCount).map(cue => cue.id));
@@ -2503,6 +2520,34 @@ export function createLearningView({
       } else {
         const cueId = dictationPositions.get(scope);
         renderSelected(findDictationItem(dictationItems, cueId) ?? dictationItems[0]);
+      }
+    } else if (cues.length && episode && video?.translations?.[episode.id] !== prevTranslationRef) {
+      // Same-tab translation update: keep every practiced single cue and merged group intact,
+      // while refreshing unpracticed cues against the new speaker information.
+      const sourceCueIds = new Set(cues.map(cue => cue.id));
+      const protectedCueIds = new Set();
+      const preservedGroupIds = new Set();
+      const saved = video?.studyProgress?.episodes?.[episode.id];
+      const resume = saved?.srtVersion === episode.srtVersion ? saved : undefined;
+      for (const id of [
+        ...Object.keys(resume?.dictation ?? {}),
+        ...Object.keys(resume?.review?.cards ?? {}),
+        ...(dictationAttempts.get(scope)?.keys() ?? []),
+        ...Object.keys(currentReviewState().cards ?? {}),
+      ]) {
+        if (sourceCueIds.has(id)) protectedCueIds.add(id);
+        else if (parseDictationGroupId(id)) preservedGroupIds.add(id);
+      }
+      dictationItems = buildDictationGroups(cues, {
+        srtVersion: episode.srtVersion,
+        protectedCueIds,
+        preservedGroupIds,
+        translations: video.translations?.[episode.id],
+      });
+      spokenCues = dictationItems.filter(item => checkDictation(item.text, '').expectedCount).map(item => item.id);
+      spokenSet = new Set(spokenCues);
+      if (selected) {
+        selected = findDictationItem(dictationItems, selected.id) ?? findDictationItem(dictationItems, selected.anchorCueId) ?? dictationItems[0] ?? null;
       }
     }
     if (video?.srt) {
@@ -2641,6 +2686,8 @@ export function createLearningView({
     }
     const seekMs = savedPosition.timeMs ?? targetCue.startMs;
     if (!player.ready || player.isAd === true || !player.seekTo(seekMs / 1000)) return;
+    watchOffsetFloorMs = seekMs;
+    renderedTime = undefined;
     renderSelected(findDictationItem(dictationItems, targetCue.id) ?? targetCue);
     if (savedPositionStatus) {
       savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${episode?.title ?? ''} · Câu ${cues.indexOf(targetCue) + 1}.`;
@@ -2766,6 +2813,8 @@ export function createLearningView({
     if (wasDictating && resumeCue && player.ready && !player.isAd) {
       const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
       const resumeMs = durationMs ? Math.min(resumeCue.endMs, durationMs) : resumeCue.endMs;
+      watchOffsetFloorMs = resumeMs;
+      renderedTime = undefined;
       if (player.playSegment(resumeMs / 1000) && resumeMs !== currentMs) {
         armSeek(currentMs, resumeMs);
       }
@@ -3302,6 +3351,7 @@ export function createLearningView({
   function resetPlayback() {
     viewlog?.resetPlayback?.();
     currentMs = null;
+    watchOffsetFloorMs = null;
     canShowVideo = false;
     closeConfirm();
     clearSeekPending();
@@ -3346,9 +3396,14 @@ export function createLearningView({
     if (event.playerState !== null && !event.isAd) lastPlayerState = event.playerState;
     if (!event.isAd && (event.playerState === 0 || event.playerState === 2)) navigationPausePending = false;
     const wasSeekPending = seekPending;
-    if (event.isAd || event.playerState === 0) currentMs = null;
-    else if (sampleMs !== null) {
+    if (event.isAd || event.playerState === 0) {
+      currentMs = null;
+      watchOffsetFloorMs = null;
+    } else if (sampleMs !== null) {
       currentMs = sampleMs;
+      if (previousMs === null || previousMs - sampleMs >= 300 || sampleMs - previousMs > 1500) {
+        watchOffsetFloorMs = sampleMs;
+      }
       if (seekPending) {
         if (seekMustLeaveOrigin) {
           if (seekOriginMs !== null && Math.abs(sampleMs - seekOriginMs) >= 1000) {

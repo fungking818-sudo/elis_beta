@@ -1625,3 +1625,117 @@ test('Fix 02 tích hợp 2a.3 + 2b.1 + 2b.2: phát trọn đoạn, Enter/💡/�
         `Legacy single-cue review must still grade against original cue-2 text: got "${byId('review-outcome-status').textContent}"`);
     });
   }));
+
+test('Vá 9.76: siết điều kiện ghép câu, bảo toàn nhóm đã học khi đổi bản dịch (cùng tab & tải lại) và chọn đúng câu sau khi tua', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    // 1. Tightened Fix 02 rules: reject loose lowercase, reply after auxiliary, and sound annotation with words;
+    //    keep preserved learned groups intact even after stricter rules.
+    for (const pair of [
+      ['we are home', 'the phone is ringing'],
+      ['can you', 'no I cannot'],
+      ['I was just', '[Music] waiting for you'],
+    ]) {
+      const cues = parseSrt(makeSrt(pair)).cues;
+      equal(buildDictationGroups(cues).map(it => it.id), ['cue-1', 'cue-2']);
+    }
+    const alreadyLearned = buildDictationGroups(
+      parseSrt(makeSrt(['we are home', 'the phone is ringing', 'and then we left.'])).cues,
+      { srtVersion: 1, preservedGroupIds: ['grp:v1:cue-1+cue-2'] },
+    );
+    equal(alreadyLearned.map(it => it.id), ['grp:v1:cue-1+cue-2', 'cue-3']);
+
+    // 2. Preserving learned group draft & review card across speaker-splitting translation import (reload + same tab).
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['I was very', 'happy.', 'Then I left.'])));
+    const { activeEpisodeId: epA } = await library.saveEpisode(VIDEO_A, { title: 'Preserve Group', startCueId: 'cue-1', endCueId: 'cue-3' });
+    const grpId = 'grp:v1:cue-1+cue-2';
+    await library.saveStudyProgress(VIDEO_A, {
+      episodeId: epA,
+      srtVersion: 1,
+      mode: 'dictation',
+      dictationCueId: grpId,
+      dictationAttempt: { cueId: grpId, value: 'I was ve' },
+      reviewUpdate: { cueId: grpId, starred: true },
+    });
+    const exp = await library.createTranslationExport(VIDEO_A, { episodeId: epA, schemaVersion: 2 });
+    await library.saveEpisodeTranslations(VIDEO_A, {
+      episodeId: epA,
+      rawText: JSON.stringify({
+        episodeId: epA,
+        exportId: exp.translationExports.at(-1).exportId,
+        part: 1,
+        characters: {
+          Anais: { role: 'Main', pronouns: 'em', color: '#A8D5FF' },
+          Darwin: { role: 'Main', pronouns: 'anh', color: '#FFD5AA' },
+        },
+        lines: [
+          { id: 'cue-1', vi: 'Anais: Em đã rất' },
+          { id: 'cue-2', vi: 'Darwin: vui.' },
+          { id: 'cue-3', vi: 'Darwin: Rồi em đi.' },
+        ],
+      }),
+    });
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+      equal([byId('learning-position').textContent, byId('learning-draft').value], ['1 / 2', 'I was ve']);
+      byId('mode-review').click();
+      equal(byId('learning-position').textContent, '1 / 1');
+    });
+
+    // 3. Confirmed saved-position seek, native scrub, continuous play without jumping backward, and exact SRT.
+    await library.upsertVideo(VIDEO_B);
+    const ytAdjacent = parseSrt([
+      '1\n00:00:02,000 --> 00:00:04,000\nFirst.',
+      '2\n00:00:04,000 --> 00:00:06,000\nSecond.',
+      '3\n00:00:06,000 --> 00:00:08,000\nThird.',
+    ].join('\n\n'));
+    await library.saveVideoSrt(VIDEO_B, ytAdjacent, { fileName: YOUTUBE_TRANSCRIPT_LABEL });
+    const { activeEpisodeId: epB } = await library.saveEpisode(VIDEO_B, { title: 'Seek Target', startCueId: 'cue-1', endCueId: 'cue-3' });
+    await library.saveStudyProgress(VIDEO_B, {
+      episodeId: epB,
+      srtVersion: 1,
+      mode: 'understand',
+      cueId: 'cue-2',
+      savedPosition: { episodeId: epB, srtVersion: 1, cueId: 'cue-2', timeMs: 4000 },
+    });
+    await open(async (page) => {
+      const doc = page.document;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      byId('library-toggle').click();
+      const btnB = [...byId('video-library').querySelectorAll('button')].find(b => b.textContent.includes(VIDEO_B));
+      btnB.click();
+      await waitFor(doc, () => byId('video-id').textContent === VIDEO_B && !byId('watch-bar').hidden);
+      emitPlayer(page, { event: 'onReady' });
+      const time = (t, playerState = 2) => emitPlayer(page, {
+        event: 'infoDelivery',
+        info: { currentTime: t, duration: 12, playerState, videoData: { video_id: VIDEO_B } },
+      });
+      time(2.5, 2);
+      byId('restore-position').click();
+      // Stale tick before destination confirms, then exact 4.0s confirmation -> caption, Note & Luyện đoạn này all target cue-2!
+      time(2.6, 2);
+      time(4.0, 2);
+      equal(byId('learning-caption').textContent, 'Second.');
+      // Continuing playback forward from 4.0s never jumps backward to cue-1, and holds cue-2 across continuous boundary 6.2s -> cue-3 at 6.5s.
+      time(4.2, 1);
+      equal(byId('learning-caption').textContent, 'Second.');
+      time(5.8, 1);
+      time(6.2, 1);
+      equal(byId('learning-caption').textContent, 'Second.');
+      time(6.5, 1);
+      equal(byId('learning-caption').textContent, 'Third.');
+      // Native YouTube backward scrub to 4.0s lands immediately on cue-2 and practice-here opens 2 / 3.
+      time(4.0, 2);
+      equal(byId('learning-caption').textContent, 'Second.');
+      byId('note-quick-save').click();
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã ghi dấu');
+      byId('practice-here').click();
+      equal(byId('learning-position').textContent, '2 / 3');
+    });
+    const savedNotes = (await library.getVideo(VIDEO_B)).notes ?? {};
+    expect(Boolean(savedNotes[`${epB}/1/cue-2`]), 'Quick Note at confirmed seek 4.0s must save cue-2');
+  }));

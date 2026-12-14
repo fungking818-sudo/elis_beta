@@ -13,9 +13,19 @@ const GROUP_ID_PATTERN = /^grp:v(\d+):([^+]+(?:\+[^+]+)+)$/;
 const TERMINAL_PUNCTUATION = /[.!?…]["'”’)\]]*$/u;
 const DIALOGUE_MARKER = /^(?:>>|--?|[–—])[ \t]+(?=\S)/u;
 const SPEAKER_PREFIX = /^[\p{L}\p{N}_ .-]{1,24}:[ \t]+\S/u;
+const SOUND_ANNOTATION = /\[[^\]]+\]|\([^)]+\)|[♪♫♬]/u;
 const NEW_TURN_STARTER = /^(?:hey|wait|whoa|oh|well|yeah|yep|yes|no|nope|nah|okay|ok|sorry|excuse|listen|look|actually|anyway)\b/iu;
 const SUBORDINATOR_START = /^(?:if|when|whenever|while|because|although|though|since|unless|until|before|after|whether)\b/iu;
 const CLAUSE_SUBJECT_START = /^(?:i|i'm|i've|i'll|i'd|you|you're|you've|you'll|you'd|we|we're|we've|we'll|we'd|they|they're|they've|they'll|they'd|he|he's|he'd|he'll|she|she's|she'd|she'll|it|it's|it'll|there|there's|that|this|these|those)\b/iu;
+const COMPLEMENT_STARTER = /^(?:what|where|when|why|how|who|whom|whose|which|whether|if|that|to|because|before|after|until|unless|while|although|though|since|about|for|of|with|from|into|onto)\b/u;
+const COMPLEMENT_TAIL_WORDS = new Set([
+  'know', 'knew', 'think', 'thought', 'believe', 'believed', 'hope', 'hoped', 'wish', 'wished',
+  'mean', 'meant', 'say', 'said', 'tell', 'told', 'ask', 'asked', 'wonder', 'wondered',
+  'see', 'saw', 'hear', 'heard', 'feel', 'felt', 'remember', 'remembered', 'forget', 'forgot',
+  'guess', 'suppose', 'realize', 'realized', 'understand', 'understood',
+  'want', 'wanted', 'need', 'needed', 'try', 'tried', 'trying', 'going', 'gonna', 'wanna', 'gotta',
+  'supposed', 'able', 'ready', 'afraid', 'sure', 'glad',
+]);
 const DANGLING_END_WORDS = new Set([
   'a', 'an', 'the', 'my', 'your', 'his', 'her', 'its', 'our', 'their', 'this', 'that', 'these', 'those',
   'to', 'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'about', 'into', 'onto', 'over', 'under',
@@ -146,8 +156,9 @@ export function shouldMergeDictationCues(groupCues, nextCue, options = {}) {
   const nextWords = countWords(nextText);
   if (!prevWords || !nextWords) return false;
 
-  // Never merge across speaker markers, multi-line turns, or different speakers in translations.
+  // Never merge across speaker markers, multi-line turns, sound/music cues, or different speakers in translations.
   if (hasSpeakerOrTurnBreak(prevText) || hasSpeakerOrTurnBreak(nextText)) return false;
+  if (SOUND_ANNOTATION.test(prevText) || SOUND_ANNOTATION.test(nextText)) return false;
   if (options.translations?.lines) {
     const prevSpeakers = translationSpeakersForCue(options.translations.lines[prevCue.id]?.vi, options.translations.characterRegistry);
     const nextSpeakers = translationSpeakersForCue(options.translations.lines[nextCue.id]?.vi, options.translations.characterRegistry);
@@ -185,8 +196,8 @@ export function shouldMergeDictationCues(groupCues, nextCue, options = {}) {
     if (danglingTail && prevWords <= 9) return true;
   }
 
-  // Signal 2: Short incomplete fragment continuing into lowercase next line (e.g. "I don't know" + "what to say.").
-  if (nextStartsLower && prevWords <= 7) {
+  // Signal 2: Complement-taking verb/predicate continuing into a lowercase complementizer/wh-clause (e.g. "I don't know" + "what to say.").
+  if (nextStartsLower && COMPLEMENT_TAIL_WORDS.has(tailWord) && COMPLEMENT_STARTER.test(nextText)) {
     return true;
   }
 
@@ -206,6 +217,7 @@ export function shouldMergeDictationCues(groupCues, nextCue, options = {}) {
  * @param {{
  *   srtVersion?: number,
  *   protectedCueIds?: Iterable<string>,
+ *   preservedGroupIds?: Iterable<string>,
  *   translations?: {lines?: Record<string, {vi?: string}>, characterRegistry?: Record<string, unknown>},
  * }} [options]
  * @returns {DictationItem[]}
@@ -215,14 +227,53 @@ export function buildDictationGroups(cues, options = {}) {
   const srtVersion = Number.isSafeInteger(options.srtVersion) && options.srtVersion >= 1 ? options.srtVersion : 1;
   const protectedCueIds = options.protectedCueIds ? new Set(options.protectedCueIds) : new Set();
 
+  /** @type {Map<number, {id: string, cueIds: string[]}>} */
+  const preservedByStart = new Map();
+  const reservedCueIds = new Set(protectedCueIds);
+  if (options.preservedGroupIds) {
+    const indexById = new Map(cues.map((cue, idx) => [cue.id, idx]));
+    for (const groupId of options.preservedGroupIds) {
+      if (!isValidDictationKey(groupId, cues, srtVersion)) continue;
+      const parsed = parseDictationGroupId(groupId);
+      if (!parsed) continue;
+      if (parsed.cueIds.some(id => reservedCueIds.has(id))) continue;
+      const firstIndex = indexById.get(parsed.cueIds[0]);
+      if (firstIndex === undefined) continue;
+      preservedByStart.set(firstIndex, { id: groupId, cueIds: parsed.cueIds });
+      for (const id of parsed.cueIds) reservedCueIds.add(id);
+    }
+  }
+
   /** @type {DictationItem[]} */
   const items = [];
   let i = 0;
   while (i < cues.length) {
+    const preserved = preservedByStart.get(i);
+    if (preserved) {
+      const groupCues = cues.slice(i, i + preserved.cueIds.length);
+      const first = groupCues[0];
+      const last = groupCues[groupCues.length - 1];
+      items.push({
+        id: preserved.id,
+        index: items.length + 1,
+        anchorCueId: first.id,
+        cueIds: [...preserved.cueIds],
+        isGroup: true,
+        startMs: first.startMs,
+        endMs: last.endMs,
+        text: groupCues.map(c => normalizeText(c.text)).join(' '),
+      });
+      i += preserved.cueIds.length;
+      continue;
+    }
+
     const groupCues = [cues[i]];
     while (i + groupCues.length < cues.length) {
       const candidate = cues[i + groupCues.length];
-      if (!shouldMergeDictationCues(groupCues, candidate, { protectedCueIds, translations: options.translations })) {
+      if (!shouldMergeDictationCues(groupCues, candidate, {
+        protectedCueIds: reservedCueIds,
+        translations: options.translations,
+      })) {
         break;
       }
       groupCues.push(candidate);
