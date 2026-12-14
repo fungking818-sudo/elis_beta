@@ -45,17 +45,26 @@ export function createPopoverMenu({
 
     menu.dataset.align = 'end';
     menu.style.setProperty('--popover-shift-x', '0px');
+    menu.style.removeProperty('max-height');
 
     const toggleRect = toggle.getBoundingClientRect();
+    const spaceBelow = Math.max(0, maxBottom - (toggleRect.bottom + 6));
+    const spaceAbove = Math.max(0, (toggleRect.top - 6) - minTop);
     const wantUp = Boolean(preferUp());
     menu.dataset.placement = wantUp ? 'up' : 'down';
 
     let rect = menu.getBoundingClientRect();
-    if (!wantUp && rect.bottom > maxBottom && toggleRect.top - minTop > maxBottom - toggleRect.bottom) {
+    if (!wantUp && rect.bottom > maxBottom && spaceAbove > spaceBelow) {
       menu.dataset.placement = 'up';
       rect = menu.getBoundingClientRect();
-    } else if (wantUp && rect.top < minTop && maxBottom - toggleRect.bottom > toggleRect.top - minTop) {
+    } else if (wantUp && rect.top < minTop && spaceBelow > spaceAbove) {
       menu.dataset.placement = 'down';
+      rect = menu.getBoundingClientRect();
+    }
+
+    const availHeight = Math.floor(menu.dataset.placement === 'up' ? spaceAbove : spaceBelow);
+    if (availHeight > 0 && rect.height > availHeight) {
+      menu.style.maxHeight = `${Math.min(280, availHeight)}px`;
       rect = menu.getBoundingClientRect();
     }
 
@@ -87,6 +96,7 @@ export function createPopoverMenu({
     if (menu.hidden) return false;
     menu.hidden = true;
     menu.style.removeProperty('--popover-shift-x');
+    menu.style.removeProperty('max-height');
     toggle.setAttribute('aria-expanded', 'false');
     if (restoreFocus && !toggle.hidden && !toggle.disabled) {
       toggle.focus({ preventScroll: true });
@@ -148,16 +158,22 @@ export function createPopoverMenu({
 
   menu.addEventListener('click', (event) => {
     const btn = event.target?.closest?.('button');
-    if (btn && !btn.disabled) close({ restoreFocus: false });
+    if (!btn || btn.disabled) return;
+    const active = document.activeElement;
+    const focusStayedInMenu = Boolean(active && menu.contains(active));
+    close({ restoreFocus: focusStayedInMenu });
   });
 
-  menu.addEventListener('focusout', (event) => {
+  function handleFocusOut(event) {
+    if (!isOpen()) return;
     const next = event.relatedTarget;
     if (!next) return;
     if (!menu.contains(next) && !toggle.contains(next)) {
       close({ restoreFocus: false });
     }
-  });
+  }
+  toggle.addEventListener('focusout', handleFocusOut);
+  menu.addEventListener('focusout', handleFocusOut);
 
   function handleOutside(event) {
     if (!isOpen()) return;

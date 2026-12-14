@@ -2016,3 +2016,83 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
     const storedAfter = await library.getVideo(VIDEO_A);
     expect(Object.keys(storedAfter.notes ?? {}).length >= 1, 'Notes must survive dictation reset');
   }));
+
+test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360×768 (sau cuộn) và trả tiêu điểm đúng sau Lưu vị trí / mở bảng / hộp xác nhận', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A, { title: 'Video 983' });
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First sentence.', 'Second sentence.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Tập 983', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, {
+      episodeId, srtVersion: 1, mode: 'understand', cueId: 'cue-1',
+      savedPosition: { episodeId, srtVersion: 1, cueId: 'cue-2', timeMs: 4300 },
+    });
+
+    // Case 1: Keyboard focus rules across both popovers.
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 12, playerState: 2, videoData: { video_id: VIDEO_A } } });
+
+      // Watch menu -> Lưu vị trí returns focus to #watch-more-toggle.
+      byId('watch-more-toggle').focus();
+      byId('watch-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      byId('save-position').focus();
+      byId('save-position').click();
+      await new Promise(r => page.requestAnimationFrame(r));
+      equal([byId('watch-more-menu').hidden, doc.activeElement.id], [true, 'watch-more-toggle']);
+
+      // Tab / focusout to another control respects the new focus destination.
+      byId('watch-more-toggle').click();
+      equal(byId('watch-more-menu').hidden, false);
+      byId('practice-here').focus();
+      equal([byId('watch-more-menu').hidden, doc.activeElement.id], [true, 'practice-here']);
+
+      // Sidebar menu -> Lưu vị trí returns focus to #sidebar-more-toggle; Xóa bài keeps focus on Hủy.
+      byId('practice-here').click();
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+      const draft = byId('learning-draft');
+      draft.value = 'Keep me';
+      draft.dispatchEvent(new page.Event('input', { bubbles: true }));
+
+      byId('sidebar-more-toggle').focus();
+      byId('sidebar-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      byId('sidebar-save-position').focus();
+      byId('sidebar-save-position').click();
+      await new Promise(r => page.requestAnimationFrame(r));
+      equal([byId('sidebar-more-menu').hidden, doc.activeElement.id], [true, 'sidebar-more-toggle']);
+
+      byId('sidebar-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      byId('learning-redo').focus();
+      byId('learning-redo').click();
+      equal([byId('sidebar-more-menu').hidden, byId('dictation-reset-confirm').hidden, doc.activeElement.id],
+        [true, false, 'dictation-reset-confirm-no']);
+      byId('dictation-reset-confirm-no').click();
+      equal([byId('dictation-reset-confirm').hidden, draft.value], [true, 'Keep me']);
+    }, { width: 1366, height: 768 });
+
+    // Case 2: Every item in #sidebar-more-menu is clickable via elementFromPoint at 360x768 after scrolling inside menu.
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 12, playerState: 2, videoData: { video_id: VIDEO_A } } });
+      byId('practice-here').click();
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+      byId('sidebar-more-toggle').scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise(r => page.requestAnimationFrame(r));
+      byId('sidebar-more-toggle').click();
+      const menu = byId('sidebar-more-menu');
+      for (const id of ['sidebar-save-position', 'cue-suspect-toggle', 'learning-redo']) {
+        const item = byId(id);
+        const mRect = menu.getBoundingClientRect();
+        const iRect = item.getBoundingClientRect();
+        if (iRect.bottom > mRect.bottom) menu.scrollTop += iRect.bottom - mRect.bottom + 4;
+        const b = item.getBoundingClientRect();
+        const hit = doc.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+        expect(item.contains(hit), `${id} obscured by ${hit?.id || hit?.tagName}`);
+      }
+    }, { width: 360, height: 768 });
+  }));
