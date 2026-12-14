@@ -1250,3 +1250,9 @@ Ca nghiệm thu `review_982.py` đạt 3/3 trên Chrome và Edge. Đưa hai ca v
   - `src/study/popover.js`: Giới hạn `max-height` theo đúng khoảng trống dọc thực tế (`spaceAbove`/`spaceBelow`) bên trong vùng biên (`#learning-sidebar` hoặc khung nhìn), xóa `max-height` khi đóng để mọi lệnh trong `#sidebar-more-menu` ở `360×768` cuộn và bấm được qua `elementFromPoint` mà không tràn vùng cắt. Khi bấm lệnh trong menu, trả tiêu điểm về nút `Thêm ▾` nếu tiêu điểm vẫn nằm trong menu (như `Lưu vị trí`); giữ nguyên tiêu điểm mới nếu lệnh đã chủ động mở bảng/hộp xác nhận (như `Xóa bài làm đoạn này` → `Hủy`); gắn thêm `focusout` cho nút mở để bấm ngoài hoặc `Tab` ra ngoài đóng menu mà vẫn tôn trọng đích tiêu điểm mới.
   - `tests/m2a_cases.js`: Bổ sung ca hồi quy chính thức `Vá 9.83` cho cả hai yêu cầu (`elementFromPoint` sau cuộn ở `360×768` và quy tắc tiêu điểm trên cả hai menu `Thêm`).
   - **Kiểm thử trên bản build cuối (`dist/`, 50 tệp):** `python scripts/build.py` PASS; `review_982.py` đạt **3/3 PASS trên Chrome** và **3/3 PASS trên Edge**; hồi quy toàn bộ đạt **Chrome `264/264` (`36.03s`)** và **Edge `264/264` (`37.61s`)**; `git diff --check 69f9351..HEAD` sạch (không còn khoảng trắng cuối dòng trong `SONNET_REVIEW.md`). Phần chạm vật lý và video có âm thanh thật vẫn theo mục 9.82.
+
+### 9.84. Codex nghiệm thu menu Thêm (15/12/2026)
+
+- Mã sản phẩm `a46b841`, nền `69f9351`. Đã đối chiếu `src/study/popover.js`, kiểm diff và xác nhận `dist/` khớp nguồn qua `review_982.py`. Ca độc lập đạt 3/3 trên mỗi trình duyệt Chrome và Edge. Dùng kết quả build 50 tệp và hồi quy 264/264 trên cùng bản ở mục 9.83. Đóng hai lỗi trong Bugreport.
+- Kiểm chứng dùng hồ sơ thử với trình phát mô phỏng. Chưa thử chạm vật lý hoặc phiên YouTube thật có âm thanh của người học.
+- Lượt tới lên phương án thu gọn thanh dưới video trong Xem hiểu toàn màn hình. Tiêu chí là trả diện tích cho phim, vẫn mở được lệnh học bằng chuột, chạm và Tab, giữ vùng bấm YouTube cùng phụ đề Elis.
