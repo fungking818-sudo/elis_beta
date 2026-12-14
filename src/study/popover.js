@@ -164,16 +164,32 @@ export function createPopoverMenu({
     close({ restoreFocus: focusStayedInMenu });
   });
 
+  const win = document.defaultView;
+  const IframeCtor = win?.HTMLIFrameElement ?? HTMLIFrameElement;
+
+  function dismissIfFocusedInIframe() {
+    if (!isOpen()) return;
+    const active = document.activeElement;
+    if (active && (menu.contains(active) || toggle.contains(active))) return;
+    if (active instanceof IframeCtor) {
+      close({ restoreFocus: false });
+    }
+  }
+
   function handleFocusOut(event) {
     if (!isOpen()) return;
     const next = event.relatedTarget;
-    if (!next) return;
+    if (!next) {
+      queueMicrotask(dismissIfFocusedInIframe);
+      return;
+    }
     if (!menu.contains(next) && !toggle.contains(next)) {
       close({ restoreFocus: false });
     }
   }
   toggle.addEventListener('focusout', handleFocusOut);
   menu.addEventListener('focusout', handleFocusOut);
+  win?.addEventListener('blur', dismissIfFocusedInIframe);
 
   function handleOutside(event) {
     if (!isOpen()) return;

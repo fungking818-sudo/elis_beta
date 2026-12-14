@@ -39,6 +39,7 @@ export function createFrameControls({
   const win = document.defaultView;
   const NodeCtor = win?.Node ?? Node;
   const HtmlElementCtor = win?.HTMLElement ?? HTMLElement;
+  const IframeCtor = win?.HTMLIFrameElement ?? HTMLIFrameElement;
   const safeHideDelay = Number.isFinite(hideDelayMs) && hideDelayMs > 0 ? hideDelayMs : DEFAULT_HIDE_DELAY_MS;
   const safeLeaveDelay = Number.isFinite(leaveDelayMs) && leaveDelayMs >= 0 ? leaveDelayMs : DEFAULT_LEAVE_DELAY_MS;
 
@@ -239,8 +240,18 @@ export function createFrameControls({
       || (pinned && videoControls.contains(next))
     )) return;
     keyboardActive = false;
-    if (pinned || isWatchSubmenuOpen()) {
+    if (pinned) {
       render();
+      return;
+    }
+    if (isWatchSubmenuOpen()) {
+      render();
+      if (!next) {
+        queueMicrotask(() => {
+          if (destroyed || pinned || keyboardActive || hoveringActions || isWatchSubmenuOpen()) return;
+          if (open) scheduleHide(pointerInside ? safeHideDelay : safeLeaveDelay);
+        });
+      }
       return;
     }
     if (pointerInside) {
@@ -249,6 +260,19 @@ export function createFrameControls({
     } else {
       hide({ force: true });
     }
+  }
+
+  function onWindowBlur() {
+    if (destroyed || !isFullscreen()) return;
+    const active = document.activeElement;
+    if (!(active instanceof IframeCtor)) return;
+    keyboardActive = false;
+    hoveringActions = false;
+    pointerInside = false;
+    queueMicrotask(() => {
+      if (destroyed || pinned || keyboardActive || hoveringActions || isWatchSubmenuOpen()) return;
+      if (open) scheduleHide(safeLeaveDelay);
+    });
   }
 
   /** @param {PointerEvent} event */
@@ -312,6 +336,7 @@ export function createFrameControls({
   handle.addEventListener('click', onHandleClick);
   document.addEventListener('pointerdown', onDocumentPointerDown, true);
   document.addEventListener('keydown', onDocumentKeyDown, true);
+  win?.addEventListener('blur', onWindowBlur);
 
   render();
 
@@ -341,6 +366,7 @@ export function createFrameControls({
       handle.removeEventListener('click', onHandleClick);
       document.removeEventListener('pointerdown', onDocumentPointerDown, true);
       document.removeEventListener('keydown', onDocumentKeyDown, true);
+      win?.removeEventListener('blur', onWindowBlur);
     },
   };
 }

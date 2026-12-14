@@ -1,6 +1,7 @@
 import { createLibrary } from '../src/storage/library.js';
 import { buildDictationGroups, findDictationItem, isValidDictationKey, parseDictationGroupId } from '../src/study/dictation-groups.js';
 import { createFrameControls } from '../src/study/frame-controls.js';
+import { createPopoverMenu } from '../src/study/popover.js';
 import { createLearningView, resolveWatchCaptionCue } from '../src/study/learning.js';
 import { clampSeekTarget, SUBTITLE_DISPLAY_KEY } from '../src/study/view-controls.js';
 import { parseSrt } from '../src/subtitles/srt.js';
@@ -2268,3 +2269,58 @@ test('Mục 9.85 phần 3: bấm từ trong đáp án để tra Oxford/Cambridge
       expect(byId('lookup-oxford').href.includes('q=Today%20I%27m%20very%20happy.'), byId('lookup-oxford').href);
     }, { width: 1366, height: 768 });
   }));
+
+test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát sẽ đóng menu, thu thanh theo độ trễ và giữ tiêu điểm ở trình phát', async () => {
+  const host = document.createElement('iframe');
+  document.body.append(host);
+  try {
+    const win = host.contentWindow;
+    const view = win.document;
+    view.body.append(view.importNode(document.getElementById('study-workspace'), true));
+    const el = id => view.getElementById(id);
+    const watch = el('watch-bar');
+    watch.hidden = false;
+    const menu = el('watch-more-menu');
+    const bar = createFrameControls({
+      document: view,
+      dock: el('learning-frame-dock'),
+      handle: el('frame-actions-handle'),
+      panel: el('learning-frame-actions'),
+      videoControls: el('video-controls'),
+      watchBar: watch,
+      isFullscreen: () => true,
+      hideDelayMs: 40,
+      leaveDelayMs: 25,
+    });
+    createPopoverMenu({ document: view, toggle: el('watch-more-toggle'), menu });
+
+    const player = view.createElement('iframe');
+    player.srcdoc = '<button>Player action</button>';
+    const loaded = new Promise(resolve => player.addEventListener('load', resolve, { once: true }));
+    el('player-embed').hidden = false;
+    el('player-embed').append(player);
+    await loaded;
+
+    bar.setAvailable(true, { actions: true });
+    const pointer = (target, type) => target.dispatchEvent(new win.PointerEvent(type, { pointerType: 'mouse' }));
+    pointer(el('learning-frame-dock'), 'pointerenter');
+    pointer(watch, 'pointerenter');
+    el('watch-more-toggle').focus();
+    el('watch-more-toggle').click();
+    el('notes-open').focus();
+    // Moving focus within menu keeps menu open.
+    el('notes-open').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    equal([menu.hidden, menu.contains(view.activeElement)], [false, true]);
+
+    // Leave controls and move focus into player iframe -> menu closes, watchBar collapses after delay, focus stays in player!
+    pointer(watch, 'pointerleave');
+    pointer(el('learning-frame-dock'), 'pointerleave');
+    player.contentDocument.querySelector('button').focus();
+    equal(view.activeElement === player, true);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    equal([menu.hidden, watch.inert, view.activeElement === player], [true, true, true]);
+    bar.destroy();
+  } finally {
+    host.remove();
+  }
+});
