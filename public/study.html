@@ -390,6 +390,7 @@
             <button id="retell-tab-speak" type="button" aria-pressed="true">Nói</button>
             <button id="retell-tab-write" type="button" aria-pressed="false">Viết</button>
           </div>
+          <button id="retell-range-toggle" type="button" aria-expanded="false" aria-controls="retell-range-box">Chọn đoạn</button>
           <details id="retell-idea-help" class="retell-idea-help">
             <summary>Gợi ý ý chính (khi bí ý)</summary>
             <ul>
@@ -410,9 +411,9 @@
             </div>
           </div>
           <div id="retell-speak-section" class="tool-form">
-            <p class="secondary">Dán vào Gemini hoặc ChatGPT, bật trò chuyện bằng giọng nói bên đó rồi kể lại.</p>
+            <p class="secondary">Gồm toàn bộ lời Anh đã chọn. Dán vào chat AI rồi kể lại bằng giọng nói.</p>
             <div class="row">
-              <button id="retell-copy-speak" class="primary" type="button">Sao chép prompt luyện nói</button>
+              <button id="retell-copy-speak" class="primary" type="button">Sao chép prompt</button>
             </div>
           </div>
           <div id="retell-write-section" class="tool-form" hidden>
@@ -428,9 +429,9 @@
             <p id="retell-timer-status" class="secondary" role="status" hidden></p>
             <label for="retell-writing" class="visually-hidden">Bài viết kể lại bằng tiếng Anh</label>
             <textarea id="retell-writing" rows="5" placeholder="Kể lại bằng tiếng Anh theo lời của bạn…"></textarea>
-            <p class="secondary">Bài viết chỉ giữ đến khi tải lại hoặc đóng trang.</p>
+            <p class="secondary">Gồm lời Anh đã chọn và bài viết. Bài viết mất khi tải lại hoặc đóng trang.</p>
             <div class="row">
-              <button id="retell-copy-write" class="primary" type="button" disabled>Sao chép prompt nhận xét</button>
+              <button id="retell-copy-write" class="primary" type="button" disabled>Sao chép prompt</button>
               <button id="retell-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
             </div>
             <div id="retell-ai-preview-box" class="ai-preview-box tool-form" hidden>
@@ -490,7 +491,7 @@
             <label for="notes-practice-input" class="visually-hidden">Câu tiếng Anh mới của bạn</label>
             <textarea id="notes-practice-input" rows="3" placeholder="Đặt một câu tiếng Anh mới theo tình huống của bạn…"></textarea>
             <div class="row">
-              <button id="notes-practice-copy" class="primary" type="button" disabled>Sao chép prompt nhận xét</button>
+              <button id="notes-practice-copy" class="primary" type="button" disabled>Sao chép prompt</button>
               <button id="notes-practice-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
             </div>
             <div id="notes-practice-ai-preview-box" class="ai-preview-box tool-form" hidden>

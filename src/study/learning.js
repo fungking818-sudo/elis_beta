@@ -140,6 +140,7 @@ export function createLearningView({
   const retellCloseButton = byId('retell-close');
   const retellTabSpeak = byId('retell-tab-speak');
   const retellTabWrite = byId('retell-tab-write');
+  const retellRangeToggle = byId('retell-range-toggle');
   const retellRangeBox = byId('retell-range-box');
   const retellRangeWarning = byId('retell-range-warning');
   const retellStartSelect = byId('retell-start');
@@ -1446,16 +1447,19 @@ export function createLearningView({
     if (retellStartSelect.value !== activeStartId) retellStartSelect.value = activeStartId;
     if (retellEndSelect.value !== activeEndId) retellEndSelect.value = activeEndId;
 
-    const evalResult = evaluateRetellPrompt(retellPromptInput(state.tab, state));
+    const request = retellPromptInput(state.tab, state);
+    const evalResult = evaluateRetellPrompt(request);
     if (evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range') {
       state.rangeOpen = true;
     }
-    const showRangeBox = state.rangeOpen || (range.ok && !range.isFullEpisode);
+    const showRangeBox = state.rangeOpen;
+    retellRangeToggle.setAttribute('aria-expanded', String(showRangeBox));
+    retellRangeToggle.textContent = showRangeBox ? 'Thu gọn đoạn' : 'Chọn đoạn';
     retellRangeBox.hidden = !showRangeBox;
     retellRangeFullButton.disabled = range.ok && range.isFullEpisode;
 
     const metaRangeText = range.ok ? `${range.timeLabel} · ${range.cueCount} câu` : 'Phạm vi không hợp lệ';
-    retellMeta.textContent = `${episode.title} · ${metaRangeText}`;
+    retellMeta.textContent = [request.videoTitle, episode.title, metaRangeText].filter(Boolean).join(' · ');
 
     if (showRangeBox) {
       const hasRangeWarning = evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range';
@@ -1649,10 +1653,9 @@ export function createLearningView({
       return;
     }
     const prompt = evalResult.prompt;
-    const token = ++retellCopyToken;
+    clearRetellCopyFeedback();
+    const token = retellCopyToken;
     const targetScope = scope;
-    if (retellFallbackBox) retellFallbackBox.hidden = true;
-    if (retellFallbackText) retellFallbackText.value = '';
     try {
       const clipboard = document.defaultView?.navigator?.clipboard;
       if (!clipboard || typeof clipboard.writeText !== 'function') {
@@ -3317,6 +3320,11 @@ export function createLearningView({
     state.writing = retellWritingInput.value;
     invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
+    renderRetell();
+  });
+  retellRangeToggle.addEventListener('click', () => {
+    const state = currentRetellState();
+    state.rangeOpen = !state.rangeOpen;
     renderRetell();
   });
   retellStartSelect?.addEventListener('change', () => {

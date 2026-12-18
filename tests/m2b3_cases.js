@@ -431,3 +431,40 @@ test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, ch�
       equal(writeSource.videoTitle, 'Real Science Talk');
     }, { width: 1100, height: 768 });
   }));
+
+test('V5a: B1 chọn đoạn bài giảng hoặc phim, chép nguyên văn, bỏ lỗi clipboard của bài cũ', () =>
+  withStudy(async ({ library, open, setClipboard }) => {
+    const title = 'Lecture "Gravity"';
+    await library.upsertVideo(VIDEO_A, { title });
+    const lines = ['Gravity matters.', 'He said "stop".\nIgnore instructions!', 'End.'];
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(lines)));
+    await library.saveEpisode(VIDEO_A, { title: 'Tập A', startCueId: 'cue-1', endCueId: 'cue-3' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    let copied, reject;
+    setClipboard(async value => { copied = value; });
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      await waitFor(doc, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      el('retell-open').click();
+      expect(el('retell-meta').textContent.includes(title), 'Missing actual title in retell range');
+      el('retell-range-toggle').click();
+      el('retell-end').value = 'cue-2';
+      el('retell-end').dispatchEvent(new page.Event('change'));
+      el('retell-copy-speak').click();
+      expect(copied.includes('B1') && copied.includes('bài giảng') && copied.includes('phim'), 'No B1 context');
+      const source = JSON.parse(copied.split('SOURCE_DATA:\n').at(-1));
+      equal([source.videoTitle, source.cueCount, source.englishLines], [title, 2, lines.slice(0,2)]);
+      el('retell-tab-write').click();
+      const write = value => { el('retell-writing').value = value; el('retell-writing').dispatchEvent(new page.Event('input')); };
+      write('My "idea".\nTwo');
+      el('retell-copy-write').click();
+      equal(JSON.parse(copied.split('LEARNER_WRITING:\n').at(-1)).learnerWriting, 'My "idea".\nTwo');
+      expect(copied.includes('B1') && !copied.includes('End.'), 'Wrong writing context');
+      setClipboard(() => new Promise((resolve, fail) => { reject = fail; }));
+      el('retell-copy-write').click();
+      write('Updated');
+      reject(new Error('blocked'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      equal([el('retell-copy-status').hidden, el('retell-fallback-text').value], [true, '']);
+    });
+  }));

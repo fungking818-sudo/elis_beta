@@ -264,9 +264,9 @@ Mốc bắt đầu `65f2209`. Chỉ xác nhận sao khi ghi thành công. Khi l�
 
 #### V5a · Kể lại · Đợt 2b.3
 
-- [ ] Thêm ca `tests/m2b3_cases.js` cho phim và bài giảng, thiếu tên, video dài, nhóm câu có nháy và xuống dòng, đúng trần và vượt một ký tự, nháp đổi khi clipboard chậm. Kiểm chuỗi sao chép thực thay vì chỉ kiểm nhãn nút.
-- [ ] Dùng `buildSpeakPrompt`, `buildWritePrompt`, `evaluateRetellPrompt` trong `src/study/retell.js` và `retellPromptInput`, `renderRetell`, `copyRetellPrompt` trong `src/study/learning.js`. Trên `public/study.html` giữ Nói/Viết và một dòng phạm vi, ví dụ “The Downer · Tập 1 · 00:24–01:02 · 6 câu”. Cho biết prompt có toàn bộ lời Anh đã chọn, và cả bài làm nếu là Viết. Nếu thiếu tiêu đề dùng tập và mốc. Không yêu cầu tự gõ lại mô tả video.
-- [ ] Giữ `SOURCE_DATA` gồm tên thật khi có, tập, mốc, số câu và đúng thứ tự lời Anh. Viết có thêm `LEARNER_WRITING` nguyên văn, trống thì chưa cho chép. Không bắt người luyện nói phải viết trước. Đồng hồ là tùy chọn. Kiểm thao tác sao chép trong toàn màn hình và trường hợp AI tích hợp tắt ở `tests/m2c_cases.js`.
+- [x] Thêm ca `tests/m2b3_cases.js` cho phim và bài giảng, thiếu tên, video dài, nhóm câu có nháy và xuống dòng, đúng trần và vượt một ký tự, nháp đổi khi clipboard chậm. Kiểm chuỗi sao chép thực thay vì chỉ kiểm nhãn nút.
+- [x] Dùng `buildSpeakPrompt`, `buildWritePrompt`, `evaluateRetellPrompt` trong `src/study/retell.js` và `retellPromptInput`, `renderRetell`, `copyRetellPrompt` trong `src/study/learning.js`. Trên `public/study.html` giữ Nói/Viết và một dòng phạm vi, ví dụ “The Downer · Tập 1 · 00:24–01:02 · 6 câu”. Cho biết prompt có toàn bộ lời Anh đã chọn, và cả bài làm nếu là Viết. Nếu thiếu tiêu đề dùng tập và mốc. Không yêu cầu tự gõ lại mô tả video.
+- [x] Giữ `SOURCE_DATA` gồm tên thật khi có, tập, mốc, số câu và đúng thứ tự lời Anh. Viết có thêm `LEARNER_WRITING` nguyên văn, trống thì chưa cho chép. Không bắt người luyện nói phải viết trước. Đồng hồ là tùy chọn. Kiểm thao tác sao chép trong toàn màn hình và trường hợp AI tích hợp tắt ở `tests/m2c_cases.js`.
 
 **Mẫu phần chỉ dẫn Nói**
 
@@ -275,6 +275,8 @@ Mốc bắt đầu `65f2209`. Chỉ xác nhận sao khi ghi thành công. Khi l�
 **Mẫu phần chỉ dẫn Viết**
 
 > Tôi vừa viết lại nội dung đoạn video trong bài tự kiểm tra B1. So sánh bài của tôi với lời nguồn. Tách ý đúng, ý hiểu nhầm và lỗi diễn đạt. Trích đúng cụm tôi viết, sửa tối đa hai lỗi ảnh hưởng nghĩa hoặc trật tự từ rồi yêu cầu tôi viết lại một câu. Không viết hộ cả bài.
+
+**V5a · nền 5e4719e** — Bổ sung nội dung tự kiểm B1, tên thật, nút Chọn đoạn và mô tả dữ liệu đi kèm. Brave tái hiện thiếu tiêu đề, sau sửa 8/8 ca đạt gồm Nói, Viết, ngưỡng 24.000 và clipboard chậm. Hồi quy chung sau V5c.
 
 #### V5b · Nghe chép · Đợt 2b.1 · Hỏi về đúng đoạn đã kiểm tra
 
