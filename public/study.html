@@ -144,7 +144,7 @@
       <section class="card video-card" aria-label="Video YouTube">
         <div id="learning-frame-dock" class="learning-frame-dock" data-available="false" data-open="false">
           <div class="frame-dock-bar">
-            <button id="frame-actions-handle" class="frame-actions-handle" type="button" disabled hidden aria-label="Điều khiển khung video" aria-expanded="false" aria-controls="learning-frame-actions" title="Mở Tùy chọn học">
+            <button id="frame-actions-handle" class="frame-actions-handle" type="button" disabled hidden aria-label="Điều khiển khung video" aria-expanded="false" aria-controls="watch-bar learning-frame-actions" title="Hiện điều khiển học">
               <span class="frame-actions-pill" aria-hidden="true"></span>
             </button>
             <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Toàn màn hình học" title="Toàn màn hình học" data-fullscreen-state="off">
@@ -179,13 +179,14 @@
                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
               <div class="learning-sidebar-header">
                 <h2 id="learning-heading">Nghe chép</h2>
+                <button id="practice-return" type="button">Về phim</button>
                 <div id="cue-flags" class="row cue-flags" role="group" aria-label="Đánh dấu và thao tác phụ" hidden>
+                  <button id="sidebar-save-position" class="sidebar-compact-btn" type="button" title="Lưu vị trí" aria-label="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Lưu vị trí</span></button>
                   <button id="cue-star-toggle" class="sidebar-compact-btn" type="button" aria-pressed="false" aria-label="Ưu tiên ôn" title="Ưu tiên ôn">☆</button>
-                  <button id="sidebar-note-save" class="sidebar-compact-btn" type="button" disabled aria-label="Ghi dấu câu đang luyện vào Sổ Note" title="Ghi dấu câu đang luyện vào Sổ Note">📌 Note</button>
+                  <button id="sidebar-note-save" class="sidebar-compact-btn" type="button" disabled aria-label="Ghi chú câu này" title="Ghi chú câu này">📌<span>Note</span></button>
                   <div class="popover-wrap sidebar-more-wrap">
-                    <button id="sidebar-more-toggle" class="sidebar-compact-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="sidebar-more-menu" title="Thao tác phụ">Thêm ▾</button>
+                    <button id="sidebar-more-toggle" class="sidebar-compact-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="sidebar-more-menu" title="Thao tác phụ" aria-label="Thêm"><span>Thêm</span> ▾</button>
                     <div id="sidebar-more-menu" class="popover-menu sidebar-more-menu" role="group" aria-label="Thao tác phụ cho đoạn đang luyện" hidden>
-                      <button id="sidebar-save-position" class="popover-item" type="button" title="Lưu vị trí câu này để mở lại">Lưu vị trí</button>
                       <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false" title="Tách câu nghi sai phụ đề khỏi hàng ôn thường">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
                       <button id="learning-redo" class="popover-item popover-item-danger" type="button" title="Xóa bài làm của đoạn này">Xóa bài làm đoạn này</button>
                     </div>
@@ -332,40 +333,39 @@
           </div>
         </div>
         <div id="watch-bar" class="watch-bar" role="toolbar" aria-label="Điều khiển khi xem" hidden>
-          <div class="watch-bar-group">
-            <button id="toggle-bilingual" class="watch-button watch-icon-button" type="button" aria-pressed="false" aria-label="Bật phụ đề song ngữ (Anh trên, Việt dưới)" title="Bật phụ đề song ngữ (Anh trên, Việt dưới)">
-              <svg class="ui-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
-                <path d="M5.5 8.5h9"/>
-                <path d="M5.5 12h6.5"/>
-              </svg>
-              <span>Song ngữ</span>
-            </button>
-            <button id="toggle-caption-visibility" class="watch-button watch-icon-button" type="button" aria-label="Ẩn chữ phụ đề Elis" title="Tạm ẩn phụ đề Elis (giữ nguyên cài đặt đã lưu)">
-              <svg class="ui-icon icon-caption-visible" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M2 10s3.2-5 8-5 8 5 8 5-3.2 5-8 5-8-5-8-5Z"/>
-                <circle cx="10" cy="10" r="2.2"/>
-              </svg>
-              <svg class="ui-icon icon-caption-hidden" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                <path d="M3 3l14 14"/>
-                <path d="M10.6 5.1A8.4 8.4 0 0 1 18 10s-1.5 2.4-4 3.8"/>
-                <path d="M6.4 6.5C3.8 7.9 2 10 2 10s3.2 5 8 5c1.1 0 2.1-.2 3-.6"/>
-              </svg>
-              <span id="toggle-caption-visibility-label">Ẩn chữ</span>
-            </button>
-          </div>
-          <div class="watch-bar-group">
-            <button id="note-quick-save" class="watch-button" type="button" disabled aria-label="Ghi dấu câu đang phát vào Sổ Note" title="Ghi dấu câu đang phát vào Sổ Note">📌 Note</button>
-            <div class="popover-wrap watch-more-wrap">
-              <button id="watch-more-toggle" class="watch-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="watch-more-menu" title="Thêm thao tác">Thêm ▾</button>
-              <div id="watch-more-menu" class="popover-menu watch-more-menu" role="group" aria-label="Thao tác bổ sung khi xem" hidden>
-                <button id="notes-open" class="popover-item" type="button" title="Mở Sổ Note">Sổ Note</button>
-                <button id="save-position" class="popover-item" type="button" title="Lưu tập và câu đang xem để mở lại">Lưu vị trí</button>
-                <button id="restore-position" class="popover-item" type="button" hidden>Mở vị trí đã lưu</button>
-                <button id="retell-open" class="popover-item" type="button" disabled title="Kể lại nội dung tập bằng tiếng Anh">Kể lại</button>
-              </div>
+          <button id="watch-replay" class="watch-button watch-action" type="button" aria-label="Nghe lại" title="Nghe lại" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6"/></svg><span>Nghe lại</span></button>
+          <button id="practice-here" class="watch-button watch-action primary" type="button" aria-label="Luyện đoạn này" title="Luyện đoạn này" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Luyện đoạn này</span></button>
+          <button id="save-position" class="watch-button watch-action" type="button" aria-label="Lưu vị trí" title="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Lưu vị trí</span></button>
+          <div class="popover-wrap watch-more-wrap">
+            <button id="watch-more-toggle" class="watch-button watch-action" type="button" aria-label="Thêm" title="Thêm" aria-haspopup="true" aria-expanded="false" aria-controls="watch-more-menu"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Thêm</span></button>
+            <div id="watch-more-menu" class="popover-menu watch-more-menu" role="group" aria-label="Thao tác bổ sung khi xem" hidden>
+                <button id="toggle-bilingual" class="watch-button watch-icon-button" type="button" aria-pressed="false" aria-label="Bật phụ đề song ngữ (Anh trên, Việt dưới)" title="Bật phụ đề song ngữ (Anh trên, Việt dưới)">
+                  <svg class="ui-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
+                    <path d="M5.5 8.5h9"/>
+                    <path d="M5.5 12h6.5"/>
+                  </svg>
+                  <span>Song ngữ</span>
+                </button>
+                <button id="toggle-caption-visibility" class="watch-button watch-icon-button" type="button" aria-label="Ẩn chữ phụ đề Elis" title="Tạm ẩn phụ đề Elis (giữ nguyên cài đặt đã lưu)">
+                  <svg class="ui-icon icon-caption-visible" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 10s3.2-5 8-5 8 5 8 5-3.2 5-8 5-8-5-8-5Z"/>
+                    <circle cx="10" cy="10" r="2.2"/>
+                  </svg>
+                  <svg class="ui-icon icon-caption-hidden" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <path d="M3 3l14 14"/>
+                    <path d="M10.6 5.1A8.4 8.4 0 0 1 18 10s-1.5 2.4-4 3.8"/>
+                    <path d="M6.4 6.5C3.8 7.9 2 10 2 10s3.2 5 8 5c1.1 0 2.1-.2 3-.6"/>
+                  </svg>
+                  <span id="toggle-caption-visibility-label">Ẩn chữ</span>
+                </button>
+              <button id="note-quick-save" class="popover-item" type="button" disabled>Ghi chú câu này</button>
+              <button id="notes-open" class="popover-item" type="button">Sổ ghi chú</button>
+              <button id="restore-position" class="popover-item" type="button" hidden>Mở vị trí đã lưu</button>
+              <button id="watch-continue" class="popover-item" type="button">Tiếp tục bài dở</button>
+              <button id="watch-review" class="popover-item" type="button">Ôn hôm nay</button>
+              <button id="retell-open" class="popover-item" type="button" disabled title="Kể lại nội dung tập bằng tiếng Anh">Kể lại</button>
             </div>
-            <button id="practice-here" class="watch-button primary" type="button" disabled>Luyện đoạn này</button>
           </div>
         </div>
         <div id="watch-seek-status" class="watch-seek-status row" role="status" hidden>

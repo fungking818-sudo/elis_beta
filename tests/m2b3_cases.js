@@ -376,6 +376,7 @@ test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, ch�
       });
 
       // Speak prompt omits placeholder videoId.
+      time(3, 2);
       byId('save-position').click();
       equal(byId('saved-position-status').hidden, false);
       byId('retell-open').click();

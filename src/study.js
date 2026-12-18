@@ -225,6 +225,25 @@ function renderTransport() {
   write('transport-state', stateLabels.get(player.playerState ?? NaN) ?? '—');
 }
 
+// Reuse the controls and their listeners. The player itself never changes parent.
+function placeWatchActions() {
+  const bar = element('watch-bar');
+  const fullscreen = document.fullscreenElement === studyWorkspace;
+  const watching = fullscreen && !bar.hidden;
+  // Keep Tab from entering the cross-origin player between the handle and its actions.
+  const next = element(fullscreen ? 'player' : 'watch-seek-status');
+  if (bar.nextElementSibling !== next) next.before(bar);
+  const exitHost = watching ? bar : element('learning-frame-dock').querySelector('.frame-dock-bar');
+  const optionsHost = element(watching ? 'watch-more-menu' : 'learning-frame-actions');
+  if (learningFullscreen.parentElement !== exitHost) exitHost.append(learningFullscreen);
+  if (fullscreenControlsToggle.parentElement !== optionsHost) optionsHost.append(fullscreenControlsToggle);
+}
+
+function focusStudyOptions() {
+  const button = element('watch-bar').hidden ? fullscreenControlsToggle : element('watch-more-toggle');
+  button.focus({ preventScroll: true });
+}
+
 function syncLearningFullscreen() {
   const active = document.fullscreenElement === studyWorkspace;
   const label = active ? 'Thoát toàn màn hình' : 'Toàn màn hình học';
@@ -238,9 +257,13 @@ function syncLearningFullscreen() {
   learningFullscreen.disabled = !active && (!document.fullscreenEnabled || !player.ready);
   frameControls.setAvailable(active || !learningFullscreen.disabled, { actions: active });
   if (fullscreenControlsToggle.hidden === active) {
+    const more = element('watch-more-toggle');
+    if (more.getAttribute('aria-expanded') === 'true') more.click();
     fullscreenControlsToggle.hidden = !active;
     setFullscreenControlsOpen(false);
+    placeWatchActions();
     frameControls.reset();
+    if (active) frameControls.show();
   }
 }
 
@@ -251,6 +274,10 @@ function setFullscreenControlsOpen(open) {
 }
 
 document.addEventListener('fullscreenchange', syncLearningFullscreen);
+element('watch-bar').addEventListener('watchvisibilitychange', () => {
+  placeWatchActions();
+  frameControls.reset();
+});
 fullscreenControlsToggle.addEventListener('click', () => {
   const open = videoControls.hidden;
   setFullscreenControlsOpen(open);
@@ -264,7 +291,7 @@ videoControls.addEventListener('click', (event) => {
   if (fullscreenControlsToggle.hidden || !(event.target instanceof Element)
     || !event.target.closest('#learning-modes button:not(:disabled)')) return;
   setFullscreenControlsOpen(false);
-  fullscreenControlsToggle.focus({ preventScroll: true });
+  focusStudyOptions();
 });
 learningFullscreen.addEventListener('click', async () => {
   showInlineError('learning-fullscreen-error', '');
@@ -283,7 +310,7 @@ studyWorkspace.addEventListener('keydown', (event) => {
     if (videoControls.hidden) learningFullscreen.click();
     else {
       setFullscreenControlsOpen(false);
-      fullscreenControlsToggle.focus({ preventScroll: true });
+      focusStudyOptions();
     }
   }
 });

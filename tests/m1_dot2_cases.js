@@ -345,7 +345,7 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
       controlsToggle.click();
       equal([controlsToggle.getAttribute('aria-expanded'), controls.hidden], ['true', false]);
       byId('mode-understand').click();
-      expect(controls.hidden && doc.activeElement === controlsToggle, 'Selecting a task must close the fullscreen controls and return focus');
+      expect(controls.hidden && doc.activeElement === byId('watch-more-toggle'), 'Return focus to the visible watch row after choosing a task');
       controlsToggle.click();
       byId('mode-dictation').click();
       const replay = byId('learning-replay');
@@ -3096,8 +3096,9 @@ test('Đợt 1 Luồng gọn: queued dictation save keeps video A ID and episode
       // Switch to video B while write #1 is still holding the queue!
       learning.setContext(videoB, epB, videoB.srt.cues);
       releaseFirst();
-      await Promise.all(pendingWrites);
-      await new Promise(resolve => setTimeout(resolve, 20));
+      // The queue starts the next write only after the preceding transaction commits.
+      await waitForDictationSaved(library, VIDEO, saved =>
+        saved.studyProgress?.episodes?.[epA.id]?.dictation?.['cue-1']?.checkedValue === 'Alpha first line.');
       await Promise.all(pendingWrites);
 
       expect(calls.length >= 3, `Expected at least 3 queued saves, got ${calls.length}`);

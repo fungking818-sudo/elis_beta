@@ -199,6 +199,83 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
     }
   }));
 
+test('V2: replay the confirmed line and keep watching, without creating practice data', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    for (const fileName of ['movie.srt', YOUTUBE_TRANSCRIPT_LABEL]) {
+      await library.upsertVideo(VIDEO_A);
+      const video = await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First.', '[Music]', 'Last.'])), { fileName });
+      if (!video.episodes.length) await library.saveEpisode(VIDEO_A, { title: 'Replay', startCueId: 'cue-1', endCueId: 'cue-3' });
+      await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+      const before = await library.getVideo(VIDEO_A);
+      await open(async page => {
+        const el = id => page.document.getElementById(id);
+        await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+        const replay = el('watch-replay');
+        expect(replay && replay.disabled, 'Replay must be present and initially locked');
+        emitPlayer(page, { event: 'onReady' });
+        const time = (currentTime, playerState = 1, isAd = false, video_id = VIDEO_A) =>
+          emitPlayer(page, { event: 'infoDelivery', info: { videoData: { video_id }, currentTime, duration: 20, playerState, isAd } });
+        time(2.9, 2);
+        equal(replay.disabled, false);
+        const start = commands.length;
+        replay.click();
+        replay.click();
+        equal(commands.slice(start).map(c => c.func), ['seekTo', 'playVideo']);
+        equal(commands[start].args, [2, true]);
+        equal([replay.disabled, el('practice-here').disabled, el('save-position').disabled], [true, true, true]);
+        time(2.1);
+        equal(replay.disabled, false);
+        time(3.8);
+        equal([replay.disabled, el('learning-sidebar').hidden], [true, true]);
+        equal(commands.slice(start).some(c => c.func === 'pauseVideo'), false);
+        time(4.6);
+        equal(replay.disabled, true);
+        time(6.5, 1, true);
+        equal([replay.disabled, el('save-position').disabled], [true, true]);
+        time(6.9);
+        equal(replay.disabled, false);
+        replay.click();
+        equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [6, true]);
+        time(6.1);
+        time(7.5, 0);
+        equal([replay.disabled, el('watch-bar').hidden], [true, false]);
+        // Another video invalidates the player until it is reopened.
+        time(6.5, 1, false, VIDEO_B);
+        equal([replay.disabled, el('save-position').disabled], [true, true]);
+      });
+      const after = await library.getVideo(VIDEO_A);
+      equal([after.studyProgress, after.notes], [before.studyProgress, before.notes]);
+    }
+  }));
+
+test('V2: bookmark stays direct in both modes and back returns to the same film frame', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello.', 'Bye.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Study', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    await open(async page => {
+      const el = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      const original = el('player-embed').firstElementChild;
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { videoData: { video_id: VIDEO_A }, currentTime: 2.5, playerState: 2 } });
+      const visibleSaves = () => ['save-position','sidebar-save-position'].filter(id => {
+        const b = el(id), r = b.getBoundingClientRect();
+        return !b.closest('[inert]') && !b.disabled && b.tabIndex >= 0 && r.width >= 44 && r.height >= 44
+          && b.contains(page.document.elementFromPoint(r.left + r.width/2, r.top + r.height/2));
+      });
+      equal(visibleSaves(), ['save-position']);
+      el('practice-here').click();
+      equal(visibleSaves(), ['sidebar-save-position']);
+      el('learning-drawer-toggle').click();
+      equal(visibleSaves(), []);
+      el('learning-drawer-toggle').click();
+      el('practice-return').click();
+      equal([el('watch-bar').hidden, el('player-embed').firstElementChild === original], [false, true]);
+    }, { width: 1366, height: 768 });
+  }));
+
 test('V3a: delayed saves report only the latest request and never follow an episode or video switch', async () => {
   const frame = document.createElement('iframe');
   document.body.append(frame);
@@ -1357,9 +1434,12 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       expect(fsRectNormal.bottom < playerRect.bottom - 100,
         `Fullscreen button must stay clear of YouTube bottom-right menu: fs.bottom=${fsRectNormal.bottom}, player.bottom=${playerRect.bottom}`);
 
-      // Entering fullscreen reveals handle for Study Options while keeping exit-fullscreen icon directly clickable; hidden Study Options does not block pointer.
+      // The initial preview teaches the entry point. A quiet dock then yields the player.
       fsBtn.click();
-      equal([doc.fullscreenElement === workspace, dock.dataset.hasActions, dock.dataset.open, handle.hidden], [true, 'true', 'false', false]);
+      equal([doc.fullscreenElement === workspace, dock.dataset.hasActions, dock.dataset.open, handle.hidden], [true, 'true', 'true', false]);
+      expect(byId('watch-bar').contains(fsBtn), 'Exit belongs to the single watch row');
+      player.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
+      equal(dock.dataset.open, 'false');
       equal(page.getComputedStyle(actions).pointerEvents, 'none');
       const hiddenActionsRect = actions.getBoundingClientRect();
       const hitHiddenActions = doc.elementFromPoint(hiddenActionsRect.left + hiddenActionsRect.width / 2, hiddenActionsRect.top + hiddenActionsRect.height / 2);
@@ -1472,7 +1552,7 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       controlsToggle.click();
       equal([videoControls.hidden, dock.dataset.open], [false, 'true']);
       workspace.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-      equal([videoControls.hidden, doc.fullscreenElement === workspace, doc.activeElement === controlsToggle], [true, true, true]);
+      equal([videoControls.hidden, doc.fullscreenElement === workspace, doc.activeElement === byId('watch-more-toggle')], [true, true, true]);
       workspace.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       equal(doc.fullscreenElement, null);
 
@@ -1949,12 +2029,12 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
       const hostFrame = [...document.querySelectorAll('iframe')].find(f => f.contentWindow === page);
       await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
 
-      // Part 1: #watch-speed removed; direct watch-bar commands preserved; 4 secondary commands inside #watch-more-menu.
+      // Core actions are one click away. Secondary commands stay in More.
       equal(byId('watch-speed'), null);
-      for (const id of ['toggle-bilingual', 'toggle-caption-visibility', 'note-quick-save', 'watch-more-toggle', 'practice-here']) {
+      for (const id of ['watch-replay', 'save-position', 'watch-more-toggle', 'practice-here']) {
         expect(byId('watch-bar').contains(byId(id)) && !byId('watch-more-menu').contains(byId(id)), `${id} must be directly on watch-bar`);
       }
-      for (const id of ['notes-open', 'save-position', 'restore-position', 'retell-open']) {
+      for (const id of ['toggle-bilingual', 'toggle-caption-visibility', 'note-quick-save', 'notes-open', 'restore-position', 'retell-open', 'watch-continue', 'watch-review']) {
         expect(byId('watch-more-menu').contains(byId(id)), `${id} must be inside watch-more-menu`);
       }
 
@@ -2127,11 +2207,11 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
       emitPlayer(page, { event: 'onReady' });
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 12, playerState: 2, videoData: { video_id: VIDEO_A } } });
 
-      // Watch menu -> Lưu vị trí returns focus to #watch-more-toggle.
+      // Watch menu -> subtitle setting returns focus to #watch-more-toggle.
       byId('watch-more-toggle').focus();
       byId('watch-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-      byId('save-position').focus();
-      byId('save-position').click();
+      byId('toggle-bilingual').focus();
+      byId('toggle-bilingual').click();
       await new Promise(r => page.requestAnimationFrame(r));
       equal([byId('watch-more-menu').hidden, doc.activeElement.id], [true, 'watch-more-toggle']);
 
@@ -2141,7 +2221,7 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
       byId('practice-here').focus();
       equal([byId('watch-more-menu').hidden, doc.activeElement.id], [true, 'practice-here']);
 
-      // Sidebar menu -> Lưu vị trí returns focus to #sidebar-more-toggle; Xóa bài keeps focus on Hủy.
+      // Sidebar menu -> Tạm bỏ khỏi ôn returns focus to #sidebar-more-toggle; Xóa bài keeps focus on Hủy.
       byId('practice-here').click();
       if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
       const draft = byId('learning-draft');
@@ -2150,8 +2230,8 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
 
       byId('sidebar-more-toggle').focus();
       byId('sidebar-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-      byId('sidebar-save-position').focus();
-      byId('sidebar-save-position').click();
+      byId('cue-suspect-toggle').focus();
+      byId('cue-suspect-toggle').click();
       await new Promise(r => page.requestAnimationFrame(r));
       equal([byId('sidebar-more-menu').hidden, doc.activeElement.id], [true, 'sidebar-more-toggle']);
 
@@ -2178,7 +2258,8 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
       await new Promise(r => page.requestAnimationFrame(r));
       byId('sidebar-more-toggle').click();
       const menu = byId('sidebar-more-menu');
-      for (const id of ['sidebar-save-position', 'cue-suspect-toggle', 'learning-redo']) {
+      expect(!menu.contains(byId('sidebar-save-position')), 'Save must remain outside More');
+      for (const id of ['cue-suspect-toggle', 'learning-redo']) {
         const item = byId(id);
         const mRect = menu.getBoundingClientRect();
         const iRect = item.getBoundingClientRect();
@@ -2388,9 +2469,10 @@ test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát 
     // This fixture has an available episode and Note store. Other tests may leave these
     // controls disabled in the workspace that was cloned above.
     const noteAction = el('notes-open');
-    const saveAction = el('save-position');
+    const nextAction = el('restore-position');
+    nextAction.hidden = false;
     noteAction.disabled = false;
-    saveAction.disabled = false;
+    nextAction.disabled = false;
     const player = view.createElement('iframe');
     player.srcdoc = '<button>Player action</button>';
     const loaded = new Promise(resolve => player.addEventListener('load', resolve, { once: true }));
@@ -2407,7 +2489,7 @@ test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát 
     noteAction.focus();
     equal(view.activeElement === noteAction, true);
     noteAction.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    equal([menu.hidden, view.activeElement === saveAction], [false, true]);
+    equal([menu.hidden, view.activeElement === nextAction], [false, true]);
 
     // Leave controls and move focus into player iframe -> menu closes, watchBar collapses after delay, focus stays in player!
     pointer(watch, 'pointerleave');
@@ -2416,6 +2498,19 @@ test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát 
     equal(view.activeElement === player, true);
     await new Promise(resolve => setTimeout(resolve, 100));
     equal([menu.hidden, watch.inert, view.activeElement === player], [true, true, true]);
+
+    // A native blur can run a microtask checkpoint before the popover's own listener.
+    // Focus is already inside the player, but the menu still looks open to the dock.
+    menu.hidden = false;
+    pointer(el('learning-frame-dock'), 'pointerenter');
+    win.dispatchEvent(new win.Event('blur'));
+    // dispatchEvent invokes all listeners synchronously. Keep the menu open for
+    // the first microtask to match a trusted blur between browser callbacks.
+    menu.hidden = false;
+    await Promise.resolve();
+    menu.hidden = true;
+    await new Promise(resolve => setTimeout(resolve, 100));
+    equal([watch.inert, view.activeElement === player], [true, true]);
     bar.destroy();
   } finally {
     host.remove();

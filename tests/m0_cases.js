@@ -1089,10 +1089,10 @@ test('Theme: popup fits a 360px viewport with a YouTube link over 200 characters
 });
 
 const PALETTES = {
-  light: ['#FAF9F6', '#EDEEEA', '#1F2933', '#5B6470', '#2F6FED', '#FFFFFF',
-    '#2F6FED', '#0F8C7F', '#C46A2B', '#B3261E'],
-  dark: ['#1E1F23', '#27282D', '#E4E6E8', '#A6ADB4', '#7FA6F5', '#1E1F23',
-    '#7FA6F5', '#57C7B2', '#E8A468', '#F08A7E'],
+  light: ['#F6F8FB', '#FFFFFF', '#172033', '#475569', '#1D4ED8', '#FFFFFF',
+    '#1D4ED8', '#166534', '#92400E', '#B91C1C'],
+  dark: ['#11151C', '#1B222D', '#F1F5F9', '#B6C2D3', '#93B9FF', '#101827',
+    '#93B9FF', '#86EFAC', '#FCD34D', '#FDA4AF'],
 };
 const THEME_TOKENS = ['background-primary', 'background-secondary', 'text-primary', 'text-secondary',
   'action-primary', 'action-text', 'focus', 'status-success', 'status-warning', 'status-error'];
@@ -1110,10 +1110,10 @@ function relativeLuminance(color) {
   return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
 }
 
-function checkContrast(foreground, background) {
+function checkContrast(foreground, background, minimum = 4.5) {
   const values = [relativeLuminance(foreground), relativeLuminance(background)];
   const ratio = (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
-  if (ratio < 4.5) throw new Error(`Expected contrast ≥ 4.5:1 for ${foreground} on ${background}, got ${ratio}`);
+  if (ratio < minimum) throw new Error(`Expected contrast ≥ ${minimum}:1 for ${foreground} on ${background}, got ${ratio}`);
 }
 
 function visibleBackground(page, element) {
@@ -1146,6 +1146,10 @@ function checkTheme(page, scheme, hex) {
   const focusStyle = page.getComputedStyle(input);
   equal(input.matches(':focus-visible'), true);
   equal(focusStyle.outlineColor, rgb(hex[6]));
+  checkContrast(focusStyle.outlineColor, visibleBackground(page, input.parentElement), 3);
+  for (const text of [hex[2], hex[3], hex[7], hex[8], hex[9]]) {
+    for (const surface of hex.slice(0, 2)) checkContrast(rgb(text), rgb(surface));
+  }
 
   const error = document.getElementById('link-error') ?? document.getElementById('player-error');
   document.getElementById('player-error-box')?.removeAttribute('hidden');

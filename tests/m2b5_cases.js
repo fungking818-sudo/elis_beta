@@ -50,9 +50,14 @@ function makeSrt(texts) {
 async function deleteDb(name) {
   await new Promise((resolve, reject) => {
     const req = indexedDB.deleteDatabase(name);
-    req.onsuccess = resolve;
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error(`Database still open: ${name}`));
+    // A final readonly transaction may still be closing after its get() succeeds.
+    // The same delete request completes once it closes. Still fail on a leaked handle.
+    let timer;
+    req.onsuccess = () => { clearTimeout(timer); resolve(); };
+    req.onerror = () => { clearTimeout(timer); reject(req.error); };
+    req.onblocked = () => {
+      timer = setTimeout(() => reject(new Error(`Database still open: ${name}`)), 3000);
+    };
   });
 }
 

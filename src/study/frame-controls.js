@@ -94,7 +94,7 @@ export function createFrameControls({
 
   function scheduleHide(delay) {
     clearTimer();
-    if (destroyed || !available || !hasActions || !open || pinned || keyboardActive || hoveringActions || isWatchSubmenuOpen()) return;
+    if (destroyed || !available || !hasActions || !open || pinned || keyboardActive || hoveringActions) return;
     if (!win) return;
     hideTimer = win.setTimeout(() => {
       hideTimer = null;
@@ -269,10 +269,8 @@ export function createFrameControls({
     keyboardActive = false;
     hoveringActions = false;
     pointerInside = false;
-    queueMicrotask(() => {
-      if (destroyed || pinned || keyboardActive || hoveringActions || isWatchSubmenuOpen()) return;
-      if (open) scheduleHide(safeLeaveDelay);
-    });
+    // The popover may close in a later blur listener. Check it when the timer fires.
+    scheduleHide(safeLeaveDelay);
   }
 
   /** @param {PointerEvent} event */
@@ -343,6 +341,7 @@ export function createFrameControls({
   return {
     setAvailable,
     setPinned,
+    show,
     reset,
     destroy() {
       destroyed = true;

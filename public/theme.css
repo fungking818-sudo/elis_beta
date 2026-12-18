@@ -1,35 +1,36 @@
 :root {
-  color-scheme: light dark;
-  --background-primary: #FAF9F6;
-  --background-secondary: #EDEEEA;
-  --text-primary: #1F2933;
-  --text-secondary: #5B6470;
-  --action-primary: #2F6FED;
-  --action-text: #FFFFFF;
-  --focus: #2F6FED;
-  --status-success: #0F8C7F;
-  --status-warning: #C46A2B;
-  --status-error: #B3261E;
-  --control-border: #7E8893;
+  color-scheme: dark;
+  --background-primary: #11151C;
+  --background-secondary: #1B222D;
+  --text-primary: #F1F5F9;
+  --text-secondary: #B6C2D3;
+  --action-primary: #93B9FF;
+  --action-text: #101827;
+  --focus: var(--action-primary);
+  --status-success: #86EFAC;
+  --status-warning: #FCD34D;
+  --status-error: #FDA4AF;
+  --control-border: #78818C;
   --card-border: color-mix(in srgb, var(--text-secondary) 27%, transparent);
   color: var(--text-primary);
   background: var(--background-primary);
   font: 16px/1.5 system-ui, "Segoe UI", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background-primary: #1E1F23;
-    --background-secondary: #27282D;
-    --text-primary: #E4E6E8;
-    --text-secondary: #A6ADB4;
-    --action-primary: #7FA6F5;
-    --action-text: #1E1F23;
-    --focus: #7FA6F5;
-    --status-success: #57C7B2;
-    --status-warning: #E8A468;
-    --status-error: #F08A7E;
-    --control-border: #78818C;
+/* Keep controls dark against the movie, including on light desktops. */
+@media (prefers-color-scheme: light) {
+  :root:not(:has(#study-workspace:fullscreen)) {
+    color-scheme: light;
+    --background-primary: #F6F8FB;
+    --background-secondary: #FFFFFF;
+    --text-primary: #172033;
+    --text-secondary: #475569;
+    --action-primary: #1D4ED8;
+    --action-text: #FFFFFF;
+    --status-success: #166534;
+    --status-warning: #92400E;
+    --status-error: #B91C1C;
+    --control-border: #7E8893;
   }
 }
 

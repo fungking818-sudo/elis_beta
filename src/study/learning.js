@@ -124,6 +124,10 @@ export function createLearningView({
   const watchMoreToggle = byId('watch-more-toggle');
   const watchMoreMenuEl = byId('watch-more-menu');
   const practiceHereButton = byId('practice-here');
+  const watchReplay = byId('watch-replay');
+  const practiceReturn = byId('practice-return');
+  const watchReview = byId('watch-review');
+  const watchContinue = byId('watch-continue');
   const savePositionButton = byId('save-position');
   const restorePositionButton = byId('restore-position');
   const savedPositionStatus = byId('saved-position-status');
@@ -1963,7 +1967,10 @@ export function createLearningView({
       const stale = hasPos && (!video?.srt || savedPosition.srtVersion !== video.srt.version);
       restorePositionButton.disabled = !hasPos || (!stale && (!player.ready || player.isAd === true));
     }
-    if (savePositionButton) savePositionButton.disabled = !episode || !cues.length;
+    if (savePositionButton) {
+      savePositionButton.disabled = !episode || !cues.length || mode !== 'understand'
+        || !canShowVideo || player.isAd || seekPending || currentMs === null;
+    }
     if (sidebarSavePositionButton) sidebarSavePositionButton.disabled = !episode || !selected;
   }
 
@@ -2221,7 +2228,10 @@ export function createLearningView({
 
   function renderWatchBar() {
     const watching = mode === 'understand' && cues.length > 0;
-    watchBar.hidden = !watching;
+    if (watchBar.hidden === watching) {
+      watchBar.hidden = !watching;
+      watchBar.dispatchEvent(new document.defaultView.Event('watchvisibilitychange'));
+    }
     const showTimeout = watching && seekPending && seekTimedOut;
     if (watchSeekStatus) {
       watchSeekStatus.hidden = !showTimeout;
@@ -2232,6 +2242,7 @@ export function createLearningView({
     practiceHereButton.disabled = !isPracticeHereAvailable({
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet: spokenSourceSet,
     });
+    watchReplay.disabled = practiceHereButton.disabled;
     if (retellOpenButton) retellOpenButton.disabled = !watching;
     renderSavedPositionControls();
     renderNoteButtons();
@@ -2255,6 +2266,9 @@ export function createLearningView({
     if (reviewButton) {
       const snap = refreshReviewSnapshot();
       const count = snap.queue.length;
+      watchReview.hidden = !count && !snap.suspectCues.length;
+      watchReview.textContent = count ? `Ôn hôm nay · ${count} câu` : 'Xem câu nghi sai';
+      watchContinue.textContent = dictationPositions.has(scope) ? 'Tiếp tục bài dở' : 'Nghe chép theo thứ tự';
       const state = count === 0 ? 'done' : mode === 'review' ? 'active' : 'missing';
       reviewButton.dataset.taskState = state;
       reviewButton.querySelector('.task-state').textContent = count > 0 ? `${count} câu` : 'Đã xong';
@@ -2270,6 +2284,7 @@ export function createLearningView({
     const reviewing = mode === 'review';
     const practicing = dictating || reviewing;
     workspace.dataset.learningMode = cues.length ? mode : 'prepare';
+    practiceReturn.textContent = reviewing && reviewOrigin?.cueId ? 'Về bài' : 'Về phim';
     modes.hidden = !cues.length;
     drawer.setAvailable(practicing && cues.length > 0);
     sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
@@ -3111,6 +3126,28 @@ export function createLearningView({
     }
   });
   practiceHereButton.addEventListener('click', practiceHere);
+  watchReplay.addEventListener('click', () => {
+    if (watchReplay.disabled || !playing || currentMs === null || mode !== 'understand') return;
+    const target = playing.startMs;
+    // Seek and continue normally. A bounded range would stop the film after this line.
+    if (!player.playSegment(target / 1000)) return;
+    watchOffsetFloorMs = target;
+    renderedTime = undefined;
+    if (target !== currentMs) armSeek(currentMs, target);
+    else showCaption();
+  });
+  watchContinue.addEventListener('click', () => {
+    modeButtons.get('dictation').click();
+    drawer.setOpen(true);
+    input.focus({ preventScroll: true });
+  });
+  watchReview.addEventListener('click', () => modeButtons.get('review').click());
+  practiceReturn.addEventListener('click', () => {
+    const backToExercise = mode === 'review' && reviewOrigin?.cueId;
+    modeButtons.get(backToExercise ? 'dictation' : 'understand').click();
+    if (backToExercise) input.focus({ preventScroll: true });
+    else (document.fullscreenElement ? byId('frame-actions-handle') : watchMoreToggle).focus({ preventScroll: true });
+  });
   function restoreDraftAfterSpeed() {
     const selection = draftSelectionForSpeedPointer;
     draftSelectionForSpeedPointer = null;
