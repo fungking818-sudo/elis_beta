@@ -665,3 +665,46 @@ test('V5c: copy only checked review items, retain corrections, hints and no unsu
       equal(el('summary-prompt').hidden, true);
     });
   }));
+
+test('V6: review lesson uses checked errors from this round only, discards stale clipboard', () =>
+  withStudy(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First.', 'Second.', 'Secret.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A,
+      { title: 'Review', startCueId: 'cue-1', endCueId: 'cue-3' });
+    for (const cueId of ['cue-1', 'cue-2', 'cue-3']) {
+      await library.saveStudyProgress(VIDEO_A, { mode: 'review', episodeId, srtVersion: 1, reviewUpdate: { cueId, starred: true } });
+    }
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      const copies = [];
+      Object.defineProperty(page.navigator, 'clipboard', { value: { writeText: async text => copies.push(text) } });
+      await waitFor(doc, () => !el('review-banner').hidden);
+      const submit = value => {
+        const input = el('learning-draft');
+        input.value = value;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        equal(el('checked-prompt').hidden, true);
+        el('dictation-show-answer').click();
+      };
+      el('review-ready-input').click();
+      submit('Fist.');
+      equal(el('review-lesson-option').hidden, false);
+      el('review-lesson').click();
+      el('checked-copy').click();
+      equal(JSON.parse(copies[0].split('SOURCE_DATA:\n')[1]).mistakes[0].answer, 'Fist.');
+      submit('First.');
+      equal([el('review-lesson-option').hidden, el('review-lesson').checked], [true, false]);
+      el('learning-next').click();
+      el('review-ready-input').click();
+      submit('Sec.');
+      el('review-lesson').click();
+      el('checked-copy').click();
+      expect(!/First\.|Secret\.|Fist\./.test(copies[1]), 'No corrected, unsubmitted or unrelated answers');
+      equal(JSON.parse(copies[1].split('SOURCE_DATA:\n')[1]).cues.map(cue => cue.id), ['cue-2']);
+      page.__elisToday = '2026-12-15';
+      el('checked-copy').click();
+      equal([copies.length, el('checked-prompt').hidden], [2, true]);
+    });
+  }));

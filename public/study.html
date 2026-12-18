@@ -245,6 +245,10 @@
                   <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
                   <div id="checked-prompt" class="feedback-copy" hidden>
+                    <label id="review-lesson-option" class="lesson-option" hidden>
+                      <input id="review-lesson" type="checkbox">
+                      <span id="review-lesson-label"></span>
+                    </label>
                     <span id="checked-meta" class="secondary"></span>
                     <button id="checked-copy" type="button" disabled>Sao chép prompt hỏi AI</button>
                     <span id="checked-status" role="status" hidden></span>
@@ -401,7 +405,8 @@
             <button id="retell-close" type="button" aria-label="Đóng bảng kể lại">Đóng</button>
           </div>
           <div class="row retell-tabs" role="group" aria-label="Chọn cách kể lại">
-            <button id="retell-tab-speak" type="button" aria-pressed="true">Nói</button>
+            <button id="retell-tab-lesson" type="button" aria-pressed="true">Buổi học</button>
+            <button id="retell-tab-speak" type="button" aria-pressed="false">Nói</button>
             <button id="retell-tab-write" type="button" aria-pressed="false">Viết</button>
           </div>
           <button id="retell-range-toggle" type="button" aria-expanded="false" aria-controls="retell-range-box">Chọn đoạn</button>
@@ -424,7 +429,18 @@
               <button id="retell-range-full" type="button">Toàn tập</button>
             </div>
           </div>
-          <div id="retell-speak-section" class="tool-form">
+          <div id="retell-lesson-section" class="tool-form" hidden>
+            <label id="lesson-writing-option" class="lesson-option" hidden>
+              <input id="lesson-writing" type="checkbox"> Kèm bài viết của tôi
+            </label>
+            <label id="lesson-errors-option" class="lesson-option" hidden>
+              <input id="lesson-errors" type="checkbox">
+              <span id="lesson-errors-label"></span>
+            </label>
+            <button id="retell-copy-lesson" class="primary" type="button">Sao chép buổi học</button>
+            <p class="secondary">Dán vào chat AI để luyện kể lại, tự sửa và ôn theo đoạn đã chọn.</p>
+          </div>
+          <div id="retell-speak-section" class="tool-form" hidden>
             <p class="secondary">Gồm toàn bộ lời Anh đã chọn. Dán vào chat AI rồi kể lại bằng giọng nói.</p>
             <div class="row">
               <button id="retell-copy-speak" class="primary" type="button">Sao chép prompt</button>

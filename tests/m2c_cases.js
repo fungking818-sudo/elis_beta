@@ -410,6 +410,9 @@ test('Đợt 2c.1 Kể lại – Viết UI: 0 request trước xác nhận, 1 cl
 
       // Open Retell -> Write, start 3-min timer, type draft. Still 0 network requests!
       el('retell-open').click();
+      el('retell-copy-lesson').click();
+      await waitFor(doc, () => el('retell-copy-status').textContent.includes('Đã sao chép'));
+      equal([fetchCalls.length, permissionRequests.length], [0, 0]);
       el('retell-tab-write').click();
       el('retell-timer-start').click();
       advanceNow(15_000);

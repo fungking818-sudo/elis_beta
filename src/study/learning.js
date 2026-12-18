@@ -17,7 +17,7 @@ import {
   validateNotePracticeResponse, validateReviewSuggestionResponse, validateWriteRetellResponse,
 } from '../ai/gemini.js';
 import {
-  createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
+  collectLessonMistakes, createRetellTimerState, evaluateRetellPrompt, formatRetellClock, formatTimerClock,
   readRetellTimer, resetRetellTimer, resolveRetellRange, startRetellTimer,
 } from './retell.js';
 import {
@@ -139,6 +139,12 @@ export function createLearningView({
   const retellPanel = byId('retell-panel');
   const retellMeta = byId('retell-meta');
   const retellCloseButton = byId('retell-close');
+  const retellTabLesson = byId('retell-tab-lesson');
+  const retellLessonSection = byId('retell-lesson-section');
+  const retellCopyLessonButton = byId('retell-copy-lesson');
+  const lessonWriting = byId('lesson-writing');
+  const lessonErrors = byId('lesson-errors');
+  const reviewLesson = byId('review-lesson');
   const retellTabSpeak = byId('retell-tab-speak');
   const retellTabWrite = byId('retell-tab-write');
   const retellRangeToggle = byId('retell-range-toggle');
@@ -513,8 +519,9 @@ export function createLearningView({
   function currentRetellState() {
     if (!retellStates.has(scope)) {
       retellStates.set(scope, {
-        tab: 'speak',
+        tab: 'lesson',
         writing: '',
+        writingRange: null,
         timer: createRetellTimerState(3),
         startCueId: null,
         endCueId: null,
@@ -579,7 +586,13 @@ export function createLearningView({
     if (retellFallbackText) retellFallbackText.value = '';
   }
 
+  function resetLessonOptions() {
+    lessonWriting.checked = false;
+    lessonErrors.checked = false;
+  }
+
   function hideRetellSurface(restoreFocus = false) {
+    resetLessonOptions();
     const wasOpen = retellOpen;
     retellOpen = false;
     stopRetellTimerInterval();
@@ -625,7 +638,8 @@ export function createLearningView({
     if (notesOpen) hideNotesPanel(false, { cancelOpen: true });
     else cancelPendingNoteOpen();
     const state = currentRetellState();
-    if (tab === 'speak' || tab === 'write') state.tab = tab;
+    state.tab = tab ?? 'lesson';
+    resetLessonOptions();
     retellOpen = true;
     retellOpener = opener ?? retellOpenButton;
     if (retellNudge) retellNudge.hidden = true;
@@ -1403,7 +1417,7 @@ export function createLearningView({
   }
 
   function retellPromptInput(kind, state) {
-    return {
+    const request = {
       kind,
       cues,
       videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
@@ -1411,6 +1425,26 @@ export function createLearningView({
       startCueId: state.startCueId,
       endCueId: state.endCueId,
       writing: state.writing,
+    };
+    if (kind !== 'lesson') return request;
+
+    const range = resolveRetellRange(cues, state.startCueId, state.endCueId);
+    const hasWriting = range.ok && Boolean(state.writing.trim())
+      && state.writingRange?.startCueId === range.startCueId && state.writingRange.endCueId === range.endCueId;
+    const attempts = dictationAttempts.get(scope);
+    const cards = currentReviewState().cards;
+    const mistakes = range.ok && attempts?.size
+      ? collectLessonMistakes(range.cues, dictationItems, episode.srtVersion, id => {
+        const attempt = attempts.get(id);
+        if (!attempt?.result?.expectedCount || attempt.result.complete || attempt.edited || attempt.skipped
+            || attempt.checkedValue !== attempt.value || cards[id]?.suspect) return;
+        return attempt.checkedValue;
+      }) : [];
+    return {
+      ...request,
+      writing: hasWriting && lessonWriting.checked ? state.writing : '',
+      mistakes: lessonErrors.checked ? mistakes : [],
+      hasWriting, mistakeCount: mistakes.length,
     };
   }
 
@@ -1432,9 +1466,13 @@ export function createLearningView({
     const timerRead = readRetellTimer(state.timer, getNowMs());
     state.timer = timerRead.state;
     const isWrite = state.tab === 'write';
-    retellTabSpeak.setAttribute('aria-pressed', String(!isWrite));
+    const isLesson = state.tab === 'lesson';
+    retellTabLesson.setAttribute('aria-pressed', String(isLesson));
+    retellLessonSection.hidden = !isLesson;
+    byId('retell-idea-help').hidden = isLesson;
+    retellTabSpeak.setAttribute('aria-pressed', String(state.tab === 'speak'));
     retellTabWrite.setAttribute('aria-pressed', String(isWrite));
-    retellSpeakSection.hidden = isWrite;
+    retellSpeakSection.hidden = state.tab !== 'speak';
     retellWriteSection.hidden = !isWrite;
 
     if (retellWritingInput.value !== state.writing) retellWritingInput.value = state.writing;
@@ -1483,7 +1521,13 @@ export function createLearningView({
       }
     }
 
-    retellCopySpeakButton.disabled = isWrite || !evalResult.ok;
+    if (isLesson) {
+      byId('lesson-writing-option').hidden = !request.hasWriting;
+      byId('lesson-errors-option').hidden = !request.mistakeCount;
+      byId('lesson-errors-label').textContent = `Kèm ${request.mistakeCount} đoạn Nghe chép còn sai`;
+    }
+    retellCopyLessonButton.disabled = !isLesson || !evalResult.ok;
+    retellCopySpeakButton.disabled = state.tab !== 'speak' || !evalResult.ok;
     retellCopyWriteButton.disabled = !isWrite || !evalResult.ok;
     if (retellAiPreviewButton) {
       retellAiPreviewButton.disabled = !isWrite || !evalResult.ok || state.aiSending;
@@ -1653,6 +1697,7 @@ export function createLearningView({
   async function copyRetellPrompt(kind) {
     if (!retellOpen || mode !== 'understand' || !episode || !cues.length) return;
     const state = currentRetellState();
+    if (state.tab !== kind) return;
     const evalResult = evaluateRetellPrompt(retellPromptInput(kind, state));
     if (!evalResult.ok || !evalResult.prompt) {
       if (evalResult.reason === 'too-long') state.rangeOpen = true;
@@ -1671,9 +1716,11 @@ export function createLearningView({
       }
       await clipboard.writeText(prompt);
       if (token !== retellCopyToken || targetScope !== scope || !retellOpen || mode !== 'understand') return;
-      retellCopyStatus.textContent = kind === 'speak'
-        ? 'Đã sao chép prompt luyện nói.'
-        : 'Đã sao chép prompt nhận xét.';
+      retellCopyStatus.textContent = {
+        lesson: 'Đã sao chép buổi học.',
+        speak: 'Đã sao chép prompt luyện nói.',
+        write: 'Đã sao chép prompt nhận xét.',
+      }[kind];
       retellCopyStatus.hidden = false;
     } catch {
       if (token !== retellCopyToken || targetScope !== scope || !retellOpen || mode !== 'understand') return;
@@ -1710,6 +1757,7 @@ export function createLearningView({
   }
 
   function resetReviewAnswers() {
+    reviewLesson.checked = false;
     reviewAnswers.clear();
     reviewDay = getTodayKey();
     reviewFinished = false;
@@ -2689,11 +2737,37 @@ export function createLearningView({
     return { tokens, expectedCount, complete, summary };
   }
 
+  function reviewLessonPrompt() {
+    const mistakes = collectLessonMistakes(cues, dictationItems, episode.srtVersion, id => {
+      const row = reviewAnswers.get(id);
+      if (!row || row.suspect || row.edited || row.last.analysis.complete) return;
+      return row.last.answer;
+    });
+    byId('review-lesson-option').hidden = !mistakes.length;
+    byId('review-lesson-label').textContent = `Buổi học với ${mistakes.length} đoạn ôn còn sai`;
+    if (!mistakes.length) reviewLesson.checked = false;
+    if (!reviewLesson.checked) return null;
+
+    // Rebuild from the reviewed IDs, never the interval between them.
+    const ids = new Set(mistakes.flatMap(entry => entry.cueIds));
+    return evaluateRetellPrompt({
+      kind: 'lesson',
+      videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
+      episodeTitle: episode.title,
+      cues: cues.filter(cue => ids.has(cue.id)),
+      mistakes,
+    });
+  }
+
+  reviewLesson.addEventListener('change', renderCheckedPrompt);
+
   function renderCheckedPrompt() {
+    byId('review-lesson-option').hidden = true;
     const reviewing = mode === 'review';
     const attempt = reviewing ? reviewTurn : currentAttempt();
     if ((!reviewing && mode !== 'dictation') || !selected || !attempt?.revealed || attempt.edited
         || !attempt.result?.expectedCount || attempt.value !== attempt.checkedValue) {
+      reviewLesson.checked = false;
       checkedCopy.render(null);
       return;
     }
@@ -2702,6 +2776,17 @@ export function createLearningView({
       const row = reviewAnswers.get(item.id);
       const day = reviewDay;
       if (!row || day !== getTodayKey()) return checkedCopy.render(null);
+      const lesson = reviewLessonPrompt();
+      if (lesson) {
+        return checkedCopy.render({
+          key: JSON.stringify([scope, mode, item.id, day, 'lesson']),
+          action: 'Sao chép buổi học',
+          label: 'Chỉ kèm lời Anh và bài đã kiểm của các đoạn còn sai',
+          prompt: lesson.prompt,
+          overflow: 'Buổi học vượt 24.000 ký tự. Bỏ chọn để chép riêng câu này.',
+          valid: () => day === getTodayKey(),
+        });
+      }
       return checkedCopy.render({
         key: JSON.stringify([scope, mode, item.id, day]),
         action: 'Hỏi AI về câu này',
@@ -2801,6 +2886,7 @@ export function createLearningView({
       }
     }
     if (key !== scope) {
+      resetLessonOptions();
       resetReviewAnswers();
       quickPractice = false;
       reviewOrigin = null;
@@ -3376,23 +3462,24 @@ export function createLearningView({
     if (retellNudge) retellNudge.hidden = true;
   });
   retellCloseButton?.addEventListener('click', () => hideRetellSurface(true));
-  retellTabSpeak?.addEventListener('click', () => {
-    const state = currentRetellState();
-    if (state.tab === 'speak') return;
-    invalidateRetellAi({ clearResult: false, closePreview: true });
-    state.tab = 'speak';
-    clearRetellCopyFeedback();
-    renderRetell();
-    syncViewlogActivity();
-  });
-  retellTabWrite?.addEventListener('click', () => {
-    const state = currentRetellState();
-    if (state.tab === 'write') return;
-    state.tab = 'write';
-    clearRetellCopyFeedback();
-    renderRetell();
-    syncViewlogActivity();
-  });
+  for (const [tab, button] of [['lesson', retellTabLesson], ['speak', retellTabSpeak], ['write', retellTabWrite]]) {
+    button.addEventListener('click', () => {
+      const state = currentRetellState();
+      if (state.tab === tab) return;
+      if (state.tab === 'write') invalidateRetellAi({ clearResult: false, closePreview: true });
+      state.tab = tab;
+      resetLessonOptions();
+      clearRetellCopyFeedback();
+      renderRetell();
+      syncViewlogActivity();
+    });
+  }
+  for (const option of [lessonWriting, lessonErrors]) {
+    option.addEventListener('change', () => {
+      clearRetellCopyFeedback();
+      renderRetell();
+    });
+  }
   retellDur3Button?.addEventListener('click', () => {
     const state = currentRetellState();
     if (state.timer.status === 'running') return;
@@ -3422,6 +3509,9 @@ export function createLearningView({
     viewlog?.recordInteraction();
     const state = currentRetellState();
     state.writing = retellWritingInput.value;
+    const range = resolveRetellRange(cues, state.startCueId, state.endCueId);
+    state.writingRange = range.ok ? { startCueId: range.startCueId, endCueId: range.endCueId } : null;
+    resetLessonOptions();
     invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
     renderRetell();
@@ -3433,6 +3523,7 @@ export function createLearningView({
   });
   retellStartSelect?.addEventListener('change', () => {
     const state = currentRetellState();
+    resetLessonOptions();
     state.startCueId = retellStartSelect.value || null;
     state.rangeOpen = true;
     invalidateRetellAi({ clearResult: true, closePreview: true });
@@ -3441,6 +3532,7 @@ export function createLearningView({
   });
   retellEndSelect?.addEventListener('change', () => {
     const state = currentRetellState();
+    resetLessonOptions();
     state.endCueId = retellEndSelect.value || null;
     state.rangeOpen = true;
     invalidateRetellAi({ clearResult: true, closePreview: true });
@@ -3449,12 +3541,14 @@ export function createLearningView({
   });
   retellRangeFullButton?.addEventListener('click', () => {
     const state = currentRetellState();
+    resetLessonOptions();
     state.startCueId = null;
     state.endCueId = null;
     invalidateRetellAi({ clearResult: true, closePreview: true });
     clearRetellCopyFeedback();
     renderRetell();
   });
+  retellCopyLessonButton.addEventListener('click', () => { void copyRetellPrompt('lesson'); });
   retellCopySpeakButton?.addEventListener('click', () => { void copyRetellPrompt('speak'); });
   retellCopyWriteButton?.addEventListener('click', () => { void copyRetellPrompt('write'); });
   retellAiPreviewButton?.addEventListener('click', openRetellAiPreview);
@@ -3550,6 +3644,8 @@ export function createLearningView({
       if (!reviewTurn) return;
       reviewTurn.value = input.value;
       reviewTurn.edited = true;
+      const previous = reviewAnswers.get(selected.id);
+      if (previous) previous.edited = true;
       reviewTurn.revealed = false;
       if (!answer.hidden) renderDictationResult();
       else renderDictationControls();

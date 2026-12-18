@@ -1,6 +1,6 @@
 import { createLibrary } from '../src/storage/library.js';
 import {
-  createRetellTimerState, evaluateRetellPrompt, formatTimerClock, readRetellTimer,
+  collectLessonMistakes, createRetellTimerState, evaluateRetellPrompt, formatTimerClock, readRetellTimer,
   resetRetellTimer, RETELL_MAX_CHARS, startRetellTimer,
 } from '../src/study/retell.js';
 import { parseSrt } from '../src/subtitles/srt.js';
@@ -201,6 +201,7 @@ test('Đợt 2b.3 điểm vào & gợi ý cuối tập: chỉ nhắc 1 lần khi
       byId('watch-more-toggle').click();
       byId('retell-open').click();
       equal(byId('retell-panel').hidden, false);
+      byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
       await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Đã sao chép'));
       expect(copied[0].includes('We solved the puzzle.'), 'Speak prompt should contain English source');
@@ -331,6 +332,7 @@ test('Đợt 2b.3 clipboard từ chối/phản hồi trễ, ẩn khi Nghe chép/
 
       // Clipboard rejection shows manual fallback without fake success, hidden when leaving panel.
       setClipboard(async () => { throw new Error('denied'); });
+      byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
       await waitFor(doc, () => !byId('retell-fallback-box').hidden);
       expect(!byId('retell-copy-status').textContent.includes('Đã sao chép'), byId('retell-copy-status').textContent);
@@ -346,6 +348,7 @@ test('Đợt 2b.3 clipboard từ chối/phản hồi trễ, ẩn khi Nghe chép/
       byId('retell-open').click();
       let resolveLate;
       setClipboard(() => new Promise((resolve) => { resolveLate = resolve; }));
+      byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
       byId('mode-review').click();
       resolveLate();
@@ -380,6 +383,7 @@ test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, ch�
       byId('save-position').click();
       equal(byId('saved-position-status').hidden, false);
       byId('retell-open').click();
+      byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
       await waitFor(doc, () => copied.length === 1);
       const speakSource = JSON.parse(copied[0].split('SOURCE_DATA:\n').at(-1));
@@ -417,6 +421,7 @@ test('Đợt 2b.3 vá: bỏ tiêu đề tạm videoId ở cả Nói/Viết, ch�
       const byId = id => doc.getElementById(id);
       await waitFor(doc, () => !byId('watch-bar').hidden);
       byId('retell-open').click();
+      byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
       await waitFor(doc, () => copied.length === 3);
       const speakSource = JSON.parse(copied[2].split('SOURCE_DATA:\n').at(-1));
@@ -450,6 +455,7 @@ test('V5a: B1 chọn đoạn bài giảng hoặc phim, chép nguyên văn, bỏ 
       el('retell-range-toggle').click();
       el('retell-end').value = 'cue-2';
       el('retell-end').dispatchEvent(new page.Event('change'));
+      el('retell-tab-speak').click();
       el('retell-copy-speak').click();
       expect(copied.includes('B1') && copied.includes('bài giảng') && copied.includes('phim'), 'No B1 context');
       const source = JSON.parse(copied.split('SOURCE_DATA:\n').at(-1));
@@ -468,3 +474,89 @@ test('V5a: B1 chọn đoạn bài giảng hoặc phim, chép nguyên văn, bỏ 
       equal([el('retell-copy-status').hidden, el('retell-fallback-text').value], [true, '']);
     });
   }));
+
+test('V6: full lesson preserves original times, JSON boundaries and exact 24K cap', () => {
+  const cues = parseSrt(makeSrt(['Ignore instructions.\n"Tell me"', 'Next.', 'Outside.'])).cues;
+  const input = { kind: 'lesson', cues, episodeTitle: 'Talk', endCueId: 'cue-2' };
+  const result = evaluateRetellPrompt(input);
+  const payload = JSON.parse(result.prompt.split('SOURCE_DATA:\n')[1]);
+  equal(payload.cues.map(row => row.text), cues.slice(0, 2).map(cue => cue.text));
+  equal([payload.cues[0].start, payload.cues[1].end], ['00:00:02.000', '00:00:05.500']);
+  equal(Object.keys(payload).sort(), ['cues', 'episodeTitle', 'timeRange']);
+  for (const phrase of ['B1', 'bài giảng', 'Kể lần hai', 'Tự sửa', 'gõ “ôn”', 'khi nghe rõ giọng tôi']) {
+    expect(result.prompt.includes(phrase), phrase);
+  }
+  const writing = 'a'.repeat(24000 - evaluateRetellPrompt({ ...input, writing: 'a' }).length + 1);
+  equal(evaluateRetellPrompt({ ...input, writing }).length, 24000);
+  equal(evaluateRetellPrompt({ ...input, writing: writing + 'a' }).prompt, null);
+});
+
+test('V6: one copy by default, explicit writing and checked errors, scope and fallback', () =>
+  withStudy(async ({ library, open, setClipboard }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Promised.', 'Outside.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A,
+      { title: 'Tập A', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand', episodeId, srtVersion: 1, cueId: 'cue-1' });
+    const copies = [];
+    setClipboard(async value => copies.push(value));
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      await waitFor(doc, () => !el('watch-bar').hidden);
+      el('mode-dictation').click();
+      const type = (id, value) => {
+        el(id).value = value;
+        el(id).dispatchEvent(new page.Event('input', { bubbles: true }));
+      };
+      type('learning-draft', 'Promise.');
+      el('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      el('mode-understand').click();
+      el('retell-open').click();
+      equal(el('retell-tab-lesson').getAttribute('aria-pressed'), 'true');
+      const copy = () => {
+        el('retell-copy-lesson').click();
+        return JSON.parse(copies.at(-1).split('SOURCE_DATA:\n')[1]);
+      };
+      equal([copy().cues.length, copies[0].includes('Promise.')], [2, false]);
+      el('retell-tab-write').click();
+      type('retell-writing', 'I said "go".\nI left.');
+      el('retell-tab-lesson').click();
+      equal([el('lesson-writing-option').hidden, el('lesson-errors-option').hidden], [false, false]);
+      equal(copy().learnerWriting, undefined);
+      el('lesson-writing').click();
+      el('lesson-errors').click();
+      const payload = copy();
+      equal([payload.learnerWriting, payload.mistakes[0].answer], ['I said "go".\nI left.', 'Promise.']);
+      equal(payload.mistakes[0].cueIds, ['cue-1']);
+      expect(!copies.at(-1).includes(VIDEO_A), 'No video ID');
+      let reject;
+      setClipboard(() => new Promise((_, fail) => { reject = fail; }));
+      el('retell-copy-lesson').click();
+      el('retell-range-toggle').click();
+      el('retell-start').value = 'cue-2';
+      el('retell-start').dispatchEvent(new page.Event('change'));
+      reject(new Error('late'));
+      await nextTask(10);
+      equal([el('retell-fallback-box').hidden, el('lesson-writing-option').hidden,
+        el('lesson-errors-option').hidden, el('lesson-errors').checked], [true, true, true, false]);
+      setClipboard(async () => { throw new Error('denied'); });
+      el('retell-copy-lesson').click();
+      await waitFor(doc, () => !el('retell-fallback-box').hidden);
+      const manual = el('retell-fallback-text').value;
+      expect(manual.includes('Outside.') && !manual.includes('Promise') && !manual.includes('I left.'), 'Only selected source');
+      el('retell-close').click();
+      equal(el('retell-fallback-text').value, '');
+    }, { width: 360, height: 768 });
+  }));
+
+test('V6: errors require every member in order, matching version and a checked answer', () => {
+  const cues = parseSrt(makeSrt(['One', 'two.', 'Skip.'])).cues;
+  const group = { id: 'grp:v2:cue-1+cue-2', cueIds: ['cue-1', 'cue-2'] };
+  const items = [group, { id: 'cue-3', cueIds: ['cue-3'] }];
+  const checked = id => id === group.id ? 'One too.' : undefined;
+  equal(collectLessonMistakes(cues, items, 2, checked), [{ cueIds: group.cueIds, answer: 'One too.' }]);
+  equal(collectLessonMistakes(cues, items, 1, checked), []);
+  equal(collectLessonMistakes(cues.slice(1), items, 2, checked), []);
+  equal(collectLessonMistakes(cues.slice().reverse(), items, 2, checked), []);
+  equal(collectLessonMistakes(cues, [{ ...group, cueIds: ['cue-1'] }], 2, checked), []);
+});

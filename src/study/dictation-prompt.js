@@ -93,7 +93,7 @@ export function createFeedbackCopy(document, prefix) {
     clear();
     current = next;
     box.hidden = !next;
-    button.disabled = !next || next.prompt.length > FEEDBACK_LIMIT;
+    button.disabled = !next?.prompt || next.prompt.length > FEEDBACK_LIMIT;
     meta.textContent = next?.label ?? '';
     if (!next) return;
     button.textContent = next.action;

@@ -812,6 +812,17 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   border-color: var(--focus);
   font-weight: 650;
 }
+.lesson-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  font-size: .9rem;
+}
+.lesson-option input { flex: none; width: 18px; height: 18px; margin: 0; }
+#retell-lesson-section p { margin: 0; font-size: .86rem; }
+#retell-copy-lesson { min-height: 44px; }
 .retell-idea-help { font-size: .88rem; }
 .retell-idea-help summary { cursor: pointer; font-weight: 600; }
 .retell-idea-help ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
