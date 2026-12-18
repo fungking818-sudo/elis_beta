@@ -1,6 +1,6 @@
 # Elis · Kế hoạch UI/UX cho Xem hiểu và Nghe chép
 
-> **V4 đã sẵn sàng để thử trên Brave.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Người học đã duyệt V2.2 (`0445a5a`). Dừng sau V4 để thử bảng luyện trước khi triển khai V3b và V5.
+> **V4 đã sẵn sàng để thử trên Brave.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Người học đã duyệt V2.2 (`0445a5a`). Đã duyệt V4 (`65f2209`), tiếp tục V3b và V5a–c. Chỉ sao chép prompt để dùng với chat ngoài.
 
 ## 1. Một buổi học sẽ diễn ra thế nào?
 
@@ -238,7 +238,7 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 
 - [x] Thử Ôn hôm nay từ đầu buổi và Thêm. Hàng ôn rỗng không tạo lệnh vô ích. Hiển thị số thực theo tập và trần ngày. Kiểm nháp không lộ sang ôn, giữ chế độ tuần tự của người muốn chép nhiều đoạn. Khi vào/thoát toàn màn hình giữa lúc gõ, giữ ô nhập, đoạn và nháp.
 
-**Kết quả V4 · nền `0445a5a` · chờ người học thử trên Brave**
+**Kết quả V4 · nền `0445a5a` · người học đã duyệt trên Brave**
 
 - `public/study.html`, `public/study.css` và `src/study/drawer.js` dùng chung một nút Mở bài / Thu gọn. Đến hết ô gõ chỉ còn ba nút và bộ chọn tốc độ. `src/study/learning.js` tách Luyện lẻ khỏi Luyện từ đây, chuyển hai lệnh đánh dấu theo kết quả và giữ nháp khi ghi lỗi. Không đổi thuật toán chấm, lịch ôn, lưu trữ, API hoặc nút kiểm JSON.
 - Trước sửa, Brave đếm 8 nút trong vùng đo, ba ca đầu thất bại. Đã tái hiện và vá thêm lỗi Enter khi chuột mở Thêm mà ô nhập vẫn giữ tiêu điểm. Nhóm kiểm cuối đạt 10/10. Cập nhật `tests/m1_dot2_cases.js`, `m2a_cases.js`, `m2b1_cases.js`, `m2b2_cases.js` và `m2b4_cases.js` trong cùng thư mục. Build 50 tệp. Chạy đồng thời ba trình duyệt vượt hạn 240 giây, chưa có kết quả ở lượt đó. Chạy lại tuần tự `ui_checks_local.py all --dist` đạt 280/280 trên từng trình duyệt Brave, Chrome, Edge. Đã thử ghi nháp lỗi khi thay nguồn ở tab khác, chấm câu đơn và nhóm, gợi ý, chặn giữ Enter, thao tác menu và khôi phục nháp.
@@ -249,12 +249,16 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 
 ### V3b · Ghi chú và ưu tiên ôn
 
-- [ ] Thêm ca R3 vào `tests/m2b2_cases.js`, `tests/m2b4_cases.js`. Giả lập ghi trễ hoặc thất bại, lần sau hoàn tất trước khi UI cũ phản hồi, đổi tập và đổi video. Đối chiếu ba đối tượng lưu độc lập.
-- [ ] Hoàn thiện nhãn và thao tác trong `public/study.html`, `public/study.css`. Dùng lại `quickSaveCurrentNote`, `setCueReviewFlag`, `src/study/notes.js` và `src/study/review.js`. Thử bấm liên tiếp, Note trùng, hai tab sửa/xóa, mở lại đoạn, gỡ sao, giữ vùng chọn trong ô gõ. Commit dự kiến `separate resume, notes and review priority`.
+Mốc bắt đầu `65f2209`. Chỉ xác nhận sao khi ghi thành công. Khi lỗi, giữ trạng thái đã lưu. Tách phản hồi ghi chú, ưu tiên và mốc xem. Hiện thời gian trên lệnh Mở lại ở Thêm trong Xem hiểu. Mỗi phần V3b, V5a, V5b, V5c kiểm riêng trước khi commit. Dùng bản build cuối cho hồi quy cả ba trình duyệt theo thứ tự và kiểm tra Brave toàn màn hình trước khi đẩy nhánh nháp.
+
+- [x] Thêm ca R3 vào `tests/m2b2_cases.js`, `tests/m2b4_cases.js`. Giả lập ghi trễ hoặc thất bại, lần sau hoàn tất trước khi UI cũ phản hồi, đổi tập và đổi video. Đối chiếu ba đối tượng lưu độc lập.
+- [x] Hoàn thiện nhãn và thao tác trong `public/study.html`, `public/study.css`. Dùng lại `quickSaveCurrentNote`, `setCueReviewFlag`, `src/study/notes.js` và `src/study/review.js`. Thử bấm liên tiếp, Note trùng, hai tab sửa/xóa, mở lại đoạn, gỡ sao, giữ vùng chọn trong ô gõ. Commit dự kiến `separate resume, notes and review priority`.
+
+**V3b · nền 65f2209** — Đã thống nhất Sổ ghi chú, thời gian của mốc mở lại và trạng thái ưu tiên đã ghi. Dùng lại lịch ôn cục bộ. Hai ca ban đầu tái hiện lỗi, nhóm kiểm riêng Brave đạt 14/14 gồm ba ca mới. Hồi quy và thử video thật chung sau V5c.
 
 ### V5 · P1 · Một lần sao chép cho mỗi bài, dùng chat AI bất kỳ
 
-**Phạm vi đề xuất để người học duyệt** — “Kèm tất cả” gồm đề bài, bối cảnh, lời nguồn và bài làm thuộc phạm vi hiển thị. Kể lại mặc định toàn tập đang chọn, có thể thu hẹp. Nghe chép chỉ lấy đoạn vừa kiểm. Ôn tập lấy câu vừa kiểm hoặc toàn lượt đã làm khi kết thúc. Không đính kèm video, khóa, hồ sơ cá nhân, Note, bản dịch hay lịch sử ngoài bài. Không cần API key, không buộc dán kết quả về Elis.
+**Phạm vi người học đã duyệt** — “Kèm tất cả” gồm đề bài, bối cảnh, lời nguồn và bài làm thuộc phạm vi hiển thị. Kể lại mặc định toàn tập đang chọn, có thể thu hẹp. Nghe chép chỉ lấy đoạn vừa kiểm. Ôn tập lấy câu vừa kiểm hoặc toàn lượt đã làm khi kết thúc. Không đính kèm video, khóa, hồ sơ cá nhân, Note, bản dịch hay lịch sử ngoài bài. Không cần API key, không buộc dán kết quả về Elis.
 
 **Quy tắc chung** — Đặt một nút **Sao chép prompt** ở đúng bước. Trước khi bấm thấy phạm vi, số câu và loại bài. Sau khi bấm báo Đã sao chép hoặc hiện chính chuỗi đó trong ô chỉ đọc nếu clipboard bị từ chối. Dữ liệu dùng JSON escape tách khỏi yêu cầu, kể cả câu chứa chỉ dẫn giả. Đo cả prompt sau khi ghép, trần 24.000 ký tự. Quá trần thì báo và cho chọn phạm vi nhỏ hơn, không cắt ngầm. Chặn thông báo hoặc ô chép tay cũ khi đổi phạm vi, sửa bài, đổi chế độ hoặc đóng bảng. Không tự mở chat, gửi mạng hay đổi điểm.
 

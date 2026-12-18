@@ -186,7 +186,7 @@
                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
               <div class="learning-sidebar-header">
                 <h2 id="learning-heading">Nghe chép</h2>
-                <button id="sidebar-save-position" type="button" title="Lưu vị trí" aria-label="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg></button>
+                <button id="sidebar-save-position" type="button" title="Lưu vị trí đầu đoạn" aria-label="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg></button>
               </div>
               <div class="tool-form">
                 <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
@@ -234,6 +234,7 @@
                   </div>
                 </div>
                 <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
+                <span id="priority-status" class="secondary" role="status" hidden></span>
                 <span id="sidebar-note-status" class="secondary sidebar-note-status" role="status" hidden></span>
                 <section id="dictation-feedback" hidden>
                   <p id="dictation-status" role="status"></p>
@@ -467,18 +468,18 @@
         <section id="notes-panel" class="notes-panel" aria-labelledby="notes-heading" hidden>
           <div class="retell-header">
             <div>
-              <h2 id="notes-heading">Sổ Note <span id="notes-count" class="secondary"></span></h2>
+              <h2 id="notes-heading">Sổ ghi chú <span id="notes-count" class="secondary"></span></h2>
             </div>
-            <button id="notes-close" type="button" aria-label="Đóng Sổ Note">Đóng</button>
+            <button id="notes-close" type="button" aria-label="Đóng Sổ ghi chú">Đóng</button>
           </div>
           <p id="notes-status" class="secondary" role="status" hidden></p>
           <div id="notes-list-view" class="tool-form">
-            <p id="notes-empty" class="secondary" hidden>Chưa có Note nào. Bấm 📌 Note khi xem hoặc luyện để lưu câu hay.</p>
-            <ul id="notes-list" class="notes-list" aria-label="Danh sách Note đã lưu"></ul>
+            <p id="notes-empty" class="secondary" hidden>Chưa có ghi chú. Chọn Ghi chú trong Thêm để lưu một câu.</p>
+            <ul id="notes-list" class="notes-list" aria-label="Danh sách ghi chú đã lưu"></ul>
           </div>
           <div id="notes-practice-view" class="tool-form" hidden>
             <div class="row">
-              <button id="notes-practice-back" type="button">← Danh sách Note</button>
+              <button id="notes-practice-back" type="button">← Danh sách ghi chú</button>
             </div>
             <p id="notes-practice-meta" class="secondary"></p>
             <p id="notes-practice-target" class="notes-practice-target"></p>
@@ -494,7 +495,7 @@
             </div>
             <div id="notes-practice-ai-preview-box" class="ai-preview-box tool-form" hidden>
               <p id="notes-practice-ai-preview-meta" class="secondary"></p>
-              <label for="notes-practice-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ Note đang chọn và câu mới của bạn):</label>
+              <label for="notes-practice-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ ghi chú đang chọn và câu mới của bạn):</label>
               <textarea id="notes-practice-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
               <div class="row">
                 <button id="notes-practice-ai-send" class="primary" type="button">Gửi Google AI</button>

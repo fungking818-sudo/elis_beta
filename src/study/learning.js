@@ -294,6 +294,8 @@ export function createLearningView({
   let reviewOrigin = null;
   let positionWrite = 0;
   const reviewStates = new Map();
+  const pendingStars = new Set();
+  const priorityStatus = byId('priority-status');
   const retellStates = new Map();
   const retellNudgedScopes = new Set();
   const modeButtons = new Map(['prepare', 'understand', 'dictation', 'review'].map(name => [name, byId(`mode-${name}`)]));
@@ -767,8 +769,8 @@ export function createLearningView({
         pendingDeleteNote = null;
         if (notesOpen) {
           setNotesBanner(current
-            ? 'Note đã thay đổi hoặc được tạo lại ở tab khác — đã hủy xác nhận xóa cũ.'
-            : 'Note này đã bị xóa ở tab khác.');
+            ? 'Ghi chú đã thay đổi hoặc được tạo lại ở tab khác — đã hủy xác nhận xóa cũ.'
+            : 'Ghi chú này đã bị xóa ở tab khác.');
         }
       }
     }
@@ -800,7 +802,7 @@ export function createLearningView({
         notesPracticeMeaning.append(ctx);
       }
       const meaning = document.createElement('p');
-      meaning.textContent = active.vi?.trim() ? active.vi.trim() : 'Note này chưa có bản dịch Việt.';
+      meaning.textContent = active.vi?.trim() ? active.vi.trim() : 'Ghi chú này chưa có bản dịch Việt.';
       notesPracticeMeaning.append(meaning);
     }
     const hasSentence = Boolean(notesPracticeInput.value.trim());
@@ -927,7 +929,7 @@ export function createLearningView({
       return;
     }
 
-    // Verify Note still exists with the exact revision in IndexedDB (protects against cross-tab edit/delete).
+    // Verify note still exists with the exact revision in IndexedDB (protects against cross-tab edit/delete).
     if (noteStore?.getVideo) {
       let latestVideo = null;
       try {
@@ -946,7 +948,7 @@ export function createLearningView({
         notePracticeAiState.sending = false;
         notePracticeAiState.previewOpen = false;
         notePracticeAiState.result = null;
-        notePracticeAiState.statusText = 'Note này đã bị xóa ở tab khác trong lúc chờ phản hồi — kết quả cũ đã bỏ qua. Câu bạn viết vẫn giữ nguyên.';
+        notePracticeAiState.statusText = 'Ghi chú này đã bị xóa ở tab khác trong lúc chờ phản hồi — kết quả cũ đã bỏ qua. Câu bạn viết vẫn giữ nguyên.';
         notePracticeAiState.statusError = true;
         renderNotesPractice();
         return;
@@ -959,7 +961,7 @@ export function createLearningView({
         notePracticeAiState.sending = false;
         notePracticeAiState.previewOpen = false;
         notePracticeAiState.result = null;
-        notePracticeAiState.statusText = 'Note đã được cập nhật ở tab khác trong lúc gửi — đã bỏ qua phản hồi cũ. Hãy xem trước lại với bản mới.';
+        notePracticeAiState.statusText = 'Ghi chú đã được cập nhật ở tab khác trong lúc gửi — đã bỏ qua phản hồi cũ. Hãy xem trước lại với bản mới.';
         notePracticeAiState.statusError = true;
         renderNotesPractice();
         return;
@@ -1153,7 +1155,7 @@ export function createLearningView({
         confirmRow.className = 'notes-delete-confirm';
         confirmRow.setAttribute('role', 'alertdialog');
         const label = document.createElement('span');
-        label.textContent = 'Xóa Note này?';
+        label.textContent = 'Xóa ghi chú này?';
         const yes = document.createElement('button');
         yes.type = 'button';
         yes.textContent = 'Xác nhận xóa';
@@ -1168,7 +1170,7 @@ export function createLearningView({
             pendingDeleteNote = null;
             notePhraseDrafts.delete(note.id);
             await refreshNotesList();
-            setNotesBanner('Đã xóa Note.');
+            setNotesBanner('Đã xóa ghi chú.');
             renderNotesPanel();
           } catch (error) {
             pendingDeleteNote = null;
@@ -1177,7 +1179,7 @@ export function createLearningView({
               setNotesBanner(error.message);
               renderNotesPanel();
             } else {
-              setNotesBanner('Chưa xóa được Note. Hãy thử lại.');
+              setNotesBanner('Chưa xóa được ghi chú. Hãy thử lại.');
               yes.disabled = false;
             }
           }
@@ -1211,7 +1213,7 @@ export function createLearningView({
     try {
       await refreshNotesList();
     } catch {
-      setNotesBanner('Không đọc được Sổ Note. Hãy thử lại.');
+      setNotesBanner('Không đọc được Sổ ghi chú. Hãy thử lại.');
     }
     if (!notesOpen || mode !== 'understand') return;
     renderNotesPanel();
@@ -1230,8 +1232,12 @@ export function createLearningView({
     const targetSrtVersion = episode.srtVersion;
     const targetCueId = targetCue.anchorCueId ?? targetCue.id;
     const targetScope = scope;
+    const targetMode = mode;
     const token = ++noteSaveToken;
+    const stillHere = () => token === noteSaveToken && targetScope === scope && mode === targetMode
+      && (isWatch || selected === targetCue);
     const statusEl = isWatch ? noteQuickStatus : sidebarNoteStatus;
+    statusEl.hidden = true;
     try {
       const res = await noteStore.saveNote(targetVideoId, {
         episodeId: targetEpisodeId,
@@ -1243,14 +1249,14 @@ export function createLearningView({
         await refreshNotesList();
         renderNotesPanel();
       }
-      if (statusEl && targetScope === scope && (isWatch || selected === targetCue)) {
-        statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ Note' : 'Đã ghi dấu';
+      if (statusEl && stillHere()) {
+        statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ ghi chú' : 'Đã thêm vào Sổ ghi chú';
         statusEl.hidden = false;
       }
     } catch {
       if (token !== noteSaveToken) return;
-      if (statusEl && targetScope === scope && (isWatch || selected === targetCue)) {
-        statusEl.textContent = 'Chưa ghi dấu được. Hãy thử lại.';
+      if (statusEl && stillHere()) {
+        statusEl.textContent = 'Chưa lưu được ghi chú. Hãy thử lại.';
         statusEl.hidden = false;
       }
     }
@@ -1376,7 +1382,7 @@ export function createLearningView({
       }
       await clipboard.writeText(prompt);
       if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
-      notesPracticeStatus.textContent = 'Đã sao chép prompt nhận xét Note.';
+      notesPracticeStatus.textContent = 'Đã sao chép prompt nhận xét ghi chú.';
       notesPracticeStatus.hidden = false;
     } catch {
       if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
@@ -1985,6 +1991,8 @@ export function createLearningView({
     const hasPos = Boolean(savedPosition);
     if (restorePositionButton) {
       restorePositionButton.hidden = !hasPos;
+      const label = hasPos ? `Mở lại vị trí · ${formatRetellClock(savedPosition.timeMs)}` : 'Mở lại vị trí';
+      if (restorePositionButton.textContent !== label) restorePositionButton.textContent = label;
       const stale = hasPos && (!video?.srt || savedPosition.srtVersion !== video.srt.version);
       restorePositionButton.disabled = !hasPos || (!stale && (!player.ready || player.isAd === true));
     }
@@ -2027,7 +2035,7 @@ export function createLearningView({
     };
     const posLabel = cuePosition?.textContent?.trim() || selected.id;
     if (resetConfirmText) {
-      resetConfirmText.textContent = `Xóa bài làm đoạn ${posLabel}? Sẽ xóa chữ đã gõ, kết quả chấm, gợi ý và lịch sử thử của riêng đoạn này. Không xóa thẻ ôn hay Sổ Note.`;
+      resetConfirmText.textContent = `Xóa bài làm đoạn ${posLabel}? Sẽ xóa chữ đã gõ, kết quả chấm, gợi ý và lịch sử thử của riêng đoạn này. Không xóa thẻ ôn hay Sổ ghi chú.`;
     }
     if (resetConfirmBox) {
       resetConfirmBox.hidden = false;
@@ -2341,6 +2349,7 @@ export function createLearningView({
     clearHintOutput();
     selectedAnswerWord = '';
     sidebarNoteStatus.hidden = true;
+    priorityStatus.hidden = true;
     selected = cue ?? null;
     if (mode === 'dictation' && !quickPractice && selected) dictationPositions.set(scope, selected.id);
     cuePosition.textContent = mode === 'review'
@@ -2390,8 +2399,9 @@ export function createLearningView({
     const starred = Boolean(card?.starred);
     const suspect = Boolean(card?.suspect);
     cueStarToggle.setAttribute('aria-pressed', String(starred));
-    cueStarToggle.textContent = starred ? 'Bỏ ưu tiên ôn' : 'Ưu tiên ôn';
-    cueStarToggle.title = starred ? 'Đã ưu tiên ôn' : 'Ưu tiên ôn';
+    cueStarToggle.disabled = pendingStars.has(selected.id);
+    cueStarToggle.textContent = starred ? '★ Đã ưu tiên' : '☆ Ưu tiên ôn';
+    cueStarToggle.title = starred ? 'Bỏ ưu tiên ôn' : 'Ưu tiên khi đến lượt ôn';
     cueSuspectToggle.setAttribute('aria-pressed', String(suspect));
     cueSuspectToggle.textContent = suspect ? 'Bỏ đánh dấu nghi sai phụ đề' : 'Tạm bỏ khỏi ôn vì nghi sai phụ đề';
     if (sidebarMoreToggle) sidebarMoreToggle.disabled = !selected;
@@ -2691,6 +2701,10 @@ export function createLearningView({
       quickPractice = false;
       reviewOrigin = null;
       positionWrite++;
+      noteSaveToken++;
+      pendingStars.clear();
+      priorityStatus.hidden = true;
+      if (noteQuickStatus) noteQuickStatus.hidden = true;
       if (savedPositionStatus) savedPositionStatus.hidden = true;
       watchMoreMenu.close();
       sidebarMoreMenu.close();
@@ -2855,22 +2869,43 @@ export function createLearningView({
     }, `dictation:${cueId}`);
   }
 
-  function setCueReviewFlag(cueId, patch) {
+  async function setCueReviewFlag(cueId, patch) {
     if (!episode || !video || !cueId) return;
     const state = currentReviewState();
-    const prev = state.cards[cueId] ?? {};
-    const next = { ...prev };
     if (patch.starred !== undefined) {
-      if (patch.starred) next.starred = true;
-      else delete next.starred;
-    }
-    if (patch.suspect !== undefined) {
+      if (pendingStars.has(cueId)) return;
+      pendingStars.add(cueId);
+      priorityStatus.hidden = true;
+      renderCueFlags();
+      const saved = await persist({ reviewUpdate: { cueId, starred: patch.starred } });
+      // A new context may reuse the same cue ID, even after returning to this episode.
+      if (state !== currentReviewState()) return;
+      pendingStars.delete(cueId);
+      const record = saved?.studyProgress?.episodes?.[episode.id];
+      const card = record?.review?.cards?.[cueId];
+      if (!saved || saved.videoId !== video.videoId || record?.srtVersion !== episode.srtVersion
+          || Boolean(card?.starred) !== patch.starred) {
+        if (selected?.id === cueId) {
+          priorityStatus.textContent = 'Chưa lưu được ưu tiên ôn. Hãy thử lại.';
+          priorityStatus.hidden = false;
+          renderCueFlags();
+        }
+        return;
+      }
+      // Only this flag belongs to this write. A newer local action may have changed suspect.
+      const updated = { ...state.cards[cueId] };
+      if (patch.starred) updated.starred = true;
+      else delete updated.starred;
+      if (Object.keys(updated).length) state.cards[cueId] = updated;
+      else delete state.cards[cueId];
+    } else {
+      const next = { ...state.cards[cueId] };
       if (patch.suspect) next.suspect = true;
       else delete next.suspect;
+      if (Object.keys(next).length) state.cards[cueId] = next;
+      else delete state.cards[cueId];
+      void persist({ reviewUpdate: { cueId, ...patch } }, `review:${cueId}`);
     }
-    if (Object.keys(next).length) state.cards[cueId] = next;
-    else delete state.cards[cueId];
-    void persist({ reviewUpdate: { cueId, ...patch } }, `review:${cueId}`);
     if (mode === 'review') {
       invalidateReviewAi({ clearResult: true, closePreview: true });
       if (patch.suspect === true && selected?.id === cueId) {
@@ -2919,7 +2954,7 @@ export function createLearningView({
     savedPosition = confirmed;
     renderSavedPositionControls();
     if (savedPositionStatus) {
-      savedPositionStatus.textContent = `Đã lưu vị trí: ${episode.title} · Câu ${cues.findIndex(c => c.id === sourceCueId) + 1}.`;
+      savedPositionStatus.textContent = `Đã lưu vị trí · ${formatRetellClock(confirmed.timeMs)}`;
       savedPositionStatus.hidden = false;
     }
   }

@@ -1,3 +1,4 @@
+import { createLearningView } from '../src/study/learning.js';
 import { createLibrary } from '../src/storage/library.js';
 import {
   addDays, buildReviewQueue, classifyReviewOutcome, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
@@ -510,4 +511,72 @@ test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 4.4, duration: 40, playerState: 2, videoData: { video_id: VIDEO_A } } });
       await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Đã mở'));
     }, { width: 1100, today: TODAY });
+  }));
+
+test('V3b: ưu tiên cần ghi thành công, lỗi hoặc đổi tập không đổi nháp, mốc và lịch ôn', async () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const doc = frame.contentDocument, el = id => doc.getElementById(id);
+    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+    const pending = [];
+    const learning = createLearningView({ document: doc, player: { ready: true, hideCaptions() {} },
+      saveProgress: (videoId, change) => new Promise(resolve => pending.push({ resolve, change })),
+      selectEpisode: async () => {} });
+    const { cues } = parseSrt(makeSrt(['Hello.']));
+    const context = id => {
+      const ep = { id, title: id, startCueId: 'cue-1', endCueId: 'cue-1', srtVersion: 1 };
+      learning.setContext({ videoId: VIDEO_A, srt: { version: 1, cues }, episodes: [ep],
+        studyProgress: { mode: 'dictation', episodes: { [id]: { srtVersion: 1,
+          dictation: { 'cue-1': { value: 'draft' } } } } } }, ep, cues);
+    };
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+    context('ep-1');
+    el('learning-drawer-toggle').click();
+    const star = el('cue-star-toggle');
+    star.click(); star.click(); await tick();
+    equal([pending.length, star.disabled, star.getAttribute('aria-pressed')], [1, true, 'false']);
+    const confirmed = { videoId: VIDEO_A, studyProgress: { episodes: { 'ep-1': { srtVersion: 1,
+      review: { cards: { 'cue-1': { starred: true, intervalDays: 7 } } } } } } };
+    pending.shift().resolve(confirmed); await tick();
+    equal([star.disabled, star.getAttribute('aria-pressed'), star.textContent], [false, 'true', '★ Đã ưu tiên']);
+    star.click(); await tick();
+    equal(pending[0].change.reviewUpdate, { cueId: 'cue-1', starred: false });
+    pending.shift().resolve(undefined); await tick();
+    equal([star.getAttribute('aria-pressed'), el('learning-draft').value, el('restore-position').hidden], ['true','draft',true]);
+    expect(el('priority-status').textContent.includes('Chưa lưu'), 'Missing priority error');
+    star.click(); await tick(); context('ep-2');
+    pending.shift().resolve(confirmed); await tick();
+    equal([star.disabled, star.getAttribute('aria-pressed'), el('priority-status').hidden], [false, 'false', true]);
+  } finally { frame.remove(); }
+});
+
+test('V3b: gỡ sao giữ lịch hẹn, mốc phim, ghi chú và nháp độc lập', () =>
+  withStudy(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Test', startCueId: 'cue-1', endCueId: 'cue-1' });
+    const ref = { episodeId, srtVersion: 1, cueId: 'cue-1' };
+    await library.saveNote(VIDEO_A, ref);
+    const before = await library.saveStudyProgress(VIDEO_A, {
+      ...ref, mode: 'dictation', dictationAttempt: { cueId: 'cue-1', value: 'draft' },
+      savedPosition: { ...ref, timeMs: 2100 },
+      reviewUpdate: { cueId: 'cue-1', starred: true, outcome: 'pass', today: '2026-12-13' },
+    });
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      await waitFor(doc, () => !el('learning-modes').hidden && el('player-embed').firstElementChild);
+      el('learning-drawer-toggle').click();
+      el('sidebar-more-toggle').click();
+      equal(el('cue-star-toggle').getAttribute('aria-pressed'), 'true');
+      el('cue-star-toggle').click();
+      await waitFor(doc, () => el('cue-star-toggle').getAttribute('aria-pressed') === 'false');
+      const after = await library.getVideo(VIDEO_A);
+      const prev = before.studyProgress.episodes[episodeId], next = after.studyProgress.episodes[episodeId];
+      equal([after.notes, after.studyProgress.savedPosition, next.dictation, next.review.daily],
+        [before.notes, before.studyProgress.savedPosition, prev.dictation, prev.review.daily]);
+      const card = { ...prev.review.cards['cue-1'] };
+      delete card.starred;
+      equal(next.review.cards['cue-1'], card);
+    });
   }));

@@ -398,7 +398,7 @@ test('V3a: delayed saves report only the latest request and never follow an epis
     expect(!status.textContent.includes('Đã lưu'), 'Old write reported success');
     writes.shift()();
     await tick();
-    expect(status.textContent.includes('Câu 2'), status.textContent);
+    expect(status.textContent.includes('00:04') && el('restore-position').textContent.includes('00:04'), status.textContent);
     for (const [id, ep] of [[VIDEO_A, 'ep-2'], [VIDEO_B, 'ep-1']]) {
       press(2.3);
       await tick();
@@ -2000,7 +2000,7 @@ test('Vá 9.76: siết điều kiện ghép câu, bảo toàn nhóm đã học k
       time(4.0, 2);
       equal(byId('learning-caption').textContent, 'Second.');
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã ghi dấu');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã thêm vào Sổ ghi chú');
       byId('practice-here').click();
       equal(byId('learning-position').textContent, '2 / 3');
     });
@@ -2178,9 +2178,10 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
 
       // Star + Note on grouped item 1, type + check + hint -> test reset confirmation & cancellation.
       byId('cue-star-toggle').click();
-      equal([byId('cue-star-toggle').getAttribute('aria-pressed'), byId('cue-star-toggle').textContent], ['true', 'Bỏ ưu tiên ôn']);
+      await waitFor(doc, () => byId('cue-star-toggle').getAttribute('aria-pressed') === 'true');
+      equal(byId('cue-star-toggle').textContent, '★ Đã ưu tiên');
       byId('sidebar-note-save').click();
-      await waitFor(doc, () => (byId('sidebar-note-status').textContent || '').includes('Đã ghi dấu'));
+      await waitFor(doc, () => (byId('sidebar-note-status').textContent || '').includes('Đã thêm vào Sổ ghi chú'));
       equal(byId('dictation-answer').hidden, true); // Note never reveals answer!
 
       input.focus();

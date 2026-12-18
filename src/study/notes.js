@@ -90,7 +90,7 @@ export function flattenLibraryNotes(videos) {
 }
 
 /**
- * Strictly validate that a saved Note still matches the live video, subtitle version,
+ * Strictly validate that a saved note still matches the live video, subtitle version,
  * episode range, English text, and timestamps. Never reassigns by cueId alone.
  *
  * @param {StoredNote} note
@@ -101,7 +101,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'video-missing',
-      message: 'Không tìm thấy video gốc của Note này trong thư viện. Bạn vẫn có thể đọc và luyện Note.',
+      message: 'Không tìm thấy video gốc của ghi chú này trong thư viện. Bạn vẫn có thể đọc và luyện ghi chú.',
     };
   }
   const { srt, episodes } = video;
@@ -109,7 +109,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'srt-version-changed',
-      message: 'Phụ đề đã đổi phiên bản nên không thể mở đúng đoạn gốc. Bạn vẫn có thể đọc và luyện Note này.',
+      message: 'Phụ đề đã đổi phiên bản nên không thể mở đúng đoạn gốc. Bạn vẫn có thể đọc và luyện ghi chú này.',
     };
   }
   const episode = episodes.find(ep => ep.id === note.episodeId);
@@ -117,7 +117,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'episode-missing',
-      message: 'Tập gốc của Note đã thay đổi hoặc không còn khớp phiên bản phụ đề.',
+      message: 'Tập gốc của ghi chú đã thay đổi hoặc không còn khớp phiên bản phụ đề.',
     };
   }
   const range = validateEpisodeSelection(srt, episode);
@@ -147,14 +147,14 @@ export function validateNoteSourceMatch(note, video) {
 }
 
 /**
- * Build an escaped AI feedback prompt for practicing a single Note with a new sentence.
- * Uses ONLY the selected Note and the learner's verbatim sentence.
+ * Build an escaped AI feedback prompt for practicing a single note with a new sentence.
+ * Uses ONLY the selected note and the learner's verbatim sentence.
  *
  * @param {{note: StoredNote, sentence: string}} input
  */
 export function buildNotePracticePrompt({ note, sentence }) {
   if (!note || !note.en) {
-    return { ok: false, reason: 'missing-note', message: 'Chưa chọn Note để luyện.', prompt: null };
+    return { ok: false, reason: 'missing-note', message: 'Chưa chọn ghi chú để luyện.', prompt: null };
   }
   if (typeof sentence !== 'string' || !sentence.trim()) {
     return {

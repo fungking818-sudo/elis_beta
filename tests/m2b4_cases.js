@@ -1,3 +1,4 @@
+import { createLearningView } from '../src/study/learning.js';
 import { createLibrary } from '../src/storage/library.js';
 import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
@@ -196,18 +197,18 @@ test('Đợt 2b.4 ghi dấu một chạm & chống lộ đáp án: Xem hiểu (p
       // One-tap save on cue-1: does not pause video, steal focus, or open notes panel.
       const pausesBefore = commands.filter(c => c.func === 'pauseVideo').length;
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã ghi dấu');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã thêm vào Sổ ghi chú');
       equal([byId('notes-panel').hidden, commands.filter(c => c.func === 'pauseVideo').length], [true, pausesBefore]);
 
-      // Update phrase, then click 📌 Note again -> reports "Đã có trong Sổ Note" and preserves phrase!
+      // Update phrase, then click 📌 Note again -> reports "Đã có trong Sổ ghi chú" and preserves phrase!
       await library.updateNotePhrase(VIDEO_A, { noteKey: `${epId}/1/cue-1`, phrase: 'slipped my mind' });
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã có trong Sổ Note');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã có trong Sổ ghi chú');
       const afterDup = await library.getVideo(VIDEO_A);
       equal(Object.keys(afterDup.notes).length, 1);
       equal([afterDup.notes[`${epId}/1/cue-1`].phrase, afterDup.notes[`${epId}/1/cue-1`].vi], ['slipped my mind', 'Tôi quên khuấy đi mất.']);
 
-      // Open Sổ Note, then switch to Nghe chép -> hides Sổ Note immediately!
+      // Open Sổ ghi chú, then switch to Nghe chép -> hides Sổ ghi chú immediately!
       byId('notes-open').click();
       await waitFor(doc, () => !byId('notes-panel').hidden);
       byId('mode-dictation').click();
@@ -218,7 +219,7 @@ test('Đợt 2b.4 ghi dấu một chạm & chống lộ đáp án: Xem hiểu (p
       byId('mode-review').click();
       equal([byId('sidebar-note-save').disabled, byId('notes-panel').hidden], [false, true]);
       byId('sidebar-note-save').click();
-      await waitFor(doc, () => byId('sidebar-note-status').textContent === 'Đã ghi dấu');
+      await waitFor(doc, () => byId('sidebar-note-status').textContent === 'Đã thêm vào Sổ ghi chú');
       expect(!byId('sidebar-note-status').textContent.includes('Hold')
         && !byId('sidebar-note-save').getAttribute('aria-label').includes('Hold'),
       'Sidebar note button/status must never leak cue text');
@@ -257,7 +258,7 @@ test('Đợt 2b.4 hai tab, sửa/xóa xác nhận, mở đoạn khác tập/vide
     await library.saveNote(VIDEO_B, { episodeId: epB1, srtVersion: 1, cueId: 'cue-1' });
     equal(Object.keys((await library.getVideo(VIDEO_A)).notes).length, 2);
 
-    // Open on VIDEO_B, open Sổ Note, edit phrase, test delete cancel + confirm, and Mở đoạn to VIDEO_A epA1 cue-2!
+    // Open on VIDEO_B, open Sổ ghi chú, edit phrase, test delete cancel + confirm, and Mở đoạn to VIDEO_A epA1 cue-2!
     await open(async (page) => {
       const { document: doc } = page;
       const byId = id => doc.getElementById(id);
@@ -454,7 +455,7 @@ test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note
       equal([down.defaultPrevented, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], [true, true, 3, 5]);
     });
 
-    // 6. Closing a waiting Sổ Note before player ready cancels the delayed ready seek!
+    // 6. Closing a waiting Sổ ghi chú before player ready cancels the delayed ready seek!
     await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
     const seeksBeforeClose = commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length;
     await open(async (page) => {
@@ -499,7 +500,7 @@ test('Đợt 2b.4 vá 2: giữ revision gốc khi mở lại/tải lại sổ, h
       };
       const clickNoteAction = (label) => [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === label)?.click();
 
-      // 1. Old phrase draft keeps its original baseRevision across closing & reopening Sổ Note -> conflict, no silent overwrite!
+      // 1. Old phrase draft keeps its original baseRevision across closing & reopening Sổ ghi chú -> conflict, no silent overwrite!
       await openBook();
       const input = byId('notes-list').querySelector('input');
       input.value = 'draft A';
@@ -520,7 +521,7 @@ test('Đợt 2b.4 vá 2: giữ revision gốc khi mở lại/tải lại sổ, h
       await secondTab.deleteNote(VIDEO_A, { noteKey: note.noteKey });
       await secondTab.saveNote(VIDEO_A, { ...ref, phrase: 'recreated in B' });
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã ghi dấu');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã thêm vào Sổ ghi chú');
       const staleYes = [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Xác nhận xóa');
       equal(Boolean(staleYes), false);
       expect((await listNotes()).some(n => n.phrase === 'recreated in B'), 'Recreated note in B must remain intact');
@@ -554,3 +555,31 @@ test('Đợt 2b.4 vá 2: giữ revision gốc khi mở lại/tải lại sổ, h
       equal(commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length, seeksBeforeRetell);
     });
   }));
+
+test('V3b: phản hồi ghi chú đến ngược thứ tự hoặc sau đổi video không hiện nhầm', async () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const doc = frame.contentDocument, el = id => doc.getElementById(id);
+    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+    const pending = [];
+    const learning = createLearningView({ document: doc, player: { ready: true, hideCaptions() {} },
+      saveProgress: async () => {}, selectEpisode: async () => {},
+      noteStore: { saveNote: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) } });
+    const { cues } = parseSrt(makeSrt(['First.', 'Second.']));
+    const ep = { id: 'ep-1', title: 'Test', startCueId: 'cue-1', endCueId: 'cue-2', srtVersion: 1 };
+    const context = videoId => learning.setContext({ videoId, srt: { version: 1, cues }, episodes: [ep],
+      studyProgress: { mode: 'understand', episodes: {} } }, ep, cues);
+    const save = currentTime => {
+      learning.observe({ type: 'telemetry', currentTime, playerState: 2, videoId: VIDEO_A, isAd: false }, true);
+      el('note-quick-save').click();
+    };
+    context(VIDEO_A); save(2.2); save(4.2);
+    pending[1].resolve({ status: 'exists' }); await Promise.resolve();
+    pending[0].reject(new Error('late')); await Promise.resolve();
+    equal(el('note-quick-status').textContent, 'Đã có trong Sổ ghi chú');
+    save(2.3); context(VIDEO_B); context(VIDEO_A);
+    pending[2].resolve({ status: 'created' }); await Promise.resolve();
+    equal([el('note-quick-status').hidden, el('restore-position').hidden], [true,true]);
+  } finally { frame.remove(); }
+});

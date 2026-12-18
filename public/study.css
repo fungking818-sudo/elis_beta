@@ -433,6 +433,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #result-actions { flex-wrap: wrap; }
 #result-actions button { width: auto; color: var(--action-primary); padding-inline: 7px; }
 #cue-star-toggle[aria-pressed="true"] { color: var(--status-warning); }
+#priority-status { color: var(--status-error); font-size: .85rem; }
 #learning-drawer {
   position: absolute;
   z-index: 2;
