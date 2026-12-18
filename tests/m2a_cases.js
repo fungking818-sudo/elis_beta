@@ -199,6 +199,90 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
     }
   }));
 
+test('V3a: delayed saves report only the latest request and never follow an episode or video switch', async () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const doc = frame.contentWindow.document;
+    doc.body.append(doc.importNode(document.getElementById('study-workspace'), true));
+    const el = id => doc.getElementById(id);
+    const writes = [];
+    const learning = createLearningView({
+      document: doc, player: { ready: true, isAd: false, playerState: 2, hideCaptions() {} },
+      saveProgress: (videoId, payload) => new Promise(resolve => writes.push(() => resolve({
+        videoId, studyProgress: { savedPosition: { ...payload.savedPosition, savedAt: Date.now() } },
+      }))), selectEpisode: async () => {},
+    });
+    const { cues } = parseSrt(makeSrt(['First.', 'Second.']));
+    const context = (videoId, id) => {
+      const ep = { id, title: id, startCueId: 'cue-1', endCueId: 'cue-2', startMs: 2000, endMs: 5500, srtVersion: 1 };
+      learning.setContext({ videoId, srt: { version: 1, cues }, episodes: [ep],
+        studyProgress: { mode: 'understand', episodes: {} } }, ep, cues);
+    };
+    const press = currentTime => {
+      learning.observe({type: 'telemetry', currentTime, playerState: 2, videoId: VIDEO_A, isAd: false}, true);
+      el('save-position').click();
+    };
+    const status = el('saved-position-status');
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+    context(VIDEO_A, 'ep-1');
+    press(2.25);
+    await tick();
+    press(4.2);
+    writes.shift()();
+    await tick();
+    expect(!status.textContent.includes('Đã lưu'), 'Old write reported success');
+    writes.shift()();
+    await tick();
+    expect(status.textContent.includes('Câu 2'), status.textContent);
+    for (const [id, ep] of [[VIDEO_A, 'ep-2'], [VIDEO_B, 'ep-1']]) {
+      press(2.3);
+      await tick();
+      context(id, ep);
+      writes.shift()();
+      await tick();
+      equal([status.hidden, el('restore-position').hidden], [true, true]);
+    }
+  } finally { frame.remove(); }
+});
+
+test('V3a: return from review to a quick practice group without losing the sequential position', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Start here.', "I don't know", 'what to say.', 'Review me.'])), { fileName: YOUTUBE_TRANSCRIPT_LABEL });
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Groups', startCueId: 'cue-1', endCueId: 'cue-4' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand', episodeId, srtVersion: 1, dictationCueId: 'cue-1',
+      reviewUpdate: { cueId: 'cue-4', starred: true } });
+    await open(async page => {
+      const el = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { videoData: { video_id: VIDEO_A }, currentTime: 6.7, duration: 20, playerState: 2 } });
+      el('practice-here').click();
+      equal(el('learning-position').textContent, '2 / 3');
+      el('learning-draft').value = 'I dont know';
+      el('learning-draft').dispatchEvent(new page.Event('input', { bubbles: true }));
+      el('mode-review').click();
+      equal(el('learning-position').textContent, '1 / 1');
+      el('mode-dictation').click();
+      equal([el('learning-position').textContent, el('learning-draft').value], ['2 / 3', 'I dont know']);
+      el('mode-understand').click();
+      el('mode-dictation').click();
+      equal(el('learning-position').textContent, '1 / 3');
+      equal(el('learning-draft').value, '');
+      for (let i = 0; i < 60; i++) {
+        const saved = (await library.getVideo(VIDEO_A)).studyProgress;
+        const progress = saved.episodes[episodeId];
+        if (saved.mode === 'dictation' && progress.dictation?.['grp:v1:cue-2+cue-3']?.value === 'I dont know') {
+          equal(progress.dictationCueId, 'cue-1');
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      throw new Error('Missing unsent group draft');
+    });
+  }));
+
 test('Đợt 2a.3: Luyện đoạn này opens cue 42 while Tiếp tục keeps cue 5, plays one pass then stops, returns to end of 42 and protects video switch', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     const lines = Array.from({ length: 45 }, (_, i) => i === 40 ? '[Music]' : `Cue number ${i + 1} line.`);
@@ -371,7 +455,14 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       byId('learning-next').click();
       byId('dictation-confirm-yes').click();
       equal([byId('mode-understand').getAttribute('aria-pressed'), byId('watch-bar').hidden], ['true', false]);
-      await new Promise(resolve => setTimeout(resolve, 60));
+      // Keep the frame alive until both queued writes (skip, then return) have committed.
+      const deadline = performance.now() + 4000;
+      for (;;) {
+        const { studyProgress } = await library.getVideo(VIDEO_A);
+        if (studyProgress?.mode === 'understand' && studyProgress.episodes[episodeId]?.dictation?.['cue-2']?.skipped) break;
+        if (performance.now() > deadline) throw new Error('Skip and return did not finish saving');
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
     });
 
     const after = await library.getVideo(VIDEO_A);

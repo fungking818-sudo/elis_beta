@@ -116,6 +116,43 @@ async function waitForSaved(library, videoId, check, timeoutMs = 2000) {
   throw new Error(`Timed out waiting for saved state on ${videoId}`);
 }
 
+test('V3a: quick practice and Enter at 42 preserve sequential draft 5 in memory and after reload', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(Array.from({ length: 45 }, (_, i) => 'Line number ' + (i + 1) + '.'))));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Draft', startCueId: 'cue-1', endCueId: 'cue-45' });
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'understand', episodeId, srtVersion: 1, dictationCueId: 'cue-5',
+      dictationAttempt: { cueId: 'cue-5', value: 'Line five' },
+    });
+    for (const firstVisit of [true, false]) await open(async page => {
+      const el = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      if (firstVisit) {
+        emitPlayer(page, { event: 'infoDelivery', info: {
+          videoData: { video_id: VIDEO_A }, currentTime: 84.3, duration: 120, playerState: 2,
+        } });
+        el('practice-here').click();
+        equal(el('learning-position').textContent, '42 / 45');
+        const input = el('learning-draft');
+        input.value = 'Line number';
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        el('dictation-hint-letter').click();
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        el('mode-understand').click();
+        const saved = await waitForSaved(library, VIDEO_A, v => v.studyProgress?.mode === 'understand'
+          && v.studyProgress.episodes[episodeId].dictation['cue-42']?.checkedValue === 'Line number');
+        equal(saved.studyProgress.episodes[episodeId].dictationCueId, 'cue-5');
+      }
+      el('mode-dictation').click();
+      equal([el('learning-position').textContent, el('learning-draft').value], ['5 / 45', 'Line five']);
+      await waitForSaved(library, VIDEO_A, v => v.studyProgress.mode === 'dictation');
+      el('mode-understand').click();
+      await waitForSaved(library, VIDEO_A, v => v.studyProgress.mode === 'understand');
+    });
+  }));
+
 test('Đợt 2b.1 dictation analysis: classifies wrong, missing, extra words and punctuation without leaking next word', () => {
   // 1. Missing period is a punctuation error, NEVER a wrong spoken word, and never leaks next word.
   const missingPeriod = analyzeDictation('I am fine. You are right.', 'i am fine you are right.');

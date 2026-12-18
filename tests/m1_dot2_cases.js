@@ -354,6 +354,12 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
       expect(replay.compareDocumentPosition(input) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Replay must precede the editor');
       expect(input.compareDocumentPosition(previous) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Navigation must follow the editor');
       equal([input.placeholder, byId('learning-enter-hint').hidden, replay.classList.contains('primary')], ['Gõ những gì bạn nghe được…', false, true]);
+      // Practising the second cue from the film did not advance the sequential exercise.
+      equal(byId('learning-position').textContent, '1 / 3');
+      byId('learning-next').click();
+      equal(byId('dictation-confirm').hidden, false);
+      byId('dictation-confirm-yes').click();
+      equal(byId('learning-position').textContent, '2 / 3');
       byId('learning-next').click();
       equal(byId('dictation-confirm').hidden, false);
       byId('dictation-confirm-yes').click();

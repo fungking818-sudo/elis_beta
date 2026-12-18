@@ -282,6 +282,10 @@ export function createLearningView({
   const draftWrites = new Map();
   const dictationAttempts = new Map();
   const dictationPositions = new Map();
+  // A one-off exercise shares the answer store, never the sequential cursor.
+  let quickPractice = false;
+  let reviewOrigin = null;
+  let positionWrite = 0;
   const reviewStates = new Map();
   const retellStates = new Map();
   const retellNudgedScopes = new Set();
@@ -2303,7 +2307,7 @@ export function createLearningView({
     clearHintOutput();
     selectedAnswerWord = '';
     selected = cue ?? null;
-    if (mode === 'dictation' && selected) dictationPositions.set(scope, selected.id);
+    if (mode === 'dictation' && !quickPractice && selected) dictationPositions.set(scope, selected.id);
     cuePosition.textContent = mode === 'review'
       ? (selected && reviewQueue.length ? `${reviewIndex + 1} / ${reviewQueue.length}` : '0 / 0')
       : (selected ? `${dictationItems.indexOf(selected) + 1} / ${dictationItems.length}` : '');
@@ -2588,7 +2592,10 @@ export function createLearningView({
     }
     video = nextVideo;
     episode = nextEpisode;
-    savedPosition = nextVideo?.studyProgress?.savedPosition ?? null;
+    const storedPosition = nextVideo?.studyProgress?.savedPosition ?? null;
+    if (videoChanged || !savedPosition || !storedPosition || storedPosition.savedAt >= savedPosition.savedAt) {
+      savedPosition = storedPosition;
+    }
     const key = nextCues.length ? `${video.videoId}/${episode.id}/${episode.srtVersion}/${episode.startCueId}/${episode.endCueId}` : '';
     if (videoChanged) {
       watchMoreMenu.close();
@@ -2620,6 +2627,10 @@ export function createLearningView({
       }
     }
     if (key !== scope) {
+      quickPractice = false;
+      reviewOrigin = null;
+      positionWrite++;
+      if (savedPositionStatus) savedPositionStatus.hidden = true;
       watchMoreMenu.close();
       sidebarMoreMenu.close();
       invalidateRetellAi({ clearResult: false, closePreview: true });
@@ -2745,7 +2756,7 @@ export function createLearningView({
     renderMode();
   }
 
-  async function persist(change, trackKey = null) {
+  async function persist(change, trackKey = null, isCurrent = undefined) {
     if (!video) return;
     const targetVideoId = video.videoId;
     const targetScope = scope;
@@ -2758,10 +2769,7 @@ export function createLearningView({
       renderSaveStatus();
     }
     try {
-      const write = writeQueue.then(
-        () => saveProgress(targetVideoId, payload),
-        () => saveProgress(targetVideoId, payload),
-      );
+      const write = writeQueue.then(() => saveProgress(targetVideoId, payload, { isCurrent }));
       writeQueue = write.catch(() => {});
       const saved = await write;
       if (attempt) attempt.status = 'Đã lưu';
@@ -2781,7 +2789,7 @@ export function createLearningView({
   function persistDictationDelta(cueId, delta) {
     if (!episode || !video) return;
     void persist({
-      dictationCueId: cueId,
+      ...(!quickPractice ? { dictationCueId: cueId } : {}),
       dictationAttempt: { cueId, ...delta },
     }, `dictation:${cueId}`);
   }
@@ -2820,27 +2828,34 @@ export function createLearningView({
     renderTasks();
   }
 
-  function saveCurrentPosition() {
+  async function saveCurrentPosition() {
     if (!episode || !video || !cues.length) return;
     const targetCue = (mode === 'understand' ? playing : selected) ?? cues[0];
     if (!targetCue) return;
     const sourceCueId = targetCue.anchorCueId ?? targetCue.id;
     const timeMs = mode === 'understand' && currentMs !== null ? currentMs : targetCue.startMs;
-    savedPosition = {
+    const request = ++positionWrite;
+    const targetScope = scope;
+    const isCurrent = () => request === positionWrite && scope === targetScope;
+    const position = {
       episodeId: episode.id,
       srtVersion: episode.srtVersion,
       cueId: sourceCueId,
       timeMs,
-      savedAt: Date.now(),
     };
-    void persist({
-      savedPosition: {
-        episodeId: episode.id,
-        srtVersion: episode.srtVersion,
-        cueId: sourceCueId,
-        timeMs,
-      },
-    });
+    if (savedPositionStatus) {
+      savedPositionStatus.textContent = 'Đang lưu vị trí…';
+      savedPositionStatus.hidden = false;
+    }
+    const saved = await persist({ savedPosition: position }, null, isCurrent);
+    if (!isCurrent()) return;
+    const confirmed = saved?.studyProgress?.savedPosition;
+    if (!confirmed || saved.videoId !== video.videoId ||
+        !Object.entries(position).every(([key, value]) => confirmed[key] === value)) {
+      if (savedPositionStatus) savedPositionStatus.textContent = 'Chưa lưu được vị trí. Hãy thử lại.';
+      return;
+    }
+    savedPosition = confirmed;
     renderSavedPositionControls();
     if (savedPositionStatus) {
       savedPositionStatus.textContent = `Đã lưu vị trí: ${episode.title} · Câu ${cues.findIndex(c => c.id === sourceCueId) + 1}.`;
@@ -2903,7 +2918,7 @@ export function createLearningView({
     if (running || [1, 3].includes(player.playerState)) pauseForNavigation();
     renderSelected(cue);
     if (player.ready && !player.isAd) player.seekTo(cue.startMs / 1000);
-    if (mode === 'dictation') void persist({ dictationCueId: cue.id });
+    if (mode === 'dictation' && !quickPractice) void persist({ dictationCueId: cue.id });
   }
 
   function replay() {
@@ -2990,6 +3005,7 @@ export function createLearningView({
     const targetCue = findDictationItem(dictationItems, playing.id) ?? playing;
     closeConfirm();
     clearSeekPending();
+    quickPractice = true;
     mode = 'dictation';
     cancelPlayback('mode-change');
     player.hideCaptions();
@@ -2998,20 +3014,32 @@ export function createLearningView({
     drawer.setOpen(true);
     startPractice();
     input.focus({ preventScroll: true });
-    void persist({ mode: 'dictation', dictationCueId: targetCue.id });
+    void persist({ mode: 'dictation' });
   }
 
   function returnToWatch(resumeCue = selected) {
     closeConfirm();
     clearSeekPending();
     const wasDictating = mode === 'dictation';
+    const origin = mode === 'review' ? reviewOrigin : null;
+    reviewOrigin = null;
+    quickPractice = false;
     mode = 'understand';
     cancelPlayback('mode-change');
     navigationPausePending = false;
     player.hideCaptions();
     renderMode();
     void persist({ mode: 'understand' });
-    if (wasDictating && resumeCue && player.ready && !player.isAd) {
+    if (origin?.timeMs != null && player.ready && !player.isAd) {
+      if (!origin.playing) pauseForNavigation();
+      const sent = origin.playing ? player.playSegment(origin.timeMs / 1000) : player.seekTo(origin.timeMs / 1000);
+      if (sent) {
+        watchOffsetFloorMs = origin.timeMs;
+        renderedTime = undefined;
+        if (origin.timeMs !== currentMs) armSeek(currentMs, origin.timeMs);
+        else showCaption();
+      }
+    } else if (wasDictating && resumeCue && player.ready && !player.isAd) {
       const durationMs = player.duration !== null && player.duration > 0 ? Math.round(player.duration * 1000) : null;
       const resumeMs = durationMs ? Math.min(resumeCue.endMs, durationMs) : resumeCue.endMs;
       watchOffsetFloorMs = resumeMs;
@@ -3032,19 +3060,28 @@ export function createLearningView({
     closeConfirm();
     clearSeekPending();
     const wasPracticing = practicesCue();
+    const fromReview = mode === 'review' ? reviewOrigin : null;
+    reviewOrigin = value === 'review' ? {
+      cueId: mode === 'dictation' ? selected?.id : null,
+      quick: quickPractice,
+      timeMs: mode === 'understand' && !player.isAd ? currentMs : null,
+      playing: lastPlayerState === 1,
+    } : null;
     mode = value;
     const running = cancelPlayback('mode-change');
     if (running || (wasPracticing || practicesCue()) && [1, 3].includes(player.playerState)) pauseForNavigation();
     if (mode !== 'prepare') player.hideCaptions();
     if (mode === 'dictation') {
-      const cueId = dictationPositions.get(scope);
+      quickPractice = Boolean(fromReview?.quick);
+      const cueId = fromReview?.cueId ?? dictationPositions.get(scope);
       renderSelected(findDictationItem(dictationItems, cueId) ?? dictationItems[0]);
+      if (fromReview?.cueId) drawer.setOpen(true);
     } else if (mode === 'review') {
       loadReviewQueue(true);
       drawer.setOpen(true);
     }
     renderMode();
-    if (mode === 'dictation') {
+    if (mode === 'dictation' && !quickPractice) {
       const targetId = dictationPositions.get(scope) ?? selected?.id;
       void persist(targetId ? { mode, dictationCueId: targetId } : { mode });
     } else {

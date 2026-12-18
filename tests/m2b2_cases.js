@@ -131,6 +131,62 @@ const okSummary = () => ({
   missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: true,
 });
 
+test('V3a: review returns to the original paused or playing time, independent of the manual bookmark', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['One.', 'Two.', 'Three.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Review', startCueId: 'cue-1', endCueId: 'cue-3' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand', episodeId, srtVersion: 1, reviewUpdate: { cueId: 'cue-3', starred: true },
+      savedPosition: { episodeId, srtVersion: 1, cueId: 'cue-2', timeMs: 4200 } });
+    await open(async page => {
+      const el = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      const tick = (currentTime, playerState) => emitPlayer(page, { event: 'infoDelivery', info: {
+        videoData: { video_id: VIDEO_A }, currentTime, duration: 30, playerState,
+      } });
+      for (const state of [2, 1]) {
+        tick(2.35, state);
+        el('mode-review').click();
+        tick(6.1, 1);
+        const from = commands.length;
+        el('mode-understand').click();
+        const returned = commands.slice(from);
+        equal(returned.find(c => c.func === 'seekTo')?.args, [2.35, true]);
+        equal(returned.some(c => c.func === 'playVideo'), state === 1);
+        if (state === 2) expect(returned.some(c => c.func === 'pauseVideo'), 'Pause when restoring paused film');
+        equal(el('practice-here').disabled, true);
+        tick(2.35, state);
+        equal(el('practice-here').disabled, false);
+      }
+      const saved = await library.getVideo(VIDEO_A);
+      equal(saved.studyProgress.savedPosition.timeMs, 4200);
+      equal(saved.studyProgress.episodes[episodeId].review.cards['cue-3'].nextDueDay, undefined);
+    });
+  }));
+
+test('V3a: a rejected bookmark write keeps the confirmed position after another tab replaces the source', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    const srt = parseSrt(makeSrt(['One.', 'Two.']));
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Bookmark', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand', savedPosition: { episodeId, srtVersion: 1, cueId: 'cue-1', timeMs: 2100 } });
+    await open(async page => {
+      const el = id => page.document.getElementById(id);
+      await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: {videoData: {video_id: VIDEO_A}, currentTime: 4.3, duration: 10, playerState: 2} });
+      await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Changed.'])));
+      const status = el('saved-position-status');
+      el('save-position').click();
+      expect(!status.textContent.includes('Đã lưu'), 'Premature success before commit');
+      await waitFor(page.document, () => status.textContent.includes('Chưa lưu'));
+      el('restore-position').click();
+      equal(commands.filter(c => c.func === 'seekTo').at(-1)?.args, [2.1, true]);
+    });
+  }));
+
 test('Đợt 2b.2 scheduler: ưu tiên sao/đến hạn/mới, trần 5 mới 10 ôn, giãn ngày khi đúng độc lập, ôn sớm khi sai/👁, tách nghi sai', () => {
   equal([MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY, REVIEW_INTERVAL_DAYS], [5, 10, [1, 3, 7, 14, 30]]);
   equal(addDays('2026-12-30', 3), '2027-01-02');
