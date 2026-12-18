@@ -1,6 +1,6 @@
 # Elis · Kế hoạch UI/UX cho Xem hiểu và Nghe chép
 
-> **V3a, V2 và bản chỉnh V2.1 đã có bản nháp để dùng thử.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). Dừng tại V2.1 để kiểm tra trên phim thật, nhất là tua tay khi đang tạm dừng. Chưa triển khai V4, V3b, V5 và V1.
+> **V3a, V2 và bản chỉnh V2.1 đã có bản nháp để dùng thử.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Đã đo trên nền `3c89691`. Các mục V2.2 trở đi là đề xuất, chưa sửa sản phẩm.
 
 ## 1. Một buổi học sẽ diễn ra thế nào?
 
@@ -20,17 +20,17 @@ Người học B1 đang theo dõi phim, nghe hụt một câu. Họ có thể ch
 
 ```text
 Xem yên                 ──                (gờ nhỏ giữa mép trên)
-Gọi cụm lệnh     [🎧] [Lưu vị trí] [⋯] [⛶]
-Đang luyện       Phim  │ Đoạn 42    Lưu vị trí   [»] [⛶]
-Thu bảng         Phim  │                             [«]
-Đang ôn          Phim  │ Ôn hôm nay · 1/3       [»] [⛶]
+Gọi cụm lệnh     [Luyện] [Song ngữ] [Lưu vị trí] [⋯] [⛶]
+Đang luyện       Phim  │ Đoạn 42    Lưu vị trí   [Thu gọn]
+Thu bảng         Phim  │                        [Mở bài]
+Đang ôn          Phim  │ Ôn hôm nay · 1/3       [Thu gọn]
 ```
 
 Mỗi dòng là một thời điểm. Không có hai thanh bao quanh video.
 
 - Giữ gờ mờ ở giữa mép trên, cả lúc tạm dừng. Rê vào gờ, chạm hoặc Tab để hiện cụm. Khi mới vào toàn màn hình cho thấy cụm trước khi tự thu. Không ẩn khi con trỏ ở trên nút hay khi đang thao tác bằng bàn phím. Có nhãn khi rê hoặc nhận tiêu điểm, vùng bấm chính ít nhất 44×44 px. Trên cảm ứng phải tìm được điểm chạm ngay từ đầu.
 - Chỉ bắt thao tác ở phần Elis sở hữu. Không phủ lớp trong suốt lên phim, không trông chờ phím tắt khi YouTube giữ tiêu điểm. Kiểm tra bánh răng, CC, thanh tua, Play/Pause và phụ đề dài. Bấm vào iframe đóng menu và giữ tiêu điểm ở video.
-- Trong Thêm có Phụ đề, Ghi chú câu này, Sổ ghi chú, Mở vị trí đã lưu, Tiếp tục bài dở, Ôn hôm nay và Kể lại tùy dữ liệu. Không xếp nút quản lý lên video. Giữ công cụ khôi phục câu nghi sai ngay cả khi hàng ôn trống.
+- Trong Thêm có Ẩn/Hiện chữ và tùy chọn hiển thị, Ghi chú câu này, Sổ ghi chú, Mở vị trí đã lưu, Tiếp tục bài dở, Ôn hôm nay và Kể lại tùy dữ liệu. Không xếp nút quản lý lên video. Giữ công cụ khôi phục câu nghi sai ngay cả khi hàng ôn trống.
 - Ngăn luyện tối phủ bên phải. Ở màn hẹp dùng phần dưới khung, chừa điều khiển gốc. Khi mở bảng, thu cụm lệnh, giữ lối thoát toàn màn hình trên ngăn. Khi thu bảng, « mở lại đúng bài, giữ ẩn đáp án và vẫn gọi được điều khiển khung. Thu/mở không nộp, bỏ qua hay đổi mốc.
 - Mỗi trạng thái có một lệnh quay về theo nơi xuất phát. **Về phim** từ luyện lẻ phát tiếp ở cuối đoạn đã luyện như hiện tại. Từ ôn, khôi phục mốc phim và trạng thái phát hoặc dừng trước khi vào ôn. Chỉ dùng **Về bài** nếu một đường vào ôn trực tiếp từ bài còn tồn tại khi chuyển đổi giao diện. Thoát toàn màn hình chỉ thay kích thước.
 - Mở Kể lại từ Thêm, chọn Nói hoặc Viết, xem lại cảnh, lấy prompt. Chuẩn bị trong Elis, gửi qua chat ngoài có thể cần chuyển cửa sổ.
@@ -43,11 +43,11 @@ Elis    Thư viện / Tên video · Tập ▾              Tài liệu    ☰
 │                       Video YouTube                        │
 │                Phụ đề Elis khi đang bật                    │
 └────────────────────────────────────────────────────────────┘
-Phụ đề ▾       Lưu vị trí               🎧 Luyện
+Luyện     Song ngữ     Lưu vị trí     Thêm
 ```
 
 - Khi mở tập, có thể chọn Ôn hôm nay nếu có câu hoặc tiếp tục xem ngay. Khi video phát, lời mời thu vào Công cụ học. Không hiển thị thời gian ôn ước đoán khi chưa đo.
-- Công cụ học ☰ có các lệnh phụ tương ứng với Thêm. Tiến độ và Cài đặt ở cuối. Phụ đề dùng một nút cho Anh, Song ngữ, Ẩn chữ và tùy chọn hiển thị. Không lặp chức năng CC, tua hay tốc độ của YouTube trong Xem hiểu. Giữ nút toàn màn hình dễ thấy.
+- Công cụ học ☰ có các lệnh phụ tương ứng với Thêm. Tiến độ và Cài đặt ở cuối. Song ngữ chuyển nhanh giữa Anh và Anh–Việt. Ẩn chữ và chỉnh kiểu chữ nằm trong Thêm. Không lặp chức năng CC, tua hay tốc độ của YouTube trong Xem hiểu. Giữ nút toàn màn hình dễ thấy.
 - Khi chưa có video, ưu tiên Thư viện. Khi thiếu phụ đề, chỉ đường tới Tài liệu → Nhập phụ đề. Giữ lối xử lý lỗi nhúng, thiếu quyền, thiếu bản dịch và nguồn hỏng.
 - **Tài liệu** thay lối vào Chuẩn bị nội dung. Mặc định ẩn mọi ô nhập, xuất và JSON. Bảng gồm Nhập phụ đề (YouTube/SRT), Dịch với AI (sao chép, dán JSON, kiểm tra, lưu), Xuất phụ đề (SRT/ASS), Sao lưu và khôi phục (JSON tập). Mỗi dòng có một câu giải thích tác dụng. Chỉnh tập, bản dịch, hồ sơ và rà lỗi đi sâu từ dữ liệu liên quan, giữ nguyên các bước xem trước, xác nhận và chống ghi đè. Mở bảng chưa đọc tệp hay ghi gì. Khi cần rời toàn màn hình để chỉnh dữ liệu, giữ đúng tập, thời điểm và nháp.
 - **Giới hạn vùng** ở khung thường rộng trên 740 px, chia khoảng 64/36 khi mở bảng, bảng tối thiểu 305 px. Giữ nguyên iframe, không tạo lại khi mở/đóng. Ở 740 px trở xuống, đặt bảng ngay dưới video. Toàn màn hình áp dụng quy tắc riêng bên trên. Mở bảng khác không tự nộp, bỏ qua hoặc xóa bài.
@@ -55,13 +55,13 @@ Phụ đề ▾       Lưu vị trí               🎧 Luyện
 ### Một bảng luyện, mỗi lúc một bài
 
 ```text
-Đoạn 42                       Lưu vị trí  [»] [⛶]
+Đoạn 42                      Lưu vị trí   Thu gọn
  ▶ Nghe lại       0:02 ━━━━━━━ 0:06          1× ▾
 ┌────────────────────────────────────────────────┐
 │ Gõ những gì bạn nghe được…                     │
 └────────────────────────────────────────────────┘
  Gợi ý                              [Kiểm tra ↵]
- Về phim
+ Về phim                                  Thêm
 ```
 
 - Đang gõ mới hiện trạng thái nháp. Enter và nút Kiểm tra cùng hành động, Ctrl+Enter nghe lại. Enter xác nhận ký tự của bộ gõ không nộp bài. Không ép xem trước từ khóa. Hỗ trợ thao tác chạm.
@@ -122,7 +122,7 @@ Rà tĩnh tại `8a0249e`, chưa chạy lại hoặc tái hiện trên video th�
 
 ## 3. Thứ tự sau khi duyệt
 
-**V0 → V3a → V2 → V4 và V3b → V5.** Giữ số V để đối chiếu tài liệu trước. V1 là quyết định độc lập cuối tài liệu. Sau V2, dùng một buổi học thật rồi mới chốt phần tiếp theo. Không giao làm hết cùng lúc.
+**V0 → V3a → V2 → V2.1 → V2.2 → V4 và V3b → V5a → V5b → V5c.** Chốt từng đợt trên Brave. V1 vẫn là quyết định riêng, không tự gỡ Gemini.
 
 Mỗi phần có thể dừng hoặc hoàn tác riêng. Viết ca kiểm tra trước, ghi lỗi tái hiện, sửa tối thiểu rồi chạy lại. Mỗi lần chốt cập nhật đúng mục kế hoạch, ghi đè `docs/reviews/SONNET_REVIEW.md` kèm diff thật, kết quả và câu hỏi. Chỉ commit đường dẫn thuộc phần đó. Không gộp thay đổi rời của người dùng.
 
@@ -168,13 +168,49 @@ Người học thấy nút nghe lại khi xem thừa vì đã dùng phím tua Yo
 
 - Bỏ riêng `watch-replay` ở cửa sổ thường và toàn màn hình. Không thêm phím tắt. Giữ Luyện, Lưu vị trí, Thêm và nghe lại có điểm dừng trong Nghe chép và Ôn tập.
 - Bảng Tiến độ ưu tiên thời gian, số câu nghe chép và ôn đã kiểm. Hiện phân bổ thời gian thực, thu gọn gợi ý, gián đoạn và tổng kết. Đổi ngày không lẫn số, còn nháp, không tràn ở 360 px. Giữ cách đo, dữ liệu, sao chép và quyền gửi AI.
-- Kiểm tra lại trên Brave trước khi chốt V2. Tua trong lúc dừng vẫn cần kiểm tra mốc sau khi phát tiếp.
+- Đã nhận phản hồi trên Brave, tiếp tục ở V2.2. Tua trong lúc dừng vẫn cần kiểm tra mốc sau khi phát tiếp.
 
 **Kết quả V2.1**. Đã gỡ nút và lệnh phát riêng của Xem hiểu trong `public/study.html` và `src/study/learning.js`. Bảng Tiến độ trong `public/study.css` và `src/study/viewlog-ui.js` chỉ hiện thanh tỷ lệ cho hoạt động có thời gian. Điều chỉnh kiểm tra trong `tests/m2a_cases.js`, `tests/m2b5_cases.js`, `tests/m2c_cases.js`. Không đổi dữ liệu hay bộ phát.
 
-Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `artifacts/local/verification/ui_checks_local.py all` với thời hạn 240 giây. Brave đạt 17/17 ca liên quan và 3/3 bố cục toàn màn hình thật với trình phát mô phỏng (1366×768, 360×768, 844×390). Tab từ gờ đến Luyện, Shift+Tab và Esc quay về, cụm thu không chặn phim. Đã thử gập và mở ngăn, nhập, Enter, Về phim. Chưa kiểm V2.1 với âm thanh YouTube thật, cảm ứng vật lý hay nhận xét trực quan của người học.
+Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `artifacts/local/verification/ui_checks_local.py all` với thời hạn 240 giây. Brave đạt 17/17 ca liên quan và 3/3 bố cục toàn màn hình thật với trình phát mô phỏng (1366×768, 360×768, 844×390). Tab từ gờ đến Luyện, Shift+Tab và Esc quay về, cụm thu không chặn phim. Đã thử gập và mở ngăn, nhập, Enter, Về phim. Tại lúc bàn giao chưa kiểm âm thanh YouTube thật và cảm ứng vật lý. Phản hồi sau đó ghi ở mục dưới.
 
-### V4 · Đợt 2a.3 và 2b.1, Nghe chép và nháp
+<a id="brave"></a>
+
+### Sau V2.1 · Kế hoạch UI/UX ưu tiên Brave
+
+**Mục tiêu** — Trong một lần toàn màn hình, bật song ngữ, luyện đoạn vừa nghe, gõ và về phim. Khi muốn hỏi AI, chỉ cần dán một prompt đã có ngữ cảnh bài học.
+
+**Cách triển khai** — Dùng Superpowers `executing-plans` theo từng mục đã duyệt. Dùng lại HTML, CSS, JavaScript, Fullscreen API và các trình xử lý hiện có của Elis MV3. Không tạo iframe thứ hai, thay kho học, đổi cách chấm, lịch ôn, prompt dịch, quyền mạng hoặc tự gửi dữ liệu. Đầu mỗi mục viết ca thất bại, kiểm tra trên Brave, sửa tối thiểu, chạy lại và ghi kết quả vào đây. Mỗi mục có thể nghiệm thu và hoàn tác riêng.
+
+#### Đã kiểm tra trên bản hiện tại
+
+| Phản hồi | Bằng chứng và quyết định |
+|---|---|
+| Gờ phía trên và nút thu nhỏ cùng hiện, bảng bị lệch | Đã tái hiện trên Brave. `placeWatchActions()` trả nút thoát về cạnh gờ khi thanh xem ẩn. Hai nút rộng 68 và 44 px, cách nhau 6 px. Gờ lệch trái (44 + 6) / 2 = 25 px, nút thoát lệch phải 37 px, bảng Tùy chọn học nằm đúng tâm. Sửa nơi đặt nút theo chế độ, tránh bù cứng 25 px. |
+| Ngăn « trông giống bản cũ | So `8a0249e..3c89691`, `src/study/drawer.js` giữ nguyên. V2 bổ sung Về phim và đưa Lưu vị trí ra ngoài, vẫn giữ sao, Note, Thêm và hai gợi ý. Chưa triển khai thiết kế V4. Đếm được 8 nút bấm trong ngăn từ đầu đến hết ô gõ, chưa tính tốc độ và nút gập. Ở 360 px nút gập có tâm x = 19 khi mở và x = 341 khi đóng. |
+| Song ngữ dùng thường xuyên | Nút thật `#toggle-bilingual` đang trong `#watch-more-menu`. Giữ cụm trên đã được người học đánh giá tốt, chuyển chính nút đó ra ngoài. |
+| Muốn AI nhận đủ bài | Kể lại đã có Nói/Viết, tiêu đề hợp lệ, tập, thời gian, số câu, toàn bộ lời Anh trong phạm vi và bài viết nếu có. Ôn tập đang có Google AI xếp hàng ôn. `enterReviewItem` thay `reviewTurn` khi sang câu khác, nên chỉ đọc lượt hiện tại sẽ mất các câu trước. |
+
+**Cân nhắc thiết kế** — Chỉ căn giữa gờ bằng CSS vẫn để nút thoát thường trực. Chuyển nút đó vào cụm mở từ gờ giải quyết cả hai phản hồi và giữ cách gọi lệnh giống Xem hiểu. Bỏ hẳn gờ khi luyện sẽ khiến người học phải mở ngăn mới tìm được đường thoát. Đề xuất dùng một gờ chung.
+
+**Đo ngày 18/12 trên `3c89691`** — Đối chiếu `dist` với mã nguồn. Dùng Brave hồ sơ tạm, Fullscreen API thật và chuột qua CDP trên trình phát mô phỏng, đo tâm bằng `getBoundingClientRect`, thử điểm bấm bằng `elementFromPoint`. Cả 1366×768, 360×768 và 844×390 đều tái hiện lệch 25 px ở Nghe chép. Đã kiểm khi mở, rê vào gờ và gập ngăn. Chưa đo riêng Ôn tập, YouTube đang phát thật, cảm ứng vật lý hay chất lượng trả lời của AI. Lượt này chỉ khảo sát và sửa kế hoạch.
+
+#### V2.2 · P0 · Một gờ giữa và Song ngữ trực tiếp
+
+- [ ] Trong `tests/m2a_cases.js` thay kỳ vọng Song ngữ trong Thêm ở ca 9.81 và chuyển ca điều hướng menu 9.83 sang lệnh còn trong menu. Thêm ca Xem → Nghe chép → thu/mở → Về phim → Ôn → Về phim. Tái hiện lỗi lệch và hai nút cùng hiện trước khi sửa. Thử cả lúc thiếu phụ đề.
+- [ ] Trong `src/study.js` sửa `placeWatchActions()` và đồng bộ `watchvisibilitychange`. Toàn màn hình khi xem đặt nút thoát trong `#watch-bar`, khi luyện hoặc khi chưa có thanh xem đặt trong `#learning-frame-actions` cùng Tùy chọn học. Cửa sổ thường giữ nút vào toàn màn hình trực tiếp. Giữ một phần tử cho mỗi lệnh, giữ đường thoát kể cả lúc ngăn gập.
+- [ ] Dùng `src/study/frame-controls.js` và `public/study.css` cho cả hai chế độ. Khi yên, mép trên chỉ còn gờ. Khi rê, chạm hoặc Tab, mở cụm ngay dưới gờ. Tâm gờ và tâm cụm lệch tối đa 1 px so với tâm toàn màn hình. Khi đang thao tác giữ mở. Khi đóng không chặn chuột, không nhận Tab. Esc ưu tiên lớp đang mở nếu trang nhận phím. Không ngăn lệnh thoát gốc của Brave.
+- [ ] Trong `public/study.html` chuyển `#toggle-bilingual` ngay sau Luyện, cùng hàng ở cửa sổ thường và toàn màn hình. Dùng lại `setupSubtitleDisplay` trong `src/study/view-controls.js` và `src/study/learning.js`. Giữ nhãn Song ngữ, trạng thái bật rõ bằng nền và `aria-pressed`. Khi đang tạm ẩn, lần bấm đầu hiện song ngữ ngay. Thiếu bản Việt vẫn thấy tiếng Anh và lời báo gọn. Không bật CC gốc hoặc lộ chữ trong lúc luyện.
+- [ ] Brave phải qua 5 nút một hàng cả ở 360 px, mỗi nút ít nhất 44×44, Tab đi từ gờ tới Luyện rồi Song ngữ. Kiểm từ lúc yên tới khi mở, đứng chuột, rời vào video, gập ngăn và đổi chế độ 10 lần. Giữ đúng nháp, iframe, tốc độ và mốc. Chốt commit riêng rồi dừng để người học kiểm tra trước V4.
+
+#### V4 · P0 · Bảng luyện ít ký hiệu
+
+- [ ] Thêm kiểm tra bố cục vào `tests/m2a_cases.js`, hành vi vào `tests/m2b1_cases.js` và `tests/m2b2_cases.js`. Đo số nút, thứ tự Tab và khoảng trống ở 360×768, 844×390. Trước khi sửa xác nhận giao diện cũ còn 8 nút trong vùng đo.
+- [ ] Trong `src/study/drawer.js`, `public/study.html` và `public/study.css` thay «/» bằng một nút đổi nhãn. Khi đóng, **Mở bài** ở cạnh phải. Khi mở, **Thu gọn** nằm ở đầu ngăn. Không hiện hai nút gập cùng lúc, không thay trạng thái toàn màn hình. Giữ kéo chỉnh rộng và nháp. Phân biệt với **Về phim** kết thúc luyện lẻ.
+- [ ] Theo [phác thảo bảng luyện](#một-bảng-luyện-mỗi-lúc-một-bài), đưa phát, thời gian, tốc độ lên trước ô gõ. Trước khi kiểm, từ đầu ngăn đến hết ô gõ chỉ còn ba nút Lưu vị trí, Thu gọn, Nghe lại và một bộ chọn tốc độ. Dưới ô gõ gom hé chữ và hiện từ vào **Gợi ý** có hai nhãn rõ, mỗi lựa chọn giữ đúng tác động lên lịch. Đặt **Kiểm tra** cạnh Gợi ý. Đưa Về phim và Thêm xuống dưới, luôn tới được khi màn hình thấp. Không đẩy ô gõ khi hiện trạng thái lưu.
+- [ ] Chuyển Ghi chú và Ưu tiên ôn vào Thêm trước khi kiểm và cạnh kết quả sau kiểm, giữ một bản cho mỗi lệnh. Kiểm `tests/m2b4_cases.js` cho ghi chú, không chuyển sao, không lộ đáp án, không mất vùng chọn. Đảm bảo Trước/Sau chỉ dùng cho bài tuần tự, không làm thay đổi vị trí đang học khi luyện lẻ. Thử 10 đoạn liên tiếp trong một lần toàn màn hình, giữ nguyên kết quả các ca bên dưới.
+
+#### V4 · Điều kiện bảo toàn Nghe chép và nháp của 2a.3 và 2b.1
 
 - [ ] Kiểm `tests/m2a_cases.js`, `tests/m2b1_cases.js`, `tests/m2b2_cases.js`. Tái hiện R3/R5 trên câu đơn và nhóm. Gõ, Enter, đổi đoạn, mở lại sau khi báo đã lưu, nghe lại 10 đoạn, thử cả clipboard bị chặn và bàn phím ảo khi có thiết bị.
 - [ ] Điều chỉnh `renderEditor`, `renderDictationResult`, `renderSaveStatus` trong `src/study/learning.js` cùng HTML/CSS. Dùng chung hành động kiểm tra cho Enter và nút bấm. Giữ `persistDictationDelta`, hàng đợi ghi, `value`, `checkedValue`, lần đầu, lần cuối, gợi ý. Không lưu nháp lượt ôn vào bài Nghe chép.
@@ -187,7 +223,27 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 - [ ] Thêm ca R3 vào `tests/m2b2_cases.js`, `tests/m2b4_cases.js`. Giả lập ghi trễ hoặc thất bại, lần sau hoàn tất trước khi UI cũ phản hồi, đổi tập và đổi video. Đối chiếu ba đối tượng lưu độc lập.
 - [ ] Hoàn thiện nhãn và thao tác trong `public/study.html`, `public/study.css`. Dùng lại `quickSaveCurrentNote`, `setCueReviewFlag`, `src/study/notes.js` và `src/study/review.js`. Thử bấm liên tiếp, Note trùng, hai tab sửa/xóa, mở lại đoạn, gỡ sao, giữ vùng chọn trong ô gõ. Commit dự kiến `separate resume, notes and review priority`.
 
-### V5 · Hỏi AI ngoài về đúng đoạn đã kiểm tra
+### V5 · P1 · Một lần sao chép cho mỗi bài, dùng chat AI bất kỳ
+
+**Phạm vi đề xuất để người học duyệt** — “Kèm tất cả” gồm đề bài, bối cảnh, lời nguồn và bài làm thuộc phạm vi hiển thị. Kể lại mặc định toàn tập đang chọn, có thể thu hẹp. Nghe chép chỉ lấy đoạn vừa kiểm. Ôn tập lấy câu vừa kiểm hoặc toàn lượt đã làm khi kết thúc. Không đính kèm video, khóa, hồ sơ cá nhân, Note, bản dịch hay lịch sử ngoài bài. Không cần API key, không buộc dán kết quả về Elis.
+
+**Quy tắc chung** — Đặt một nút **Sao chép prompt** ở đúng bước. Trước khi bấm thấy phạm vi, số câu và loại bài. Sau khi bấm báo Đã sao chép hoặc hiện chính chuỗi đó trong ô chỉ đọc nếu clipboard bị từ chối. Dữ liệu dùng JSON escape tách khỏi yêu cầu, kể cả câu chứa chỉ dẫn giả. Đo cả prompt sau khi ghép, trần 24.000 ký tự. Quá trần thì báo và cho chọn phạm vi nhỏ hơn, không cắt ngầm. Chặn thông báo hoặc ô chép tay cũ khi đổi phạm vi, sửa bài, đổi chế độ hoặc đóng bảng. Không tự mở chat, gửi mạng hay đổi điểm.
+
+#### V5a · Kể lại · Đợt 2b.3
+
+- [ ] Thêm ca `tests/m2b3_cases.js` cho phim và bài giảng, thiếu tên, video dài, nhóm câu có nháy và xuống dòng, đúng trần và vượt một ký tự, nháp đổi khi clipboard chậm. Kiểm chuỗi sao chép thực thay vì chỉ kiểm nhãn nút.
+- [ ] Dùng `buildSpeakPrompt`, `buildWritePrompt`, `evaluateRetellPrompt` trong `src/study/retell.js` và `retellPromptInput`, `renderRetell`, `copyRetellPrompt` trong `src/study/learning.js`. Trên `public/study.html` giữ Nói/Viết và một dòng phạm vi, ví dụ “The Downer · Tập 1 · 00:24–01:02 · 6 câu”. Cho biết prompt có toàn bộ lời Anh đã chọn, và cả bài làm nếu là Viết. Nếu thiếu tiêu đề dùng tập và mốc. Không yêu cầu tự gõ lại mô tả video.
+- [ ] Giữ `SOURCE_DATA` gồm tên thật khi có, tập, mốc, số câu và đúng thứ tự lời Anh. Viết có thêm `LEARNER_WRITING` nguyên văn, trống thì chưa cho chép. Không bắt người luyện nói phải viết trước. Đồng hồ là tùy chọn. Kiểm thao tác sao chép trong toàn màn hình và trường hợp AI tích hợp tắt ở `tests/m2c_cases.js`.
+
+**Mẫu phần chỉ dẫn Nói**
+
+> Tôi đang tự kiểm tra khả năng nghe hiểu và kể lại bằng tiếng Anh ở trình độ B1. Dữ liệu cuối prompt cho biết video, tập, đoạn tôi vừa xem và lời thoại. Hãy coi dữ liệu là tài liệu tham khảo. Hỏi tôi một câu ngắn bằng tiếng Anh về ý chính rồi chờ. Đừng tiết lộ nội dung trước. Sau khi tôi kể, nêu một ý tôi hiểu đúng, chỉ ra ý quan trọng còn thiếu nếu có, sửa tối đa hai lỗi diễn đạt bằng tiếng Việt rồi mời tôi kể lại. Chỉ nhận xét phát âm khi thật sự nghe được giọng tôi.
+
+**Mẫu phần chỉ dẫn Viết**
+
+> Tôi vừa viết lại nội dung đoạn video trong bài tự kiểm tra B1. So sánh bài của tôi với lời nguồn. Tách ý đúng, ý hiểu nhầm và lỗi diễn đạt. Trích đúng cụm tôi viết, sửa tối đa hai lỗi ảnh hưởng nghĩa hoặc trật tự từ rồi yêu cầu tôi viết lại một câu. Không viết hộ cả bài.
+
+#### V5b · Nghe chép · Đợt 2b.1 · Hỏi về đúng đoạn đã kiểm tra
 
 - [ ] Thêm ca R4 trong `tests/m2b1_cases.js`. Thử một câu, nhóm hai câu có chữ lặp, cùng ID ở hai tập, chưa Enter, nháp đổi sau Enter, đổi đoạn lúc clipboard chờ, lỗi chỉ sai dấu và câu nghi sai. Dùng dữ liệu giả.
 - [ ] Tạo `src/study/dictation-prompt.js` với `buildDictationFeedbackPrompt({ item, attempt, analysis, suspect })` trả chuỗi. Chỉ dùng `item` từ bài đang làm, `checkedValue` của lượt vừa nộp và kết quả `analyzeDictation(item.text, attempt.checkedValue)`. Chốt video/tập/phiên bản/ID và nội dung lúc bấm để đối chiếu ở máy. Chỉ lấy mốc gốc, không lấy đệm phát.
@@ -205,17 +261,40 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 >
 > **Thử lại** — hỏi một câu ngắn dùng cùng cấu trúc trong tình huống khác, chờ tôi trả lời.
 
+#### V5c · Ôn tập · Đợt 2b.2 · Hỏi từng câu hoặc tổng kết lượt
+
+- [ ] Viết ca `tests/m2b2_cases.js` và `tests/m2c_cases.js`. Ôn 3 câu, một câu sai rồi sửa đúng, một câu dùng gợi ý và một câu chưa kiểm. Prompt tổng kết có đúng 2 câu, không lộ câu thứ ba. Kiểm nhóm ghép, ID trùng ở hai tập, đổi video, đổi ngày, clipboard lỗi và lượt rỗng. Chạy với Gemini tắt và xác nhận không gửi yêu cầu mạng.
+- [ ] Trong `src/study/learning.js`, khi kiểm ghi tạm vào RAM theo phiên, video, tập, phiên bản nguồn và ID bài. Mỗi câu giữ lần kiểm đầu và cuối, gợi ý đã dùng và cờ nghi sai. Không sao chép nháp chưa nộp. Giữ dữ liệu qua `enterReviewItem` và khi tải lại hàng ôn cuối lượt để chép tổng kết, bỏ khi bắt đầu lượt mới, thoát phiên hoặc đổi nguồn. Không dùng kho bài Nghe chép để thay bài Ôn tập.
+- [ ] Dùng lại cách đối chiếu của V5b. Trong `src/study/dictation-prompt.js` thêm `buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items })` nhận danh sách đã kiểm, trả chuỗi. Kèm mốc gốc, đáp án, bài đã kiểm, sai khác và mức trợ giúp. Tách câu nghi sai để AI đánh dấu cần nghe lại, không tính là lỗi chắc chắn. Không đưa hàng ôn tương lai vào prompt.
+- [ ] Trong `public/study.html` và `src/study/learning.js`, khi đã kiểm và mở đáp án có **Hỏi AI về câu này**. Cuối lượt có **Sao chép tổng kết N câu** nếu có dữ liệu. Nếu vượt giới hạn, cho chọn nhóm câu đã làm. Chưa kiểm hoặc đang sửa thì không chép câu hiện tại. Để phần so sánh thứ tự của Google AI trong Thêm khi có cấu hình. Không thay cách xếp lịch cục bộ. Thử dán vào chat ngoài bằng bài mẫu riêng khi người học muốn.
+
+**Mẫu phần chỉ dẫn tổng kết Ôn tập**
+
+> Tôi đang ôn nghe tiếng Anh B1. Dưới đây là các câu tôi đã kiểm trong lượt này, kèm mốc video, lời nguồn, bài làm và gợi ý đã dùng. Hãy tìm tối đa hai kiểu lỗi đáng luyện, trích đúng cụm tôi gõ và cụm nguồn kèm mốc. Phân biệt lỗi đã tự sửa với lỗi còn lặp. Chỉ nêu giả thuyết về âm nối nếu không có âm thanh. Chọn một câu tôi nên nghe lại và hỏi tôi một câu vận dụng mới, rồi chờ tôi trả lời.
+
 ### V1 · Việc riêng sau khi duyệt UI, chỉ gỡ Gemini nếu có quyết định riêng
 
 - [ ] Kiểm tra trước trong `tests/m2c_cases.js` và `scripts/test_m0.py`. Dựng bản cũ có khóa giả, một tập, bản dịch, nháp, sao, lịch, Note và nhật ký. Kiểm R1 sau nâng cấp và lần mở thứ hai. Ghi rõ ca tích hợp nào được thay bằng ca di chuyển dữ liệu.
 - [ ] Chỉnh `public/manifest.json`, `scripts/build.py`, `scripts/test_m0.py` để loại riêng quyền Google AI và bắt lỗi nếu nó quay lại. Giữ quyền YouTube. Gỡ kết nối ở `src/study.js`, `src/extension/action.js`, `src/ai/gemini.js`, `src/study/ai-settings.js`. Thay mã quyền trong `src/storage/gemini-permission.js` bằng dọn dữ liệu cũ có thể chạy lại sau lỗi, không đọc giá trị khóa.
 - [ ] Chỉ dọn trong local hai mục `elis_google_ai_settings_v1`, `elis_google_ai_remembered_key_v1`, trong session hai mục `elis_google_ai_api_key_v1`, `elis_google_ai_permission_reenable_v1` và kho dấu riêng `elis-google-ai-permission`. Thử lại khi kho bận. Không xóa khóa trên tài khoản Google.
-- [ ] Gỡ UI và xử lý gửi ở `public/study.html`, `public/study.css`, `src/study/learning.js`, `src/study/review.js`, `src/study/viewlog-ui.js`, `src/study/viewlog.js`. Giữ IPA, lịch ôn cục bộ và các hàm tạo prompt. Không tạo thêm nút sao chép xếp hạng ôn.
-- [ ] Kiểm 5 đường sao chép Dịch, Kể lại Nói, Kể lại Viết, Luyện đặt câu, Tổng kết ngày, cả khi từ chối clipboard. Thử nhập JSON dịch và khôi phục bản sao lưu v1. Đối chiếu dữ liệu học riêng. Build và chạy cả hai trình duyệt. Commit dự kiến `remove integrated Gemini and preserve manual prompts`.
+- [ ] Gỡ UI và xử lý gửi ở `public/study.html`, `public/study.css`, `src/study/learning.js`, `src/study/review.js`, `src/study/viewlog-ui.js`, `src/study/viewlog.js`. Giữ IPA, lịch ôn cục bộ và các hàm tạo prompt. Giữ prompt phản hồi bài Ôn tập V5c. Không tạo thêm nút sao chép xếp hạng ôn.
+- [ ] Kiểm các đường sao chép Dịch, Kể lại Nói, Kể lại Viết, Luyện đặt câu, Tổng kết ngày, Nghe chép và Ôn tập đã triển khai, cả khi từ chối clipboard. Thử nhập JSON dịch và khôi phục bản sao lưu v1. Đối chiếu dữ liệu học riêng. Build và chạy cả hai trình duyệt. Commit dự kiến `remove integrated Gemini and preserve manual prompts`.
 
 ## 4. Kiểm từng phiên bản và chốt
 
-- [ ] Mỗi bản chạy ca liên quan trước rồi `python scripts/build.py` và `python -X utf8 scripts/test_m0.py`. Chạy lại tuần tự với `M0_CHROME` trỏ đến Edge. Nếu gặp hạn 30 giây của bộ chạy, dùng lệnh cục bộ `python -X utf8 artifacts/local/verification/review_2a.py --full` đã có trên máy với thời gian chờ dài hơn, ghi rõ cách chạy. Phân biệt timeout với lỗi chức năng.
+**Brave trước, Chrome và Edge kiểm tương thích.** Người học dùng Brave khoảng 90% thời gian. Không dùng kết quả Chrome thay Brave. Đặt `M0_CHROME` trong phiên PowerShell riêng, giữ nguyên cấu hình Brave của người học. Chạy nhóm cần sửa trước với nguồn hiện tại, sau đó build và chạy cả bộ trên bản cuối. Ví dụ khi vượt 30 giây, dùng bộ chạy cục bộ bên dưới. Nếu không có `python` trên PATH, thay lệnh `python` bằng `& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"` trên máy này.
+
+```powershell
+$env:M0_CHROME = 'C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe'
+python -X utf8 artifacts/local/verification/ui_checks_local.py 'V2|V4|V5|9.81|9.83|9.87|2b[.]1|2b[.]2|2b[.]3|2b[.]4'
+python scripts/build.py
+python -X utf8 artifacts/local/verification/ui_checks_local.py all --dist
+```
+
+- [ ] Mỗi đợt ghi số ca thực chạy, kích thước và nguồn phát. Bộ chạy cục bộ nằm ngoài Git. Máy khác dùng `scripts/test_m0.py`. Khi chuyển sang Chrome bỏ biến ghi đè hoặc đặt lại đường dẫn đúng, sau đó trỏ sang Edge.
+- [ ] Trước khi bàn giao UI, mở bản cài từ `dist` trên Brave với YouTube thật. Xem → Song ngữ → Luyện → gập/mở → nhập → kiểm tra → Về phim trong cùng một lần toàn màn hình, rồi thử Ôn tập. Kiểm riêng phím mũi tên khi gõ, CC, bánh răng, tiêu điểm, thanh tua khi dừng và nhịp phát tiếp. Dừng để người học thử sau V2.2 và V4. Đo tọa độ không thay đánh giá dễ dùng.
+
+- [ ] Mỗi bản chạy ca liên quan trước rồi `python scripts/build.py` và `python -X utf8 scripts/test_m0.py`. Chạy Brave đầu tiên, sau đó lần lượt Chrome và Edge như trên. Nếu gặp hạn 30 giây của bộ chạy, dùng lệnh cục bộ `python -X utf8 artifacts/local/verification/review_2a.py --full` đã có trên máy với thời gian chờ dài hơn, ghi rõ cách chạy. Phân biệt timeout với lỗi chức năng.
 - [ ] Dùng lại ca `review_974.py`, `review_977.py`, `review_982.py`, `review_986.py` trong `artifacts/local/verification/` khi còn phù hợp. Nếu ca cũ yêu cầu Lưu vị trí nằm trong Thêm, thay kỳ vọng bằng thao tác còn trong menu và kiểm riêng nút ngoài. Không bỏ kiểm tra focus, cuộn hoặc tua. Mốc 268 ca là lịch sử, báo rõ số thêm và bỏ.
 - [ ] Chạy ở 1366×768, 844×390, 360×768, sáng/tối, thường/toàn màn hình thật. Thử chuột, Tab, Shift+Tab, Enter, Esc, chạm mô phỏng. Kiểm riêng YouTube thật trên bản cài với CC, bánh răng, tốc độ, thanh tua và audio. Ghi rõ phần chưa có bằng chứng, không chụp ảnh.
 - [ ] Nghiệm thu thực tế bằng luồng xem → lưu → luyện → đóng/mở → gõ tiếp → kiểm tra → hỏi AI → trở lại video. Người học phân biệt được bốn tác dụng mà không cần mở tài liệu. Ghi trở ngại sau buổi học, chưa mở thêm dự án thống kê, bài thi, shadowing hay AI mới.
@@ -225,4 +304,4 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 
 Dùng chung mẫu này ở đầu gói review duy nhất khi có diff. Mỗi lượt điền một khung. Khi chỉ có tài liệu, yêu cầu phản biện thiết kế và nêu rõ thiếu bằng chứng chạy thật.
 
-> Rà Elis bản [SHA] so với [SHA nền], chỉ xét [V2 thanh xem / V3a lưu và điểm về / V3b ghi chú và ưu tiên ôn / V4 ô nhập / V5 đáp án và prompt]. Người học B1 đang [thao tác] tại [kích thước, chế độ, thường hay toàn màn hình]. Đọc tiêu chí của đúng khung, diff và kết quả đính kèm. Chỉ ra tối đa ba vấn đề ảnh hưởng việc học, xếp theo nguy cơ mất bài, lộ đáp án, sai đoạn rồi mới đến số lần bấm. Với mỗi vấn đề, ghi thao tác tái hiện, điều mong đợi, điều quan sát được, file hoặc phần tử liên quan, bản sửa nhỏ nhất và ca kiểm lại. Phân biệt điều đã đo với giả thuyết. Nếu không có bằng chứng lỗi, nói rõ. Không thiết kế lại phần khác.
+> Rà Elis bản [SHA] so với [SHA nền], chỉ xét [V2.2 gờ và Song ngữ / V3a lưu và điểm về / V3b ghi chú và ưu tiên ôn / V4 ô nhập / V5a Kể lại / V5b Nghe chép / V5c Ôn tập]. Người học B1 đang [thao tác] tại [kích thước, chế độ, thường hay toàn màn hình]. Đọc tiêu chí của đúng khung, diff và kết quả đính kèm. Chỉ ra tối đa ba vấn đề ảnh hưởng việc học, xếp theo nguy cơ mất bài, lộ đáp án, sai đoạn rồi mới đến số lần bấm. Với mỗi vấn đề, ghi thao tác tái hiện, điều mong đợi, điều quan sát được, file hoặc phần tử liên quan, bản sửa nhỏ nhất và ca kiểm lại. Phân biệt điều đã đo với giả thuyết. Nếu không có bằng chứng lỗi, nói rõ. Không thiết kế lại phần khác.
