@@ -173,70 +173,22 @@
           <div id="player-embed" hidden></div>
           <p id="learning-caption" tabindex="-1" hidden></p>
           <div id="learning-drawer" hidden>
-            <button id="learning-drawer-toggle" type="button" aria-label="Mở bảng bài tập" aria-expanded="false"
-              aria-controls="learning-sidebar" title="Mở bảng bài tập">«</button>
+            <button id="learning-drawer-toggle" type="button" aria-label="Mở bài" aria-expanded="false"
+              aria-controls="learning-sidebar" title="Mở bài">
+              <svg class="ui-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16"/>
+                <path class="drawer-chevron" d="m10 9-3 3 3 3"/>
+              </svg>
+            </button>
             <section id="learning-sidebar" class="card tool-card" aria-labelledby="learning-heading" hidden>
               <div id="learning-drawer-resize" role="separator" aria-label="Chỉnh độ rộng bảng bài tập"
                 aria-orientation="vertical" aria-controls="learning-sidebar" tabindex="0"
                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
               <div class="learning-sidebar-header">
                 <h2 id="learning-heading">Nghe chép</h2>
-                <button id="practice-return" type="button">Về phim</button>
-                <div id="cue-flags" class="row cue-flags" role="group" aria-label="Đánh dấu và thao tác phụ" hidden>
-                  <button id="sidebar-save-position" class="sidebar-compact-btn" type="button" title="Lưu vị trí" aria-label="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Lưu vị trí</span></button>
-                  <button id="cue-star-toggle" class="sidebar-compact-btn" type="button" aria-pressed="false" aria-label="Ưu tiên ôn" title="Ưu tiên ôn">☆</button>
-                  <button id="sidebar-note-save" class="sidebar-compact-btn" type="button" disabled aria-label="Ghi chú câu này" title="Ghi chú câu này">📌<span>Note</span></button>
-                  <div class="popover-wrap sidebar-more-wrap">
-                    <button id="sidebar-more-toggle" class="sidebar-compact-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="sidebar-more-menu" title="Thao tác phụ" aria-label="Thêm"><span>Thêm</span> ▾</button>
-                    <div id="sidebar-more-menu" class="popover-menu sidebar-more-menu" role="group" aria-label="Thao tác phụ cho đoạn đang luyện" hidden>
-                      <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false" title="Tách câu nghi sai phụ đề khỏi hàng ôn thường">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
-                      <button id="learning-redo" class="popover-item popover-item-danger" type="button" title="Xóa bài làm của đoạn này">Xóa bài làm đoạn này</button>
-                    </div>
-                  </div>
-                </div>
+                <button id="sidebar-save-position" type="button" title="Lưu vị trí" aria-label="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg></button>
               </div>
               <div class="tool-form">
-                <span id="sidebar-note-status" class="secondary sidebar-note-status" role="status" hidden></span>
-                <div id="review-banner" class="review-banner" hidden>
-                  <p id="review-queue-status" class="secondary" role="status"></p>
-                  <p id="review-item-meta" class="review-meta" hidden></p>
-                  <p id="review-empty" class="secondary" hidden>Hôm nay không còn câu cần ôn.</p>
-                  <div id="review-ai-section" class="review-ai-section tool-form" hidden>
-                    <button id="review-ai-preview-btn" type="button" disabled>Xem trước gợi ý câu ôn (Google AI)</button>
-                    <div id="review-ai-preview-box" class="ai-preview-box tool-form" hidden>
-                      <p id="review-ai-preview-meta" class="secondary"></p>
-                      <label for="review-ai-preview-text">Xem trước ứng viên gửi Google AI (chỉ ID tạm, lời câu và thống kê lỗi):</label>
-                      <textarea id="review-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
-                      <div class="row">
-                        <button id="review-ai-send" class="primary" type="button">Gửi Google AI</button>
-                        <button id="review-ai-cancel" type="button">Đóng xem trước</button>
-                      </div>
-                    </div>
-                    <p id="review-ai-status" class="secondary" role="status" hidden></p>
-                    <section id="review-ai-result" class="ai-result-box tool-form" aria-label="So sánh gợi ý câu ôn với lịch tại máy" hidden>
-                      <h3>Đối chiếu thứ tự ôn</h3>
-                      <div class="review-ai-compare">
-                        <div class="ai-result-block">
-                          <strong>Lựa chọn tại máy (Elis)</strong>
-                          <ol id="review-ai-local-list" class="ai-notes-list"></ol>
-                        </div>
-                        <div class="ai-result-block">
-                          <strong>Đề xuất Google AI</strong>
-                          <ol id="review-ai-suggested-list" class="ai-notes-list"></ol>
-                        </div>
-                      </div>
-                      <div class="ai-result-block">
-                        <strong>Điểm hữu ích có căn cứ</strong>
-                        <ul id="review-ai-grounded" class="ai-notes-list"></ul>
-                      </div>
-                      <div class="ai-result-block">
-                        <strong>Điểm thiếu căn cứ / giới hạn áp dụng</strong>
-                        <ul id="review-ai-ungrounded" class="ai-notes-list"></ul>
-                      </div>
-                      <button id="review-ai-apply" class="primary" type="button">Áp dụng thứ tự cho phiên này</button>
-                    </section>
-                  </div>
-                </div>
                 <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
                   <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
                   <div class="learning-timeline">
@@ -254,34 +206,40 @@
                   <button id="review-ready-input" type="button">Hiện ô điền</button>
                 </div>
                 <div id="dictation-input-wrap">
-                  <div class="dictation-input-row">
-                    <textarea id="learning-draft" rows="3" placeholder="Viết bản dịch của bạn…" aria-describedby="learning-source"></textarea>
-                    <div id="dictation-hints" class="dictation-hints" role="group" aria-label="Gợi ý từng từ" hidden>
-                      <button id="dictation-hint-letter" class="hint-icon-button" type="button" aria-label="Gợi ý từng chữ cái" title="Gợi ý từng chữ cái (💡)">
-                        <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M7.5 14h5"/>
-                          <path d="M8.5 16.5h3"/>
-                          <path d="M10 3a5 5 0 0 0-3.2 8.8c.6.5 1 1.3 1.2 2.2h4c.2-.9.6-1.7 1.2-2.2A5 5 0 0 0 10 3Z"/>
-                        </svg>
-                      </button>
-                      <button id="dictation-hint-word" class="hint-icon-button" type="button" aria-label="Hiện cả từ" title="Hiện cả từ (👁)">
-                        <svg class="ui-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M2 10s3.2-5 8-5 8 5 8 5-3.2 5-8 5-8-5-8-5Z"/>
-                          <circle cx="10" cy="10" r="2.2"/>
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                  <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
+                  <textarea id="learning-draft" rows="3" placeholder="Gõ những gì bạn nghe được…" aria-describedby="dictation-status" aria-keyshortcuts="Enter Control+Enter"></textarea>
                   <div class="learning-input-footer">
                     <span id="learning-save-status" class="secondary" role="status" hidden></span>
-                    <span id="learning-enter-hint" class="secondary" hidden><kbd>Enter</kbd> để kiểm tra</span>
                   </div>
                 </div>
+                <div class="practice-actions">
+                  <button id="practice-return" type="button">Về phim</button>
+                  <div class="popover-wrap" id="hint-actions" hidden>
+                    <button id="hint-toggle" type="button" aria-controls="dictation-hints" aria-expanded="false">Gợi ý</button>
+                    <div id="dictation-hints" class="popover-menu" role="group" aria-label="Gợi ý từng từ" hidden>
+                      <button id="dictation-hint-letter" class="popover-item" type="button">Hé một chữ cái</button>
+                      <button id="dictation-hint-word" class="popover-item" type="button">Hiện cả từ</button>
+                    </div>
+                  </div>
+                  <div id="cue-flags" class="popover-wrap" hidden>
+                    <button id="sidebar-more-toggle" type="button" aria-expanded="false" aria-controls="sidebar-more-menu" title="Thêm" aria-label="Thêm">
+                      <svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                    </button>
+                    <div id="sidebar-more-menu" class="popover-menu sidebar-more-menu" role="group" aria-label="Thao tác phụ cho đoạn đang luyện" hidden>
+                      <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Ghi chú câu này" disabled>Ghi chú</button>
+                      <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Ưu tiên ôn</button>
+                      <button id="practice-sequential" class="popover-item" type="button" hidden>Luyện từ đây</button>
+                      <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
+                      <button id="learning-redo" class="popover-item popover-item-danger" type="button">Xóa bài làm đoạn này</button>
+                    </div>
+                  </div>
+                </div>
+                <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
+                <span id="sidebar-note-status" class="secondary sidebar-note-status" role="status" hidden></span>
                 <section id="dictation-feedback" hidden>
                   <p id="dictation-status" role="status"></p>
                   <p id="review-outcome-status" class="review-outcome" role="status" hidden></p>
                   <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
+                  <div id="result-actions"></div>
                   <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
                 </section>
@@ -326,6 +284,46 @@
                     <span id="dictation-summary" class="secondary" role="status"></span>
                   </div>
                 </details>
+                <div id="review-banner" class="review-banner" hidden>
+                  <p id="review-queue-status" class="secondary" role="status"></p>
+                  <p id="review-item-meta" class="review-meta" hidden></p>
+                  <p id="review-empty" class="secondary" hidden>Hôm nay không còn câu cần ôn.</p>
+                  <div id="review-ai-section" class="review-ai-section tool-form" hidden>
+                    <button id="review-ai-preview-btn" type="button" disabled>Xem trước gợi ý câu ôn (Google AI)</button>
+                    <div id="review-ai-preview-box" class="ai-preview-box tool-form" hidden>
+                      <p id="review-ai-preview-meta" class="secondary"></p>
+                      <label for="review-ai-preview-text">Xem trước ứng viên gửi Google AI (chỉ ID tạm, lời câu và thống kê lỗi):</label>
+                      <textarea id="review-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
+                      <div class="row">
+                        <button id="review-ai-send" class="primary" type="button">Gửi Google AI</button>
+                        <button id="review-ai-cancel" type="button">Đóng xem trước</button>
+                      </div>
+                    </div>
+                    <p id="review-ai-status" class="secondary" role="status" hidden></p>
+                    <section id="review-ai-result" class="ai-result-box tool-form" aria-label="So sánh gợi ý câu ôn với lịch tại máy" hidden>
+                      <h3>Đối chiếu thứ tự ôn</h3>
+                      <div class="review-ai-compare">
+                        <div class="ai-result-block">
+                          <strong>Lựa chọn tại máy (Elis)</strong>
+                          <ol id="review-ai-local-list" class="ai-notes-list"></ol>
+                        </div>
+                        <div class="ai-result-block">
+                          <strong>Đề xuất Google AI</strong>
+                          <ol id="review-ai-suggested-list" class="ai-notes-list"></ol>
+                        </div>
+                      </div>
+                      <div class="ai-result-block">
+                        <strong>Điểm hữu ích có căn cứ</strong>
+                        <ul id="review-ai-grounded" class="ai-notes-list"></ul>
+                      </div>
+                      <div class="ai-result-block">
+                        <strong>Điểm thiếu căn cứ / giới hạn áp dụng</strong>
+                        <ul id="review-ai-ungrounded" class="ai-notes-list"></ul>
+                      </div>
+                      <button id="review-ai-apply" class="primary" type="button">Áp dụng thứ tự cho phiên này</button>
+                    </section>
+                  </div>
+                </div>
                 <details id="review-suspect-box" class="review-suspect-box" hidden>
                   <summary id="review-suspect-summary">Câu nghi sai phụ đề (0)</summary>
                   <ul id="review-suspect-list" class="choice-list" aria-label="Danh sách câu nghi sai phụ đề"></ul>

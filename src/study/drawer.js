@@ -7,6 +7,7 @@ export function createPracticeDrawer(document) {
   const drawer = document.getElementById('learning-drawer');
   const toggle = document.getElementById('learning-drawer-toggle');
   const panel = document.getElementById('learning-sidebar');
+  const header = panel.querySelector('.learning-sidebar-header');
   const resizeHandle = document.getElementById('learning-drawer-resize');
   const player = document.getElementById('player');
   let preferredWidth = DEFAULT_WIDTH;
@@ -27,13 +28,16 @@ export function createPracticeDrawer(document) {
   }
 
   function setOpen(open) {
+    const refocus = document.activeElement === toggle;
+    const host = open ? header : drawer;
+    if (toggle.parentElement !== host) host.append(toggle);
     panel.hidden = !open;
-    toggle.textContent = open ? '»' : '«';
-    const label = open ? 'Gập bảng bài tập' : 'Mở bảng bài tập';
+    const label = open ? 'Thu gọn' : 'Mở bài';
     toggle.setAttribute('aria-label', label);
     toggle.setAttribute('aria-expanded', String(open));
     toggle.title = label;
     if (open) renderWidth();
+    if (refocus) toggle.focus({ preventScroll: true });
   }
 
   function setAvailable(available) {

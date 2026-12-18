@@ -153,7 +153,7 @@ test('Study upgrade: compact drawer, task states and caption settings', () =>
       input.value = ENGLISH[2];
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
       toggle.click();
       toggle.click();
       equal([input.value, byId('learning-sidebar').hidden], [ENGLISH[2], false]);
@@ -353,7 +353,7 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
       const previous = byId('learning-previous');
       expect(replay.compareDocumentPosition(input) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Replay must precede the editor');
       expect(input.compareDocumentPosition(previous) & page.Node.DOCUMENT_POSITION_FOLLOWING, 'Navigation must follow the editor');
-      equal([input.placeholder, byId('learning-enter-hint').hidden, replay.classList.contains('primary')], ['Gõ những gì bạn nghe được…', false, true]);
+      equal([input.placeholder, byId('learning-enter-hint'), replay.classList.contains('primary')], ['Gõ những gì bạn nghe được…', null, true]);
       // Practising the second cue from the film did not advance the sequential exercise.
       equal(byId('learning-position').textContent, '1 / 3');
       byId('learning-next').click();
@@ -466,7 +466,7 @@ test('M02 Nghe chép: step controls select only episode cues, Enter checks and p
       equal([next.disabled, byId('learning-next-label').textContent, next.dataset.action], [false, 'Kết thúc', 'finish']);
       enter(ENGLISH[4]);
       equal(mode.dataset.taskState, 'done');
-      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu');
+      await waitFor(doc, () => byId('learning-save-status').textContent === 'Đã lưu nháp');
       previous.click();
       previous.click();
       equal(input.value, 'only episode B opens here.');

@@ -445,6 +445,10 @@ test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note
       draft.value = 'My draft';
       draft.focus();
       draft.setSelectionRange(3, 5);
+      const menuDown = new page.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      byId('sidebar-more-toggle').dispatchEvent(menuDown);
+      byId('sidebar-more-toggle').click();
+      equal([menuDown.defaultPrevented, byId('sidebar-more-menu').hidden], [true, false]);
       const down = new page.MouseEvent('mousedown', { bubbles: true, cancelable: true });
       byId('sidebar-note-save').dispatchEvent(down);
       equal([down.defaultPrevented, doc.activeElement === draft, draft.selectionStart, draft.selectionEnd], [true, true, 3, 5]);

@@ -233,6 +233,7 @@ test('Đợt 2b.1 UI & storage: 💡/👁 persist hints, first Enter error survi
       const hintWord = byId('dictation-hint-word');
       const hintOut = byId('dictation-hint-output');
       const input = byId('learning-draft');
+      byId('hint-toggle').click();
       equal([byId('dictation-hints').hidden, hintLetter.disabled, hintWord.disabled], [false, false, false]);
 
       // Progressive 💡 hints and 👁 full-word hint do NOT reveal full answer or lookup links.
@@ -430,5 +431,71 @@ test('Đợt 2b.1 vá hai tab: gõ nháp ở tab cũ không ghi đè kết quả
         const afterResetDraft = await waitForSaved(library, VIDEO_A, v => entryOf(v)?.value === 'Leave it');
         equal(entryOf(afterResetDraft), { value: 'Leave it' });
       });
+    });
+  }));
+
+test('V4: Enter kiểm đúng một lần, phân biệt dấu chấm, giữ nháp và không lộ đáp án khi xin gợi ý', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello world.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'V4', startCueId: 'cue-1', endCueId: 'cue-1' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: 'cue-1' });
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id), input = el('learning-draft');
+      await waitFor(doc, () => !el('learning-modes').hidden && el('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      if (el('learning-sidebar').hidden) el('learning-drawer-toggle').click();
+      const key = (node, props = {}) => node.dispatchEvent(new page.KeyboardEvent('keydown', {
+        key: 'Enter', bubbles: true, cancelable: true, ...props }));
+      input.focus();
+      el('sidebar-more-toggle').click();
+      key(input);
+      equal(el('dictation-feedback').hidden, true);
+      if (!el('sidebar-more-menu').hidden) el('sidebar-more-toggle').click();
+      key(input, { isComposing: true });
+      key(input, { ctrlKey: true });
+      key(input, { repeat: true });
+      equal(el('dictation-feedback').hidden, true);
+      el('hint-toggle').click();
+      equal([el('dictation-hints').hidden, el('dictation-hint-letter').textContent.trim(), el('dictation-hint-word').textContent.trim()],
+        [false, 'Hé một chữ cái', 'Hiện cả từ']);
+      key(el('dictation-hint-letter'));
+      el('dictation-hint-letter').click();
+      equal([el('dictation-hints').hidden, el('dictation-feedback').hidden, doc.activeElement === input], [true, true, true]);
+      input.value = 'Hello world';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      key(input);
+      key(input, { repeat: true });
+      expect(el('dictation-status').textContent.includes('dấu chấm'), el('dictation-status').textContent);
+      for (const id of ['sidebar-note-save', 'cue-star-toggle']) {
+        expect(el('dictation-feedback').contains(el(id)) && doc.querySelectorAll('#' + id).length === 1, id);
+      }
+      equal([doc.activeElement === input, el('dictation-answer').hidden], [true, true]);
+      input.value = 'Hello world.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      key(input, { ctrlKey: true });
+      await waitFor(doc, () => el('learning-save-status').textContent === 'Đã lưu nháp');
+      const attempt = (await library.getVideo(VIDEO_A)).studyProgress.episodes[episodeId].dictation['cue-1'];
+      equal([attempt.attempts, attempt.value, attempt.checkedValue, attempt.firstResult.punctuationErrors], [1, 'Hello world.', 'Hello world', 1]);
+    });
+  }));
+
+test('V4: lỗi lưu nháp do đổi nguồn ở tab khác vẫn giữ chữ, báo lỗi và không ghi sang nguồn mới', () =>
+  withStudy(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First sentence.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'V4', startCueId: 'cue-1', endCueId: 'cue-1' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: 'cue-1' });
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      await waitFor(doc, () => !el('learning-modes').hidden && el('player-embed').firstElementChild);
+      el('learning-drawer-toggle').click();
+      await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Replacement.'])));
+      const input = el('learning-draft');
+      input.value = 'My original draft';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      await waitFor(doc, () => el('learning-save-status').dataset.error === 'true');
+      equal([input.value, el('learning-save-status').hidden], ['My original draft', false]);
+      expect(!JSON.stringify((await library.getVideo(VIDEO_A)).studyProgress).includes('My original draft'), 'Wrote to replaced source');
     });
   }));

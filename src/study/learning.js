@@ -241,7 +241,11 @@ export function createLearningView({
   const reviewSuspectList = byId('review-suspect-list');
   const input = byId('learning-draft');
   const inputLabel = byId('learning-input-label');
-  const enterHint = byId('learning-enter-hint');
+  const navigation = byId('learning-sidebar').querySelector('.learning-navigate');
+  const transport = byId('learning-sidebar').querySelector('.learning-transport');
+  const sequentialButton = byId('practice-sequential');
+  const resultActions = byId('result-actions');
+  const hintActions = byId('hint-actions');
   const source = byId('learning-source');
   const saveStatus = byId('learning-save-status');
   const previousButton = byId('learning-previous');
@@ -409,7 +413,18 @@ export function createLearningView({
     menu: sidebarMoreMenuEl,
     getBoundary: () => byId('learning-sidebar') || document.documentElement,
     preferUp: () => false,
-    onBeforeOpen: () => watchMoreMenu.close(),
+    onBeforeOpen: () => {
+      watchMoreMenu.close();
+      hintMenu.close();
+    },
+  });
+  const hintMenu = createPopoverMenu({
+    document,
+    toggle: byId('hint-toggle'),
+    menu: dictationHints,
+    getBoundary: () => byId('learning-sidebar'),
+    preferUp: () => true,
+    onBeforeOpen: () => sidebarMoreMenu.close(),
   });
   let dictationItems = [];
   let spokenCues = [];
@@ -1228,13 +1243,13 @@ export function createLearningView({
         await refreshNotesList();
         renderNotesPanel();
       }
-      if (statusEl && targetScope === scope) {
+      if (statusEl && targetScope === scope && (isWatch || selected === targetCue)) {
         statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ Note' : 'Đã ghi dấu';
         statusEl.hidden = false;
       }
     } catch {
       if (token !== noteSaveToken) return;
-      if (statusEl && targetScope === scope) {
+      if (statusEl && targetScope === scope && (isWatch || selected === targetCue)) {
         statusEl.textContent = 'Chưa ghi dấu được. Hãy thử lại.';
         statusEl.hidden = false;
       }
@@ -2292,13 +2307,11 @@ export function createLearningView({
     practiceReturn.textContent = reviewing && reviewOrigin?.cueId ? 'Về bài' : 'Về phim';
     modes.hidden = !cues.length;
     drawer.setAvailable(practicing && cues.length > 0);
-    sidebarHeading.textContent = reviewing ? 'Ôn tập' : 'Nghe chép';
     source.hidden = true;
     source.textContent = '';
     inputLabel.textContent = 'Lời thoại tiếng Anh';
     input.placeholder = 'Gõ những gì bạn nghe được…';
-    enterHint.hidden = !practicing;
-    input.setAttribute('aria-describedby', 'learning-enter-hint dictation-status');
+    hintMenu.close();
     input.enterKeyHint = 'done';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
     if (mode !== 'understand') {
@@ -2324,8 +2337,10 @@ export function createLearningView({
     closeConfirm();
     closeResetConfirm();
     sidebarMoreMenu.close();
+    hintMenu.close();
     clearHintOutput();
     selectedAnswerWord = '';
+    sidebarNoteStatus.hidden = true;
     selected = cue ?? null;
     if (mode === 'dictation' && !quickPractice && selected) dictationPositions.set(scope, selected.id);
     cuePosition.textContent = mode === 'review'
@@ -2366,6 +2381,7 @@ export function createLearningView({
     if (!cueFlags) return;
     const show = practicesCue() && Boolean(selected);
     cueFlags.hidden = !show;
+    sidebarSavePositionButton.hidden = !show;
     if (!show) {
       sidebarMoreMenu.close();
       return;
@@ -2374,8 +2390,7 @@ export function createLearningView({
     const starred = Boolean(card?.starred);
     const suspect = Boolean(card?.suspect);
     cueStarToggle.setAttribute('aria-pressed', String(starred));
-    cueStarToggle.textContent = starred ? '★' : '☆';
-    cueStarToggle.setAttribute('aria-label', starred ? 'Bỏ ưu tiên ôn' : 'Ưu tiên ôn');
+    cueStarToggle.textContent = starred ? 'Bỏ ưu tiên ôn' : 'Ưu tiên ôn';
     cueStarToggle.title = starred ? 'Đã ưu tiên ôn' : 'Ưu tiên ôn';
     cueSuspectToggle.setAttribute('aria-pressed', String(suspect));
     cueSuspectToggle.textContent = suspect ? 'Bỏ đánh dấu nghi sai phụ đề' : 'Tạm bỏ khỏi ôn vì nghi sai phụ đề';
@@ -2387,6 +2402,12 @@ export function createLearningView({
   function renderEditor() {
     const dictating = mode === 'dictation';
     const reviewing = mode === 'review';
+    const single = dictating && quickPractice;
+    sidebarHeading.textContent = reviewing ? 'Ôn tập'
+      : single && selected ? 'Đoạn ' + (dictationItems.indexOf(selected) + 1) : 'Nghe chép';
+    navigation.hidden = single || !selected;
+    sequentialButton.hidden = !single || !selected;
+    transport.hidden = !selected;
     const snap = reviewing ? refreshReviewSnapshot() : null;
     if (reviewBanner) {
       reviewBanner.hidden = !reviewing;
@@ -2460,7 +2481,12 @@ export function createLearningView({
     } else if (mode === 'review') {
       status = draftWrites.get(`review:${selected?.id}`)?.status ?? '';
     }
+    if (mode === 'dictation' && status) {
+      if (status === 'Đang lưu…') status = 'Đang lưu nháp…';
+      else if (status === 'Đã lưu') status = 'Đã lưu nháp';
+    }
     saveStatus.hidden = !status;
+    saveStatus.dataset.error = String(status.startsWith('Chưa lưu'));
     saveStatus.textContent = status;
   }
 
@@ -2554,10 +2580,11 @@ export function createLearningView({
     const dictating = mode === 'dictation';
     const reviewing = mode === 'review';
     const practicing = dictating || reviewing;
-    if (dictationDetails) dictationDetails.hidden = !dictating || !cues.length;
+    if (dictationDetails) dictationDetails.hidden = !dictating || quickPractice || !cues.length;
     if (dictationActions) dictationActions.hidden = !dictating || !cues.length;
     const canHint = practicing && Boolean(selected) && spokenSet.has(selected.id) && (!reviewing || reviewPhase === 'input');
-    if (dictationHints) dictationHints.hidden = !practicing || !cues.length || (reviewing && reviewPhase !== 'input');
+    hintActions.hidden = !canHint;
+    if (!canHint) hintMenu.close();
     if (hintLetterButton) hintLetterButton.disabled = !canHint;
     if (hintWordButton) hintWordButton.disabled = !canHint;
     if (!dictating || !cues.length) {
@@ -2577,19 +2604,33 @@ export function createLearningView({
     renderLookupLinks();
   }
 
+  function gradedResult({ tokens, expectedCount, complete, summary }) {
+    return { tokens, expectedCount, complete, summary };
+  }
+
   function renderDictationResult() {
     const active = mode === 'dictation' ? currentAttempt() : mode === 'review' ? reviewTurn : undefined;
     const result = active?.result;
     feedback.hidden = !result;
+    // Move the same controls, keeping handlers, selection and pending writes intact.
+    const actionsHost = result ? resultActions : sidebarMoreMenuEl;
+    if (sidebarNoteSaveButton.parentElement !== actionsHost) {
+      sidebarMoreMenu.close();
+      actionsHost.prepend(sidebarNoteSaveButton, cueStarToggle);
+    }
+    const summary = result?.summary;
+    const onlyPeriods = summary?.punctuationErrors > 0
+      && !summary.wrongWords && !summary.missingWords && !summary.extraWords;
     words.replaceChildren(...(result?.tokens ?? []).map(({ text, matched }) => {
       const token = document.createElement('li');
       token.textContent = text;
       token.classList.toggle('dictation-match', matched);
-      token.setAttribute('aria-label', matched ? `Đúng: ${text}` : 'Từ sai, thiếu hoặc thừa');
+      token.setAttribute('aria-label', matched ? `Đúng: ${text}` : onlyPeriods ? 'Sai dấu chấm' : 'Từ sai, thiếu hoặc thừa');
       return token;
     }));
     feedbackStatus.textContent = !result ? '' : !result.expectedCount ? 'Đoạn này chưa có lời thoại để đối chiếu.'
-      : result.complete ? 'Khớp câu tiếng Anh.' : 'Nghe lại và sửa các chỗ có dấu **.';
+      : result.complete ? 'Khớp câu tiếng Anh.'
+      : onlyPeriods ? 'Đúng từ. Kiểm tra lại dấu chấm.' : 'Nghe lại và sửa các chỗ có dấu **.';
     if (reviewOutcomeStatus) {
       const outcomeText = mode === 'review' ? (reviewTurn?.outcomeText ?? '') : '';
       reviewOutcomeStatus.textContent = outcomeText;
@@ -2705,7 +2746,7 @@ export function createLearningView({
         const cue = dictationItems.find(entry => entry.id === id);
         if (!cue || !item) continue;
         const checkedValue = item.checkedValue;
-        const result = checkedValue !== undefined ? checkDictation(cue.text, checkedValue) : undefined;
+        const result = checkedValue !== undefined ? gradedResult(analyzeDictation(cue.text, checkedValue)) : undefined;
         restoredDictation.set(id, {
           value: item.value ?? '',
           ...(checkedValue !== undefined ? { checkedValue } : {}),
@@ -3288,9 +3329,12 @@ export function createLearningView({
   });
   reviewAiApplyButton?.addEventListener('click', applyReviewAiOrder);
   noteQuickSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('watch'); });
-  sidebarNoteSaveButton?.addEventListener('mousedown', (event) => {
-    if (document.activeElement === input) event.preventDefault();
-  });
+  // Keeping focus in the draft preserves its selection for quick mouse actions.
+  for (const button of [sidebarMoreToggle, sidebarNoteSaveButton, cueStarToggle]) {
+    button.addEventListener('mousedown', event => {
+      if (document.activeElement === input) event.preventDefault();
+    });
+  }
   sidebarNoteSaveButton?.addEventListener('click', () => { void quickSaveCurrentNote('sidebar'); });
   notesOpenButton?.addEventListener('click', () => { void openNotesPanel(watchMoreToggle ?? notesOpenButton); });
   notesCloseButton?.addEventListener('click', () => hideNotesPanel(true, { cancelOpen: true }));
@@ -3372,12 +3416,22 @@ export function createLearningView({
     else renderDictationControls();
     renderTasks();
   });
+  sequentialButton.addEventListener('click', () => {
+    if (mode !== 'dictation' || !quickPractice || !selected) return;
+    quickPractice = false;
+    dictationPositions.set(scope, selected.id);
+    void persist({ dictationCueId: selected.id });
+    renderEditor();
+    input.focus({ preventScroll: true });
+  });
   previousButton.addEventListener('click', () => {
+    if (navigation.hidden) return;
     if (mode === 'review') {
       if (reviewIndex > 0) enterReviewItem(reviewIndex - 1, true);
       return;
     }
     selectCue(dictationItems[dictationItems.indexOf(selected) - 1]);
+    input.focus();
   });
   replayButton.addEventListener('click', () => {
     closeConfirm();
@@ -3467,6 +3521,7 @@ export function createLearningView({
     }
   });
   nextButton.addEventListener('click', () => {
+    if (navigation.hidden) return;
     if (mode === 'review') {
       if (!selected) return;
       if (reviewIndex < reviewQueue.length - 1) {
@@ -3483,7 +3538,10 @@ export function createLearningView({
     if (isCueCompleted(selected)) {
       closeConfirm();
       if (isLast) returnToWatch(selected);
-      else selectCue(dictationItems[index + 1]);
+      else {
+        selectCue(dictationItems[index + 1]);
+        input.focus();
+      }
       return;
     }
     openConfirm(isLast ? 'finish' : 'next');
@@ -3502,7 +3560,10 @@ export function createLearningView({
     renderTasks();
     renderDictationControls();
     if (action === 'finish' || index >= dictationItems.length - 1) returnToWatch(skippedCue);
-    else selectCue(dictationItems[index + 1]);
+    else {
+      selectCue(dictationItems[index + 1]);
+      input.focus();
+    }
   });
   confirmBox.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.isComposing) {
@@ -3542,7 +3603,12 @@ export function createLearningView({
         return;
       }
     }
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    // Opening More by mouse can deliberately leave focus and the selection here.
+    if (event.repeat || sidebarMoreMenu.isOpen() || hintMenu.isOpen()) {
+      event.preventDefault();
+      return;
+    }
     if (event.ctrlKey) {
       event.preventDefault();
       replay();
@@ -3575,7 +3641,7 @@ export function createLearningView({
       const existingCard = state.cards[targetCue.id];
       targetTurn.value = input.value;
       targetTurn.checkedValue = input.value;
-      targetTurn.result = { tokens: analysis.tokens, expectedCount: analysis.expectedCount, complete: analysis.complete };
+      targetTurn.result = gradedResult(analysis);
       targetTurn.revealed = false;
       if (existingCard?.lastReviewedDay === today) {
         targetTurn.submitted = true;
@@ -3639,7 +3705,7 @@ export function createLearningView({
       updateAttempt({
         value: input.value,
         checkedValue: input.value,
-        result: { tokens: analysis.tokens, expectedCount: analysis.expectedCount, complete: analysis.complete },
+        result: gradedResult(analysis),
         attempts: nextAttempts,
         firstResult,
         lastResult: analysis.summary,

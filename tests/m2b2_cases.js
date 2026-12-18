@@ -291,6 +291,11 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 3.6, duration: 10, playerState: 1, videoData: { video_id: VIDEO_A } } });
       equal([byId('review-listen-box').hidden, byId('dictation-input-wrap').hidden], [true, false]);
 
+      // V4: never carry the dictation draft or a stale hint into review.
+      equal([byId('learning-draft').value, byId('learning-enter-hint'), byId('dictation-hints').hidden], ['', null, true]);
+      byId('hint-toggle').click();
+      equal(byId('dictation-hints').hidden, false);
+      byId('hint-toggle').click();
       // Cue 1: independent pass (no hints) -> stage 1, 3 days (2026-12-16).
       const input = byId('learning-draft');
       input.value = 'Leave it alone.';

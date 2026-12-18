@@ -663,6 +663,8 @@ test('Đợt 2a vá: forward seek waits for destination, does not mark watched o
       const arrowEvent = new page.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
       draft.dispatchEvent(arrowEvent);
       equal(arrowEvent.defaultPrevented, false);
+      byId('sidebar-more-toggle').click();
+      byId('practice-sequential').click();
       byId('learning-previous').click();
       equal(byId('learning-position').textContent, '3 / 4');
       byId('learning-next').click();
@@ -724,6 +726,8 @@ test('Đợt 2a vá: returnToWatch seek timeout offers retry without using stale
       emit(2.5);
       equal(byId('practice-here').disabled, false);
       byId('practice-here').click();
+      byId('sidebar-more-toggle').click();
+      byId('practice-sequential').click();
       byId('learning-next').click();
       byId('dictation-confirm-yes').click();
       byId('learning-next').click();
@@ -1834,6 +1838,8 @@ test('Fix 02 tích hợp 2a.3 + 2b.1 + 2b.2: phát trọn đoạn, Enter/💡/�
       draft.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       equal(byId('dictation-feedback').hidden, false);
 
+      byId('sidebar-more-toggle').click();
+      byId('practice-sequential').click();
       // Complete the merged sentence -> Sau jumps directly to cue-4 (position 2 / 2)!
       draft.value = 'If I had known you were coming I would have waited for you.';
       draft.dispatchEvent(new page.Event('input', { bubbles: true }));
@@ -2157,6 +2163,8 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
       equal([byId('mode-dictation').getAttribute('aria-pressed'), byId('learning-speed').value], ['true', '1.5']);
       equal(byId('watch-more-menu').hidden, true);
 
+      byId('sidebar-more-toggle').click();
+      byId('practice-sequential').click();
       // Part 2: Priority order top-to-bottom: transport -> input -> navigate (Trước · pos · Sau), summary in collapsed <details>.
       const transport = doc.querySelector('.learning-transport');
       const input = byId('learning-draft');
@@ -2170,7 +2178,7 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
 
       // Star + Note on grouped item 1, type + check + hint -> test reset confirmation & cancellation.
       byId('cue-star-toggle').click();
-      equal([byId('cue-star-toggle').getAttribute('aria-pressed'), byId('cue-star-toggle').textContent], ['true', '★']);
+      equal([byId('cue-star-toggle').getAttribute('aria-pressed'), byId('cue-star-toggle').textContent], ['true', 'Bỏ ưu tiên ôn']);
       byId('sidebar-note-save').click();
       await waitFor(doc, () => (byId('sidebar-note-status').textContent || '').includes('Đã ghi dấu'));
       equal(byId('dictation-answer').hidden, true); // Note never reveals answer!
@@ -2604,3 +2612,45 @@ test('Vá 9.87: tiêu điểm chuyển từ menu Thêm vào iframe trình phát 
     host.remove();
   }
 });
+
+test('V4: luyện lẻ gọn, thu/mở đúng một nút, không mất nháp và chỉ chuyển tuần tự khi yêu cầu', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello world.', 'Second line.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'V4', startCueId: 'cue-1', endCueId: 'cue-2' });
+    for (const [width, height] of [[360, 768], [844, 390]]) {
+      await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+      await open(async page => {
+        const doc = page.document, el = id => doc.getElementById(id);
+        await waitFor(doc, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+        emitPlayer(page, { event: 'onReady' });
+        emitPlayer(page, { event: 'initialDelivery', info: { currentTime: 2.5, playerState: 2,
+          duration: 12, availablePlaybackRates: [1, 1.5], playbackRate: 1, videoData: { video_id: VIDEO_A } } });
+        el('practice-here').click();
+        const panel = el('learning-sidebar'), input = el('learning-draft'), toggle = el('learning-drawer-toggle');
+        const before = [...panel.querySelectorAll('button,select,textarea')].filter(node =>
+          node.getClientRects().length && node.getBoundingClientRect().top < input.getBoundingClientRect().bottom);
+        equal(before.map(n => n.id), ['sidebar-save-position', 'learning-drawer-toggle', 'learning-replay', 'learning-speed', 'learning-draft']);
+        equal([el('learning-enter-hint'), toggle.getAttribute('aria-label'), el('learning-heading').textContent], [null, 'Thu gọn', 'Đoạn 1']);
+        equal([doc.querySelector('.learning-navigate').hidden, el('dictation-details').hidden], [true, true]);
+        expect(input.clientWidth >= panel.clientWidth - 42 && panel.scrollWidth <= panel.clientWidth, 'Use full typing width');
+        const top = input.getBoundingClientRect().top;
+        input.value = 'Hello';
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        await waitFor(doc, () => el('learning-save-status').textContent === 'Đã lưu nháp');
+        equal(input.getBoundingClientRect().top, top);
+        toggle.click();
+        equal([panel.hidden, toggle.getAttribute('aria-label'), toggle.getClientRects().length], [true, 'Mở bài', 1]);
+        toggle.click();
+        equal([panel.hidden, input.value, doc.querySelectorAll('#learning-drawer-toggle').length], [false, 'Hello', 1]);
+        el('learning-next').click();
+        equal(el('dictation-confirm').hidden, true);
+        el('sidebar-more-toggle').click();
+        for (const id of ['sidebar-note-save', 'cue-star-toggle', 'practice-sequential']) {
+          expect(el('sidebar-more-menu').contains(el(id)) && el(id).getClientRects().length, id);
+        }
+        el('practice-sequential').click();
+        equal([doc.querySelector('.learning-navigate').hidden, input.value, el('learning-position').textContent], [false, 'Hello', '1 / 2']);
+      }, { width, height });
+    }
+  }));
