@@ -4,6 +4,15 @@
 
 ## 1. Một buổi học sẽ diễn ra thế nào?
 
+### Nguyên tắc chung · Một hàng lệnh theo việc đang làm
+
+- Khi xem, ưu tiên phim. Khi luyện, ưu tiên âm thanh và ô gõ. Chỉ giữ lệnh dùng thường xuyên ở ngay tay. Lệnh ít dùng nằm trong Thêm, kết quả và công cụ sửa lỗi chỉ xuất hiện đúng lúc cần.
+- Giảm số thao tác trước khi giảm chữ. Không đổi cả hàng nhãn thành một hàng biểu tượng khó đoán. Dùng biểu tượng quen thuộc, nhất quán cho phát, lưu vị trí, mở/thu ngăn, Thêm và toàn màn hình. Tên trong sơ đồ mô tả chức năng, không phải chữ luôn hiển thị.
+- Rê chuột hoặc Tab mới hiện tên và phím tắt. Mỗi nút có tên truy cập bằng tiếng Việt, trạng thái và vùng bấm rõ. Menu dùng nhãn ngắn. Giữ thông báo lỗi lưu và xác nhận xóa dễ đọc. Không thêm hàng hướng dẫn, nút trùng phím Enter hay điều khiển trùng YouTube.
+- Đầu trang chỉ một hàng gọn khi đủ rộng. Ưu tiên nhận diện video và tập, gom công cụ quản lý vào menu. Học cách YouTube ưu tiên tác vụ, không thêm chuông, hồ sơ hay tìm kiếm chỉ để giống bố cục mẫu.
+
+### Từ phim đến bài tập
+
 Người học B1 đang theo dõi phim, nghe hụt một câu. Họ có thể chọn ngay một trong ba việc, không phải làm lần lượt.
 
 | Lúc này tôi muốn… | Thao tác | Kết quả |
@@ -55,16 +64,15 @@ Luyện     Song ngữ     Lưu vị trí     Thêm
 ### Một bảng luyện, mỗi lúc một bài
 
 ```text
-Đoạn 42                      Lưu vị trí   Thu gọn
- ▶ Nghe lại       0:02 ━━━━━━━ 0:06          1× ▾
+Đoạn 42                             [Lưu] [Thu]
+ ▶              0:02 ━━━━━━━ 0:06          1× ▾
 ┌────────────────────────────────────────────────┐
 │ Gõ những gì bạn nghe được…                     │
 └────────────────────────────────────────────────┘
- Gợi ý                              [Kiểm tra ↵]
- Về phim                                  Thêm
+ Về phim                            [Gợi ý] [⋯]
 ```
 
-- Đang gõ mới hiện trạng thái nháp. Enter và nút Kiểm tra cùng hành động, Ctrl+Enter nghe lại. Enter xác nhận ký tự của bộ gõ không nộp bài. Không ép xem trước từ khóa. Hỗ trợ thao tác chạm.
+- **Enter kiểm tra bài, Ctrl+Enter nghe lại.** Áp dụng cho Nghe chép và Ôn tập khi ô gõ có tiêu điểm. Bỏ nút Kiểm tra riêng và dòng nhắc phím thường trực. Khi bộ gõ đang ghép chữ, Enter chỉ xác nhận ký tự. Giữ trạng thái nháp gọn và báo rõ nếu lưu lỗi. Không ép xem trước từ khóa.
 - **Luyện lẻ** chỉ hiện số đoạn, bỏ tổng số câu của cả tập. Sau kiểm tra, ưu tiên sửa và Về phim. Nếu muốn luyện tiếp, chọn lệnh tiếp tục theo thứ tự. Khi người học chủ động vào **bài tuần tự**, giữ Trước / vị trí / Sau, cơ chế bỏ qua và xác nhận xóa. Không tự chuyển chế độ vì đã trả lời đúng.
 - **Ôn hôm nay** dùng hàng ôn tại máy. Nghe trước, hết đoạn hiện ô điền hoặc bấm Hiện ô điền. Không lấy nháp Nghe chép làm đáp án. Giữ lối khôi phục câu nghi sai, không cho xóa bài Nghe chép trong ôn. Khi hết hàng, làm rõ đã xong và đường về.
 - Sau kiểm tra, đưa kết quả sát ô gõ. Giữ Xem đáp án, tra từ, nghe lời nhân vật, sửa tiếp. Ghi chú và Ưu tiên ôn là hành động phụ cạnh kết quả. Trước khi kiểm tra, nếu dùng lệnh ghi chú hoặc đánh sao qua menu phụ, không hiện lời gốc.
@@ -182,6 +190,8 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 
 **Cách triển khai** — Dùng Superpowers `executing-plans` theo từng mục đã duyệt. Dùng lại HTML, CSS, JavaScript, Fullscreen API và các trình xử lý hiện có của Elis MV3. Không tạo iframe thứ hai, thay kho học, đổi cách chấm, lịch ôn, prompt dịch, quyền mạng hoặc tự gửi dữ liệu. Đầu mỗi mục viết ca thất bại, kiểm tra trên Brave, sửa tối thiểu, chạy lại và ghi kết quả vào đây. Mỗi mục có thể nghiệm thu và hoàn tác riêng.
 
+**Điều chỉnh ngày 18/12 sau `7120d7f`** — Cập nhật nguyên tắc tối giản, sơ đồ và tiêu chí V2.2/V4 trong tệp này. Đã rà các chỗ từng yêu cầu nút Kiểm tra riêng. Chỉ chỉnh tài liệu, chưa thay giao diện, build hay chạy lại Brave.
+
 #### Đã kiểm tra trên bản hiện tại
 
 | Phản hồi | Bằng chứng và quyết định |
@@ -200,20 +210,22 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 - [ ] Trong `tests/m2a_cases.js` thay kỳ vọng Song ngữ trong Thêm ở ca 9.81 và chuyển ca điều hướng menu 9.83 sang lệnh còn trong menu. Thêm ca Xem → Nghe chép → thu/mở → Về phim → Ôn → Về phim. Tái hiện lỗi lệch và hai nút cùng hiện trước khi sửa. Thử cả lúc thiếu phụ đề.
 - [ ] Trong `src/study.js` sửa `placeWatchActions()` và đồng bộ `watchvisibilitychange`. Toàn màn hình khi xem đặt nút thoát trong `#watch-bar`, khi luyện hoặc khi chưa có thanh xem đặt trong `#learning-frame-actions` cùng Tùy chọn học. Cửa sổ thường giữ nút vào toàn màn hình trực tiếp. Giữ một phần tử cho mỗi lệnh, giữ đường thoát kể cả lúc ngăn gập.
 - [ ] Dùng `src/study/frame-controls.js` và `public/study.css` cho cả hai chế độ. Khi yên, mép trên chỉ còn gờ. Khi rê, chạm hoặc Tab, mở cụm ngay dưới gờ. Tâm gờ và tâm cụm lệch tối đa 1 px so với tâm toàn màn hình. Khi đang thao tác giữ mở. Khi đóng không chặn chuột, không nhận Tab. Esc ưu tiên lớp đang mở nếu trang nhận phím. Không ngăn lệnh thoát gốc của Brave.
-- [ ] Trong `public/study.html` chuyển `#toggle-bilingual` ngay sau Luyện, cùng hàng ở cửa sổ thường và toàn màn hình. Dùng lại `setupSubtitleDisplay` trong `src/study/view-controls.js` và `src/study/learning.js`. Giữ nhãn Song ngữ, trạng thái bật rõ bằng nền và `aria-pressed`. Khi đang tạm ẩn, lần bấm đầu hiện song ngữ ngay. Thiếu bản Việt vẫn thấy tiếng Anh và lời báo gọn. Không bật CC gốc hoặc lộ chữ trong lúc luyện.
+- [ ] Trong `public/study.html` chuyển `#toggle-bilingual` ngay sau Luyện, cùng hàng ở cửa sổ thường và toàn màn hình. Dùng lại `setupSubtitleDisplay` trong `src/study/view-controls.js` và `src/study/learning.js`. Dùng biểu tượng phụ đề hai dòng, tên truy cập và chú giải “Song ngữ”, trạng thái bật rõ bằng nền và `aria-pressed`. Khi đang tạm ẩn, lần bấm đầu hiện song ngữ ngay. Thiếu bản Việt vẫn thấy tiếng Anh và lời báo gọn. Không bật CC gốc hoặc lộ chữ trong lúc luyện.
 - [ ] Brave phải qua 5 nút một hàng cả ở 360 px, mỗi nút ít nhất 44×44, Tab đi từ gờ tới Luyện rồi Song ngữ. Kiểm từ lúc yên tới khi mở, đứng chuột, rời vào video, gập ngăn và đổi chế độ 10 lần. Giữ đúng nháp, iframe, tốc độ và mốc. Chốt commit riêng rồi dừng để người học kiểm tra trước V4.
 
 #### V4 · P0 · Bảng luyện ít ký hiệu
 
 - [ ] Thêm kiểm tra bố cục vào `tests/m2a_cases.js`, hành vi vào `tests/m2b1_cases.js` và `tests/m2b2_cases.js`. Đo số nút, thứ tự Tab và khoảng trống ở 360×768, 844×390. Trước khi sửa xác nhận giao diện cũ còn 8 nút trong vùng đo.
-- [ ] Trong `src/study/drawer.js`, `public/study.html` và `public/study.css` thay «/» bằng một nút đổi nhãn. Khi đóng, **Mở bài** ở cạnh phải. Khi mở, **Thu gọn** nằm ở đầu ngăn. Không hiện hai nút gập cùng lúc, không thay trạng thái toàn màn hình. Giữ kéo chỉnh rộng và nháp. Phân biệt với **Về phim** kết thúc luyện lẻ.
-- [ ] Theo [phác thảo bảng luyện](#một-bảng-luyện-mỗi-lúc-một-bài), đưa phát, thời gian, tốc độ lên trước ô gõ. Trước khi kiểm, từ đầu ngăn đến hết ô gõ chỉ còn ba nút Lưu vị trí, Thu gọn, Nghe lại và một bộ chọn tốc độ. Dưới ô gõ gom hé chữ và hiện từ vào **Gợi ý** có hai nhãn rõ, mỗi lựa chọn giữ đúng tác động lên lịch. Đặt **Kiểm tra** cạnh Gợi ý. Đưa Về phim và Thêm xuống dưới, luôn tới được khi màn hình thấp. Không đẩy ô gõ khi hiện trạng thái lưu.
+- [ ] Trong `src/study/drawer.js`, `public/study.html` và `public/study.css` thay «/» bằng một nút biểu tượng ngăn bên đổi hướng theo trạng thái. Khi đóng, nút ở cạnh phải mang tên **Mở bài**. Khi mở, nút ở đầu ngăn mang tên **Thu gọn**. Hiện tên khi rê hoặc Tab. Không hiện hai nút gập cùng lúc, không thay trạng thái toàn màn hình. Giữ kéo chỉnh rộng và nháp. Phân biệt với **Về phim** kết thúc luyện lẻ.
+- [ ] Theo [phác thảo bảng luyện](#một-bảng-luyện-mỗi-lúc-một-bài), đưa phát, thời gian, tốc độ lên trước ô gõ. Trước khi kiểm, từ đầu ngăn đến hết ô gõ chỉ còn ba nút Lưu vị trí, Thu gọn, Nghe lại và một bộ chọn tốc độ. Dưới ô gõ gom hé chữ và hiện từ vào **Gợi ý** có hai nhãn rõ, mỗi lựa chọn giữ đúng tác động lên lịch. Gộp Về phim, Gợi ý và Thêm trong một hàng gọn, luôn tới được khi màn hình thấp. Không dành cột hoặc hàng cho nút nộp. Không đẩy ô gõ khi hiện trạng thái lưu.
 - [ ] Chuyển Ghi chú và Ưu tiên ôn vào Thêm trước khi kiểm và cạnh kết quả sau kiểm, giữ một bản cho mỗi lệnh. Kiểm `tests/m2b4_cases.js` cho ghi chú, không chuyển sao, không lộ đáp án, không mất vùng chọn. Đảm bảo Trước/Sau chỉ dùng cho bài tuần tự, không làm thay đổi vị trí đang học khi luyện lẻ. Thử 10 đoạn liên tiếp trong một lần toàn màn hình, giữ nguyên kết quả các ca bên dưới.
 
 #### V4 · Điều kiện bảo toàn Nghe chép và nháp của 2a.3 và 2b.1
 
+- [ ] Trên Brave kiểm cả hai chế độ. Khi đang nhập, không có nút kiểm tra bài hoặc nút biểu tượng thay thế trong giao diện và thứ tự Tab. Enter chấm đúng một lần, giữ tiêu điểm để gõ sửa. Ctrl+Enter phát lại, không tăng lượt chấm. Enter trong menu, khi xác nhận bộ gõ hoặc khi YouTube giữ tiêu điểm không nộp bài. Thử Enter của bàn phím ảo khi có thiết bị.
+
 - [ ] Kiểm `tests/m2a_cases.js`, `tests/m2b1_cases.js`, `tests/m2b2_cases.js`. Tái hiện R3/R5 trên câu đơn và nhóm. Gõ, Enter, đổi đoạn, mở lại sau khi báo đã lưu, nghe lại 10 đoạn, thử cả clipboard bị chặn và bàn phím ảo khi có thiết bị.
-- [ ] Điều chỉnh `renderEditor`, `renderDictationResult`, `renderSaveStatus` trong `src/study/learning.js` cùng HTML/CSS. Dùng chung hành động kiểm tra cho Enter và nút bấm. Giữ `persistDictationDelta`, hàng đợi ghi, `value`, `checkedValue`, lần đầu, lần cuối, gợi ý. Không lưu nháp lượt ôn vào bài Nghe chép.
+- [ ] Điều chỉnh `renderEditor`, `renderDictationResult`, `renderSaveStatus` trong `src/study/learning.js` cùng HTML/CSS. Trong ngăn luyện, giữ đường kiểm tra bằng Enter tại `#learning-draft`. Gỡ dòng nhắc thường trực `#learning-enter-hint` cùng các tham chiếu liên quan khi triển khai V4. Không thay lệnh kiểm tra JSON trong Tài liệu. Giữ `persistDictationDelta`, hàng đợi ghi, `value`, `checkedValue`, lần đầu, lần cuối, gợi ý. Không lưu nháp lượt ôn vào bài Nghe chép.
 - [ ] Giữ yêu cầu dấu chấm và thuật toán trong `src/study/dictation.js`. Hiện lỗi chỉ sai dấu riêng với lỗi thiếu từ. Chưa đổi lịch ôn. Khi nháp ghi lỗi, giữ nội dung trên màn hình và báo rõ. Kiểm bỏ qua, hủy, xóa đúng đoạn, không mất Note hay thẻ ôn. Commit dự kiến `make dictation and draft status clear`.
 
 - [ ] Thử Ôn hôm nay từ đầu buổi và Thêm. Hàng ôn rỗng không tạo lệnh vô ích. Hiển thị số thực theo tập và trần ngày. Kiểm nháp không lộ sang ôn, giữ chế độ tuần tự của người muốn chép nhiều đoạn. Khi vào/thoát toàn màn hình giữa lúc gõ, giữ ô nhập, đoạn và nháp.
