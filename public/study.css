@@ -922,7 +922,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #study-workspace:fullscreen > :not(.video-card),
 #study-workspace:fullscreen :is(#player-status, #mode-prepare) { display: none; }
 #study-workspace:fullscreen .video-card {
-  --study-options-top: 98px;
+  --study-options-top: 112px;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1014,6 +1014,22 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #study-workspace:fullscreen #watch-bar :is(.watch-action, .frame-icon-button):is(:hover,:focus-visible):not(:disabled) {
   color: #fff;
   background: #345ca7;
+}
+#study-workspace:fullscreen #watch-bar #toggle-bilingual[aria-pressed="true"] {
+  color: var(--action-primary);
+  background: #243c60;
+  border-color: currentColor;
+}
+#study-workspace:fullscreen #learning-frame-actions {
+  margin-top: 2px;
+  padding: 5px;
+  gap: 3px;
+  border-radius: 16px;
+  background: rgb(17 24 39 / 95%);
+}
+#study-workspace:fullscreen #learning-frame-actions > button {
+  min-height: 44px;
+  border-radius: 11px;
 }
 #study-workspace:fullscreen #watch-bar .watch-action span { display: none; }
 #study-workspace:fullscreen #watch-bar :is(.watch-action, .frame-icon-button):focus-visible::after {

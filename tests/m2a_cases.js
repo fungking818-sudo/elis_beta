@@ -199,6 +199,101 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
     }
   }));
 
+test('V2.2: direct bilingual restores hidden captions in either language without opening More', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello.', 'Bye.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Film', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    const previous = window.localStorage.getItem(SUBTITLE_DISPLAY_KEY);
+    try {
+      window.localStorage.removeItem(SUBTITLE_DISPLAY_KEY);
+      await open(async page => {
+        const el = id => page.document.getElementById(id);
+        await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
+        emitPlayer(page, { event: 'onReady' });
+        emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.4, playerState: 2, videoData: { video_id: VIDEO_A } } });
+        const button = el('toggle-bilingual');
+        const count = commands.length;
+        for (const active of ['false', 'true']) {
+          equal(button.getAttribute('aria-pressed'), active);
+          el('toggle-caption-visibility').click();
+          equal(el('learning-caption').hidden, true);
+          button.click();
+          equal([button.getAttribute('aria-pressed'), el('learning-caption').hidden,
+            el('learning-caption').textContent, el('learning-caption-status').hidden,
+            el('watch-more-menu').hidden], ['true', false, 'Hello.', false, true]);
+        }
+        button.click();
+        equal([button.getAttribute('aria-pressed'), el('learning-caption-status').hidden], ['false', true]);
+        equal(commands.length, count);
+      });
+    } finally {
+      if (previous === null) window.localStorage.removeItem(SUBTITLE_DISPLAY_KEY);
+      else window.localStorage.setItem(SUBTITLE_DISPLAY_KEY, previous);
+    }
+  }));
+
+test('V2.2: fullscreen keeps one centered handle in dictation, review and without subtitles', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello.', 'Bye.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Film', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+    for (const videoId of [VIDEO_A, VIDEO_B]) {
+      await open(async page => {
+        const doc = page.document;
+        const el = id => doc.getElementById(id);
+        await waitFor(doc, () => el('player-embed').firstElementChild && (videoId === VIDEO_A
+          ? !el('watch-bar').hidden : !el('grant-youtube-subtitles').hidden));
+        const frame = el('player-embed').firstElementChild;
+        const workspace = el('study-workspace');
+        const exit = el('learning-fullscreen');
+        const handle = el('frame-actions-handle');
+        const panel = el('learning-frame-actions');
+        const bar = el('watch-bar');
+        const host = exit.parentElement;
+        let active = null;
+        Object.defineProperties(doc, { fullscreenElement: { get: () => active }, fullscreenEnabled: { value: true } });
+        const change = node => { active = node; doc.dispatchEvent(new page.Event('fullscreenchange')); };
+        workspace.requestFullscreen = async () => change(workspace);
+        doc.exitFullscreen = async () => change(null);
+        emitPlayer(page, { event: 'onReady' });
+        exit.click();
+        const checkPanel = () => {
+          equal([active === workspace, handle.hidden, exit.parentElement === panel,
+            el('fullscreen-controls-toggle').parentElement === panel, bar.hidden], [true, false, true, true, true]);
+          equal([...handle.parentElement.children].filter(b => !b.hidden).length, 1);
+          equal(el('player-embed').firstElementChild === frame, true);
+        };
+        if (videoId === VIDEO_A) {
+          equal(el('practice-here').nextElementSibling === el('toggle-bilingual'), true);
+          for (const mode of ['dictation', 'review']) {
+            el('mode-' + mode).click();
+            checkPanel();
+            if (mode === 'dictation') {
+              el('learning-drawer-toggle').click();
+              checkPanel();
+              el('learning-drawer-toggle').click();
+            }
+            el('learning-drawer-toggle').focus();
+            doc.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+            handle.focus();
+            expect(!panel.inert, `Keyboard opens ${mode} actions from ${doc.activeElement.id}`);
+            exit.focus();
+            exit.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            equal([active === workspace, panel.inert, doc.activeElement === handle], [true, true, true]);
+            el('practice-return').click();
+            equal([exit.parentElement === bar, bar.hidden], [true, false]);
+          }
+        } else checkPanel();
+        handle.dispatchEvent(new page.PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        exit.click();
+        equal([active, exit.parentElement === host, handle.hidden], [null, true, true]);
+      }, { width: 360, height: 768 }, videoId);
+    }
+  }));
+
 test('V2: leave seeking to YouTube and gate practice on the current line', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     for (const fileName of ['movie.srt', YOUTUBE_TRANSCRIPT_LABEL]) {
@@ -1481,7 +1576,8 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
           page.getComputedStyle(captionToggle.querySelector('.icon-caption-hidden')).display === 'none',
           page.localStorage.getItem('elis:caption-settings:1'),
           byId('toggle-bilingual').getAttribute('aria-pressed'),
-        ], [true, false, 'Hiện chữ phụ đề Elis', 'none', false, storedBeforeHide, 'true']);
+        ], [true, false, 'Hiện chữ phụ đề Elis', 'none', false, storedBeforeHide, 'false']);
+        equal(page.localStorage.getItem(SUBTITLE_DISPLAY_KEY), 'bilingual');
 
         // Show again restores exact language, scale, opacity, placement, and character colors.
         captionToggle.click();
@@ -2023,10 +2119,10 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
 
       // Core actions are one click away. Secondary commands stay in More.
       equal(byId('watch-speed'), null);
-      for (const id of ['save-position', 'watch-more-toggle', 'practice-here']) {
+      for (const id of ['toggle-bilingual', 'save-position', 'watch-more-toggle', 'practice-here']) {
         expect(byId('watch-bar').contains(byId(id)) && !byId('watch-more-menu').contains(byId(id)), `${id} must be directly on watch-bar`);
       }
-      for (const id of ['toggle-bilingual', 'toggle-caption-visibility', 'note-quick-save', 'notes-open', 'restore-position', 'retell-open', 'watch-continue', 'watch-review']) {
+      for (const id of ['toggle-caption-visibility', 'note-quick-save', 'notes-open', 'restore-position', 'retell-open', 'watch-continue', 'watch-review']) {
         expect(byId('watch-more-menu').contains(byId(id)), `${id} must be inside watch-more-menu`);
       }
 
@@ -2202,8 +2298,8 @@ test('Vá 9.83: elementFromPoint mọi lệnh trong menu bảng luyện ở 360�
       // Watch menu -> subtitle setting returns focus to #watch-more-toggle.
       byId('watch-more-toggle').focus();
       byId('watch-more-toggle').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-      byId('toggle-bilingual').focus();
-      byId('toggle-bilingual').click();
+      byId('toggle-caption-visibility').focus();
+      byId('toggle-caption-visibility').click();
       await new Promise(r => page.requestAnimationFrame(r));
       equal([byId('watch-more-menu').hidden, doc.activeElement.id], [true, 'watch-more-toggle']);
 

@@ -233,10 +233,16 @@ function placeWatchActions() {
   // Keep Tab from entering the cross-origin player between the handle and its actions.
   const next = element(fullscreen ? 'player' : 'watch-seek-status');
   if (bar.nextElementSibling !== next) next.before(bar);
-  const exitHost = watching ? bar : element('learning-frame-dock').querySelector('.frame-dock-bar');
-  const optionsHost = element(watching ? 'watch-more-menu' : 'learning-frame-actions');
+  // Keep the handle alone on the top edge, even when the watch row is hidden.
+  const actions = element('learning-frame-actions');
+  const exitHost = !fullscreen ? element('learning-frame-dock').querySelector('.frame-dock-bar')
+    : watching ? bar : actions;
+  const optionsHost = watching ? element('watch-more-menu') : actions;
   if (learningFullscreen.parentElement !== exitHost) exitHost.append(learningFullscreen);
-  if (fullscreenControlsToggle.parentElement !== optionsHost) optionsHost.append(fullscreenControlsToggle);
+  if (fullscreenControlsToggle.parentElement !== optionsHost) {
+    if (watching) optionsHost.append(fullscreenControlsToggle);
+    else optionsHost.prepend(fullscreenControlsToggle);
+  }
 }
 
 function focusStudyOptions() {

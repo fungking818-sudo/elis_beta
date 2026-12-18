@@ -426,12 +426,19 @@ export function createLearningView({
     showCaption();
     updateCaptionOverflow();
   } });
-  const subtitleDisplay = setupSubtitleDisplay({ button: bilingualButton, onChange: () => {
-    showCaption();
-  } });
+  const subtitleDisplay = setupSubtitleDisplay({
+    button: bilingualButton,
+    isHidden: () => captionTemporarilyHidden,
+    onChange: () => {
+      captionTemporarilyHidden = false;
+      renderCaptionVisibilityButton();
+      showCaption();
+    },
+  });
   function renderCaptionVisibilityButton() {
     if (!captionVisibilityButton) return;
     const hidden = captionTemporarilyHidden;
+    subtitleDisplay.render();
     const action = hidden ? 'Hiện chữ' : 'Ẩn chữ';
     captionVisibilityButton.setAttribute('aria-label', `${action} phụ đề Elis`);
     captionVisibilityButton.title = hidden

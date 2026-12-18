@@ -75,9 +75,9 @@ function normalizeSubtitleDisplay(value) {
  * Persist and toggle the watching subtitle display preference (Engsub default vs Song ngữ)
  * separately from per-video study progress.
  * @param {{button: HTMLButtonElement, storage?: Pick<Storage, 'getItem' | 'setItem'> | null,
- *   onChange?: (mode: SubtitleDisplayMode) => void}} options
+ *   isHidden?: () => boolean, onChange?: (mode: SubtitleDisplayMode) => void}} options
  */
-export function setupSubtitleDisplay({ button, storage, onChange }) {
+export function setupSubtitleDisplay({ button, storage, isHidden, onChange }) {
   let store = storage;
   let mode = /** @type {SubtitleDisplayMode} */ ('en');
   try {
@@ -86,11 +86,7 @@ export function setupSubtitleDisplay({ button, storage, onChange }) {
   } catch { /* A blocked or corrupt preference store falls back to Engsub. */ }
 
   function render() {
-    const bilingual = mode === 'bilingual';
-    button.setAttribute('aria-pressed', String(bilingual));
-    const label = bilingual ? 'Tắt phụ đề song ngữ (về Engsub)' : 'Bật phụ đề song ngữ (Anh trên, Việt dưới)';
-    button.setAttribute('aria-label', label);
-    button.title = label;
+    button.setAttribute('aria-pressed', String(mode === 'bilingual' && !isHidden?.()));
     button.dataset.subtitleDisplay = mode;
   }
 
@@ -105,11 +101,15 @@ export function setupSubtitleDisplay({ button, storage, onChange }) {
   }
 
   render();
-  button.addEventListener('click', () => setMode(mode === 'bilingual' ? 'en' : 'bilingual'));
+  button.addEventListener('click', () => {
+    if (isHidden?.() && mode === 'bilingual') onChange?.(mode);
+    else setMode(mode === 'bilingual' ? 'en' : 'bilingual');
+  });
 
   return {
     get mode() { return mode; },
     isBilingual() { return mode === 'bilingual'; },
+    render,
     setMode,
   };
 }

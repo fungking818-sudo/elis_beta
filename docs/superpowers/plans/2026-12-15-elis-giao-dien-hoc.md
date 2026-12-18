@@ -1,6 +1,6 @@
 # Elis · Kế hoạch UI/UX cho Xem hiểu và Nghe chép
 
-> **V3a, V2 và bản chỉnh V2.1 đã có bản nháp để dùng thử.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Đã đo trên nền `3c89691`. Các mục V2.2 trở đi là đề xuất, chưa sửa sản phẩm.
+> **V2.2 đã sẵn sàng để thử trên Brave.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Bản V2.2 trên nền `0f724f7` dừng ở bước dùng thử. V4 và các bước sau chưa triển khai.
 
 ## 1. Một buổi học sẽ diễn ra thế nào?
 
@@ -207,11 +207,19 @@ Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `arti
 
 #### V2.2 · P0 · Một gờ giữa và Song ngữ trực tiếp
 
-- [ ] Trong `tests/m2a_cases.js` thay kỳ vọng Song ngữ trong Thêm ở ca 9.81 và chuyển ca điều hướng menu 9.83 sang lệnh còn trong menu. Thêm ca Xem → Nghe chép → thu/mở → Về phim → Ôn → Về phim. Tái hiện lỗi lệch và hai nút cùng hiện trước khi sửa. Thử cả lúc thiếu phụ đề.
-- [ ] Trong `src/study.js` sửa `placeWatchActions()` và đồng bộ `watchvisibilitychange`. Toàn màn hình khi xem đặt nút thoát trong `#watch-bar`, khi luyện hoặc khi chưa có thanh xem đặt trong `#learning-frame-actions` cùng Tùy chọn học. Cửa sổ thường giữ nút vào toàn màn hình trực tiếp. Giữ một phần tử cho mỗi lệnh, giữ đường thoát kể cả lúc ngăn gập.
-- [ ] Dùng `src/study/frame-controls.js` và `public/study.css` cho cả hai chế độ. Khi yên, mép trên chỉ còn gờ. Khi rê, chạm hoặc Tab, mở cụm ngay dưới gờ. Tâm gờ và tâm cụm lệch tối đa 1 px so với tâm toàn màn hình. Khi đang thao tác giữ mở. Khi đóng không chặn chuột, không nhận Tab. Esc ưu tiên lớp đang mở nếu trang nhận phím. Không ngăn lệnh thoát gốc của Brave.
-- [ ] Trong `public/study.html` chuyển `#toggle-bilingual` ngay sau Luyện, cùng hàng ở cửa sổ thường và toàn màn hình. Dùng lại `setupSubtitleDisplay` trong `src/study/view-controls.js` và `src/study/learning.js`. Dùng biểu tượng phụ đề hai dòng, tên truy cập và chú giải “Song ngữ”, trạng thái bật rõ bằng nền và `aria-pressed`. Khi đang tạm ẩn, lần bấm đầu hiện song ngữ ngay. Thiếu bản Việt vẫn thấy tiếng Anh và lời báo gọn. Không bật CC gốc hoặc lộ chữ trong lúc luyện.
-- [ ] Brave phải qua 5 nút một hàng cả ở 360 px, mỗi nút ít nhất 44×44, Tab đi từ gờ tới Luyện rồi Song ngữ. Kiểm từ lúc yên tới khi mở, đứng chuột, rời vào video, gập ngăn và đổi chế độ 10 lần. Giữ đúng nháp, iframe, tốc độ và mốc. Chốt commit riêng rồi dừng để người học kiểm tra trước V4.
+- [x] Trong `tests/m2a_cases.js` thay kỳ vọng Song ngữ trong Thêm ở ca 9.81 và chuyển ca điều hướng menu 9.83 sang lệnh còn trong menu. Thêm ca Xem → Nghe chép → thu/mở → Về phim → Ôn → Về phim. Tái hiện lỗi lệch và hai nút cùng hiện trước khi sửa. Thử cả lúc thiếu phụ đề.
+- [x] Trong `src/study.js` sửa `placeWatchActions()` và đồng bộ `watchvisibilitychange`. Toàn màn hình khi xem đặt nút thoát trong `#watch-bar`, khi luyện hoặc khi chưa có thanh xem đặt trong `#learning-frame-actions` cùng Tùy chọn học. Cửa sổ thường giữ nút vào toàn màn hình trực tiếp. Giữ một phần tử cho mỗi lệnh, giữ đường thoát kể cả lúc ngăn gập.
+- [x] Dùng `src/study/frame-controls.js` và `public/study.css` cho cả hai chế độ. Khi yên, mép trên chỉ còn gờ. Khi rê, chạm hoặc Tab, mở cụm ngay dưới gờ. Tâm gờ và tâm cụm lệch tối đa 1 px so với tâm toàn màn hình. Khi đang thao tác giữ mở. Khi đóng không chặn chuột, không nhận Tab. Esc ưu tiên lớp đang mở nếu trang nhận phím. Không ngăn lệnh thoát gốc của Brave.
+- [x] Trong `public/study.html` chuyển `#toggle-bilingual` ngay sau Luyện, cùng hàng ở cửa sổ thường và toàn màn hình. Dùng lại `setupSubtitleDisplay` trong `src/study/view-controls.js` và `src/study/learning.js`. Dùng biểu tượng phụ đề hai dòng, tên truy cập và chú giải “Song ngữ”, trạng thái bật rõ bằng nền và `aria-pressed`. Khi đang tạm ẩn, lần bấm đầu hiện song ngữ ngay. Thiếu bản Việt vẫn thấy tiếng Anh và lời báo gọn. Không bật CC gốc hoặc lộ chữ trong lúc luyện.
+- [x] Brave phải qua 5 nút một hàng cả ở 360 px, mỗi nút ít nhất 44×44, Tab đi từ gờ tới Luyện rồi Song ngữ. Kiểm từ lúc yên tới khi mở, đứng chuột, rời vào video, gập ngăn và đổi chế độ 10 lần. Giữ đúng nháp, iframe, tốc độ và mốc. Chốt commit riêng rồi dừng để người học kiểm tra trước V4.
+
+**Kết quả V2.2 trên nền `0f724f7` · chờ người học thử trên Brave**
+
+- Đã sửa các tệp trong danh sách trên. Trước vá, tâm gờ lệch 25 px khi luyện và 3/4 ca kiểm tra ban đầu thất bại. Sau vá, Brave đạt 13/13 ca liên quan. Build `dist/` gồm 50 tệp. Hồi quy trên bản này đạt 277/277 mỗi trình duyệt Brave, Chrome và Edge với `ui_checks_local.py all --dist`. Brave đạt thêm 18/18 ca từ `review_974.py`, `review_977.py`, `ui_v22_982.py` (chỉnh ca tiêu điểm sang lệnh Ẩn chữ) và `review_986.py`.
+- Brave toàn màn hình thật với trình phát mô phỏng ở 1366×768, 360×768 và 844×390. Năm nút Xem hiểu nằm một hàng, vùng bấm 44×44 px. Khi Nghe chép và Ôn tập, gờ và cụm nút cùng nằm giữa, lệch 0 px. Đã thử rê, Tab, chạm mô phỏng, gập/mở và đổi chế độ 10 lần mỗi kích thước. Đã kiểm tra hiển thị bản Việt bằng dữ liệu mẫu.
+- Brave cài `dist/` trong hồ sơ riêng, YouTube `M7lc1UVf-VE` tắt tiếng với hai đoạn SRT tiếng Anh mẫu. Đã thử vào/thoát toàn màn hình, Song ngữ khi thiếu bản Việt, mở bài, gập/mở, dừng cuối đoạn, về phim, đóng Thêm khi bấm vào video, CC gốc và tốc độ 1,25×.
+- **Còn mở** — Kéo thanh tua YouTube khi đang dừng đến 268,732 giây, Elis vẫn nhận 7,782 giây cho tới lúc phát tiếp. Khi gặp tình huống này, phát lại trước khi luyện hoặc lưu vị trí. Chưa thử cảm ứng vật lý hoặc đối chiếu tiếng phim với bản dịch thật của người học.
+- **Điểm dừng** — Người học xem phim trên Brave, chuyển Song ngữ ngay cạnh Luyện, rồi mở Nghe chép và Ôn tập toàn màn hình. Xác nhận gờ dễ tìm và cụm nút không lệch trước khi làm V4.
 
 #### V4 · P0 · Bảng luyện ít ký hiệu
 

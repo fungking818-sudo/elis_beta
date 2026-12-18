@@ -307,7 +307,7 @@ export function createFrameControls({
   /** @param {KeyboardEvent} event */
   function onDockKeyDown(event) {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-    if (pinned || isFullscreen()) return;
+    if (pinned || (isFullscreen() && watchBar && !watchBar.hidden)) return;
     if (!open) return;
     event.preventDefault();
     handle.focus({ preventScroll: true });
