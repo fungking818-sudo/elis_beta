@@ -199,7 +199,7 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
     }
   }));
 
-test('V2: replay the confirmed line and keep watching, without creating practice data', () =>
+test('V2: leave seeking to YouTube and gate practice on the current line', () =>
   withStudy(async ({ library, open, emitPlayer, commands }) => {
     for (const fileName of ['movie.srt', YOUTUBE_TRANSCRIPT_LABEL]) {
       await library.upsertVideo(VIDEO_A);
@@ -210,38 +210,30 @@ test('V2: replay the confirmed line and keep watching, without creating practice
       await open(async page => {
         const el = id => page.document.getElementById(id);
         await waitFor(page.document, () => !el('watch-bar').hidden && el('player-embed').firstElementChild);
-        const replay = el('watch-replay');
-        expect(replay && replay.disabled, 'Replay must be present and initially locked');
+        equal(el('watch-replay'), null);
+        const practice = el('practice-here');
+        expect(practice.disabled, 'Wait for a confirmed line');
         emitPlayer(page, { event: 'onReady' });
         const time = (currentTime, playerState = 1, isAd = false, video_id = VIDEO_A) =>
           emitPlayer(page, { event: 'infoDelivery', info: { videoData: { video_id }, currentTime, duration: 20, playerState, isAd } });
         time(2.9, 2);
-        equal(replay.disabled, false);
+        equal(practice.disabled, false);
         const start = commands.length;
-        replay.click();
-        replay.click();
-        equal(commands.slice(start).map(c => c.func), ['seekTo', 'playVideo']);
-        equal(commands[start].args, [2, true]);
-        equal([replay.disabled, el('practice-here').disabled, el('save-position').disabled], [true, true, true]);
-        time(2.1);
-        equal(replay.disabled, false);
-        time(3.8);
-        equal([replay.disabled, el('learning-sidebar').hidden], [true, true]);
-        equal(commands.slice(start).some(c => c.func === 'pauseVideo'), false);
+        // Same 300 ms into the caption gap, including YouTube's 500 ms offset.
+        time(fileName === YOUTUBE_TRANSCRIPT_LABEL ? 4.3 : 3.8);
+        equal([practice.disabled, el('learning-sidebar').hidden], [true, true]);
         time(4.6);
-        equal(replay.disabled, true);
+        equal(practice.disabled, true);
         time(6.5, 1, true);
-        equal([replay.disabled, el('save-position').disabled], [true, true]);
+        equal([practice.disabled, el('save-position').disabled], [true, true]);
         time(6.9);
-        equal(replay.disabled, false);
-        replay.click();
-        equal(commands.filter(c => c.func === 'seekTo').at(-1).args, [6, true]);
-        time(6.1);
+        equal(practice.disabled, false);
+        equal(commands.slice(start).filter(c => ['seekTo', 'playVideo', 'pauseVideo'].includes(c.func)), []);
         time(7.5, 0);
-        equal([replay.disabled, el('watch-bar').hidden], [true, false]);
+        equal([practice.disabled, el('watch-bar').hidden], [true, false]);
         // Another video invalidates the player until it is reopened.
         time(6.5, 1, false, VIDEO_B);
-        equal([replay.disabled, el('save-position').disabled], [true, true]);
+        equal([practice.disabled, el('save-position').disabled], [true, true]);
       });
       const after = await library.getVideo(VIDEO_A);
       equal([after.studyProgress, after.notes], [before.studyProgress, before.notes]);
@@ -2031,7 +2023,7 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
 
       // Core actions are one click away. Secondary commands stay in More.
       equal(byId('watch-speed'), null);
-      for (const id of ['watch-replay', 'save-position', 'watch-more-toggle', 'practice-here']) {
+      for (const id of ['save-position', 'watch-more-toggle', 'practice-here']) {
         expect(byId('watch-bar').contains(byId(id)) && !byId('watch-more-menu').contains(byId(id)), `${id} must be directly on watch-bar`);
       }
       for (const id of ['toggle-bilingual', 'toggle-caption-visibility', 'note-quick-save', 'notes-open', 'restore-position', 'retell-open', 'watch-continue', 'watch-review']) {

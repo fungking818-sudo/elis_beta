@@ -33,72 +33,74 @@
     </section>
     <section id="viewlog-panel" class="card tool-card" aria-labelledby="viewlog-heading" hidden>
       <div class="viewlog-header">
-        <h2 id="viewlog-heading">Tiến độ &amp; Nhật ký học</h2>
+        <h2 id="viewlog-heading">Tiến độ trong ngày</h2>
         <div class="row viewlog-date-controls" role="group" aria-label="Chọn ngày nhật ký">
-          <button id="viewlog-prev-day" type="button" aria-label="Ngày trước">‹ Ngày trước</button>
+          <button id="viewlog-prev-day" type="button" aria-label="Ngày trước" title="Ngày trước">‹</button>
           <input id="viewlog-date" type="date" aria-label="Chọn ngày xem nhật ký">
-          <button id="viewlog-next-day" type="button" aria-label="Ngày sau" disabled>Ngày sau ›</button>
+          <button id="viewlog-next-day" type="button" aria-label="Ngày sau" disabled title="Ngày sau">›</button>
           <button id="viewlog-today" type="button" disabled>Hôm nay</button>
         </div>
       </div>
       <p id="viewlog-sync-warning" class="warning" role="status" hidden></p>
       <p id="viewlog-error" class="error" role="alert" hidden></p>
-      <p id="viewlog-empty" class="secondary" hidden>Chưa có hoạt động.</p>
+      <p id="viewlog-empty" class="secondary" hidden>Chưa có hoạt động trong ngày này.</p>
       <div id="viewlog-metrics" class="viewlog-metrics" hidden>
-        <p class="viewlog-total">Tổng thời gian ước tính trong Elis: <strong id="viewlog-total-time">0 giây</strong></p>
-        <div class="viewlog-columns">
-          <div>
-            <h3>Theo hoạt động</h3>
-            <ul id="viewlog-activities" class="viewlog-stat-list" aria-label="Thời gian theo hoạt động"></ul>
-          </div>
-          <div>
-            <h3>Luyện tập &amp; gián đoạn</h3>
-            <ul id="viewlog-stats" class="viewlog-stat-list" aria-label="Thống kê câu, gợi ý và gián đoạn"></ul>
-          </div>
-        </div>
+        <dl class="viewlog-totals">
+          <div><dt>Thời gian học</dt><dd id="viewlog-total-time"></dd></div>
+          <div><dt>Câu nghe chép</dt><dd id="viewlog-dictation-count"></dd></div>
+          <div><dt>Câu ôn tập</dt><dd id="viewlog-review-count"></dd></div>
+        </dl>
+        <ul id="viewlog-activities" aria-label="Thời gian theo hoạt động"></ul>
+        <p class="secondary viewlog-caveat">Thời gian ước tính trong Elis. Chỉ tính những câu đã kiểm tra.</p>
+        <details id="viewlog-detail">
+          <summary>Gợi ý và gián đoạn</summary>
+          <ul id="viewlog-stats" class="viewlog-stat-list"></ul>
+        </details>
       </div>
-      <p class="secondary viewlog-caveat">Ước tính hoạt động trong Elis — thời gian luyện nói hoặc tra cứu ngoài Elis không được đo.</p>
-      <div class="tool-form">
-        <label for="viewlog-note">Ghi chú thêm cho ngày này (tùy chọn, chỉ dùng khi sao chép)</label>
-        <textarea id="viewlog-note" rows="3" maxlength="500" placeholder="Ví dụ: Đoạn nói nhanh nghe sót từ cuối. Chiều đã kể lại 10 phút bên ngoài."></textarea>
-        <div class="row viewlog-note-footer">
-          <span id="viewlog-note-count" class="secondary">0 / 500</span>
-          <div class="row">
-            <button id="viewlog-copy" class="primary" type="button">Sao chép prompt tổng kết</button>
-            <button id="viewlog-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
+      <details id="viewlog-reflection">
+        <summary>Ghi chú và tổng kết ngày</summary>
+        <div class="tool-form">
+          <label for="viewlog-note">Ghi chú kèm tổng kết (tùy chọn, chỉ giữ khi trang còn mở)</label>
+          <textarea id="viewlog-note" rows="3" maxlength="500" placeholder="Ví dụ: Đoạn nói nhanh nghe sót từ cuối. Chiều đã kể lại 10 phút bên ngoài."></textarea>
+          <div class="row viewlog-note-footer">
+            <span id="viewlog-note-count" class="secondary">0 / 500</span>
+            <div class="row">
+              <button id="viewlog-copy" class="primary" type="button">Sao chép prompt tổng kết</button>
+              <button id="viewlog-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
+            </div>
+          </div>
+          <div id="viewlog-ai-preview-box" class="ai-preview-box tool-form" hidden>
+            <p id="viewlog-ai-preview-meta" class="secondary"></p>
+            <label for="viewlog-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ số liệu ngày đã chọn và ghi chú):</label>
+            <textarea id="viewlog-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
+            <div class="row">
+              <button id="viewlog-ai-send" class="primary" type="button">Gửi Google AI</button>
+              <button id="viewlog-ai-cancel" type="button">Đóng xem trước</button>
+            </div>
+          </div>
+          <p id="viewlog-ai-status" class="secondary" role="status" hidden></p>
+          <section id="viewlog-ai-result" class="ai-result-box tool-form" aria-label="Nhận xét Nhật ký học từ Google AI" hidden>
+            <h3>Nhận xét Google AI</h3>
+            <div class="ai-result-block">
+              <strong>1. Nhận xét có số liệu</strong>
+              <p id="viewlog-ai-observation" class="cue-text"></p>
+            </div>
+            <div class="ai-result-block">
+              <strong>2. Điều chưa đủ bằng chứng</strong>
+              <p id="viewlog-ai-caveat" class="cue-text"></p>
+            </div>
+            <div class="ai-result-block">
+              <strong>3. Bài luyện cụ thể cho buổi sau</strong>
+              <p id="viewlog-ai-next-drill" class="cue-text"></p>
+            </div>
+          </section>
+          <p id="viewlog-copy-status" class="secondary" role="status" hidden></p>
+          <div id="viewlog-fallback-box" class="tool-form" hidden>
+            <label for="viewlog-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+            <textarea id="viewlog-fallback-text" rows="5" spellcheck="false" readonly></textarea>
           </div>
         </div>
-        <div id="viewlog-ai-preview-box" class="ai-preview-box tool-form" hidden>
-          <p id="viewlog-ai-preview-meta" class="secondary"></p>
-          <label for="viewlog-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ số liệu ngày đã chọn và ghi chú):</label>
-          <textarea id="viewlog-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
-          <div class="row">
-            <button id="viewlog-ai-send" class="primary" type="button">Gửi Google AI</button>
-            <button id="viewlog-ai-cancel" type="button">Đóng xem trước</button>
-          </div>
-        </div>
-        <p id="viewlog-ai-status" class="secondary" role="status" hidden></p>
-        <section id="viewlog-ai-result" class="ai-result-box tool-form" aria-label="Nhận xét Nhật ký học từ Google AI" hidden>
-          <h3>Nhận xét Google AI</h3>
-          <div class="ai-result-block">
-            <strong>1. Nhận xét có số liệu</strong>
-            <p id="viewlog-ai-observation" class="cue-text"></p>
-          </div>
-          <div class="ai-result-block">
-            <strong>2. Điều chưa đủ bằng chứng</strong>
-            <p id="viewlog-ai-caveat" class="cue-text"></p>
-          </div>
-          <div class="ai-result-block">
-            <strong>3. Bài luyện cụ thể cho buổi sau</strong>
-            <p id="viewlog-ai-next-drill" class="cue-text"></p>
-          </div>
-        </section>
-        <p id="viewlog-copy-status" class="secondary" role="status" hidden></p>
-        <div id="viewlog-fallback-box" class="tool-form" hidden>
-          <label for="viewlog-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
-          <textarea id="viewlog-fallback-text" rows="5" spellcheck="false" readonly></textarea>
-        </div>
-      </div>
+      </details>
     </section>
     <section id="ai-settings-panel" class="card tool-card" aria-labelledby="ai-settings-heading" hidden>
       <div class="viewlog-header">
@@ -333,7 +335,6 @@
           </div>
         </div>
         <div id="watch-bar" class="watch-bar" role="toolbar" aria-label="Điều khiển khi xem" hidden>
-          <button id="watch-replay" class="watch-button watch-action" type="button" aria-label="Nghe lại" title="Nghe lại" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6"/></svg><span>Nghe lại</span></button>
           <button id="practice-here" class="watch-button watch-action primary" type="button" aria-label="Luyện đoạn này" title="Luyện đoạn này" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Luyện đoạn này</span></button>
           <button id="save-position" class="watch-button watch-action" type="button" aria-label="Lưu vị trí" title="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Lưu vị trí</span></button>
           <div class="popover-wrap watch-more-wrap">

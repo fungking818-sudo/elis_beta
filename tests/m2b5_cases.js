@@ -402,7 +402,14 @@ test('Đợt 2b.5 chuyển chế độ/bảng, câu kiểm tra & 💡/👁, hai 
       time(12.2, 1);
       byId('viewlog-toggle').click();
       await waitFor(doc, () => !byId('viewlog-metrics').hidden);
-    }, { width: 1100, videoId: VIDEO_B });
+      equal([byId('viewlog-dictation-count').textContent, byId('viewlog-review-count').textContent], ['1', '1']);
+      const bars = [...doc.querySelectorAll('#viewlog-activities progress')];
+      equal(bars.length, 6);
+      equal(bars.reduce((sum, bar) => sum + bar.value, 0), bars[0].max);
+      equal([byId('viewlog-detail').open, byId('viewlog-reflection').open], [false, false]);
+      const panel = byId('viewlog-panel');
+      expect(panel.scrollWidth <= panel.clientWidth, 'Daily totals must fit the narrow panel');
+    }, { width: 360, videoId: VIDEO_B });
 
     const sum = await viewlogStorage.getDaySummary(today);
     equal([sum.dictationCues, sum.reviewCues, sum.letterHints, sum.wordHints], [1, 1, 2, 1]);
@@ -446,6 +453,8 @@ test('Đợt 2b.5 giao diện 360px, đổi ngày giữ nháp riêng, clipboard 
 
       // Per-day note stays isolated when switching days.
       const trickyNote = 'Đoạn nhanh "nuốt âm"\nChiều nói 10p bên ngoài <b>raw</b>';
+      byId('viewlog-reflection').querySelector('summary').click();
+      expect(byId('viewlog-note').getBoundingClientRect().width > 0, 'Open daily note');
       byId('viewlog-note').value = trickyNote;
       byId('viewlog-note').dispatchEvent(new page.Event('input', { bubbles: true }));
       byId('viewlog-prev-day').click();

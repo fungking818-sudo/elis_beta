@@ -919,6 +919,8 @@ test('Đợt 2c.3 Nhật ký học Google AI: chỉ gửi ngày đã chọn, kh�
       equal(el('viewlog-total-time').textContent, '2 phút');
 
       // Preview sends ONLY selected day (todayKey) + note, zero yesterdayKey, 0 requests!
+      el('viewlog-reflection').querySelector('summary').click();
+      expect(el('viewlog-ai-preview-btn').getBoundingClientRect().width > 0, 'Show preview action');
       el('viewlog-ai-preview-btn').click();
       await waitFor(doc, () => !el('viewlog-ai-preview-box').hidden);
       const previewVal = el('viewlog-ai-preview-text').value;

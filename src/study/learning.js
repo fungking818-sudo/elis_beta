@@ -124,7 +124,6 @@ export function createLearningView({
   const watchMoreToggle = byId('watch-more-toggle');
   const watchMoreMenuEl = byId('watch-more-menu');
   const practiceHereButton = byId('practice-here');
-  const watchReplay = byId('watch-replay');
   const practiceReturn = byId('practice-return');
   const watchReview = byId('watch-review');
   const watchContinue = byId('watch-continue');
@@ -2242,7 +2241,6 @@ export function createLearningView({
     practiceHereButton.disabled = !isPracticeHereAvailable({
       mode, cues, playing, canShowVideo: canShowVideo && player.ready, isAd: player.isAd, seekPending, spokenSet: spokenSourceSet,
     });
-    watchReplay.disabled = practiceHereButton.disabled;
     if (retellOpenButton) retellOpenButton.disabled = !watching;
     renderSavedPositionControls();
     renderNoteButtons();
@@ -3126,16 +3124,6 @@ export function createLearningView({
     }
   });
   practiceHereButton.addEventListener('click', practiceHere);
-  watchReplay.addEventListener('click', () => {
-    if (watchReplay.disabled || !playing || currentMs === null || mode !== 'understand') return;
-    const target = playing.startMs;
-    // Seek and continue normally. A bounded range would stop the film after this line.
-    if (!player.playSegment(target / 1000)) return;
-    watchOffsetFloorMs = target;
-    renderedTime = undefined;
-    if (target !== currentMs) armSeek(currentMs, target);
-    else showCaption();
-  });
   watchContinue.addEventListener('click', () => {
     modeButtons.get('dictation').click();
     drawer.setOpen(true);

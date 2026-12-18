@@ -18,15 +18,73 @@ h3 { font-size: .9rem; }
   gap: 8px 12px;
 }
 .viewlog-header h2 { margin: 0; }
-.viewlog-date-controls { gap: 6px; }
-.viewlog-date-controls input[type="date"] { min-width: 0; max-width: 100%; }
-.viewlog-total { margin: 0; font-size: 1rem; }
-.viewlog-columns {
+#viewlog-panel { gap: 0; padding: clamp(12px, 2vw, 24px); }
+#viewlog-toggle[aria-expanded="true"] { color: var(--action-primary); border-color: currentColor; }
+#viewlog-panel .viewlog-header { margin-bottom: 16px; }
+#viewlog-panel .viewlog-date-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px auto;
+  gap: 4px;
+  max-width: 100%;
 }
-.viewlog-columns h3 { margin: 0 0 6px; }
+#viewlog-date { width: 100%; padding-inline: 4px; }
+#viewlog-prev-day, #viewlog-next-day, #viewlog-today {
+  padding: 0 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--action-primary);
+}
+#viewlog-prev-day, #viewlog-next-day { font-size: 1.5rem; }
+#viewlog-panel .viewlog-date-controls button:enabled:hover { background: var(--background-primary); }
+#viewlog-empty { padding: 16px 0 28px; text-align: center; }
+.viewlog-totals {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  margin: 0;
+  padding-block: 16px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--action-primary) 8%, var(--background-secondary));
+  font-variant-numeric: tabular-nums;
+}
+.viewlog-totals > div { padding-inline: clamp(12px, 2vw, 24px); }
+.viewlog-totals > div + div { border-left: 1px solid var(--card-border); }
+.viewlog-totals dt { color: var(--text-secondary); font-size: .875rem; }
+.viewlog-totals dd { font-weight: 650; font-size: clamp(1.25rem, 2.2vw, 1.75rem); margin: 2px 0 0; }
+#viewlog-total-time { color: var(--action-primary); }
+#viewlog-activities {
+  margin: 18px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  font-size: .94rem;
+}
+#viewlog-activities li {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr) 10rem;
+  align-items: center;
+  gap: 10px;
+}
+#viewlog-activities strong { text-align: end; font-variant-numeric: tabular-nums; }
+#viewlog-activities progress {
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#viewlog-activities progress::-webkit-progress-bar { background: var(--card-border); }
+#viewlog-activities progress::-webkit-progress-value { background: var(--action-primary); border-radius: 4px; }
+#viewlog-panel details { border-top: 1px solid var(--card-border); }
+#viewlog-panel summary { font-size: .94rem; }
+#viewlog-panel details[open] { padding-bottom: 12px; }
+@media (max-width: 680px) {
+  .viewlog-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  .viewlog-totals > div:first-child { grid-column: 1 / -1; }
+  .viewlog-totals > div:nth-child(2) { border: 0; }
+  #viewlog-activities li { grid-template-columns: 1fr auto; gap: 4px; }
+  #viewlog-activities progress { grid-row: 2; grid-column: 1 / -1; }
+  #viewlog-panel .viewlog-date-controls { width: 100%; font-size: .875rem; }
+}
 .viewlog-stat-list {
   display: grid;
   gap: 4px;
@@ -43,7 +101,7 @@ h3 { font-size: .9rem; }
   padding: 4px 0;
   border-bottom: 1px solid var(--card-border);
 }
-.viewlog-caveat { margin: 0; font-size: .86rem; }
+.viewlog-caveat { margin: 12px 0 16px; font-size: .86rem; }
 .viewlog-note-footer { justify-content: space-between; }
 #viewlog-note, #viewlog-fallback-text { width: 100%; box-sizing: border-box; resize: vertical; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

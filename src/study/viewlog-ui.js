@@ -35,6 +35,8 @@ export function createViewlogController({ document, storage, gemini }) {
   const emptyBox = byId('viewlog-empty');
   const metricsBox = byId('viewlog-metrics');
   const totalTimeEl = byId('viewlog-total-time');
+  const dictationCount = byId('viewlog-dictation-count');
+  const reviewCount = byId('viewlog-review-count');
   const activitiesList = byId('viewlog-activities');
   const statsList = byId('viewlog-stats');
   const noteInput = /** @type {HTMLTextAreaElement | null} */ (byId('viewlog-note'));
@@ -303,23 +305,29 @@ export function createViewlogController({ document, storage, gemini }) {
     if (emptyBox) emptyBox.hidden = true;
     if (metricsBox) metricsBox.hidden = false;
     if (totalTimeEl) totalTimeEl.textContent = formatDurationVi(summary.totalMs);
+    if (dictationCount) dictationCount.textContent = String(summary.dictationCues);
+    if (reviewCount) reviewCount.textContent = String(summary.reviewCues);
     if (activitiesList) {
+      activitiesList.hidden = !summary.totalMs;
       activitiesList.replaceChildren(...VIEWLOG_ACTIVITIES.map((act) => {
         const li = document.createElement('li');
         const name = document.createElement('span');
         name.textContent = VIEWLOG_ACTIVITY_LABELS[act];
         const value = document.createElement('strong');
         value.textContent = formatDurationVi(summary.byActivityMs[act] ?? 0);
-        li.append(name, value);
+        const bar = document.createElement('progress');
+        bar.max = summary.totalMs || 1;
+        bar.value = summary.byActivityMs[act] ?? 0;
+        bar.setAttribute('aria-hidden', 'true');
+        li.append(name, bar, value);
+        li.hidden = !bar.value;
         return li;
       }));
     }
     if (statsList) {
       const items = [
-        ['Câu Nghe chép đã kiểm tra', String(summary.dictationCues)],
-        ['Câu Ôn tập đã kiểm tra', String(summary.reviewCues)],
-        ['Lượt hé chữ (💡)', String(summary.letterHints)],
-        ['Lượt hiện từ (👁)', String(summary.wordHints)],
+        ['Lượt hé chữ', String(summary.letterHints)],
+        ['Lượt hiện từ', String(summary.wordHints)],
         ['Lần rời tab khi đang học', String(summary.tabLeaves)],
         ['Lần nghỉ quá 60 giây', String(summary.idleTimeouts)],
       ];

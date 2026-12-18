@@ -1,6 +1,6 @@
 # Elis · Kế hoạch UI/UX cho Xem hiểu và Nghe chép
 
-> **V3a (`40a77b1`) và V2 đã có bản nháp để dùng thử.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). Dừng tại V2 để kiểm tra trên phim thật, nhất là tua tay khi đang tạm dừng. Chưa triển khai V4, V3b, V5 và V1.
+> **V3a, V2 và bản chỉnh V2.1 đã có bản nháp để dùng thử.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). Dừng tại V2.1 để kiểm tra trên phim thật, nhất là tua tay khi đang tạm dừng. Chưa triển khai V4, V3b, V5 và V1.
 
 ## 1. Một buổi học sẽ diễn ra thế nào?
 
@@ -8,19 +8,19 @@ Người học B1 đang theo dõi phim, nghe hụt một câu. Họ có thể ch
 
 | Lúc này tôi muốn… | Thao tác | Kết quả |
 |---|---|---|
-| Nghe lại rồi xem tiếp | ↺ Nghe lại | Phát từ đầu đoạn đang nghe và tiếp tục phim. Giữ lựa chọn phụ đề, tốc độ và nháp. Không mở bài, không đánh dấu sai. |
+| Tua nhanh khi xem | ← / → khi YouTube giữ tiêu điểm | Dùng điều khiển gốc của YouTube. Elis không bắt phím mũi tên trong ô gõ. |
 | Dừng lại để nghe cho rõ | 🎧 Luyện đoạn này | Mở bảng luyện, ẩn lời, phát đoạn một lần rồi dừng. Có thể nghe lại, gõ, kiểm tra và về phim. |
 | Giữ câu này để xem sau | ⋯ → Ghi chú câu này | Lưu câu vào Sổ ghi chú, không dừng phim. Từ sổ có thể mở lại đoạn và bấm tai nghe khi muốn luyện. |
 
 **Ôn hôm nay** là lối vào tự chọn đầu buổi, chỉ hiện số câu khi đã tính được hàng ôn cho tập hiện tại. Không bật bảng, đếm ngược hay ép hoàn thành. Trong lúc xem có thể vào qua Thêm. Bảng luyện dùng chung ô gõ và nút phát. Không xếp Ôn và Nghe chép thành hai thẻ trên phim, không đề nghị chuyển sang ôn giữa lúc gõ.
 
-**Phân biệt hai đường phát.** ↺ dùng đoạn lời đang hiển thị đã xác nhận. 🎧 dùng đơn vị Nghe chép chứa đoạn lời đó, có thể là nhóm nhiều câu đã ghép. Nhãn “đoạn” tránh hứa rằng mỗi mốc YouTube luôn là một câu tròn nghĩa. Không đổi cách ghép, mốc nguồn hoặc đệm phát. Không khôi phục nút tua ±5 giây.
+**Phát đoạn luyện.** 🎧 dùng đơn vị Nghe chép chứa đoạn lời đó, có thể là nhóm nhiều câu đã ghép. Nhãn “đoạn” tránh hứa rằng mỗi mốc YouTube luôn là một câu tròn nghĩa. Không đổi cách ghép, mốc nguồn hoặc đệm phát. Không khôi phục nút tua ±5 giây.
 
 ### Toàn màn hình Elis là luồng ưu tiên
 
 ```text
 Xem yên                 ──                (gờ nhỏ giữa mép trên)
-Gọi cụm lệnh     [↺] [🎧] [Lưu vị trí] [⋯] [⛶]
+Gọi cụm lệnh     [🎧] [Lưu vị trí] [⋯] [⛶]
 Đang luyện       Phim  │ Đoạn 42    Lưu vị trí   [»] [⛶]
 Thu bảng         Phim  │                             [«]
 Đang ôn          Phim  │ Ôn hôm nay · 1/3       [»] [⛶]
@@ -43,7 +43,7 @@ Elis    Thư viện / Tên video · Tập ▾              Tài liệu    ☰
 │                       Video YouTube                        │
 │                Phụ đề Elis khi đang bật                    │
 └────────────────────────────────────────────────────────────┘
-Phụ đề ▾       Lưu vị trí               ↺ Nghe lại   🎧 Luyện
+Phụ đề ▾       Lưu vị trí               🎧 Luyện
 ```
 
 - Khi mở tập, có thể chọn Ôn hôm nay nếu có câu hoặc tiếp tục xem ngay. Khi video phát, lời mời thu vào Công cụ học. Không hiển thị thời gian ôn ước đoán khi chưa đo.
@@ -103,7 +103,7 @@ Rà tĩnh tại `8a0249e`, chưa chạy lại hoặc tái hiện trên video th�
 
 | Nhận xét | Bằng chứng và quyết định |
 |---|---|
-| Claude muốn nghe lại ngay | `src/study.js` có Nghe lại ở danh sách câu, còn lệnh Nghe lại trong ngăn luyện dừng cuối đoạn. Bổ sung đường phát liền mạch khi đang xem. `src/video/player.js` đã có `playSegment` để tua rồi phát. Phải xác nhận đích, không coi lệnh gửi đi là đã tua xong. |
+| Claude muốn nghe lại ngay | `src/study.js` có Nghe lại ở danh sách câu, còn lệnh Nghe lại trong ngăn luyện dừng cuối đoạn. Đã thử phát liền mạch ở V2 rồi bỏ nút này theo phản hồi V2.1. `src/video/player.js` đã có `playSegment` để tua rồi phát. Phải xác nhận đích, không coi lệnh gửi đi là đã tua xong. |
 | Anti lo mất chỗ bài dở | `src/study/learning.js` cập nhật vị trí trong `renderSelected`, `practiceHere`, `persistDictationDelta` và điều hướng. `src/storage/library.js` giữ bài từng đoạn riêng. Đoạn 5 có thể còn nội dung nhưng Tiếp tục trỏ sang 42. `tests/m2a_cases.js` kiểm Tiếp tục trước khi luyện 42, chưa kiểm sau tải lại. |
 | Anti lo thoát ôn về sai mốc | `returnToWatch` chỉ tua khi vừa ở Nghe chép. Chuyển vào ôn qua `modeButtons` chưa ghi mốc về riêng. Đây là rủi ro thiếu điểm trở về, chưa khẳng định luôn tua về câu ôn. |
 | Lưu vị trí có thể báo thành công sớm | `saveCurrentPosition` đổi dữ liệu hiển thị trước khi `persist` hoàn tất. `persist` có thể trả `undefined` sau lỗi. Cần xác minh kết quả đã ghi, chỉ thêm `await` là chưa đủ. |
@@ -147,7 +147,7 @@ Mỗi phần có thể dừng hoặc hoàn tác riêng. Viết ca kiểm tra tr�
 
 ### V2 · Thử nghe lại liền mạch và cụm điều khiển trên phim
 
-- [ ] Đo đường cũ trước. Thử riêng ↺ trong Xem hiểu bằng `playing` đã xác nhận và cơ chế chờ tua có sẵn. Bấm khi có lời → nghe lại từ đầu đoạn rồi phim tự tiếp tục. Không tạo lượt chép, sao, ghi chú, mốc hay lịch. Từ chối khi đang tua, quảng cáo, nhầm video, khoảng nghỉ hoặc không có lời. Kiểm đầu/cuối tập, đúng lúc đổi câu, bấm liên tiếp và hai nguồn YouTube/SRT. Nếu người học đã sang câu tiếp theo lúc chạm, ghi nhận tình huống thực, không tự đoán lùi một câu.
+- [x] Thử nghiệm V2 đã kết thúc theo phản hồi V2.1. Thử riêng ↺ trong Xem hiểu bằng `playing` đã xác nhận và cơ chế chờ tua có sẵn. Bấm khi có lời → nghe lại từ đầu đoạn rồi phim tự tiếp tục. Không tạo lượt chép, sao, ghi chú, mốc hay lịch. Từ chối khi đang tua, quảng cáo, nhầm video, khoảng nghỉ hoặc không có lời. Kiểm đầu/cuối tập, đúng lúc đổi câu, bấm liên tiếp và hai nguồn YouTube/SRT. Nếu người học đã sang câu tiếp theo lúc chạm, ghi nhận tình huống thực, không tự đoán lùi một câu.
 - [x] Thay hai thanh bằng gờ và cụm gọn trong `public/study.html`, `public/study.css`, `public/theme.css`. Dùng lại `src/study.js`, `src/study/frame-controls.js`, `src/study/view-controls.js`, `src/study/popover.js`, `src/study/drawer.js` và `src/study/learning.js`. Không thay iframe khi mở bảng. Kiểm cả popup dùng chung theme. Giữ thao tác dự phòng nếu trình duyệt không cho toàn màn hình.
 - [x] Thử `#save-position` và `#sidebar-save-position` ngoài menu tương ứng. Khi có lệnh trên màn hình, đúng một nút thấy được, bấm được qua `elementFromPoint` và tới được bằng Tab. Khi cụm thu hoàn toàn, không nút ẩn nào chặn phim hoặc nhận Tab, điểm mở vẫn dùng được. Kiểm menu còn 0/1/nhiều lệnh, ArrowDown, Esc, mất tiêu điểm vào iframe, chạm, bàn phím và con trỏ đứng yên trên nút.
 - [x] Kiểm R2/R5 cùng `tests/m2a_cases.js`, `tests/m1_dot2_cases.js`. Vào toàn màn hình một lần, xem → nghe lại → luyện → thu/mở → gõ tiếp → kiểm tra → về phim, không cuộn ra trang ngoài. Thử thêm khi thiếu phụ đề, lỗi trình phát và khi mở Tài liệu. Không đưa lệnh nhập/xuất đang ẩn vào thứ tự Tab.
@@ -162,9 +162,17 @@ Mỗi phần có thể dừng hoặc hoàn tác riêng. Viết ca kiểm tra tr�
 
 **Còn mở ở V2 — tua tay lúc phim đang dừng.** Thử kéo thanh YouTube từ 7,429 giây đến 286,890 giây. Trong hơn 6 giây dừng tiếp theo không ghi nhận thông báo vị trí mới từ iframe. Elis vẫn cho nghe lại ở mốc cũ. Khi bấm phát, Elis nhận đúng 286,890 giây và khóa ↺ vì nằm ngoài phụ đề mẫu. Lệnh tua do Elis khởi tạo có chờ xác nhận. Với tua tay trong iframe, tạm bấm phát để thấy phụ đề cập nhật trước khi nghe lại, luyện hoặc lưu. Chưa đổi trình phát hoặc quyền để xử lý trường hợp này.
 
-**Chờ bạn dùng thử**. Chưa nghe đối chiếu câu thật, chưa đo trên màn cảm ứng vật lý hay chấm mức dễ tìm. Thử một đoạn phim quen, so số thao tác khi cụm đang ẩn, xác nhận nghe lại trúng đoạn và nháp còn khi gập/mở. Chưa chốt chuyển bước.
+### V2.1 · Phản hồi sau khi dùng trên Brave
 
-**Điểm dừng sau V2.** Thử cùng video trước và sau, ghi tay số thao tác, số giây, đoạn nào bị phát nhầm và có mất mạch phim không. Đếm cả thao tác mở cụm từ trạng thái yên. Mục tiêu thử cho ↺ là tối đa hai thao tác kể cả gọi cụm, không cần bấm thêm để xem tiếp. Với một câu ngắn, thử mốc bốn thao tác cho gọi cụm → Luyện → Enter → Về phim, ghi riêng thời gian gõ và lần phát lại. Mốc 30 giây chỉ là giả thuyết quan sát, không giới hạn thời gian làm bài. Không thêm theo dõi tự động. Nếu người học chưa tìm thấy nút hoặc nhầm giữa hai cách phát, sửa điểm đó trước.
+Người học thấy nút nghe lại khi xem thừa vì đã dùng phím tua YouTube, và muốn bảng Tiến độ dễ nhìn hơn. Thay mục tiêu thử ↺ của V2. Nền `ac44be0`, vẫn trên nhánh nháp.
+
+- Bỏ riêng `watch-replay` ở cửa sổ thường và toàn màn hình. Không thêm phím tắt. Giữ Luyện, Lưu vị trí, Thêm và nghe lại có điểm dừng trong Nghe chép và Ôn tập.
+- Bảng Tiến độ ưu tiên thời gian, số câu nghe chép và ôn đã kiểm. Hiện phân bổ thời gian thực, thu gọn gợi ý, gián đoạn và tổng kết. Đổi ngày không lẫn số, còn nháp, không tràn ở 360 px. Giữ cách đo, dữ liệu, sao chép và quyền gửi AI.
+- Kiểm tra lại trên Brave trước khi chốt V2. Tua trong lúc dừng vẫn cần kiểm tra mốc sau khi phát tiếp.
+
+**Kết quả V2.1**. Đã gỡ nút và lệnh phát riêng của Xem hiểu trong `public/study.html` và `src/study/learning.js`. Bảng Tiến độ trong `public/study.css` và `src/study/viewlog-ui.js` chỉ hiện thanh tỷ lệ cho hoạt động có thời gian. Điều chỉnh kiểm tra trong `tests/m2a_cases.js`, `tests/m2b5_cases.js`, `tests/m2c_cases.js`. Không đổi dữ liệu hay bộ phát.
+
+Build 50 tệp. Chrome và Edge đạt 275/275 ca mỗi trình duyệt qua `artifacts/local/verification/ui_checks_local.py all` với thời hạn 240 giây. Brave đạt 17/17 ca liên quan và 3/3 bố cục toàn màn hình thật với trình phát mô phỏng (1366×768, 360×768, 844×390). Tab từ gờ đến Luyện, Shift+Tab và Esc quay về, cụm thu không chặn phim. Đã thử gập và mở ngăn, nhập, Enter, Về phim. Chưa kiểm V2.1 với âm thanh YouTube thật, cảm ứng vật lý hay nhận xét trực quan của người học.
 
 ### V4 · Đợt 2a.3 và 2b.1, Nghe chép và nháp
 
