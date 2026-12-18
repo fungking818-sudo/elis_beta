@@ -691,6 +691,9 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   font-weight: 700;
   text-decoration: none;
 }
+.feedback-copy { display: grid; gap: 6px; font-size: .85rem; min-width: 0; }
+.feedback-copy button { justify-self: start; max-width: 100%; }
+.feedback-copy textarea { width: 100%; min-width: 0; }
 #dictation-feedback { display: grid; gap: 8px; }
 #dictation-feedback button { justify-self: start; }
 #dictation-words { display: flex; flex-wrap: wrap; gap: 4px 8px; list-style: none; padding: 0; margin: 0; }

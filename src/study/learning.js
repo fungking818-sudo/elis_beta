@@ -3,6 +3,7 @@ import { SegmentPlayback } from '../video/playback.js';
 import { formatTime } from '../video/time.js';
 import { normalizeYouTubeTitle } from '../video/url.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
+import { buildDictationFeedbackPrompt, createFeedbackCopy } from './dictation-prompt.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { buildDictationGroups, findDictationItem, parseDictationGroupId } from './dictation-groups.js';
 import { createPracticeDrawer } from './drawer.js';
@@ -258,6 +259,7 @@ export function createLearningView({
   const cueClock = byId('learning-clock');
   const cueProgress = byId('learning-progress');
   const feedback = byId('dictation-feedback');
+  const checkedCopy = createFeedbackCopy(document, 'checked');
   const feedbackStatus = byId('dictation-status');
   const words = byId('dictation-words');
   const showAnswer = byId('dictation-show-answer');
@@ -2621,6 +2623,24 @@ export function createLearningView({
     return { tokens, expectedCount, complete, summary };
   }
 
+  function renderCheckedPrompt() {
+    const attempt = currentAttempt();
+    if (mode !== 'dictation' || !selected || !attempt?.revealed || attempt.edited
+        || !attempt.result?.expectedCount || attempt.value !== attempt.checkedValue) {
+      checkedCopy.render(null);
+      return;
+    }
+    const item = selected;
+    const analysis = analyzeDictation(item.text, attempt.checkedValue);
+    const suspect = currentReviewState().cards[item.id]?.suspect;
+    checkedCopy.render({
+      key: JSON.stringify([scope, mode, item.id]),
+      action: 'Sao chép prompt hỏi AI',
+      label: `Nghe chép · ${item.cueIds?.length ?? 1} câu · ${formatRetellClock(item.startMs)}–${formatRetellClock(item.endMs)}`,
+      prompt: buildDictationFeedbackPrompt({ item, attempt, analysis, suspect }),
+    });
+  }
+
   function renderDictationResult() {
     const active = mode === 'dictation' ? currentAttempt() : mode === 'review' ? reviewTurn : undefined;
     const result = active?.result;
@@ -2654,6 +2674,7 @@ export function createLearningView({
     showAnswer.setAttribute('aria-expanded', String(Boolean(revealed)));
     showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
     renderAnswerWords(Boolean(revealed));
+    renderCheckedPrompt();
     renderDictationControls();
   }
 
@@ -2923,6 +2944,7 @@ export function createLearningView({
       }
     } else {
       renderCueFlags();
+      renderCheckedPrompt();
     }
     renderTasks();
   }
@@ -3453,7 +3475,7 @@ export function createLearningView({
     if (mode !== 'dictation') return;
     closeConfirm();
     closeResetConfirm();
-    updateAttempt({ value: input.value, revealed: false, skipped: false });
+    updateAttempt({ value: input.value, revealed: false, skipped: false, edited: true });
     persistDictationDelta(selected.id, { value: input.value, skipped: false });
     if (!answer.hidden) renderDictationResult();
     else renderDictationControls();
@@ -3749,6 +3771,7 @@ export function createLearningView({
         value: input.value,
         checkedValue: input.value,
         result: gradedResult(analysis),
+        edited: false,
         attempts: nextAttempts,
         firstResult,
         lastResult: analysis.summary,

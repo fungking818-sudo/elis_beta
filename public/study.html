@@ -243,6 +243,12 @@
                   <div id="result-actions"></div>
                   <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
+                  <div id="checked-prompt" class="feedback-copy" hidden>
+                    <span id="checked-meta" class="secondary"></span>
+                    <button id="checked-copy" type="button" disabled>Sao chép prompt hỏi AI</button>
+                    <span id="checked-status" role="status" hidden></span>
+                    <textarea id="checked-manual" rows="4" aria-label="Prompt câu vừa kiểm" readonly hidden></textarea>
+                  </div>
                 </section>
                 <nav id="learning-lookup" class="learning-lookup" aria-label="Tra cứu phát âm và nghĩa ngoài" hidden>
                   <p id="lookup-context-label" class="lookup-context-label secondary"></p>

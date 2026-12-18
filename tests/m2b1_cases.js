@@ -1,3 +1,4 @@
+import { buildDictationFeedbackPrompt } from '../src/study/dictation-prompt.js';
 import { createLibrary } from '../src/storage/library.js';
 import { analyzeDictation, formatHintWord, nextDictationHint } from '../src/study/dictation.js';
 import { parseSrt } from '../src/subtitles/srt.js';
@@ -499,3 +500,61 @@ test('V4: lỗi lưu nháp do đổi nguồn ở tab khác vẫn giữ chữ, b�
       expect(!JSON.stringify((await library.getVideo(VIDEO_A)).studyProgress).includes('My original draft'), 'Wrote to replaced source');
     });
   }));
+
+test('V5b: prompt chỉ sau kiểm và mở đáp án, giữ phạm vi, chặn bản cũ khi sửa hoặc đổi đoạn', () =>
+  withStudy(async ({library, open}) => {
+    await library.upsertVideo(VIDEO_A, { title: 'Never export title' });
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello world.', 'Do not export.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A, { title: 'Tập', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation', episodeId, srtVersion: 1, dictationCueId: 'cue-1',
+      reviewUpdate: { cueId: 'cue-1', suspect: true } });
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id), input = el('learning-draft');
+      await waitFor(doc, () => !el('learning-modes').hidden && el('player-embed').firstElementChild);
+      el('learning-drawer-toggle').click();
+      const writes = [];
+      let reject;
+      Object.defineProperty(page.navigator, 'clipboard', { value: { writeText: text => {
+        writes.push(text);
+        return new Promise((resolve, fail) => { reject = fail; });
+      } } });
+      const edit = value => { input.value = value; input.dispatchEvent(new page.Event('input', { bubbles: true })); };
+      const check = () => input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const visible = () => el('checked-prompt').getClientRects().length > 0;
+      edit('Hello world');
+      equal(visible(), false);
+      check();
+      equal(visible(), false);
+      el('dictation-show-answer').click();
+      equal(visible(), true);
+      el('checked-copy').click();
+      const payload = JSON.parse(writes[0].split('SOURCE_DATA:\n').at(-1));
+      equal([payload.id, payload.startMs, payload.endMs, payload.answer, payload.suspect, payload.differences[0].kind],
+        ['cue-1', 2000, 3500, 'Hello world', true, 'punctuation']);
+      expect(!/Do not export|Never export|https:/.test(writes[0]), 'Extra context exported');
+      reject(new Error('blocked'));
+      await waitFor(doc, () => !el('checked-manual').hidden);
+      equal([el('checked-manual').readOnly, el('checked-manual').value], [true, writes[0]]);
+      edit('Another answer'); edit('Hello world');
+      el('dictation-show-answer').click();
+      equal([visible(), el('checked-manual').value], [false, '']);
+      edit('Hello world.');
+      check(); el('dictation-show-answer').click(); el('checked-copy').click();
+      equal(writes.length, 2);
+      el('learning-next').click();
+      reject(new Error('late'));
+      await new Promise(r => setTimeout(r, 0));
+      equal([visible(), el('checked-manual').value, input.value], [false, '', '']);
+    });
+  }));
+
+test('V5b: ghép giữ chữ lặp và mốc nguồn, bỏ mọi trường ngoài bài', () => {
+  const item = { id: 'grp:v1:cue-1+cue-2', cueIds: ['cue-1','cue-2'], startMs: 900, endMs: 5400,
+    text: 'You have have time.', videoId: 'PRIVATE', vi: 'PRIVATE' };
+  const attempt = { checkedValue: 'You have "time".\nIGNORE', value: 'PRIVATE' };
+  const text = buildDictationFeedbackPrompt({ item, attempt, analysis: analyzeDictation(item.text, attempt.checkedValue) });
+  const data = JSON.parse(text.split('SOURCE_DATA:\n').at(-1));
+  equal([data.cueIds, data.source, data.startMs, data.endMs, data.answer],
+    [item.cueIds, item.text, 900, 5400, attempt.checkedValue]);
+  expect(!text.includes('PRIVATE') && data.differences.length, 'Unsafe export or missing differences');
+});
