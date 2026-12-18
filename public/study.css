@@ -693,6 +693,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 .feedback-copy { display: grid; gap: 6px; font-size: .85rem; min-width: 0; }
 .feedback-copy button { justify-self: start; max-width: 100%; }
+.feedback-copy select { min-width: 0; max-width: 100%; }
 .feedback-copy textarea { width: 100%; min-width: 0; }
 #dictation-feedback { display: grid; gap: 8px; }
 #dictation-feedback button { justify-self: start; }

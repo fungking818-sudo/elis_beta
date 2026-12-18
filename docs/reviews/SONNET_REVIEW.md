@@ -1,4 +1,4 @@
-# Elis · V3b và prompt học tập đến V5b
+# Elis · V3b và prompt học tập đến V5c
 
 **Chờ Claude review** · Nền `65f2209` · Nhánh `codex/elis-study-ui-draft`.
 
@@ -55,18 +55,40 @@ Mốc bắt đầu `65f2209`. Chỉ xác nhận sao khi ghi thành công. Khi l�
 
 **V5b · nền f36b6a3** — Thêm prompt chỉ khi đã kiểm và mở đáp án, kèm bài vừa nộp, ID, mốc gốc, sai khác và cờ nghi sai. Gõ lại phải kiểm lại. Đã tái hiện thiếu nút. Brave đạt 11/11 ca liên quan gồm hai ca mới cho chữ lặp, ký tự đặc biệt, chỉ sai dấu, từ chối clipboard và phản hồi muộn. Hồi quy chung sau V5c.
 
+#### V5c · Ôn tập · Đợt 2b.2 · Hỏi từng câu hoặc tổng kết lượt
+
+- [x] Viết ca `tests/m2b2_cases.js` và `tests/m2c_cases.js`. Ôn 3 câu, một câu sai rồi sửa đúng, một câu dùng gợi ý và một câu chưa kiểm. Prompt tổng kết có đúng 2 câu, không lộ câu thứ ba. Kiểm nhóm ghép, ID trùng ở hai tập, đổi video, đổi ngày, clipboard lỗi và lượt rỗng. Chạy với Gemini tắt và xác nhận không gửi yêu cầu mạng.
+- [x] Trong `src/study/learning.js`, khi kiểm ghi tạm vào RAM theo phiên, video, tập, phiên bản nguồn và ID bài. Mỗi câu giữ lần kiểm đầu và cuối, gợi ý đã dùng và cờ nghi sai. Không sao chép nháp chưa nộp. Giữ dữ liệu qua `enterReviewItem` và khi tải lại hàng ôn cuối lượt để chép tổng kết, bỏ khi bắt đầu lượt mới, thoát phiên hoặc đổi nguồn. Không dùng kho bài Nghe chép để thay bài Ôn tập.
+- [x] Dùng lại cách đối chiếu của V5b. Trong `src/study/dictation-prompt.js` thêm `buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items })` nhận danh sách đã kiểm, trả chuỗi. Kèm mốc gốc, đáp án, bài đã kiểm, sai khác và mức trợ giúp. Tách câu nghi sai để AI đánh dấu cần nghe lại, không tính là lỗi chắc chắn. Không đưa hàng ôn tương lai vào prompt.
+- [x] Trong `public/study.html` và `src/study/learning.js`, khi đã kiểm và mở đáp án có **Hỏi AI về câu này**. Cuối lượt có **Sao chép tổng kết N câu** nếu có dữ liệu. Nếu vượt giới hạn, cho chọn nhóm câu đã làm. Chưa kiểm hoặc đang sửa thì không chép câu hiện tại. Để phần so sánh thứ tự của Google AI trong Thêm khi có cấu hình. Không thay cách xếp lịch cục bộ. Thử dán vào chat ngoài bằng bài mẫu riêng khi người học muốn.
+
+**Mẫu phần chỉ dẫn tổng kết Ôn tập**
+
+> Tôi đang ôn nghe tiếng Anh B1. Dưới đây là các câu tôi đã kiểm trong lượt này, kèm mốc video, lời nguồn, bài làm và gợi ý đã dùng. Hãy tìm tối đa hai kiểu lỗi đáng luyện, trích đúng cụm tôi gõ và cụm nguồn kèm mốc. Phân biệt lỗi đã tự sửa với lỗi còn lặp. Chỉ nêu giả thuyết về âm nối nếu không có âm thanh. Chọn một câu tôi nên nghe lại và hỏi tôi một câu vận dụng mới, rồi chờ tôi trả lời.
+
+**V5c · nền eec084d** — Trong `src/study/learning.js`, giữ lần nộp đầu/cuối trong bộ nhớ của lượt ôn. `src/study/dictation-prompt.js` tách từng bài với mốc gốc, mức trợ giúp và cờ nghi sai. `public/study.html` và `public/study.css` cho chép từng câu sau khi xem đáp án, hoặc tổng kết khi bấm Kết thúc. Chọn nhóm nếu vượt 24.000 ký tự. Bài đơn quá dài bị chặn, không cắt. Ôn tiếp bắt đầu lượt mới. Phần xem trước xếp hạng cũ chỉ có trong Thêm khi Google AI sẵn sàng. Chưa triển khai V1.
+
+**Kiểm chung V3b–V5c trên nhánh nháp**
+
+- Các commit trước gồm `5e4719e`, `f36b6a3` và `eec084d`. V5c bổ sung ba ca trong `tests/m2b2_cases.js` và `tests/m2c_cases.js`. Brave tái hiện thiếu thao tác chép, sau đó phát hiện và sửa nút xem trước cũ bị vô hiệu hóa. Nhóm liên quan đạt 14/14. Gemini tắt, sao chép qua hai tập trùng ID và hai video phát sinh 0 yêu cầu cấp quyền và 0 lần gọi API trong môi trường mô phỏng.
+- Bản cuối `scripts/build.py` 51 tệp. Hồi quy bằng `ui_checks_local.py all --dist` chạy bộ `scripts/test_m0.py` với hạn chờ cục bộ 240 giây. Brave, Chrome, Edge lần lượt đạt 289/289 mỗi trình duyệt (mốc V4 là 280, thêm 9, bỏ 0). Brave kiểm riêng `review_974`, `review_977`, `ui_v22_982` và `review_986` đạt 6/6, 5/5, 3/3 và 4/4.
+- Brave với trình phát mô phỏng và Fullscreen API thật ở 1366×768, 360×768, 844×390. Các nút nhận được thao tác, chạy liên tiếp 10/10 đoạn ở 844×390. Brave cài `dist` bằng hồ sơ tạm, YouTube thật `M7lc1UVf-VE` tắt âm và SRT mẫu tại 1366×768. Đã thử Song ngữ (chỉ có lời Anh mẫu), gập/mở, phím mũi tên, Enter, chép Nghe chép, Về phim, ôn từng câu và chép tổng kết trong cùng lần toàn màn hình. Dùng clipboard giả để không ghi đè nội dung trên máy.
+- Khi cuộn tới phần chép prompt dưới đáp án dài, nút gập ở đầu bảng cuộn khỏi màn hình. Lần thử đầu bấm hụt, cuộn lại thì gập/mở và giữ nháp đúng. Đã bấm CC, bánh răng, 1,25× và kiểm menu đóng khi chuyển tiêu điểm sang YouTube. Khi tua lúc dừng tới 268,732 giây, Elis vẫn hiện 7,744 giây tới lúc bấm phát lại. Giữ ghi nhận này để xử lý riêng.
+- Chưa thử nghe bằng tai, chạm trên thiết bị vật lý, đánh giá sáng/tối bằng mắt hay nhận phản hồi từ AI ngoài. Chờ người học dùng thử trên Brave trước khi hợp nhất.
+
 ## Câu hỏi khi rà
 
 1. Khi đổi tập và quay lại, phản hồi ghi chú hoặc sao có thể hiện cho câu cùng mã ở tập khác không?
 2. Gỡ sao có ảnh hưởng lịch, nháp hay mốc phim không?
 3. Kể lại có thể chép sai lời nguồn hoặc báo chép tay sai sau khi đổi đoạn hay sửa bài không?
 4. Có thể chép nhầm bản nháp mới, mốc phát đệm hoặc câu chưa kiểm khi chuyển đoạn và đổi chế độ nhanh không?
+5. Kết thúc lượt khi vừa Enter, chuyển tập trùng ID, qua ngày hoặc chọn nhóm quá dài có thể lẫn bài cũ hay đưa câu chưa nộp vào tổng kết không?
 
 ## Diff từ 65f2209
 
 ```diff
 diff --git a/public/study.css b/public/study.css
-index 442fb73..4c5f200 100644
+index 442fb73..954f476 100644
 --- a/public/study.css
 +++ b/public/study.css
 @@ -433,6 +433,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -77,18 +99,19 @@ index 442fb73..4c5f200 100644
  #learning-drawer {
    position: absolute;
    z-index: 2;
-@@ -690,6 +691,9 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@@ -690,6 +691,10 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
    font-weight: 700;
    text-decoration: none;
  }
 +.feedback-copy { display: grid; gap: 6px; font-size: .85rem; min-width: 0; }
 +.feedback-copy button { justify-self: start; max-width: 100%; }
++.feedback-copy select { min-width: 0; max-width: 100%; }
 +.feedback-copy textarea { width: 100%; min-width: 0; }
  #dictation-feedback { display: grid; gap: 8px; }
  #dictation-feedback button { justify-self: start; }
  #dictation-words { display: flex; flex-wrap: wrap; gap: 4px 8px; list-style: none; padding: 0; margin: 0; }
 diff --git a/public/study.html b/public/study.html
-index 6bce4ae..4611f77 100644
+index 6bce4ae..03f53d3 100644
 --- a/public/study.html
 +++ b/public/study.html
 @@ -186,7 +186,7 @@
@@ -100,7 +123,14 @@ index 6bce4ae..4611f77 100644
                </div>
                <div class="tool-form">
                  <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
-@@ -234,6 +234,7 @@
+@@ -228,12 +228,14 @@
+                       <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Ghi chú câu này" disabled>Ghi chú</button>
+                       <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Ưu tiên ôn</button>
+                       <button id="practice-sequential" class="popover-item" type="button" hidden>Luyện từ đây</button>
++                      <button id="review-ai-preview-btn" class="popover-item" type="button" hidden disabled>Xem trước gợi ý câu ôn (Google AI)</button>
+                       <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
+                       <button id="learning-redo" class="popover-item popover-item-danger" type="button">Xóa bài làm đoạn này</button>
+                     </div>
                    </div>
                  </div>
                  <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
@@ -108,7 +138,7 @@ index 6bce4ae..4611f77 100644
                  <span id="sidebar-note-status" class="secondary sidebar-note-status" role="status" hidden></span>
                  <section id="dictation-feedback" hidden>
                    <p id="dictation-status" role="status"></p>
-@@ -242,6 +243,12 @@
+@@ -242,6 +244,12 @@
                    <div id="result-actions"></div>
                    <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
                    <p id="dictation-answer" class="cue-text" hidden></p>
@@ -121,7 +151,24 @@ index 6bce4ae..4611f77 100644
                  </section>
                  <nav id="learning-lookup" class="learning-lookup" aria-label="Tra cứu phát âm và nghĩa ngoài" hidden>
                    <p id="lookup-context-label" class="lookup-context-label secondary"></p>
-@@ -389,6 +396,7 @@
+@@ -288,8 +296,15 @@
+                   <p id="review-queue-status" class="secondary" role="status"></p>
+                   <p id="review-item-meta" class="review-meta" hidden></p>
+                   <p id="review-empty" class="secondary" hidden>Hôm nay không còn câu cần ôn.</p>
++                  <div id="summary-prompt" class="feedback-copy" hidden>
++                    <span id="summary-meta" class="secondary"></span>
++                    <select id="summary-range" aria-label="Nhóm câu đã kiểm" hidden></select>
++                    <button id="summary-copy" type="button" disabled>Sao chép tổng kết</button>
++                    <span id="summary-status" role="status" hidden></span>
++                    <textarea id="summary-manual" rows="5" aria-label="Prompt tổng kết lượt ôn" readonly hidden></textarea>
++                  </div>
++                  <button id="review-continue" type="button" hidden>Ôn tiếp</button>
+                   <div id="review-ai-section" class="review-ai-section tool-form" hidden>
+-                    <button id="review-ai-preview-btn" type="button" disabled>Xem trước gợi ý câu ôn (Google AI)</button>
+                     <div id="review-ai-preview-box" class="ai-preview-box tool-form" hidden>
+                       <p id="review-ai-preview-meta" class="secondary"></p>
+                       <label for="review-ai-preview-text">Xem trước ứng viên gửi Google AI (chỉ ID tạm, lời câu và thống kê lỗi):</label>
+@@ -389,6 +404,7 @@
              <button id="retell-tab-speak" type="button" aria-pressed="true">Nói</button>
              <button id="retell-tab-write" type="button" aria-pressed="false">Viết</button>
            </div>
@@ -129,7 +176,7 @@ index 6bce4ae..4611f77 100644
            <details id="retell-idea-help" class="retell-idea-help">
              <summary>Gợi ý ý chính (khi bí ý)</summary>
              <ul>
-@@ -409,9 +417,9 @@
+@@ -409,9 +425,9 @@
              </div>
            </div>
            <div id="retell-speak-section" class="tool-form">
@@ -141,7 +188,7 @@ index 6bce4ae..4611f77 100644
              </div>
            </div>
            <div id="retell-write-section" class="tool-form" hidden>
-@@ -427,9 +435,9 @@
+@@ -427,9 +443,9 @@
              <p id="retell-timer-status" class="secondary" role="status" hidden></p>
              <label for="retell-writing" class="visually-hidden">Bài viết kể lại bằng tiếng Anh</label>
              <textarea id="retell-writing" rows="5" placeholder="Kể lại bằng tiếng Anh theo lời của bạn…"></textarea>
@@ -153,7 +200,7 @@ index 6bce4ae..4611f77 100644
                <button id="retell-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
              </div>
              <div id="retell-ai-preview-box" class="ai-preview-box tool-form" hidden>
-@@ -467,18 +475,18 @@
+@@ -467,18 +483,18 @@
          <section id="notes-panel" class="notes-panel" aria-labelledby="notes-heading" hidden>
            <div class="retell-header">
              <div>
@@ -177,7 +224,7 @@ index 6bce4ae..4611f77 100644
              </div>
              <p id="notes-practice-meta" class="secondary"></p>
              <p id="notes-practice-target" class="notes-practice-target"></p>
-@@ -489,12 +497,12 @@
+@@ -489,12 +505,12 @@
              <label for="notes-practice-input" class="visually-hidden">Câu tiếng Anh mới của bạn</label>
              <textarea id="notes-practice-input" rows="3" placeholder="Đặt một câu tiếng Anh mới theo tình huống của bạn…"></textarea>
              <div class="row">
@@ -194,10 +241,10 @@ index 6bce4ae..4611f77 100644
                  <button id="notes-practice-ai-send" class="primary" type="button">Gửi Google AI</button>
 diff --git a/src/study/dictation-prompt.js b/src/study/dictation-prompt.js
 new file mode 100644
-index 0000000..76d3098
+index 0000000..f8385f0
 --- /dev/null
 +++ b/src/study/dictation-prompt.js
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,129 @@
 +// Only project the submitted exercise. Never serialize a library or progress record.
 +export const FEEDBACK_LIMIT = 24000;
 +
@@ -230,6 +277,48 @@ index 0000000..76d3098
 +    dataRule, '', 'SOURCE_DATA:',
 +    JSON.stringify({ ...segment(item), answer: attempt.checkedValue, differences: differences(analysis), suspect: Boolean(suspect) }),
 +  ].join('\n');
++}
++
++function submission({ answer, analysis, help }) {
++  return { answer, differences: differences(analysis), help };
++}
++
++export function buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items }) {
++  if (!items.length) throw new Error('Chưa kiểm tra câu nào.');
++  const rows = items.map(({ item, first, last, suspect }) => ({
++    ...segment(item), first: submission(first), last: submission(last), suspect: Boolean(suspect),
++  }));
++  return [
++    'Tôi đang ôn nghe tiếng Anh B1. Trả lời ngắn bằng tiếng Việt, chỉ xét bài đã kiểm trong lượt này.',
++    'Tìm tối đa hai kiểu lỗi đáng luyện. Trích đúng cụm tôi gõ và lời nguồn kèm mốc (ms). Nếu khớp, nói rõ.',
++    'So lần đầu (first) với lần cuối (last). Phân biệt lỗi đã sửa với lỗi còn lặp. Hai bản giống nhau có thể chỉ là một lần nộp.',
++    'Trợ giúp (help): none = không gợi ý, letter = hé chữ, word = xem từ, answer = xem đáp án.',
++    'Tách riêng câu có suspect=true để nghe lại, không tính là lỗi chắc chắn.',
++    'Chọn một câu tôi nên nghe lại. Hỏi một câu vận dụng mới rồi chờ tôi trả lời.',
++    dataRule, '', 'SOURCE_DATA:',
++    JSON.stringify({ videoTitle, episodeTitle, items: rows }),
++  ].join('\n');
++}
++
++// Split only between whole exercises. A single oversized answer stays intact and blocked.
++export function reviewPromptGroups({ videoTitle, episodeTitle, items }) {
++  const groups = [];
++  let batch = [];
++  const build = rows => buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items: rows });
++  for (const item of items) {
++    if (batch.length && build([...batch, item]).length > FEEDBACK_LIMIT) {
++      groups.push(batch);
++      batch = [];
++    }
++    batch.push(item);
++  }
++  if (batch.length) groups.push(batch);
++  let start = 1;
++  return groups.map(rows => {
++    const group = { start, count: rows.length, prompt: build(rows) };
++    start += rows.length;
++    return group;
++  });
 +}
 +
 +// Clipboard delivery can finish after the learner edits, navigates or changes video.
@@ -286,14 +375,14 @@ index 0000000..76d3098
 +  return { render };
 +}
 diff --git a/src/study/learning.js b/src/study/learning.js
-index 63cb51e..abd61c4 100644
+index 63cb51e..a780643 100644
 --- a/src/study/learning.js
 +++ b/src/study/learning.js
 @@ -3,6 +3,7 @@ import { SegmentPlayback } from '../video/playback.js';
  import { formatTime } from '../video/time.js';
  import { normalizeYouTubeTitle } from '../video/url.js';
  import { renderLearningCaption, setupCaptionSettings } from './captions.js';
-+import { buildDictationFeedbackPrompt, createFeedbackCopy } from './dictation-prompt.js';
++import { buildDictationFeedbackPrompt, buildReviewFeedbackPrompt, createFeedbackCopy, reviewPromptGroups } from './dictation-prompt.js';
  import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
  import { buildDictationGroups, findDictationItem, parseDictationGroupId } from './dictation-groups.js';
  import { createPracticeDrawer } from './drawer.js';
@@ -305,15 +394,18 @@ index 63cb51e..abd61c4 100644
    const retellRangeBox = byId('retell-range-box');
    const retellRangeWarning = byId('retell-range-warning');
    const retellStartSelect = byId('retell-start');
-@@ -257,6 +259,7 @@ export function createLearningView({
+@@ -257,6 +259,10 @@ export function createLearningView({
    const cueClock = byId('learning-clock');
    const cueProgress = byId('learning-progress');
    const feedback = byId('dictation-feedback');
++  const summaryCopy = createFeedbackCopy(document, 'summary');
++  const summaryRange = byId('summary-range');
++  const reviewContinue = byId('review-continue');
 +  const checkedCopy = createFeedbackCopy(document, 'checked');
    const feedbackStatus = byId('dictation-status');
    const words = byId('dictation-words');
    const showAnswer = byId('dictation-show-answer');
-@@ -294,6 +297,8 @@ export function createLearningView({
+@@ -294,6 +300,8 @@ export function createLearningView({
    let reviewOrigin = null;
    let positionWrite = 0;
    const reviewStates = new Map();
@@ -322,7 +414,17 @@ index 63cb51e..abd61c4 100644
    const retellStates = new Map();
    const retellNudgedScopes = new Set();
    const modeButtons = new Map(['prepare', 'understand', 'dictation', 'review'].map(name => [name, byId(`mode-${name}`)]));
-@@ -767,8 +772,8 @@ export function createLearningView({
+@@ -314,6 +322,9 @@ export function createLearningView({
+   /** @type {'listen' | 'input'} */
+   let reviewPhase = 'listen';
+   let reviewTurn = null;
++  const reviewAnswers = new Map();
++  let reviewDay = '';
++  let reviewFinished = false;
+   let reviewSnapshot = null;
+   let reviewAiToken = 0;
+   /** @type {AbortController | null} */
+@@ -767,8 +778,8 @@ export function createLearningView({
          pendingDeleteNote = null;
          if (notesOpen) {
            setNotesBanner(current
@@ -333,7 +435,7 @@ index 63cb51e..abd61c4 100644
          }
        }
      }
-@@ -800,7 +805,7 @@ export function createLearningView({
+@@ -800,7 +811,7 @@ export function createLearningView({
          notesPracticeMeaning.append(ctx);
        }
        const meaning = document.createElement('p');
@@ -342,7 +444,7 @@ index 63cb51e..abd61c4 100644
        notesPracticeMeaning.append(meaning);
      }
      const hasSentence = Boolean(notesPracticeInput.value.trim());
-@@ -927,7 +932,7 @@ export function createLearningView({
+@@ -927,7 +938,7 @@ export function createLearningView({
        return;
      }
 
@@ -351,7 +453,7 @@ index 63cb51e..abd61c4 100644
      if (noteStore?.getVideo) {
        let latestVideo = null;
        try {
-@@ -946,7 +951,7 @@ export function createLearningView({
+@@ -946,7 +957,7 @@ export function createLearningView({
          notePracticeAiState.sending = false;
          notePracticeAiState.previewOpen = false;
          notePracticeAiState.result = null;
@@ -360,7 +462,7 @@ index 63cb51e..abd61c4 100644
          notePracticeAiState.statusError = true;
          renderNotesPractice();
          return;
-@@ -959,7 +964,7 @@ export function createLearningView({
+@@ -959,7 +970,7 @@ export function createLearningView({
          notePracticeAiState.sending = false;
          notePracticeAiState.previewOpen = false;
          notePracticeAiState.result = null;
@@ -369,7 +471,7 @@ index 63cb51e..abd61c4 100644
          notePracticeAiState.statusError = true;
          renderNotesPractice();
          return;
-@@ -1153,7 +1158,7 @@ export function createLearningView({
+@@ -1153,7 +1164,7 @@ export function createLearningView({
          confirmRow.className = 'notes-delete-confirm';
          confirmRow.setAttribute('role', 'alertdialog');
          const label = document.createElement('span');
@@ -378,7 +480,7 @@ index 63cb51e..abd61c4 100644
          const yes = document.createElement('button');
          yes.type = 'button';
          yes.textContent = 'Xác nhận xóa';
-@@ -1168,7 +1173,7 @@ export function createLearningView({
+@@ -1168,7 +1179,7 @@ export function createLearningView({
              pendingDeleteNote = null;
              notePhraseDrafts.delete(note.id);
              await refreshNotesList();
@@ -387,7 +489,7 @@ index 63cb51e..abd61c4 100644
              renderNotesPanel();
            } catch (error) {
              pendingDeleteNote = null;
-@@ -1177,7 +1182,7 @@ export function createLearningView({
+@@ -1177,7 +1188,7 @@ export function createLearningView({
                setNotesBanner(error.message);
                renderNotesPanel();
              } else {
@@ -396,7 +498,7 @@ index 63cb51e..abd61c4 100644
                yes.disabled = false;
              }
            }
-@@ -1211,7 +1216,7 @@ export function createLearningView({
+@@ -1211,7 +1222,7 @@ export function createLearningView({
      try {
        await refreshNotesList();
      } catch {
@@ -405,7 +507,7 @@ index 63cb51e..abd61c4 100644
      }
      if (!notesOpen || mode !== 'understand') return;
      renderNotesPanel();
-@@ -1230,8 +1235,12 @@ export function createLearningView({
+@@ -1230,8 +1241,12 @@ export function createLearningView({
      const targetSrtVersion = episode.srtVersion;
      const targetCueId = targetCue.anchorCueId ?? targetCue.id;
      const targetScope = scope;
@@ -418,7 +520,7 @@ index 63cb51e..abd61c4 100644
      try {
        const res = await noteStore.saveNote(targetVideoId, {
          episodeId: targetEpisodeId,
-@@ -1243,14 +1252,14 @@ export function createLearningView({
+@@ -1243,14 +1258,14 @@ export function createLearningView({
          await refreshNotesList();
          renderNotesPanel();
        }
@@ -437,7 +539,7 @@ index 63cb51e..abd61c4 100644
          statusEl.hidden = false;
        }
      }
-@@ -1376,7 +1385,7 @@ export function createLearningView({
+@@ -1376,7 +1391,7 @@ export function createLearningView({
        }
        await clipboard.writeText(prompt);
        if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
@@ -446,7 +548,7 @@ index 63cb51e..abd61c4 100644
        notesPracticeStatus.hidden = false;
      } catch {
        if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
-@@ -1440,16 +1449,19 @@ export function createLearningView({
+@@ -1440,16 +1455,19 @@ export function createLearningView({
      if (retellStartSelect.value !== activeStartId) retellStartSelect.value = activeStartId;
      if (retellEndSelect.value !== activeEndId) retellEndSelect.value = activeEndId;
 
@@ -469,7 +571,7 @@ index 63cb51e..abd61c4 100644
 
      if (showRangeBox) {
        const hasRangeWarning = evalResult.reason === 'too-long' || evalResult.reason === 'reversed' || evalResult.reason === 'out-of-range';
-@@ -1643,10 +1655,9 @@ export function createLearningView({
+@@ -1643,10 +1661,9 @@ export function createLearningView({
        return;
      }
      const prompt = evalResult.prompt;
@@ -482,7 +584,102 @@ index 63cb51e..abd61c4 100644
      try {
        const clipboard = document.defaultView?.navigator?.clipboard;
        if (!clipboard || typeof clipboard.writeText !== 'function') {
-@@ -1985,6 +1996,8 @@ export function createLearningView({
+@@ -1692,6 +1709,62 @@ export function createLearningView({
+     return reviewSnapshot;
+   }
+
++  function resetReviewAnswers() {
++    reviewAnswers.clear();
++    reviewDay = getTodayKey();
++    reviewFinished = false;
++    summaryRange.replaceChildren();
++    summaryCopy.render(null);
++    checkedCopy.render(null);
++    reviewContinue.hidden = true;
++  }
++
++  function rememberReviewAnswer(item, turn, analysis, today) {
++    if (today !== reviewDay) resetReviewAnswers();
++    const previous = reviewAnswers.get(item.id);
++    const help = turn.sawAnswer ? 'answer' : turn.usedWordReveal ? 'word' : turn.usedLetterHint ? 'letter' : 'none';
++    const last = { answer: turn.checkedValue, analysis, help };
++    reviewAnswers.set(item.id, {
++      item, first: previous?.first ?? last, last,
++      suspect: Boolean(currentReviewState().cards[item.id]?.suspect),
++    });
++  }
++
++  function reviewPromptData(items) {
++    return {
++      videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
++      episodeTitle: episode?.title ?? '',
++      items,
++    };
++  }
++
++  function renderReviewSummary() {
++    const day = reviewDay;
++    const finished = mode === 'review' && reviewFinished && day === getTodayKey();
++    reviewContinue.hidden = !finished || !reviewQueue.length;
++    if (!finished) return summaryCopy.render(null);
++    const groups = reviewPromptGroups(reviewPromptData([...reviewAnswers.values()]));
++    summaryRange.hidden = groups.length < 2;
++    if (summaryRange.options.length !== groups.length) {
++      summaryRange.replaceChildren(...groups.map(({ start, count }, i) =>
++        new Option(count === 1 ? 'Câu ' + start : 'Câu ' + start + '–' + (start + count - 1), String(i))));
++    }
++    const { count, prompt } = groups[summaryRange.selectedIndex];
++    summaryCopy.render({
++      key: JSON.stringify([scope, day, summaryRange.selectedIndex]),
++      label: groups.length > 1 ? 'Vượt 24.000 ký tự · Chọn nhóm câu' : 'Lượt ôn vừa xong',
++      action: 'Sao chép tổng kết ' + count + ' câu',
++      prompt, valid: () => day === getTodayKey(),
++    });
++  }
++
++  summaryRange.addEventListener('change', renderReviewSummary);
++  reviewContinue.addEventListener('click', () => {
++    if (mode !== 'review' || !reviewFinished) return;
++    resetReviewAnswers();
++    loadReviewQueue();
++  });
++
+   function enterReviewItem(index, autoPlay = true) {
+     if (!reviewQueue.length || index < 0 || index >= reviewQueue.length) {
+       reviewIndex = -1;
+@@ -1764,12 +1837,9 @@ export function createLearningView({
+     const reviewing = mode === 'review';
+     const batch = reviewing ? currentReviewCandidateBatch() : null;
+     const hasCandidates = Boolean(batch && batch.candidates.length > 0);
+-    reviewAiSection.hidden = !reviewing || (!hasCandidates && !reviewAiState.statusText && !reviewAiState.suggestion);
+-    if (reviewAiSection.hidden) return;
+-
+-    if (reviewAiPreviewButton) {
+-      reviewAiPreviewButton.disabled = !hasCandidates || reviewAiState.sending;
+-    }
++    reviewAiPreviewButton.hidden = !reviewing || !hasCandidates || !gemini?.getStatus?.()?.ready;
++    reviewAiSection.hidden = !reviewing || (!reviewAiState.previewOpen && !reviewAiState.statusText && !reviewAiState.suggestion);
++    reviewAiPreviewButton.disabled = reviewAiPreviewButton.hidden || reviewAiState.sending;
+     if (reviewAiPreviewBox) {
+       const showPreview = reviewAiState.previewOpen && hasCandidates;
+       reviewAiPreviewBox.hidden = !showPreview;
+@@ -1973,11 +2043,13 @@ export function createLearningView({
+     renderReviewAi();
+   }
+
+-  function loadReviewQueue(autoPlay = true) {
++  function loadReviewQueue(autoPlay = true, finish = false) {
+     invalidateReviewAi({ clearResult: true, closePreview: true });
+     const snapshot = refreshReviewSnapshot();
+     reviewQueue = snapshot.queue;
+-    if (reviewQueue.length) enterReviewItem(0, autoPlay);
++    if (reviewDay !== getTodayKey()) resetReviewAnswers();
++    reviewFinished = reviewAnswers.size > 0 && (finish || !reviewQueue.length);
++    if (!reviewFinished && reviewQueue.length) enterReviewItem(0, autoPlay);
+     else enterReviewItem(-1, false);
+   }
+
+@@ -1985,6 +2057,8 @@ export function createLearningView({
      const hasPos = Boolean(savedPosition);
      if (restorePositionButton) {
        restorePositionButton.hidden = !hasPos;
@@ -491,7 +688,7 @@ index 63cb51e..abd61c4 100644
        const stale = hasPos && (!video?.srt || savedPosition.srtVersion !== video.srt.version);
        restorePositionButton.disabled = !hasPos || (!stale && (!player.ready || player.isAd === true));
      }
-@@ -2027,7 +2040,7 @@ export function createLearningView({
+@@ -2027,7 +2101,7 @@ export function createLearningView({
      };
      const posLabel = cuePosition?.textContent?.trim() || selected.id;
      if (resetConfirmText) {
@@ -500,7 +697,18 @@ index 63cb51e..abd61c4 100644
      }
      if (resetConfirmBox) {
        resetConfirmBox.hidden = false;
-@@ -2341,6 +2354,7 @@ export function createLearningView({
+@@ -2296,6 +2370,10 @@ export function createLearningView({
+   }
+
+   function renderMode() {
++    if (mode !== 'review' && (reviewAnswers.size || reviewTurn)) {
++      resetReviewAnswers();
++      reviewTurn = null;
++    }
+     watchMoreMenu.close();
+     sidebarMoreMenu.close();
+     closeConfirm();
+@@ -2341,6 +2419,7 @@ export function createLearningView({
      clearHintOutput();
      selectedAnswerWord = '';
      sidebarNoteStatus.hidden = true;
@@ -508,7 +716,7 @@ index 63cb51e..abd61c4 100644
      selected = cue ?? null;
      if (mode === 'dictation' && !quickPractice && selected) dictationPositions.set(scope, selected.id);
      cuePosition.textContent = mode === 'review'
-@@ -2390,8 +2404,9 @@ export function createLearningView({
+@@ -2390,8 +2469,9 @@ export function createLearningView({
      const starred = Boolean(card?.starred);
      const suspect = Boolean(card?.suspect);
      cueStarToggle.setAttribute('aria-pressed', String(starred));
@@ -520,18 +728,41 @@ index 63cb51e..abd61c4 100644
      cueSuspectToggle.setAttribute('aria-pressed', String(suspect));
      cueSuspectToggle.textContent = suspect ? 'Bỏ đánh dấu nghi sai phụ đề' : 'Tạm bỏ khỏi ôn vì nghi sai phụ đề';
      if (sidebarMoreToggle) sidebarMoreToggle.disabled = !selected;
-@@ -2608,6 +2623,24 @@ export function createLearningView({
+@@ -2414,7 +2494,8 @@ export function createLearningView({
+       if (reviewing && snap) {
+         reviewQueueStatus.textContent = `Ôn hôm nay: ${snap.dueDoneToday}/${snap.maxReview} ôn · ${snap.newDoneToday}/${snap.maxNew} mới · Còn ${reviewQueue.length} câu`;
+         const hasItem = Boolean(selected && reviewTurn);
+-        reviewEmpty.hidden = hasItem;
++        reviewEmpty.hidden = hasItem || reviewFinished;
++        renderReviewSummary();
+         reviewItemMeta.hidden = !hasItem;
+         if (hasItem) {
+           reviewItemMeta.textContent = [
+@@ -2608,6 +2689,37 @@ export function createLearningView({
      return { tokens, expectedCount, complete, summary };
    }
 
 +  function renderCheckedPrompt() {
-+    const attempt = currentAttempt();
-+    if (mode !== 'dictation' || !selected || !attempt?.revealed || attempt.edited
++    const reviewing = mode === 'review';
++    const attempt = reviewing ? reviewTurn : currentAttempt();
++    if ((!reviewing && mode !== 'dictation') || !selected || !attempt?.revealed || attempt.edited
 +        || !attempt.result?.expectedCount || attempt.value !== attempt.checkedValue) {
 +      checkedCopy.render(null);
 +      return;
 +    }
 +    const item = selected;
++    if (reviewing) {
++      const row = reviewAnswers.get(item.id);
++      const day = reviewDay;
++      if (!row || day !== getTodayKey()) return checkedCopy.render(null);
++      return checkedCopy.render({
++        key: JSON.stringify([scope, mode, item.id, day]),
++        action: 'Hỏi AI về câu này',
++        label: 'Sao chép prompt · ' + formatRetellClock(item.startMs) + '–' + formatRetellClock(item.endMs),
++        prompt: buildReviewFeedbackPrompt(reviewPromptData([row])),
++        valid: () => day === getTodayKey(),
++      });
++    }
 +    const analysis = analyzeDictation(item.text, attempt.checkedValue);
 +    const suspect = currentReviewState().cards[item.id]?.suspect;
 +    checkedCopy.render({
@@ -545,7 +776,7 @@ index 63cb51e..abd61c4 100644
    function renderDictationResult() {
      const active = mode === 'dictation' ? currentAttempt() : mode === 'review' ? reviewTurn : undefined;
      const result = active?.result;
-@@ -2641,6 +2674,7 @@ export function createLearningView({
+@@ -2641,6 +2753,7 @@ export function createLearningView({
      showAnswer.setAttribute('aria-expanded', String(Boolean(revealed)));
      showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
      renderAnswerWords(Boolean(revealed));
@@ -553,7 +784,11 @@ index 63cb51e..abd61c4 100644
      renderDictationControls();
    }
 
-@@ -2691,6 +2725,10 @@ export function createLearningView({
+@@ -2688,9 +2801,14 @@ export function createLearningView({
+       }
+     }
+     if (key !== scope) {
++      resetReviewAnswers();
        quickPractice = false;
        reviewOrigin = null;
        positionWrite++;
@@ -564,7 +799,7 @@ index 63cb51e..abd61c4 100644
        if (savedPositionStatus) savedPositionStatus.hidden = true;
        watchMoreMenu.close();
        sidebarMoreMenu.close();
-@@ -2855,22 +2893,43 @@ export function createLearningView({
+@@ -2855,24 +2973,47 @@ export function createLearningView({
      }, `dictation:${cueId}`);
    }
 
@@ -617,8 +852,12 @@ index 63cb51e..abd61c4 100644
 -    void persist({ reviewUpdate: { cueId, ...patch } }, `review:${cueId}`);
      if (mode === 'review') {
        invalidateReviewAi({ clearResult: true, closePreview: true });
++      const checked = reviewAnswers.get(cueId);
++      if (checked && patch.suspect !== undefined) checked.suspect = Boolean(patch.suspect);
        if (patch.suspect === true && selected?.id === cueId) {
-@@ -2885,6 +2944,7 @@ export function createLearningView({
+         loadReviewQueue(true);
+       } else if (patch.suspect === false && !selected) {
+@@ -2885,6 +3026,7 @@ export function createLearningView({
        }
      } else {
        renderCueFlags();
@@ -626,7 +865,7 @@ index 63cb51e..abd61c4 100644
      }
      renderTasks();
    }
-@@ -2919,7 +2979,7 @@ export function createLearningView({
+@@ -2919,7 +3061,7 @@ export function createLearningView({
      savedPosition = confirmed;
      renderSavedPositionControls();
      if (savedPositionStatus) {
@@ -635,7 +874,7 @@ index 63cb51e..abd61c4 100644
        savedPositionStatus.hidden = false;
      }
    }
-@@ -3284,6 +3344,11 @@ export function createLearningView({
+@@ -3284,6 +3426,11 @@ export function createLearningView({
      clearRetellCopyFeedback();
      renderRetell();
    });
@@ -647,7 +886,15 @@ index 63cb51e..abd61c4 100644
    retellStartSelect?.addEventListener('change', () => {
      const state = currentRetellState();
      state.startCueId = retellStartSelect.value || null;
-@@ -3410,7 +3475,7 @@ export function createLearningView({
+@@ -3402,6 +3549,7 @@ export function createLearningView({
+     if (mode === 'review') {
+       if (!reviewTurn) return;
+       reviewTurn.value = input.value;
++      reviewTurn.edited = true;
+       reviewTurn.revealed = false;
+       if (!answer.hidden) renderDictationResult();
+       else renderDictationControls();
+@@ -3410,7 +3558,7 @@ export function createLearningView({
      if (mode !== 'dictation') return;
      closeConfirm();
      closeResetConfirm();
@@ -656,7 +903,44 @@ index 63cb51e..abd61c4 100644
      persistDictationDelta(selected.id, { value: input.value, skipped: false });
      if (!answer.hidden) renderDictationResult();
      else renderDictationControls();
-@@ -3706,6 +3771,7 @@ export function createLearningView({
+@@ -3527,7 +3675,7 @@ export function createLearningView({
+       if (reviewIndex < reviewQueue.length - 1) {
+         enterReviewItem(reviewIndex + 1, true);
+       } else {
+-        loadReviewQueue(false);
++        loadReviewQueue(false, true);
+         renderTasks();
+       }
+       return;
+@@ -3581,6 +3729,7 @@ export function createLearningView({
+     if (mode === 'review') {
+       if (!reviewTurn) return;
+       reviewTurn.revealed = !reviewTurn.revealed;
++      if (reviewTurn.revealed) reviewTurn.sawAnswer = true;
+       renderDictationResult();
+       return;
+     }
+@@ -3643,6 +3792,8 @@ export function createLearningView({
+       targetTurn.checkedValue = input.value;
+       targetTurn.result = gradedResult(analysis);
+       targetTurn.revealed = false;
++      targetTurn.edited = false;
++      if (targetTurn.result.expectedCount) rememberReviewAnswer(targetCue, targetTurn, analysis, today);
+       if (existingCard?.lastReviewedDay === today) {
+         targetTurn.submitted = true;
+         targetTurn.outcomeText = `Đã chốt lịch ôn lần đầu hôm nay (${existingCard.intervalDays} ngày · ${existingCard.nextDueDay}). Lần kiểm tra lại không đổi lịch.`;
+@@ -3666,6 +3817,10 @@ export function createLearningView({
+         const storedCard = storedReview?.cards?.[targetCue.id];
+         const storedToday = storedReview?.daily?.[today] ?? { newCount: 0, reviewCount: 0 };
+         if (reviewTurn !== targetTurn) {
++          if (mode === 'review' && reviewFinished) {
++            reviewQueue = refreshReviewSnapshot().queue;
++            renderEditor();
++          }
+           renderTasks();
+           return;
+         }
+@@ -3706,6 +3861,7 @@ export function createLearningView({
          value: input.value,
          checkedValue: input.value,
          result: gradedResult(analysis),
@@ -862,15 +1146,16 @@ index 74a6549..6aa5304 100644
 +  expect(!text.includes('PRIVATE') && data.differences.length, 'Unsafe export or missing differences');
 +});
 diff --git a/tests/m2b2_cases.js b/tests/m2b2_cases.js
-index abb169f..10a4b6d 100644
+index abb169f..21475df 100644
 --- a/tests/m2b2_cases.js
 +++ b/tests/m2b2_cases.js
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import { reviewPromptGroups } from '../src/study/dictation-prompt.js';
 +import { createLearningView } from '../src/study/learning.js';
  import { createLibrary } from '../src/storage/library.js';
  import {
    addDays, buildReviewQueue, classifyReviewOutcome, MAX_NEW_PER_DAY, MAX_REVIEW_PER_DAY,
-@@ -511,3 +512,71 @@ test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần
+@@ -511,3 +513,155 @@ test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần
        await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Đã mở'));
      }, { width: 1100, today: TODAY });
    }));
@@ -940,6 +1225,90 @@ index abb169f..10a4b6d 100644
 +      const card = { ...prev.review.cards['cue-1'] };
 +      delete card.starred;
 +      equal(next.review.cards['cue-1'], card);
++    });
++  }));
++
++test('V5c: group IDs and original times, suspect flag, split only at complete exercises', () => {
++  const item = { id: 'grp:v1:cue-1+cue-2', cueIds: ['cue-1', 'cue-2'], text: 'We are ready.', startMs: 500, endMs: 4400 };
++  const first = { answer: 'a'.repeat(6500), analysis: { items: [] }, help: 'letter' };
++  const row = { item, first, last: first, suspect: true, privateData: 'DO_NOT_COPY' };
++  const groups = reviewPromptGroups({ items: [row, { ...row, item: { ...item, id: 'cue-3', cueIds: ['cue-3'] } }] });
++  equal(groups.map(g => [g.start, g.count, g.prompt.length <= 24000]), [[1, 1, true], [2, 1, true]]);
++  const { items } = JSON.parse(groups[0].prompt.split('SOURCE_DATA:\n')[1]);
++  equal([items[0].cueIds, items[0].startMs, items[0].endMs, items[0].suspect], [item.cueIds, 500, 4400, true]);
++  expect(!/DO_NOT_COPY|cue-3/.test(groups[0].prompt), 'Copy the selected group only');
++  equal(reviewPromptGroups({ items: [] }), []);
++});
++
++test('V5c: copy only checked review items, retain corrections, hints and no unsubmitted text', () =>
++  withStudy(async ({ library, open }) => {
++    await library.upsertVideo(VIDEO_A);
++    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First.', 'Second.', 'Future secret.'])));
++    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A,
++      { title: 'Review', startCueId: 'cue-1', endCueId: 'cue-3' });
++    for (const cueId of ['cue-1', 'cue-2', 'cue-3']) {
++      await library.saveStudyProgress(VIDEO_A, { mode: 'review', episodeId, srtVersion: 1, reviewUpdate: { cueId, starred: true } });
++    }
++    await open(async page => {
++      const doc = page.document, el = id => doc.getElementById(id);
++      const copies = [];
++      let denied = false;
++      Object.defineProperty(page.navigator, 'clipboard', { value: { writeText: async text => {
++        if (denied) throw new Error('Denied');
++        copies.push(text);
++      } } });
++      await waitFor(doc, () => !el('review-banner').hidden);
++      const type = (value, enter = true) => {
++        const input = el('learning-draft');
++        input.value = value;
++        input.dispatchEvent(new page.Event('input', { bubbles: true }));
++        if (enter) input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
++      };
++      el('review-ready-input').click();
++      type('Fist.');
++      equal(el('checked-prompt').hidden, true);
++      el('dictation-show-answer').click();
++      equal(el('checked-prompt').hidden, false);
++      el('checked-copy').click();
++      equal(copies.length, 1);
++      type('First.', false);
++      equal(el('checked-prompt').hidden, true);
++      type('First.');
++      await waitFor(doc, () => !el('review-outcome-status').hidden);
++      el('learning-next').click();
++      el('review-ready-input').click();
++      el('dictation-hint-word').click();
++      type('Second.');
++      await waitFor(doc, () => !el('review-outcome-status').hidden);
++      el('learning-next').click();
++      el('review-ready-input').click();
++      type('Unsubmitted', false);
++      el('learning-next').click();
++      equal(el('summary-copy').textContent, 'Sao chép tổng kết 2 câu');
++      denied = true;
++      el('summary-copy').click();
++      await waitFor(doc, () => !el('summary-manual').hidden);
++      const text = el('summary-manual').value;
++      expect(!/Future secret|Unsubmitted|cue-3/.test(text), 'Never include unfinished exercises');
++      const { items } = JSON.parse(text.split('SOURCE_DATA:\n')[1]);
++      equal(items.map(row => row.id), ['cue-1', 'cue-2']);
++      equal([items[0].first.answer, items[0].last.answer, items[1].last.help], ['Fist.', 'First.', 'word']);
++      equal(items[0].last.differences, []);
++      denied = false;
++      el('summary-copy').click();
++      equal(copies[1], text);
++      el('review-continue').click();
++      equal([el('summary-prompt').hidden, el('summary-manual').value], [true, '']);
++      el('learning-next').click();
++      equal(el('summary-prompt').hidden, true);
++      el('review-ready-input').click();
++      type('Third.');
++      el('dictation-show-answer').click();
++      page.__elisToday = '2026-12-14';
++      el('checked-copy').click();
++      equal(copies.length, 2);
++      el('learning-next').click();
++      equal(el('summary-prompt').hidden, true);
 +    });
 +  }));
 diff --git a/tests/m2b3_cases.js b/tests/m2b3_cases.js
@@ -1096,4 +1465,59 @@ index 8c2e291..083af41 100644
 +    equal([el('note-quick-status').hidden, el('restore-position').hidden], [true,true]);
 +  } finally { frame.remove(); }
 +});
+diff --git a/tests/m2c_cases.js b/tests/m2c_cases.js
+index d058abd..5fbd442 100644
+--- a/tests/m2c_cases.js
++++ b/tests/m2c_cases.js
+@@ -1790,3 +1790,50 @@ test('Đợt 2c.review: tab lỗi đọc không nhầm cấu hình bật cũ v
+   await b.refreshPermission();
+   equal(b.getStatus().ready, true);
+ });
++
++test('V5c: offline review copies stay inside the active episode and video with identical cue IDs', () =>
++  withAiEnv(async ({ library, open, fetchCalls, permissionRequests, setClipboard }) => {
++    const videoB = 'M7lc1UVf-VE';
++    const copies = [];
++    setClipboard(async text => copies.push(text));
++    async function seed(id, title) {
++      const { activeEpisodeId: episodeId } = await library.saveEpisode(id, { title, startCueId: 'cue-1', endCueId: 'cue-1' });
++      await library.saveStudyProgress(id, { mode: 'review', episodeId, srtVersion: 1, reviewUpdate: { cueId: 'cue-1', starred: true } });
++      return episodeId;
++    }
++    for (const id of [videoB, VIDEO_A]) {
++      await library.upsertVideo(id);
++      await library.saveVideoSrt(id, parseSrt(makeSrt(['Test.'])));
++    }
++    await seed(videoB, 'Other');
++    const first = await seed(VIDEO_A, 'First');
++    const second = await seed(VIDEO_A, 'Second');
++    await library.selectEpisode(VIDEO_A, first);
++    await open(async page => {
++      const doc = page.document, el = id => doc.getElementById(id);
++      await waitFor(doc, () => !el('review-banner').hidden);
++      for (const title of ['First', 'Second', 'Other']) {
++        equal(el('review-ai-preview-btn').hidden, true);
++        equal([el('summary-prompt').hidden, el('checked-prompt').hidden], [true, true]);
++        el('review-ready-input').click();
++        const input = el('learning-draft');
++        input.value = title;
++        input.dispatchEvent(new page.Event('input', { bubbles: true }));
++        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
++        await waitFor(doc, () => !el('review-outcome-status').hidden);
++        el('learning-next').click();
++        el('summary-copy').click();
++        const data = JSON.parse(copies.at(-1).split('SOURCE_DATA:\n')[1]);
++        equal([data.episodeTitle, data.items.length, data.items[0].first.answer], [title, 1, title]);
++        if (title === 'First') {
++          el('learning-episode').value = second;
++          el('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
++          await waitFor(doc, () => el('summary-prompt').hidden && !el('review-listen-box').hidden);
++        } else if (title === 'Second') {
++          [...el('video-library').querySelectorAll('button')].find(btn => btn.textContent.includes(videoB)).click();
++          await waitFor(doc, () => el('video-id').textContent === videoB && !el('review-listen-box').hidden);
++        }
++      }
++      equal([copies.length, fetchCalls.length, permissionRequests.length], [3, 0, 0]);
++    });
++  }));
 ```

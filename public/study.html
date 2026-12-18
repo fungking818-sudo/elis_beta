@@ -228,6 +228,7 @@
                       <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Ghi chú câu này" disabled>Ghi chú</button>
                       <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Ưu tiên ôn</button>
                       <button id="practice-sequential" class="popover-item" type="button" hidden>Luyện từ đây</button>
+                      <button id="review-ai-preview-btn" class="popover-item" type="button" hidden disabled>Xem trước gợi ý câu ôn (Google AI)</button>
                       <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
                       <button id="learning-redo" class="popover-item popover-item-danger" type="button">Xóa bài làm đoạn này</button>
                     </div>
@@ -295,8 +296,15 @@
                   <p id="review-queue-status" class="secondary" role="status"></p>
                   <p id="review-item-meta" class="review-meta" hidden></p>
                   <p id="review-empty" class="secondary" hidden>Hôm nay không còn câu cần ôn.</p>
+                  <div id="summary-prompt" class="feedback-copy" hidden>
+                    <span id="summary-meta" class="secondary"></span>
+                    <select id="summary-range" aria-label="Nhóm câu đã kiểm" hidden></select>
+                    <button id="summary-copy" type="button" disabled>Sao chép tổng kết</button>
+                    <span id="summary-status" role="status" hidden></span>
+                    <textarea id="summary-manual" rows="5" aria-label="Prompt tổng kết lượt ôn" readonly hidden></textarea>
+                  </div>
+                  <button id="review-continue" type="button" hidden>Ôn tiếp</button>
                   <div id="review-ai-section" class="review-ai-section tool-form" hidden>
-                    <button id="review-ai-preview-btn" type="button" disabled>Xem trước gợi ý câu ôn (Google AI)</button>
                     <div id="review-ai-preview-box" class="ai-preview-box tool-form" hidden>
                       <p id="review-ai-preview-meta" class="secondary"></p>
                       <label for="review-ai-preview-text">Xem trước ứng viên gửi Google AI (chỉ ID tạm, lời câu và thống kê lỗi):</label>

@@ -1,3 +1,4 @@
+import { reviewPromptGroups } from '../src/study/dictation-prompt.js';
 import { createLearningView } from '../src/study/learning.js';
 import { createLibrary } from '../src/storage/library.js';
 import {
@@ -578,5 +579,89 @@ test('V3b: gỡ sao giữ lịch hẹn, mốc phim, ghi chú và nháp độc l�
       const card = { ...prev.review.cards['cue-1'] };
       delete card.starred;
       equal(next.review.cards['cue-1'], card);
+    });
+  }));
+
+test('V5c: group IDs and original times, suspect flag, split only at complete exercises', () => {
+  const item = { id: 'grp:v1:cue-1+cue-2', cueIds: ['cue-1', 'cue-2'], text: 'We are ready.', startMs: 500, endMs: 4400 };
+  const first = { answer: 'a'.repeat(6500), analysis: { items: [] }, help: 'letter' };
+  const row = { item, first, last: first, suspect: true, privateData: 'DO_NOT_COPY' };
+  const groups = reviewPromptGroups({ items: [row, { ...row, item: { ...item, id: 'cue-3', cueIds: ['cue-3'] } }] });
+  equal(groups.map(g => [g.start, g.count, g.prompt.length <= 24000]), [[1, 1, true], [2, 1, true]]);
+  const { items } = JSON.parse(groups[0].prompt.split('SOURCE_DATA:\n')[1]);
+  equal([items[0].cueIds, items[0].startMs, items[0].endMs, items[0].suspect], [item.cueIds, 500, 4400, true]);
+  expect(!/DO_NOT_COPY|cue-3/.test(groups[0].prompt), 'Copy the selected group only');
+  equal(reviewPromptGroups({ items: [] }), []);
+});
+
+test('V5c: copy only checked review items, retain corrections, hints and no unsubmitted text', () =>
+  withStudy(async ({ library, open }) => {
+    await library.upsertVideo(VIDEO_A);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['First.', 'Second.', 'Future secret.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A,
+      { title: 'Review', startCueId: 'cue-1', endCueId: 'cue-3' });
+    for (const cueId of ['cue-1', 'cue-2', 'cue-3']) {
+      await library.saveStudyProgress(VIDEO_A, { mode: 'review', episodeId, srtVersion: 1, reviewUpdate: { cueId, starred: true } });
+    }
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      const copies = [];
+      let denied = false;
+      Object.defineProperty(page.navigator, 'clipboard', { value: { writeText: async text => {
+        if (denied) throw new Error('Denied');
+        copies.push(text);
+      } } });
+      await waitFor(doc, () => !el('review-banner').hidden);
+      const type = (value, enter = true) => {
+        const input = el('learning-draft');
+        input.value = value;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        if (enter) input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      };
+      el('review-ready-input').click();
+      type('Fist.');
+      equal(el('checked-prompt').hidden, true);
+      el('dictation-show-answer').click();
+      equal(el('checked-prompt').hidden, false);
+      el('checked-copy').click();
+      equal(copies.length, 1);
+      type('First.', false);
+      equal(el('checked-prompt').hidden, true);
+      type('First.');
+      await waitFor(doc, () => !el('review-outcome-status').hidden);
+      el('learning-next').click();
+      el('review-ready-input').click();
+      el('dictation-hint-word').click();
+      type('Second.');
+      await waitFor(doc, () => !el('review-outcome-status').hidden);
+      el('learning-next').click();
+      el('review-ready-input').click();
+      type('Unsubmitted', false);
+      el('learning-next').click();
+      equal(el('summary-copy').textContent, 'Sao chép tổng kết 2 câu');
+      denied = true;
+      el('summary-copy').click();
+      await waitFor(doc, () => !el('summary-manual').hidden);
+      const text = el('summary-manual').value;
+      expect(!/Future secret|Unsubmitted|cue-3/.test(text), 'Never include unfinished exercises');
+      const { items } = JSON.parse(text.split('SOURCE_DATA:\n')[1]);
+      equal(items.map(row => row.id), ['cue-1', 'cue-2']);
+      equal([items[0].first.answer, items[0].last.answer, items[1].last.help], ['Fist.', 'First.', 'word']);
+      equal(items[0].last.differences, []);
+      denied = false;
+      el('summary-copy').click();
+      equal(copies[1], text);
+      el('review-continue').click();
+      equal([el('summary-prompt').hidden, el('summary-manual').value], [true, '']);
+      el('learning-next').click();
+      equal(el('summary-prompt').hidden, true);
+      el('review-ready-input').click();
+      type('Third.');
+      el('dictation-show-answer').click();
+      page.__elisToday = '2026-12-14';
+      el('checked-copy').click();
+      equal(copies.length, 2);
+      el('learning-next').click();
+      equal(el('summary-prompt').hidden, true);
     });
   }));

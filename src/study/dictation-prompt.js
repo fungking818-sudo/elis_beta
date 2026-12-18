@@ -32,6 +32,48 @@ export function buildDictationFeedbackPrompt({ item, attempt, analysis, suspect 
   ].join('\n');
 }
 
+function submission({ answer, analysis, help }) {
+  return { answer, differences: differences(analysis), help };
+}
+
+export function buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items }) {
+  if (!items.length) throw new Error('Chưa kiểm tra câu nào.');
+  const rows = items.map(({ item, first, last, suspect }) => ({
+    ...segment(item), first: submission(first), last: submission(last), suspect: Boolean(suspect),
+  }));
+  return [
+    'Tôi đang ôn nghe tiếng Anh B1. Trả lời ngắn bằng tiếng Việt, chỉ xét bài đã kiểm trong lượt này.',
+    'Tìm tối đa hai kiểu lỗi đáng luyện. Trích đúng cụm tôi gõ và lời nguồn kèm mốc (ms). Nếu khớp, nói rõ.',
+    'So lần đầu (first) với lần cuối (last). Phân biệt lỗi đã sửa với lỗi còn lặp. Hai bản giống nhau có thể chỉ là một lần nộp.',
+    'Trợ giúp (help): none = không gợi ý, letter = hé chữ, word = xem từ, answer = xem đáp án.',
+    'Tách riêng câu có suspect=true để nghe lại, không tính là lỗi chắc chắn.',
+    'Chọn một câu tôi nên nghe lại. Hỏi một câu vận dụng mới rồi chờ tôi trả lời.',
+    dataRule, '', 'SOURCE_DATA:',
+    JSON.stringify({ videoTitle, episodeTitle, items: rows }),
+  ].join('\n');
+}
+
+// Split only between whole exercises. A single oversized answer stays intact and blocked.
+export function reviewPromptGroups({ videoTitle, episodeTitle, items }) {
+  const groups = [];
+  let batch = [];
+  const build = rows => buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items: rows });
+  for (const item of items) {
+    if (batch.length && build([...batch, item]).length > FEEDBACK_LIMIT) {
+      groups.push(batch);
+      batch = [];
+    }
+    batch.push(item);
+  }
+  if (batch.length) groups.push(batch);
+  let start = 1;
+  return groups.map(rows => {
+    const group = { start, count: rows.length, prompt: build(rows) };
+    start += rows.length;
+    return group;
+  });
+}
+
 // Clipboard delivery can finish after the learner edits, navigates or changes video.
 export function createFeedbackCopy(document, prefix) {
   const el = suffix => document.getElementById(prefix + '-' + suffix);

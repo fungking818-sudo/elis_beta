@@ -1790,3 +1790,50 @@ test('Đợt 2c.review: tab lỗi đọc không nhầm cấu hình bật cũ v�
   await b.refreshPermission();
   equal(b.getStatus().ready, true);
 });
+
+test('V5c: offline review copies stay inside the active episode and video with identical cue IDs', () =>
+  withAiEnv(async ({ library, open, fetchCalls, permissionRequests, setClipboard }) => {
+    const videoB = 'M7lc1UVf-VE';
+    const copies = [];
+    setClipboard(async text => copies.push(text));
+    async function seed(id, title) {
+      const { activeEpisodeId: episodeId } = await library.saveEpisode(id, { title, startCueId: 'cue-1', endCueId: 'cue-1' });
+      await library.saveStudyProgress(id, { mode: 'review', episodeId, srtVersion: 1, reviewUpdate: { cueId: 'cue-1', starred: true } });
+      return episodeId;
+    }
+    for (const id of [videoB, VIDEO_A]) {
+      await library.upsertVideo(id);
+      await library.saveVideoSrt(id, parseSrt(makeSrt(['Test.'])));
+    }
+    await seed(videoB, 'Other');
+    const first = await seed(VIDEO_A, 'First');
+    const second = await seed(VIDEO_A, 'Second');
+    await library.selectEpisode(VIDEO_A, first);
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
+      await waitFor(doc, () => !el('review-banner').hidden);
+      for (const title of ['First', 'Second', 'Other']) {
+        equal(el('review-ai-preview-btn').hidden, true);
+        equal([el('summary-prompt').hidden, el('checked-prompt').hidden], [true, true]);
+        el('review-ready-input').click();
+        const input = el('learning-draft');
+        input.value = title;
+        input.dispatchEvent(new page.Event('input', { bubbles: true }));
+        input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await waitFor(doc, () => !el('review-outcome-status').hidden);
+        el('learning-next').click();
+        el('summary-copy').click();
+        const data = JSON.parse(copies.at(-1).split('SOURCE_DATA:\n')[1]);
+        equal([data.episodeTitle, data.items.length, data.items[0].first.answer], [title, 1, title]);
+        if (title === 'First') {
+          el('learning-episode').value = second;
+          el('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
+          await waitFor(doc, () => el('summary-prompt').hidden && !el('review-listen-box').hidden);
+        } else if (title === 'Second') {
+          [...el('video-library').querySelectorAll('button')].find(btn => btn.textContent.includes(videoB)).click();
+          await waitFor(doc, () => el('video-id').textContent === videoB && !el('review-listen-box').hidden);
+        }
+      }
+      equal([copies.length, fetchCalls.length, permissionRequests.length], [3, 0, 0]);
+    });
+  }));

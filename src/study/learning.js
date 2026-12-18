@@ -3,7 +3,7 @@ import { SegmentPlayback } from '../video/playback.js';
 import { formatTime } from '../video/time.js';
 import { normalizeYouTubeTitle } from '../video/url.js';
 import { renderLearningCaption, setupCaptionSettings } from './captions.js';
-import { buildDictationFeedbackPrompt, createFeedbackCopy } from './dictation-prompt.js';
+import { buildDictationFeedbackPrompt, buildReviewFeedbackPrompt, createFeedbackCopy, reviewPromptGroups } from './dictation-prompt.js';
 import { analyzeDictation, checkDictation, nextDictationHint } from './dictation.js';
 import { buildDictationGroups, findDictationItem, parseDictationGroupId } from './dictation-groups.js';
 import { createPracticeDrawer } from './drawer.js';
@@ -259,6 +259,9 @@ export function createLearningView({
   const cueClock = byId('learning-clock');
   const cueProgress = byId('learning-progress');
   const feedback = byId('dictation-feedback');
+  const summaryCopy = createFeedbackCopy(document, 'summary');
+  const summaryRange = byId('summary-range');
+  const reviewContinue = byId('review-continue');
   const checkedCopy = createFeedbackCopy(document, 'checked');
   const feedbackStatus = byId('dictation-status');
   const words = byId('dictation-words');
@@ -319,6 +322,9 @@ export function createLearningView({
   /** @type {'listen' | 'input'} */
   let reviewPhase = 'listen';
   let reviewTurn = null;
+  const reviewAnswers = new Map();
+  let reviewDay = '';
+  let reviewFinished = false;
   let reviewSnapshot = null;
   let reviewAiToken = 0;
   /** @type {AbortController | null} */
@@ -1703,6 +1709,62 @@ export function createLearningView({
     return reviewSnapshot;
   }
 
+  function resetReviewAnswers() {
+    reviewAnswers.clear();
+    reviewDay = getTodayKey();
+    reviewFinished = false;
+    summaryRange.replaceChildren();
+    summaryCopy.render(null);
+    checkedCopy.render(null);
+    reviewContinue.hidden = true;
+  }
+
+  function rememberReviewAnswer(item, turn, analysis, today) {
+    if (today !== reviewDay) resetReviewAnswers();
+    const previous = reviewAnswers.get(item.id);
+    const help = turn.sawAnswer ? 'answer' : turn.usedWordReveal ? 'word' : turn.usedLetterHint ? 'letter' : 'none';
+    const last = { answer: turn.checkedValue, analysis, help };
+    reviewAnswers.set(item.id, {
+      item, first: previous?.first ?? last, last,
+      suspect: Boolean(currentReviewState().cards[item.id]?.suspect),
+    });
+  }
+
+  function reviewPromptData(items) {
+    return {
+      videoTitle: normalizeYouTubeTitle(video?.title, video?.videoId ?? ''),
+      episodeTitle: episode?.title ?? '',
+      items,
+    };
+  }
+
+  function renderReviewSummary() {
+    const day = reviewDay;
+    const finished = mode === 'review' && reviewFinished && day === getTodayKey();
+    reviewContinue.hidden = !finished || !reviewQueue.length;
+    if (!finished) return summaryCopy.render(null);
+    const groups = reviewPromptGroups(reviewPromptData([...reviewAnswers.values()]));
+    summaryRange.hidden = groups.length < 2;
+    if (summaryRange.options.length !== groups.length) {
+      summaryRange.replaceChildren(...groups.map(({ start, count }, i) =>
+        new Option(count === 1 ? 'Câu ' + start : 'Câu ' + start + '–' + (start + count - 1), String(i))));
+    }
+    const { count, prompt } = groups[summaryRange.selectedIndex];
+    summaryCopy.render({
+      key: JSON.stringify([scope, day, summaryRange.selectedIndex]),
+      label: groups.length > 1 ? 'Vượt 24.000 ký tự · Chọn nhóm câu' : 'Lượt ôn vừa xong',
+      action: 'Sao chép tổng kết ' + count + ' câu',
+      prompt, valid: () => day === getTodayKey(),
+    });
+  }
+
+  summaryRange.addEventListener('change', renderReviewSummary);
+  reviewContinue.addEventListener('click', () => {
+    if (mode !== 'review' || !reviewFinished) return;
+    resetReviewAnswers();
+    loadReviewQueue();
+  });
+
   function enterReviewItem(index, autoPlay = true) {
     if (!reviewQueue.length || index < 0 || index >= reviewQueue.length) {
       reviewIndex = -1;
@@ -1775,12 +1837,9 @@ export function createLearningView({
     const reviewing = mode === 'review';
     const batch = reviewing ? currentReviewCandidateBatch() : null;
     const hasCandidates = Boolean(batch && batch.candidates.length > 0);
-    reviewAiSection.hidden = !reviewing || (!hasCandidates && !reviewAiState.statusText && !reviewAiState.suggestion);
-    if (reviewAiSection.hidden) return;
-
-    if (reviewAiPreviewButton) {
-      reviewAiPreviewButton.disabled = !hasCandidates || reviewAiState.sending;
-    }
+    reviewAiPreviewButton.hidden = !reviewing || !hasCandidates || !gemini?.getStatus?.()?.ready;
+    reviewAiSection.hidden = !reviewing || (!reviewAiState.previewOpen && !reviewAiState.statusText && !reviewAiState.suggestion);
+    reviewAiPreviewButton.disabled = reviewAiPreviewButton.hidden || reviewAiState.sending;
     if (reviewAiPreviewBox) {
       const showPreview = reviewAiState.previewOpen && hasCandidates;
       reviewAiPreviewBox.hidden = !showPreview;
@@ -1984,11 +2043,13 @@ export function createLearningView({
     renderReviewAi();
   }
 
-  function loadReviewQueue(autoPlay = true) {
+  function loadReviewQueue(autoPlay = true, finish = false) {
     invalidateReviewAi({ clearResult: true, closePreview: true });
     const snapshot = refreshReviewSnapshot();
     reviewQueue = snapshot.queue;
-    if (reviewQueue.length) enterReviewItem(0, autoPlay);
+    if (reviewDay !== getTodayKey()) resetReviewAnswers();
+    reviewFinished = reviewAnswers.size > 0 && (finish || !reviewQueue.length);
+    if (!reviewFinished && reviewQueue.length) enterReviewItem(0, autoPlay);
     else enterReviewItem(-1, false);
   }
 
@@ -2309,6 +2370,10 @@ export function createLearningView({
   }
 
   function renderMode() {
+    if (mode !== 'review' && (reviewAnswers.size || reviewTurn)) {
+      resetReviewAnswers();
+      reviewTurn = null;
+    }
     watchMoreMenu.close();
     sidebarMoreMenu.close();
     closeConfirm();
@@ -2429,7 +2494,8 @@ export function createLearningView({
       if (reviewing && snap) {
         reviewQueueStatus.textContent = `Ôn hôm nay: ${snap.dueDoneToday}/${snap.maxReview} ôn · ${snap.newDoneToday}/${snap.maxNew} mới · Còn ${reviewQueue.length} câu`;
         const hasItem = Boolean(selected && reviewTurn);
-        reviewEmpty.hidden = hasItem;
+        reviewEmpty.hidden = hasItem || reviewFinished;
+        renderReviewSummary();
         reviewItemMeta.hidden = !hasItem;
         if (hasItem) {
           reviewItemMeta.textContent = [
@@ -2624,13 +2690,26 @@ export function createLearningView({
   }
 
   function renderCheckedPrompt() {
-    const attempt = currentAttempt();
-    if (mode !== 'dictation' || !selected || !attempt?.revealed || attempt.edited
+    const reviewing = mode === 'review';
+    const attempt = reviewing ? reviewTurn : currentAttempt();
+    if ((!reviewing && mode !== 'dictation') || !selected || !attempt?.revealed || attempt.edited
         || !attempt.result?.expectedCount || attempt.value !== attempt.checkedValue) {
       checkedCopy.render(null);
       return;
     }
     const item = selected;
+    if (reviewing) {
+      const row = reviewAnswers.get(item.id);
+      const day = reviewDay;
+      if (!row || day !== getTodayKey()) return checkedCopy.render(null);
+      return checkedCopy.render({
+        key: JSON.stringify([scope, mode, item.id, day]),
+        action: 'Hỏi AI về câu này',
+        label: 'Sao chép prompt · ' + formatRetellClock(item.startMs) + '–' + formatRetellClock(item.endMs),
+        prompt: buildReviewFeedbackPrompt(reviewPromptData([row])),
+        valid: () => day === getTodayKey(),
+      });
+    }
     const analysis = analyzeDictation(item.text, attempt.checkedValue);
     const suspect = currentReviewState().cards[item.id]?.suspect;
     checkedCopy.render({
@@ -2722,6 +2801,7 @@ export function createLearningView({
       }
     }
     if (key !== scope) {
+      resetReviewAnswers();
       quickPractice = false;
       reviewOrigin = null;
       positionWrite++;
@@ -2932,6 +3012,8 @@ export function createLearningView({
     }
     if (mode === 'review') {
       invalidateReviewAi({ clearResult: true, closePreview: true });
+      const checked = reviewAnswers.get(cueId);
+      if (checked && patch.suspect !== undefined) checked.suspect = Boolean(patch.suspect);
       if (patch.suspect === true && selected?.id === cueId) {
         loadReviewQueue(true);
       } else if (patch.suspect === false && !selected) {
@@ -3467,6 +3549,7 @@ export function createLearningView({
     if (mode === 'review') {
       if (!reviewTurn) return;
       reviewTurn.value = input.value;
+      reviewTurn.edited = true;
       reviewTurn.revealed = false;
       if (!answer.hidden) renderDictationResult();
       else renderDictationControls();
@@ -3592,7 +3675,7 @@ export function createLearningView({
       if (reviewIndex < reviewQueue.length - 1) {
         enterReviewItem(reviewIndex + 1, true);
       } else {
-        loadReviewQueue(false);
+        loadReviewQueue(false, true);
         renderTasks();
       }
       return;
@@ -3646,6 +3729,7 @@ export function createLearningView({
     if (mode === 'review') {
       if (!reviewTurn) return;
       reviewTurn.revealed = !reviewTurn.revealed;
+      if (reviewTurn.revealed) reviewTurn.sawAnswer = true;
       renderDictationResult();
       return;
     }
@@ -3708,6 +3792,8 @@ export function createLearningView({
       targetTurn.checkedValue = input.value;
       targetTurn.result = gradedResult(analysis);
       targetTurn.revealed = false;
+      targetTurn.edited = false;
+      if (targetTurn.result.expectedCount) rememberReviewAnswer(targetCue, targetTurn, analysis, today);
       if (existingCard?.lastReviewedDay === today) {
         targetTurn.submitted = true;
         targetTurn.outcomeText = `Đã chốt lịch ôn lần đầu hôm nay (${existingCard.intervalDays} ngày · ${existingCard.nextDueDay}). Lần kiểm tra lại không đổi lịch.`;
@@ -3731,6 +3817,10 @@ export function createLearningView({
         const storedCard = storedReview?.cards?.[targetCue.id];
         const storedToday = storedReview?.daily?.[today] ?? { newCount: 0, reviewCount: 0 };
         if (reviewTurn !== targetTurn) {
+          if (mode === 'review' && reviewFinished) {
+            reviewQueue = refreshReviewSnapshot().queue;
+            renderEditor();
+          }
           renderTasks();
           return;
         }

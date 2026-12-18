@@ -1,6 +1,6 @@
 # Elis · Kế hoạch UI/UX cho Xem hiểu và Nghe chép
 
-> **V4 đã sẵn sàng để thử trên Brave.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Người học đã duyệt V2.2 (`0445a5a`). Đã duyệt V4 (`65f2209`), tiếp tục V3b và V5a–c. Chỉ sao chép prompt để dùng với chat ngoài.
+> **V3b và V5a–c đã sẵn sàng để thử trên Brave.** Nhánh `codex/elis-study-ui-draft` bắt đầu tại [`8a0249e`](https://github.com/fungking818-sudo/elis_beta/commit/8a0249ef103e83e55367833f3bc890007eef85df). **Brave là trình duyệt chính** theo phản hồi sau V2.1. [Kế hoạch sau khi dùng trên Brave](#brave) thay các đề xuất cũ nếu có khác biệt. Người học đã duyệt V2.2 (`0445a5a`). Đã duyệt V4 (`65f2209`), đã triển khai V3b và V5a–c trên nhánh nháp. Chỉ sao chép prompt để dùng với chat ngoài.
 
 ## 1. Một buổi học sẽ diễn ra thế nào?
 
@@ -300,14 +300,24 @@ Mốc bắt đầu `65f2209`. Chỉ xác nhận sao khi ghi thành công. Khi l�
 
 #### V5c · Ôn tập · Đợt 2b.2 · Hỏi từng câu hoặc tổng kết lượt
 
-- [ ] Viết ca `tests/m2b2_cases.js` và `tests/m2c_cases.js`. Ôn 3 câu, một câu sai rồi sửa đúng, một câu dùng gợi ý và một câu chưa kiểm. Prompt tổng kết có đúng 2 câu, không lộ câu thứ ba. Kiểm nhóm ghép, ID trùng ở hai tập, đổi video, đổi ngày, clipboard lỗi và lượt rỗng. Chạy với Gemini tắt và xác nhận không gửi yêu cầu mạng.
-- [ ] Trong `src/study/learning.js`, khi kiểm ghi tạm vào RAM theo phiên, video, tập, phiên bản nguồn và ID bài. Mỗi câu giữ lần kiểm đầu và cuối, gợi ý đã dùng và cờ nghi sai. Không sao chép nháp chưa nộp. Giữ dữ liệu qua `enterReviewItem` và khi tải lại hàng ôn cuối lượt để chép tổng kết, bỏ khi bắt đầu lượt mới, thoát phiên hoặc đổi nguồn. Không dùng kho bài Nghe chép để thay bài Ôn tập.
-- [ ] Dùng lại cách đối chiếu của V5b. Trong `src/study/dictation-prompt.js` thêm `buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items })` nhận danh sách đã kiểm, trả chuỗi. Kèm mốc gốc, đáp án, bài đã kiểm, sai khác và mức trợ giúp. Tách câu nghi sai để AI đánh dấu cần nghe lại, không tính là lỗi chắc chắn. Không đưa hàng ôn tương lai vào prompt.
-- [ ] Trong `public/study.html` và `src/study/learning.js`, khi đã kiểm và mở đáp án có **Hỏi AI về câu này**. Cuối lượt có **Sao chép tổng kết N câu** nếu có dữ liệu. Nếu vượt giới hạn, cho chọn nhóm câu đã làm. Chưa kiểm hoặc đang sửa thì không chép câu hiện tại. Để phần so sánh thứ tự của Google AI trong Thêm khi có cấu hình. Không thay cách xếp lịch cục bộ. Thử dán vào chat ngoài bằng bài mẫu riêng khi người học muốn.
+- [x] Viết ca `tests/m2b2_cases.js` và `tests/m2c_cases.js`. Ôn 3 câu, một câu sai rồi sửa đúng, một câu dùng gợi ý và một câu chưa kiểm. Prompt tổng kết có đúng 2 câu, không lộ câu thứ ba. Kiểm nhóm ghép, ID trùng ở hai tập, đổi video, đổi ngày, clipboard lỗi và lượt rỗng. Chạy với Gemini tắt và xác nhận không gửi yêu cầu mạng.
+- [x] Trong `src/study/learning.js`, khi kiểm ghi tạm vào RAM theo phiên, video, tập, phiên bản nguồn và ID bài. Mỗi câu giữ lần kiểm đầu và cuối, gợi ý đã dùng và cờ nghi sai. Không sao chép nháp chưa nộp. Giữ dữ liệu qua `enterReviewItem` và khi tải lại hàng ôn cuối lượt để chép tổng kết, bỏ khi bắt đầu lượt mới, thoát phiên hoặc đổi nguồn. Không dùng kho bài Nghe chép để thay bài Ôn tập.
+- [x] Dùng lại cách đối chiếu của V5b. Trong `src/study/dictation-prompt.js` thêm `buildReviewFeedbackPrompt({ videoTitle, episodeTitle, items })` nhận danh sách đã kiểm, trả chuỗi. Kèm mốc gốc, đáp án, bài đã kiểm, sai khác và mức trợ giúp. Tách câu nghi sai để AI đánh dấu cần nghe lại, không tính là lỗi chắc chắn. Không đưa hàng ôn tương lai vào prompt.
+- [x] Trong `public/study.html` và `src/study/learning.js`, khi đã kiểm và mở đáp án có **Hỏi AI về câu này**. Cuối lượt có **Sao chép tổng kết N câu** nếu có dữ liệu. Nếu vượt giới hạn, cho chọn nhóm câu đã làm. Chưa kiểm hoặc đang sửa thì không chép câu hiện tại. Để phần so sánh thứ tự của Google AI trong Thêm khi có cấu hình. Không thay cách xếp lịch cục bộ. Thử dán vào chat ngoài bằng bài mẫu riêng khi người học muốn.
 
 **Mẫu phần chỉ dẫn tổng kết Ôn tập**
 
 > Tôi đang ôn nghe tiếng Anh B1. Dưới đây là các câu tôi đã kiểm trong lượt này, kèm mốc video, lời nguồn, bài làm và gợi ý đã dùng. Hãy tìm tối đa hai kiểu lỗi đáng luyện, trích đúng cụm tôi gõ và cụm nguồn kèm mốc. Phân biệt lỗi đã tự sửa với lỗi còn lặp. Chỉ nêu giả thuyết về âm nối nếu không có âm thanh. Chọn một câu tôi nên nghe lại và hỏi tôi một câu vận dụng mới, rồi chờ tôi trả lời.
+
+**V5c · nền eec084d** — Trong `src/study/learning.js`, giữ lần nộp đầu/cuối trong bộ nhớ của lượt ôn. `src/study/dictation-prompt.js` tách từng bài với mốc gốc, mức trợ giúp và cờ nghi sai. `public/study.html` và `public/study.css` cho chép từng câu sau khi xem đáp án, hoặc tổng kết khi bấm Kết thúc. Chọn nhóm nếu vượt 24.000 ký tự. Bài đơn quá dài bị chặn, không cắt. Ôn tiếp bắt đầu lượt mới. Phần xem trước xếp hạng cũ chỉ có trong Thêm khi Google AI sẵn sàng. Chưa triển khai V1.
+
+**Kiểm chung V3b–V5c trên nhánh nháp**
+
+- Các commit trước gồm `5e4719e`, `f36b6a3` và `eec084d`. V5c bổ sung ba ca trong `tests/m2b2_cases.js` và `tests/m2c_cases.js`. Brave tái hiện thiếu thao tác chép, sau đó phát hiện và sửa nút xem trước cũ bị vô hiệu hóa. Nhóm liên quan đạt 14/14. Gemini tắt, sao chép qua hai tập trùng ID và hai video phát sinh 0 yêu cầu cấp quyền và 0 lần gọi API trong môi trường mô phỏng.
+- Bản cuối `scripts/build.py` 51 tệp. Hồi quy bằng `ui_checks_local.py all --dist` chạy bộ `scripts/test_m0.py` với hạn chờ cục bộ 240 giây. Brave, Chrome, Edge lần lượt đạt 289/289 mỗi trình duyệt (mốc V4 là 280, thêm 9, bỏ 0). Brave kiểm riêng `review_974`, `review_977`, `ui_v22_982` và `review_986` đạt 6/6, 5/5, 3/3 và 4/4.
+- Brave với trình phát mô phỏng và Fullscreen API thật ở 1366×768, 360×768, 844×390. Các nút nhận được thao tác, chạy liên tiếp 10/10 đoạn ở 844×390. Brave cài `dist` bằng hồ sơ tạm, YouTube thật `M7lc1UVf-VE` tắt âm và SRT mẫu tại 1366×768. Đã thử Song ngữ (chỉ có lời Anh mẫu), gập/mở, phím mũi tên, Enter, chép Nghe chép, Về phim, ôn từng câu và chép tổng kết trong cùng lần toàn màn hình. Dùng clipboard giả để không ghi đè nội dung trên máy.
+- Khi cuộn tới phần chép prompt dưới đáp án dài, nút gập ở đầu bảng cuộn khỏi màn hình. Lần thử đầu bấm hụt, cuộn lại thì gập/mở và giữ nháp đúng. Đã bấm CC, bánh răng, 1,25× và kiểm menu đóng khi chuyển tiêu điểm sang YouTube. Khi tua lúc dừng tới 268,732 giây, Elis vẫn hiện 7,744 giây tới lúc bấm phát lại. Giữ ghi nhận này để xử lý riêng.
+- Chưa thử nghe bằng tai, chạm trên thiết bị vật lý, đánh giá sáng/tối bằng mắt hay nhận phản hồi từ AI ngoài. Chờ người học dùng thử trên Brave trước khi hợp nhất.
 
 ### V1 · Việc riêng sau khi duyệt UI, chỉ gỡ Gemini nếu có quyết định riêng
 
