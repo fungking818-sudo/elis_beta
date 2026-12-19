@@ -1446,21 +1446,7 @@ test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn 
     const epId = ep.activeEpisodeId;
     await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-1' });
     await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-2' });
-    await library.saveStudyProgress(VIDEO_A, {
-      mode: 'understand',
-      review: {
-        cards: {
-          'cue-2': {
-            cueId: 'cue-2',
-            starred: true,
-            dueDate: '2020-01-01',
-            intervalDays: 1,
-            attempts: 1,
-            lastOutcome: 'wrong',
-          },
-        },
-      },
-    });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
 
     await open(async (page) => {
       const { document: doc } = page;
@@ -1562,6 +1548,7 @@ test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn 
       byId('learning-draft').value = 'Make them apply for the gold card today.';
       byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await waitFor(doc, () => !byId('dictation-feedback').hidden);
+      byId('cue-star-toggle').click();
       byId('sidebar-more-toggle').click();
       byId('sidebar-finish-session').click();
       await waitFor(doc, () => !byId('session-summary').hidden && byId('session-notes-list').querySelectorAll('.notes-item').length === 1);
@@ -1669,4 +1656,126 @@ test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn 
   } finally {
     frame.remove();
   }
+});
+
+test('Đợt 2b.4 V7.1 mục 12: Tổng kết Nghe chép và Ôn tập dùng đúng sessionNotesItems sau khi Sổ đóng và tab khác đổi Note', async () => {
+  await withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+    const srt = parseSrt(
+      '1\n00:00:02,000 --> 00:00:05,000\nAre your parents struggling to pay for your toys?\n\n'
+      + '2\n00:00:05,000 --> 00:00:08,000\nMake them apply for the gold card today.\n',
+    );
+    await library.upsertVideo(VIDEO_A, { title: 'V71 Summary Sync Video' });
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const ep = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epId = ep.activeEpisodeId;
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-1' });
+    const savedCue2 = await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-2' });
+    const noteKey = savedCue2.note.noteKey;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 20, playerState: 2, videoData: { video_id: VIDEO_A } } });
+
+      // 1. Open and close Sổ ghi chú (populates stale notesItems with initial revision).
+      byId('watch-more-toggle').click();
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').querySelectorAll('.notes-item').length === 2);
+      byId('notes-close').click();
+
+      // 2. Tab B edits cue-2 Note to "apply" (pronunciation: true) BEFORE A finishes Dictation.
+      const beforeDict = (await library.getVideo(VIDEO_A)).notes[noteKey];
+      await library.updateNoteSelections(VIDEO_A, {
+        noteKey,
+        expectedRevision: beforeDict.revision,
+        selections: [{ id: 'sel-b1', startIndex: 2, endIndex: 2, text: 'apply', pronunciation: true, usage: false, locked: true }],
+      });
+
+      // 3. Dictation Summary: first click on usage succeeds, saves both goals & copies 1 exact prompt.
+      byId('mode-dictation').click();
+      await waitFor(doc, () => !byId('learning-drawer').hidden);
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      await waitFor(doc, () => byId('learning-position').textContent.includes('2 / 2'));
+      byId('learning-draft').value = 'Make them apply for the gold card today.';
+      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await waitFor(doc, () => !byId('dictation-feedback').hidden);
+      byId('cue-star-toggle').click();
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-finish-session').click();
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-notes-list').querySelector('.v7-phrase-label')?.textContent === 'apply');
+
+      const sList = byId('session-notes-list');
+      sList.querySelector('[data-goal="usage"]').click();
+      let live = null;
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 15));
+        live = (await library.getVideo(VIDEO_A)).notes[noteKey];
+        if (live.selections?.[0]?.usage === true) break;
+      }
+      equal(live.selections.map((s) => [s.text, s.pronunciation, s.usage]), [['apply', true, true]]);
+      equal(byId('session-notes-status').hidden, true);
+
+      let writes = [];
+      setClipboard(async (text) => { writes.push(text); });
+      byId('v7-note-prompt-copy').click();
+      await waitFor(doc, () => writes.length === 1);
+      expect(writes[0].includes('"text": "apply"') && writes[0].includes('"pronunciation"') && writes[0].includes('"usage"'), 'Dictation summary prompt mismatch');
+
+      // 4. Real Tab B conflict AFTER Dictation Summary opened -> blocks overwrite & stale copy; Reload allows editing new version!
+      await library.updateNoteSelections(VIDEO_A, {
+        noteKey,
+        expectedRevision: live.revision,
+        selections: [{ ...live.selections[0], text: 'them', startIndex: 1, endIndex: 1, pronunciation: true, usage: false }],
+      });
+      sList.querySelector('[data-goal="usage"]').click();
+      await waitFor(doc, () => !byId('v7-note-prompt-reload').hidden);
+      byId('v7-note-prompt-copy').click();
+      equal(writes.length, 1);
+      equal((await library.getVideo(VIDEO_A)).notes[noteKey].selections[0].text, 'them');
+
+      // Reload resolves conflict and lets user toggle usage on "them"!
+      byId('v7-note-prompt-reload').click();
+      await waitFor(doc, () => sList.querySelector('.v7-phrase-label')?.textContent === 'them' && byId('v7-note-prompt-reload').hidden);
+      sList.querySelector('[data-goal="usage"]').click();
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 15));
+        live = (await library.getVideo(VIDEO_A)).notes[noteKey];
+        if (live.selections?.[0]?.usage === true) break;
+      }
+      await new Promise((r) => setTimeout(r, 40));
+      equal(live.selections.map((s) => [s.text, s.pronunciation, s.usage]), [['them', true, true]]);
+
+      // 5. Same check in Review (Ôn tập) Summary after Tab B edits again before Finish!
+      await library.updateNoteSelections(VIDEO_A, {
+        noteKey,
+        expectedRevision: live.revision,
+        selections: [{ id: 'sel-b2', startIndex: 5, endIndex: 6, text: 'gold card', pronunciation: true, usage: false, locked: true }],
+      });
+      byId('mode-review').click();
+      await waitFor(doc, () => !byId('review-listen-box').hidden || !byId('dictation-input-wrap').hidden);
+      if (!byId('review-listen-box').hidden) byId('review-ready-input').click();
+      byId('learning-draft').value = 'Make them apply for the gold card today.';
+      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await waitFor(doc, () => !byId('dictation-feedback').hidden);
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-finish-session').click();
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-summary-heading').textContent.includes('Ôn tập') && sList.querySelectorAll('.notes-item').length === 1);
+      equal(sList.querySelector('.v7-phrase-label')?.textContent, 'gold card');
+
+      sList.querySelector('[data-goal="usage"]').click();
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 15));
+        live = (await library.getVideo(VIDEO_A)).notes[noteKey];
+        if (live.selections?.[0]?.usage === true) break;
+      }
+      equal(live.selections.map((s) => [s.text, s.pronunciation, s.usage]), [['gold card', true, true]]);
+      byId('v7-note-prompt-copy').click();
+      await waitFor(doc, () => writes.length === 2);
+      expect(writes[1].includes('"text": "gold card"') && writes[1].includes('"usage"'), 'Review summary prompt mismatch');
+    }, { width: 360, height: 768 });
+  });
 });

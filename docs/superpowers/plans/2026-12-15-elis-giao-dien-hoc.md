@@ -712,6 +712,25 @@ Nghiệm thu bằng hai script độc lập nguyên bản đạt 6/6 và 8/8. Đ
 - **Phần chưa xác minh:** Chưa thử chạm tay vật lý trên màn hình cảm ứng thật, chưa gọi lại Gemini API thật và YouTube thật trên bản vá (không thay đổi cầu nối API, quyền mạng, CSS hay bộ phát video).
 - **Gói review Claude (chờ review):** `docs/reviews/SONNET_REVIEW.md` (đã ghi đè kèm diff thực tế đầy đủ JS, CSS V7.1 và test).
 
+#### 12. Codex rà `4118a79` · đồng bộ Tổng kết với Sổ ghi chú
+
+Brave chạy `review_v7_codex.py` đạt 6/6, `review_v71_codex.py` đạt 8/8 và `ui_checks_local.py all --dist` đạt 298/298. Bốn lỗi mục 10 đã qua các ca tái hiện. `git diff --check fd05eef..4118a79` đạt. Các ca dùng dữ liệu mẫu và IndexedDB của Brave. Chưa thử Gemini thật, YouTube thật hay chạm tay vật lý trong lượt rà này.
+
+**Còn một lỗi ở Tổng kết sau khi Note thay đổi.** Ca bổ sung `artifacts/local/verification/review_v71_summary.py` thất bại trên bản hiện tại. Mở rồi đóng Sổ ghi chú ở A. Dùng cùng kho để mô phỏng tab B chọn “apply” với Luyện phát âm. A nộp câu và mở Tổng kết, thấy đúng “apply”. Bật thêm Luyện sử dụng bị báo xung đột, kể cả sau khi bấm Tải lại trong bảng. Kho vẫn chỉ lưu Phát âm.
+
+Trong `src/study/learning.js`, `refreshSessionNotes` đọc bản mới vào `sessionNotesItems`, nhưng `resolveLiveNote` ưu tiên `notesItems` của Sổ đã đóng. Thử tạm trong bộ phục vụ kiểm thử cho Xem hiểu tra `notesItems`, Tổng kết Nghe chép và Ôn tập tra `sessionNotesItems` đã đạt ca mới 1/1. Bản sản phẩm vẫn ở `4118a79`.
+
+- [x] Dùng danh sách của bảng đang thao tác khi chọn từ, đổi mục đích, bỏ cụm và chọn Cả đoạn. Giữ đối chiếu phiên bản trong giao dịch.
+- [x] Đưa ca bổ sung vào `tests/m2b4_cases.js`. Kiểm tra cả hai chế độ Tổng kết. Lần bấm đầu lưu đủ hai mục đích và chép đúng một prompt. Thay đổi thật từ B sau khi A mở Tổng kết phải chặn ghi đè và chép cũ. Tải lại phải cho phép sửa bản mới.
+- [x] Chạy ba script độc lập nguyên bản trên Brave, build và kiểm tra hồi quy bản cuối. Ghi đè gói review, commit local để Codex kiểm tra trước khi đẩy nhánh nháp.
+
+**Kết quả vá mục 12 · nền `4118a79` (19/12/2026):**
+- `src/study/learning.js`: `resolveLiveNote(note, rerenderTarget)` tra đúng `sessionNotesItems` khi đang thao tác ở Tổng kết lượt (Nghe chép / Ôn tập) và `notesItems` khi đang thao tác ở Sổ ghi chú (Xem hiểu) cho cả chọn từ, kéo chọn, đổi mục đích, `×` và `Cả đoạn`; xóa banner xung đột cũ khi bấm **Tải lại ghi chú**.
+- `tests/m2b4_cases.js`: thêm ca `Đợt 2b.4 V7.1 mục 12` kiểm đủ cả Tổng kết Nghe chép lẫn Tổng kết Ôn tập (lần bấm đầu lưu đủ 2 mục đích + chép 1 prompt, xung đột thật sau khi mở Tổng kết chặn ghi đè & chép cũ, Tải lại cho sửa tiếp bản mới).
+- Kiểm thử trên bản build cuối (`dist/`, `55 files`): `python scripts/build.py` **PASS**; `review_v71_summary.py` (**1/1**) + `review_v71_codex.py` (**8/8**) + `review_v7_codex.py` (**6/6**) = **15/15 PASS** trên **Brave**, **Chrome** và **Edge**; `ui_checks_local.py all --dist` đạt **299/299 PASS** trên cả **Brave**, **Chrome** và **Edge**; `git diff --check` **PASS**.
+- Phần chưa xác minh: chưa chạy lại YouTube thật, Gemini API thật hoặc chạm tay vật lý (bản vá chỉ đổi phạm vi tra mảng Note trong `learning.js` và thêm test).
+- Gói review Claude (chờ review): `docs/reviews/SONNET_REVIEW.md`.
+
 ## 4. Kiểm từng phiên bản và chốt
 
 **Brave trước, Chrome và Edge kiểm tương thích.** Người học dùng Brave khoảng 90% thời gian. Không dùng kết quả Chrome thay Brave. Đặt `M0_CHROME` trong phiên PowerShell riêng, giữ nguyên cấu hình Brave của người học. Chạy nhóm cần sửa trước với nguồn hiện tại, sau đó build và chạy cả bộ trên bản cuối. Ví dụ khi vượt 30 giây, dùng bộ chạy cục bộ bên dưới. Nếu không có `python` trên PATH, thay lệnh `python` bằng `& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"` trên máy này.

@@ -1002,10 +1002,9 @@ export function createLearningView({
     host.replaceChildren(bar);
   }
 
-  function resolveLiveNote(note) {
-    return notesItems.find((n) => n.id === note.id)
-      ?? sessionNotesItems.find((n) => n.id === note.id)
-      ?? note;
+  function resolveLiveNote(note, rerenderTarget) {
+    const list = rerenderTarget === 'summary' ? sessionNotesItems : notesItems;
+    return list.find((n) => n.id === note.id) ?? note;
   }
 
   function buildInteractiveNoteSelector(note, { statusTarget, rerender, rerenderTarget }) {
@@ -1018,7 +1017,7 @@ export function createLearningView({
       anchorWordIndex: v7PendingAnchor?.noteId === note.id ? v7PendingAnchor.wordIndex : null,
       registerCleanup: (fn) => { v7SelectorCleanups.add(fn); },
       onWordClick: (wordIndex) => {
-        const targetNote = resolveLiveNote(note);
+        const targetNote = resolveLiveNote(note, rerenderTarget);
         v7PendingAnchor = null;
         setV7NoteStatus(statusTarget, '');
         const current = getSelectionStateForNote(targetNote);
@@ -1033,7 +1032,7 @@ export function createLearningView({
         rerender();
       },
       onRangeApply: (startIndex, endIndex) => {
-        const targetNote = resolveLiveNote(note);
+        const targetNote = resolveLiveNote(note, rerenderTarget);
         v7PendingAnchor = null;
         const current = getSelectionStateForNote(targetNote);
         const res = applyRangeInState(current, startIndex, endIndex, v7Brush);
@@ -1051,7 +1050,7 @@ export function createLearningView({
         rerender();
       },
       onGoalClick: (itemId, goal) => {
-        const targetNote = resolveLiveNote(note);
+        const targetNote = resolveLiveNote(note, rerenderTarget);
         setV7NoteStatus(statusTarget, '');
         const current = getSelectionStateForNote(targetNote);
         const next = toggleGoalInState(current, itemId, goal);
@@ -1061,7 +1060,7 @@ export function createLearningView({
         rerender();
       },
       onRemoveSelection: (itemId) => {
-        const targetNote = resolveLiveNote(note);
+        const targetNote = resolveLiveNote(note, rerenderTarget);
         if (v7PendingAnchor?.noteId === targetNote.id) v7PendingAnchor = null;
         setV7NoteStatus(statusTarget, '');
         const current = getSelectionStateForNote(targetNote);
@@ -1074,8 +1073,8 @@ export function createLearningView({
     });
   }
 
-  function applyWholeNoteSelection(note, { statusTarget, rerender }) {
-    const targetNote = resolveLiveNote(note);
+  function applyWholeNoteSelection(note, { statusTarget, rerender, rerenderTarget }) {
+    const targetNote = resolveLiveNote(note, rerenderTarget);
     if (v7PendingAnchor?.noteId === targetNote.id) v7PendingAnchor = null;
     const current = getSelectionStateForNote(targetNote);
     const res = selectWholeNoteInState(current, v7Brush);
@@ -1133,13 +1132,16 @@ export function createLearningView({
     onReload: async () => {
       noteSelectionDrafts.clear();
       if (mode === 'dictation' && dictationFinished) {
+        lastSessionNoteError = '';
         await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
         renderSessionSummary();
       } else if (mode === 'review' && reviewFinished) {
+        lastSessionNoteError = '';
         await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
         renderSessionSummary();
       } else if (mode === 'understand' && notesOpen) {
         notesPanelSessionId++;
+        setNotesBanner('');
         await refreshNotesList();
         renderNotesPanel();
       }
@@ -1153,13 +1155,16 @@ export function createLearningView({
     onReload: async () => {
       noteSelectionDrafts.clear();
       if (mode === 'dictation' && dictationFinished) {
+        lastSessionNoteError = '';
         await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
         renderSessionSummary();
       } else if (mode === 'review' && reviewFinished) {
+        lastSessionNoteError = '';
         await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
         renderSessionSummary();
       } else if (mode === 'understand' && notesOpen) {
         notesPanelSessionId++;
+        setNotesBanner('');
         await refreshNotesList();
         renderNotesPanel();
       }
@@ -1224,7 +1229,11 @@ export function createLearningView({
       wholeBtn.dataset.noteAction = 'select-whole';
       wholeBtn.textContent = 'Cả đoạn';
       wholeBtn.addEventListener('click', () => {
-        applyWholeNoteSelection(note, { statusTarget: notesStatus, rerender: () => renderNotesPanel() });
+        applyWholeNoteSelection(note, {
+          statusTarget: notesStatus,
+          rerender: () => renderNotesPanel(),
+          rerenderTarget: 'notes',
+        });
       });
       const replayBtn = document.createElement('button');
       replayBtn.type = 'button';
@@ -2039,7 +2048,11 @@ export function createLearningView({
         wholeBtn.dataset.noteAction = 'select-whole';
         wholeBtn.textContent = 'Cả đoạn';
         wholeBtn.addEventListener('click', () => {
-          applyWholeNoteSelection(note, { statusTarget: sessionNotesStatus, rerender: () => renderSessionSummary() });
+          applyWholeNoteSelection(note, {
+            statusTarget: sessionNotesStatus,
+            rerender: () => renderSessionSummary(),
+            rerenderTarget: 'summary',
+          });
         });
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
