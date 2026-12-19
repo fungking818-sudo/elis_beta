@@ -439,6 +439,32 @@ Trên `8f62bac`, Brave với trình phát giả lập, `artifacts/local/verifica
 - Brave mô phỏng Google AI đạt 3/3 bố cục ở 360×768, 844×390, 1366×768. Kiểm bấm Hủy, Gửi và Sao chép sau cuộn. Brave cài `dist` trong hồ sơ tạm ở 1366×768 với YouTube thật `M7lc1UVf-VE` tắt âm, phụ đề mẫu, clipboard giả. Chép prompt thường không có khóa ở cửa sổ và toàn màn hình cho cùng nội dung. Đã tạo mẫu 4.367 ký tự với phân tích giả tại `artifacts/local/prompts/ELIS_V6_PHAN_TICH_LOI.txt`.
 - Chưa gọi Gemini thật, chưa đánh giá đầu ra của gia sư chat hay kỹ năng học. Lỗi Kết thúc khi chưa nộp bài được ghi riêng phía trên.
 
+### V7 · Sổ Note · Chọn từ và mục đích luyện · Đợt 2b.4
+
+**Đã chốt yêu cầu trên nền `397fec3`, chưa triển khai.** Giữ nguyên ★ Ưu tiên ôn của Đợt 2b.2 cho cả đoạn, kể cả thứ tự, ngày đến hạn và giới hạn ôn. Ghi chú đưa câu vào Sổ Note. Thêm, sửa hoặc xóa Note không đổi sao. Bật hoặc bỏ sao không đổi Note. Lưu vị trí vẫn chỉ dùng để quay lại phim.
+
+#### V7a · Chọn trực tiếp trong câu
+
+- Sau khi nộp bài, bảng Sổ Note liệt kê từng câu đã ghi chú trong bài, kể cả câu chép đúng. Bấm một câu để xem lời gốc và nghe lại. Giữ cách ghi chú một chạm và không lộ đáp án lúc đang làm bài.
+- Trên nền tối, chữ thường màu trắng. Rê chuột chỉ làm sáng nhẹ. Bấm từ để đổi chữ sang xanh lá, bấm lại để bỏ chọn. Chọn được một từ, nhiều từ riêng hoặc một cụm liền nhau. Giữ đúng vị trí khi cùng một từ xuất hiện hai lần.
+- Mỗi từ hoặc cụm có hai ô chữ nhật đặt cạnh nhau, **Luyện phát âm** và **Luyện sử dụng**. Bấm bất kỳ đâu trong ô để bật dấu ✓ và đổi màu ô sang xanh lá. Bấm lại để tắt. Hai ô độc lập, không có hộp thoại hay nút xác nhận riêng. Mỗi mục phải chọn ít nhất một ô trước khi đưa vào prompt, có thể chọn cả hai.
+- Luyện phát âm dành cho chỗ nghe hụt, khó đọc hoặc khó nhại theo nhân vật. Luyện sử dụng dành cho nghĩa trong cảnh, sắc thái và cách tự dùng từ. Giữ lựa chọn riêng khi chuyển câu rồi quay lại.
+
+Ví dụ trong “I was supposed to pick him up”, người học chọn **supposed to** để luyện cả hai và **pick him up** chỉ để luyện sử dụng. Thay lựa chọn của cụm thứ hai không đổi cụm đầu.
+
+#### V7b · Một prompt cho các mục đã chọn
+
+- Elis gom câu gốc, mốc nghe, từ hoặc cụm đã chọn và mục đích từng mục. Nếu dùng API tùy chọn, cho xem trước phần ngữ cảnh cần gửi và chờ xác nhận. API phân tích cụm trong hội thoại, gợi ý cách dùng thông dụng và trọng tâm luyện. Giữ nguyên lựa chọn ban đầu, không tự thay cụm hoặc đổi mục đích. Không tự gửi cả sổ.
+- Elis ghép một prompt cho cả danh sách, vẫn chép được khi không có khóa. Để AI trong chat phân loại từ (V, N, Adj, Adv…), giải thích mức độ thông dụng, hoàn cảnh và sắc thái, giao bài đặt câu rồi chờ người học tự sửa. Mục phát âm tập trung vào cách đọc, nghe và nhại theo câu gốc. Chỉ giao nội dung đã tick, lần lượt từng mục. Khi chỉ có chữ, không khẳng định nhân vật thực tế đã phát âm ra sao.
+
+**Nghiệm thu khi triển khai**
+
+- [ ] Brave ở cửa sổ và toàn màn hình, gồm chiều rộng 360 px. Bấm cả vùng ô, dùng bàn phím hoặc chạm đều đổi trạng thái rõ ràng. Thử từng ô riêng, cả hai, bỏ cả hai và quay lại câu trước.
+- [ ] Giữ được Note cũ, sao, lịch ôn và vị trí. Thử câu có từ lặp, nhiều cụm với mục đích khác nhau và câu chép đúng nhưng chưa biết cách dùng.
+- [ ] Xem trước hoặc hủy không phát sinh yêu cầu mạng. Prompt chỉ gồm mục đã chọn và đúng mục đích. Kiểm riêng trường hợp không có API và trường hợp đổi lựa chọn trong khi chờ.
+
+Lượt ghi kế hoạch chỉ cập nhật mục V7 trong tài liệu này. Đã đối chiếu với V3b, V6 và V1. Chưa sửa mã, build hay thử giao diện mới.
+
 ## 4. Kiểm từng phiên bản và chốt
 
 **Brave trước, Chrome và Edge kiểm tương thích.** Người học dùng Brave khoảng 90% thời gian. Không dùng kết quả Chrome thay Brave. Đặt `M0_CHROME` trong phiên PowerShell riêng, giữ nguyên cấu hình Brave của người học. Chạy nhóm cần sửa trước với nguồn hiện tại, sau đó build và chạy cả bộ trên bản cuối. Ví dụ khi vượt 30 giây, dùng bộ chạy cục bộ bên dưới. Nếu không có `python` trên PATH, thay lệnh `python` bằng `& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"` trên máy này.
