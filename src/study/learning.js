@@ -24,6 +24,7 @@ import {
   buildNoteSelectionFragment, createNoteSelectionState, serializeSelections,
   toggleGoalInState, toggleWordInState,
 } from './note-selection.js';
+import { createV7NotePromptPanel } from './note-prompt.js';
 import { resolveViewlogActivity } from './viewlog.js';
 import {
   isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, setupSubtitleDisplay,
@@ -216,6 +217,8 @@ export function createLearningView({
   const sessionNotesStatus = byId('session-notes-status');
   const sessionNotesEmpty = byId('session-notes-empty');
   const sessionNotesList = byId('session-notes-list');
+  const v7SessionPromptHost = byId('v7-session-prompt-host');
+  const v7NotesPromptHost = byId('v7-notes-prompt-host');
   const dictationContinueButton = byId('dictation-continue');
   const sessionReturnWatchButton = byId('session-return-watch');
   const practiceActionsRow = document.querySelector('#learning-sidebar .practice-actions');
@@ -336,6 +339,8 @@ export function createLearningView({
   const noteSelectionDrafts = new Map();
   /** @type {Map<string, Promise<void>>} */
   const noteSelectionQueues = new Map();
+  /** @type {Map<string, import('../storage/library.js').Video>} */
+  const noteVideosCache = new Map();
   let onNoteSelectionsChanged = () => {};
   let noteSaveToken = 0;
   let noteCopyToken = 0;
@@ -676,6 +681,10 @@ export function createLearningView({
   async function refreshNotesList() {
     if (!noteStore) return [];
     const videos = await noteStore.listVideos();
+    noteVideosCache.clear();
+    for (const v of videos ?? []) {
+      if (v?.videoId) noteVideosCache.set(v.videoId, v);
+    }
     notesItems = flattenLibraryNotes(videos);
     if (pendingDeleteNote) {
       const current = notesItems.find(item => item.id === pendingDeleteNote.id);
@@ -804,6 +813,52 @@ export function createLearningView({
     });
   }
 
+  const v7PromptPanel = createV7NotePromptPanel({
+    document,
+    noteStore,
+    getState: () => {
+      if (mode === 'dictation' && dictationFinished && v7SessionPromptHost) {
+        return {
+          host: v7SessionPromptHost,
+          key: `dictation-finish:${scope}:${sessionFinishToken}`,
+          notes: sessionNotesItems,
+          videosById: noteVideosCache,
+        };
+      }
+      if (mode === 'review' && reviewFinished && v7SessionPromptHost) {
+        return {
+          host: v7SessionPromptHost,
+          key: `review-finish:${scope}:${sessionFinishToken}`,
+          notes: sessionNotesItems,
+          videosById: noteVideosCache,
+        };
+      }
+      if (mode === 'understand' && notesOpen && !activePracticeNoteId && v7NotesPromptHost) {
+        return {
+          host: v7NotesPromptHost,
+          key: `notes-panel:${scope}:${notesItems.map((n) => `${n.id}@${n.revision ?? ''}`).join(',')}`,
+          notes: notesItems,
+          videosById: noteVideosCache,
+        };
+      }
+      return null;
+    },
+    onReload: async () => {
+      noteSelectionDrafts.clear();
+      if (mode === 'dictation' && dictationFinished) {
+        await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
+        renderSessionSummary();
+      } else if (mode === 'review' && reviewFinished) {
+        await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
+        renderSessionSummary();
+      } else if (mode === 'understand' && notesOpen) {
+        await refreshNotesList();
+        renderNotesPanel();
+      }
+    },
+  });
+  onNoteSelectionsChanged = () => v7PromptPanel.sync();
+
   function renderNotesPanel() {
     if (!notesPanel) return;
     if (mode !== 'understand') {
@@ -811,7 +866,10 @@ export function createLearningView({
       return;
     }
     notesPanel.hidden = !notesOpen;
-    if (!notesOpen) return;
+    if (!notesOpen) {
+      v7PromptPanel.sync();
+      return;
+    }
     if (notesCount) notesCount.textContent = notesItems.length ? `(${notesItems.length})` : '';
     if (activePracticeNoteId) {
       renderNotesPractice();
@@ -1022,6 +1080,7 @@ export function createLearningView({
       }
       return li;
     }));
+    v7PromptPanel.sync();
   }
 
   async function openNotesPanel(opener) {
@@ -1540,7 +1599,10 @@ export function createLearningView({
     const showReview = mode === 'review' && reviewFinished;
     const visible = showDictation || showReview;
     sessionSummaryBox.hidden = !visible;
-    if (!visible) return;
+    if (!visible) {
+      v7PromptPanel.sync();
+      return;
+    }
     const submittedCount = showDictation ? dictationSessionSubmitted.size : reviewAnswers.size;
     if (sessionSummaryHeading) {
       sessionSummaryHeading.textContent = showDictation ? 'Tổng kết lượt Nghe chép' : 'Tổng kết lượt Ôn tập';
@@ -1591,6 +1653,7 @@ export function createLearningView({
         return li;
       }));
     }
+    v7PromptPanel.sync();
   }
 
   async function refreshSessionNotes(targetMode, submittedIds) {
@@ -1606,6 +1669,7 @@ export function createLearningView({
     try {
       const latestVideo = await noteStore.getVideo(targetVideoId);
       if (token !== sessionFinishToken || targetScope !== scope || mode !== targetMode) return;
+      if (latestVideo?.videoId) noteVideosCache.set(latestVideo.videoId, latestVideo);
       const all = latestVideo ? flattenLibraryNotes([latestVideo]) : [];
       sessionNotesItems = all.filter((note) =>
         note.videoId === targetVideoId

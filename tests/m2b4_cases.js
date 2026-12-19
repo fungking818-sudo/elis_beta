@@ -6,6 +6,9 @@ import {
 import {
   createNoteSelectionState, toggleGoalInState, toggleWordInState,
 } from '../src/study/note-selection.js';
+import {
+  buildV7NotePrompt, collectV7NoteEntries, createV7NotePromptPanel, V7_PROMPT_LIMIT,
+} from '../src/study/note-prompt.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
@@ -795,3 +798,116 @@ test('V7a phần 2: chọn từ/cụm, chốt biên khi tick, tách/khôi phục
     ]);
     equal(after.studyProgress?.episodes?.[epId]?.review, undefined);
   }));
+
+test('V7b phần 3: prompt tổng hợp tại máy, trần 24.000 ký tự, kiểm kho bất đồng bộ khi tab khác sửa/đổi lượt (0 clipboard write)', async () => {
+  const srt = parseSrt(
+    '1\n00:00:00,500 --> 00:00:02,000\nWhere were you?\n\n'
+    + '2\n00:00:02,000 --> 00:00:04,000\nI was supposed to\n\n'
+    + '3\n00:00:04,000 --> 00:00:06,500\npick him up.\n\n'
+    + '4\n00:00:07,000 --> 00:00:09,000\nHe waited an hour.\n',
+  );
+  const ep = { id: 'ep-1', title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-4', startMs: 500, endMs: 9000, srtVersion: 1 };
+  const liveNote = {
+    id: `${VIDEO_A}/ep-1/1/grp:v1:cue-2:cue-3`,
+    noteKey: 'ep-1/1/grp:v1:cue-2:cue-3',
+    revision: 'rev-1',
+    videoId: VIDEO_A,
+    episodeId: 'ep-1',
+    episodeTitle: 'Tập 1',
+    srtVersion: 1,
+    cueId: 'grp:v1:cue-2:cue-3',
+    cueIds: ['cue-2', 'cue-3'],
+    startMs: 2000,
+    endMs: 6500,
+    en: 'I was supposed to pick him up.',
+    selections: [
+      { id: 'sel-1', startIndex: 2, endIndex: 3, text: 'supposed to', pronunciation: true, usage: true, locked: true },
+      { id: 'sel-2', startIndex: 4, endIndex: 6, text: 'pick him up', pronunciation: false, usage: true, locked: true },
+      { id: 'sel-3', startIndex: 0, endIndex: 0, text: 'I', pronunciation: false, usage: false, locked: false },
+    ],
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const liveVideo = { videoId: VIDEO_A, title: 'Demo', srt: { ...srt, version: 1 }, episodes: [ep], notes: { [liveNote.noteKey]: liveNote } };
+
+  // 1. Only ticked selections enter the prompt; verified contextBefore/contextAfter included; unticked excluded.
+  const entries = collectV7NoteEntries([liveNote], new Map([[VIDEO_A, liveVideo]]));
+  equal(entries.length, 1);
+  equal(entries[0].items.map(i => [i.text, i.goals]), [
+    ['supposed to', ['pronunciation', 'usage']],
+    ['pick him up', ['usage']],
+  ]);
+  equal([entries[0].contextBefore, entries[0].contextAfter], [['Where were you?'], ['He waited an hour.']]);
+
+  const built = buildV7NotePrompt({ entries });
+  equal(built.ok, true);
+  expect(built.prompt.includes('supposed to') && built.prompt.includes('pick him up'), 'Prompt must contain ticked phrases');
+  expect(!built.prompt.includes('"text": "I"'), 'Unticked item must not appear in prompt');
+
+  // Mismatched source blocks surrounding context merge while keeping saved Note readable.
+  const staleVideo = { ...liveVideo, srt: { ...srt, version: 2 } };
+  const staleEntries = collectV7NoteEntries([liveNote], new Map([[VIDEO_A, staleVideo]]));
+  equal([staleEntries[0].sourceMatched, staleEntries[0].contextBefore, staleEntries[0].contextAfter], [false, [], []]);
+
+  // Over 24,000 chars blocks cleanly without truncating.
+  const hugeNote = { ...liveNote, en: 'word '.repeat(5200).trim() };
+  const hugeEntries = collectV7NoteEntries([hugeNote], new Map());
+  const hugeBuilt = buildV7NotePrompt({ entries: hugeEntries });
+  equal([hugeBuilt.ok, hugeBuilt.reason, hugeBuilt.prompt], [false, 'too-long', null]);
+  expect(hugeBuilt.charCount > V7_PROMPT_LIMIT, 'Expected charCount > 24000');
+
+  // 2. Async pre-copy verification: slow getVideo + cross-tab revision change & turn switch -> 0 clipboard writes & no manual box!
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const win = frame.contentWindow;
+    const doc = win.document;
+    const host = doc.createElement('div');
+    doc.body.append(host);
+    const clipboardWrites = [];
+    Object.defineProperty(win.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => { clipboardWrites.push(text); } },
+    });
+
+    let deferredGet = null;
+    const slowStore = {
+      getVideo: () => new Promise((resolve) => { deferredGet = resolve; }),
+    };
+    let activeKey = 'turn-1';
+    const panel = createV7NotePromptPanel({
+      document: doc,
+      noteStore: slowStore,
+      getState: () => ({ host, key: activeKey, notes: [liveNote], videosById: new Map([[VIDEO_A, liveVideo]]) }),
+    });
+    panel.sync();
+
+    // Case A: Tab B modifies revision while Tab A's getVideo is pending -> 0 clipboard writes, manual hidden, reload shown!
+    doc.getElementById('v7-note-prompt-copy').click();
+    deferredGet({ ...liveVideo, notes: { [liveNote.noteKey]: { ...liveNote, revision: 'rev-2' } } });
+    await new Promise(r => setTimeout(r, 20));
+    equal([
+      clipboardWrites.length,
+      doc.getElementById('v7-note-prompt-manual').hidden,
+      doc.getElementById('v7-note-prompt-reload').hidden,
+    ], [0, true, false]);
+
+    // Case B: Tab A switches turn while getVideo is pending -> 0 clipboard writes, manual hidden!
+    panel.sync();
+    doc.getElementById('v7-note-prompt-copy').click();
+    activeKey = 'turn-2';
+    deferredGet(liveVideo);
+    await new Promise(r => setTimeout(r, 20));
+    equal([clipboardWrites.length, doc.getElementById('v7-note-prompt-manual').hidden], [0, true]);
+
+    // Case C: Valid snapshot -> writes exact prompt to clipboard!
+    panel.sync();
+    doc.getElementById('v7-note-prompt-copy').click();
+    deferredGet(liveVideo);
+    await new Promise(r => setTimeout(r, 20));
+    equal(clipboardWrites.length, 1);
+    equal(clipboardWrites[0], built.prompt);
+  } finally {
+    frame.remove();
+  }
+});

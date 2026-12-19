@@ -848,6 +848,19 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   gap: 8px;
   min-width: 0;
 }
+.v7-prompt-panel {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--background-secondary);
+  min-width: 0;
+}
+.v7-prompt-panel[hidden] { display: none; }
+.v7-prompt-actions { flex-wrap: wrap; gap: 6px; }
+.v7-prompt-panel p { margin: 0; font-size: .84rem; }
+.v7-analysis-slot { display: grid; gap: 6px; min-width: 0; }
 @media (prefers-color-scheme: dark) {
   .v7-word-btn { color: #F8FAFC; }
   .v7-word-btn:hover { background: rgb(255 255 255 / 12%); }
