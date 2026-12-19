@@ -520,6 +520,24 @@ Khi bàn giao, ghi commit, kết quả kiểm thử và phần còn chờ xác m
 
 Lượt rà này đã đối chiếu `src/study/learning.js`, `src/study.js`, `src/study/lesson-analysis.js`, `src/study/dictation-prompt.js` và các ca liên quan trong `tests/m2a_cases.js`, `tests/m2b2_cases.js`. Chỉ cập nhật tài liệu. Các ca nghiệm thu chờ bản triển khai.
 
+#### V7 · Kết quả triển khai V7a–b · nền `446adc9` / `0ee7fb4` (19/12/2026)
+
+- **Chuỗi commit local (chưa push):**
+  1. `5fe1ec1` — **V7a phần 1 (Lưu Note đủ đoạn ghép, Kết thúc lượt & bảo toàn nháp):** mở rộng `src/study/notes.js`, `src/storage/library.js`, `src/study.js`, `src/study/learning.js`, `public/study.html`, `public/study.css` để lưu đủ `cueIds`, lời ghép (`en`, `vi`) và mốc `[startMs, endMs]` tách biệt với Note đơn của câu đầu; kiểm tra toàn bộ câu nguồn trong `validateNoteSourceMatch`; hợp nhất nút **Kết thúc** và **⋯ → Kết thúc lượt** vào `finishPracticeSession()` (0 nộp → giữ nguyên câu/nháp/pha nghe/đồng hồ và báo hướng dẫn Enter; ≥ 1 nộp → chờ ghi Note đang chạy, dừng phát, mở tổng kết trong khung học, lọc Note đúng lượt, giữ nháp dở với **Làm tiếp** / **Ôn tiếp** / **Quay lại sửa câu dở**); phát lại Note dùng `playback.begin` dừng đúng cuối đoạn; cập nhật ca `Kết thúc` cũ ở `tests/m2a_cases.js`.
+  2. `2d135b4` — **V7a phần 2 (Chọn từ/cụm, hai box mục đích & quy tắc sửa cụm):** tạo `src/study/note-selection.js` và nối vào cả Tổng kết lượt lẫn Sổ ghi chú (`src/study/learning.js`, `public/study.css`); giữ chính xác vị trí khi từ lặp, chốt biên cụm sau lần tick đầu kể cả khi bỏ cả hai tick, rút ngắn đầu/cuối giữ tick, tách từ giữa thành hai mục chưa tick và khôi phục nguyên cụm + tick khi chạm lại ngay từ giữa; hai ô mục đích **Luyện phát âm** / **Luyện sử dụng** độc lập ≥ `44×44 px`, không chạm sao hay lịch ôn, lưu bền kèm `expectedRevision` (`NOTE_CONFLICT`).
+  3. `4deab97` — **V7b phần 3 (Prompt tổng hợp tại máy & kiểm kho bất đồng bộ):** tạo `src/study/note-prompt.js` gom đúng các mục đã tick (kèm ngữ cảnh liền kề khi `validateNoteSourceMatch` khớp, chặn ghép ngữ cảnh khi nguồn lệch), giữ trần `24.000` ký tự không cắt, kiểm `noteStore.getVideo` bất đồng bộ và đối chiếu lại lượt/lựa chọn sau mỗi `await` trước khi ghi clipboard hoặc hiện ô chép tay; xuất prompt mẫu tại `artifacts/local/prompts/ELIS_V7_NOTE.txt` (`2.345` ký tự, 2 mục).
+  4. `c515589` — **V7b phần 4 (Phân tích ngữ cảnh API tùy chọn):** tạo `src/study/note-analysis.js` tái dùng `gemini.sendStructured`, `AbortController` và `sessionEpoch` với xác nhận độc lập V1; xem trước đúng JSON tối thiểu, xác thực đủ/không trùng/không thừa/đúng `goals`, giữ `suggestedWiderPhrase` riêng khi nằm trong câu gốc, hủy yêu cầu cũ khi đổi lựa chọn/phiên, chặn gửi và chặn chép khi tab khác sửa/xóa Note.
+  5. Commit cuối: hiển thị đồng bộ tổng kết Ôn tập ngay khi bấm Kết thúc trước khi nạp danh sách Note bất đồng bộ (`src/study/learning.js`) + cập nhật kế hoạch và `SONNET_REVIEW.md`.
+- **Kiểm thử trên bản build cuối (`dist/`, 55 tệp):**
+  - `python scripts/build.py`: **PASS** (`55 files`).
+  - Hồi quy đầy đủ `ui_checks_local.py all --dist` (295 ca, tăng 5 ca so với mốc 290 sau khi thêm 4 ca V7 + giữ đủ ca hồi quy cũ):
+    - **Brave:** `295 passed, 0 failed`.
+    - **Chrome:** `295 passed, 0 failed`.
+    - **Edge:** `295 passed, 0 failed`.
+  - Đo giao diện thực trên Brave (CDP + Fullscreen API thật `requestFullscreen()`) ở `1366×768` và `360×768` (cửa sổ thường & toàn màn hình): hai ô mục đích đều đạt ≥ `44×44 px` (`531×44`, `224×44`, `115×47`, `132×44`), `overflowX: false`.
+  - `git diff --check 446adc9..HEAD`: **PASS**.
+- **Phần còn chờ xác minh:** Chưa gọi Gemini API thật bằng khóa cá nhân, chưa chấm chất lượng phản hồi của gia sư chat ngoài, chưa thử chạm tay trên thiết bị cảm ứng vật lý và chưa kiểm âm thanh thật trên YouTube nhúng với phiên học dài.
+
 ## 4. Kiểm từng phiên bản và chốt
 
 **Brave trước, Chrome và Edge kiểm tương thích.** Người học dùng Brave khoảng 90% thời gian. Không dùng kết quả Chrome thay Brave. Đặt `M0_CHROME` trong phiên PowerShell riêng, giữ nguyên cấu hình Brave của người học. Chạy nhóm cần sửa trước với nguồn hiện tại, sau đó build và chạy cả bộ trên bản cuối. Ví dụ khi vượt 30 giây, dùng bộ chạy cục bộ bên dưới. Nếu không có `python` trên PATH, thay lệnh `python` bằng `& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"` trên máy này.

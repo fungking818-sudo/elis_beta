@@ -667,7 +667,7 @@ test('V7a phần 1: lưu Note đủ đoạn ghép không ghi đè câu đầu, K
 
       // Click Kết thúc -> awaits Note save, opens Session Summary showing grouped Note (full sentence) without skipping item 2!
       byId('learning-next').click();
-      await waitFor(doc, () => !byId('session-summary').hidden);
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-notes-list').querySelector('.notes-item-en'));
       equal(byId('session-summary-meta').textContent, 'Đã kiểm tra 1 đoạn');
       const items = [...byId('session-notes-list').querySelectorAll('.notes-item-en')].map(el => el.textContent);
       equal(items, ['I was supposed to pick him up.']);

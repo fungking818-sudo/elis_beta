@@ -1732,10 +1732,12 @@ export function createLearningView({
       if (pendingNoteSaves.size) await Promise.allSettled([...pendingNoteSaves]);
       if (targetScope !== scope || mode !== 'dictation') return;
       dictationFinished = true;
-      await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
-      if (targetScope !== scope || mode !== 'dictation' || !dictationFinished) return;
+      sessionNotesItems = [];
       renderEditor();
       renderTasks();
+      await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
+      if (targetScope !== scope || mode !== 'dictation' || !dictationFinished) return;
+      renderSessionSummary();
       return;
     }
     if (targetMode === 'review') {
@@ -1757,10 +1759,12 @@ export function createLearningView({
       reviewIndex = -1;
       reviewTurn = null;
       selected = null;
-      await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
-      if (targetScope !== scope || mode !== 'review' || !reviewFinished) return;
+      sessionNotesItems = [];
       renderEditor();
       renderTasks();
+      await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
+      if (targetScope !== scope || mode !== 'review' || !reviewFinished) return;
+      renderSessionSummary();
     }
   }
 
