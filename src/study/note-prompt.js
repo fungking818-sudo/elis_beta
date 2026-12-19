@@ -337,7 +337,9 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
 
   const meta = document.createElement('span');
   meta.id = 'v7-note-prompt-meta';
-  meta.className = 'secondary';
+  meta.className = 'secondary v7-prompt-meta';
+  meta.setAttribute('role', 'status');
+  meta.setAttribute('aria-atomic', 'true');
 
   const row = document.createElement('div');
   row.className = 'row v7-prompt-actions';
@@ -381,6 +383,12 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
   /** @type {{key: string, entries: V7PromptNoteEntry[], evaluated: ReturnType<typeof buildV7NotePrompt>} | null} */
   let current = null;
   let copying = false;
+  /** @type {{key: string, itemsSig: string} | null} */
+  let awaitingPendingCopy = null;
+
+  function entriesItemsSig(entries) {
+    return JSON.stringify(entries.map((e) => [e.note.id, e.items]));
+  }
 
   function clearFeedback() {
     status.hidden = true;
@@ -440,14 +448,31 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
     panel.hidden = false;
     if (sig === lastRenderSignature && current) return;
 
-    generation++;
-    copying = false;
+    const samePendingCopy = awaitingPendingCopy
+      && awaitingPendingCopy.key === state.key
+      && awaitingPendingCopy.itemsSig === entriesItemsSig(entries);
+    if (!samePendingCopy) {
+      generation++;
+      copying = false;
+      awaitingPendingCopy = null;
+      clearFeedback();
+    }
     lastRenderSignature = sig;
     current = { key: state.key, entries, evaluated };
-    clearFeedback();
 
     const totalItems = entries.reduce((sum, e) => sum + e.items.length, 0);
-    meta.textContent = `${totalItems} mục đã tick trong ${entries.length} ghi chú`;
+    let pronCount = 0;
+    let usageCount = 0;
+    for (const e of entries) {
+      for (const it of e.items) {
+        if (it.goals.includes('pronunciation')) pronCount++;
+        if (it.goals.includes('usage')) usageCount++;
+      }
+    }
+    const parts = [`${totalItems} mục`];
+    if (pronCount) parts.push(`${pronCount} phát âm`);
+    if (usageCount) parts.push(`${usageCount} sử dụng`);
+    meta.textContent = parts.join(' · ');
     copyBtn.textContent = `Sao chép prompt (${totalItems} mục)`;
     copyBtn.disabled = !evaluated.ok;
     if (!evaluated.ok) {
@@ -531,10 +556,13 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
     clearFeedback();
     try {
       if (waitForPending) {
+        const expectedItemsSig = entriesItemsSig(snap.entries);
+        awaitingPendingCopy = { key: snap.key, itemsSig: expectedItemsSig };
         await waitForPending(snap.entries);
+        awaitingPendingCopy = null;
         if (ticket !== generation) return;
         const freshState = getState();
-        if (!freshState) return;
+        if (!freshState || freshState.key !== snap.key) return;
         if (freshState.conflictMessage) {
           sync();
           return;
@@ -542,7 +570,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
         // Rebuild entries with freshly persisted revisions if same-tab writes just finished.
         const freshEntries = collectV7NoteEntries(freshState.notes, freshState.videosById);
         const freshEval = buildV7NotePrompt({ entries: freshEntries });
-        if (!freshEntries.length || !freshEval.ok) {
+        if (!freshEntries.length || !freshEval.ok || entriesItemsSig(freshEntries) !== expectedItemsSig) {
           sync();
           return;
         }

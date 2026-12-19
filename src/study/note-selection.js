@@ -358,25 +358,374 @@ export function toggleGoalInState(state, itemId, goal) {
 }
 
 /**
- * Render the interactive V7a word selector + dual goal boxes for a Note.
+ * Compute semantic goal key for styling ('none' | 'pronunciation' | 'usage' | 'both').
+ * @param {{pronunciation?: boolean, usage?: boolean} | null | undefined} item
+ * @returns {'none' | 'pronunciation' | 'usage' | 'both'}
+ */
+export function getSelectionGoalKind(item) {
+  if (!item) return 'none';
+  if (item.pronunciation && item.usage) return 'both';
+  if (item.pronunciation) return 'pronunciation';
+  if (item.usage) return 'usage';
+  return 'none';
+}
+
+/**
+ * Remove one selection item by ID while preserving all other phrases and the Note.
+ *
+ * @param {NoteSelectionState} state
+ * @param {string} itemId
+ * @returns {NoteSelectionState}
+ */
+export function removeSelectionInState(state, itemId) {
+  if (!itemId) return state;
+  const items = state.items.filter((i) => i.id !== itemId);
+  if (items.length === state.items.length) return state;
+  return {
+    ...state,
+    items,
+    activeId: state.activeId === itemId ? null : state.activeId,
+    lastMiddleSplit: null,
+  };
+}
+
+/**
+ * Apply a contiguous word range `[startIndex, endIndex]` using active brush goals:
+ * - Free range -> creates 1 locked phrase with active brush goal(s).
+ * - Exact match on an existing phrase -> ADDS any missing brush goals (never removes ticks).
+ * - Crosses or spans multiple existing phrases -> preserves boundaries untouched & reports message.
+ *
+ * @param {NoteSelectionState} state
+ * @param {number} rawStart
+ * @param {number} rawEnd
+ * @param {{pronunciation?: boolean, usage?: boolean}} brush
+ * @returns {{
+ *   state: NoteSelectionState,
+ *   status: 'created' | 'merged' | 'unchanged' | 'overlap' | 'invalid' | 'no-goal',
+ *   changed: boolean,
+ *   message: string,
+ * }}
+ */
+export function applyRangeInState(state, rawStart, rawEnd, brush) {
+  const maxWord = state.wordTokens.length - 1;
+  if (maxWord < 0 || !Number.isInteger(rawStart) || !Number.isInteger(rawEnd)) {
+    return { state, status: 'invalid', changed: false, message: '' };
+  }
+  const wantPron = Boolean(brush?.pronunciation);
+  const wantUsage = Boolean(brush?.usage);
+  if (!wantPron && !wantUsage) {
+    return { state, status: 'no-goal', changed: false, message: '' };
+  }
+  const lo = Math.max(0, Math.min(rawStart, rawEnd));
+  const hi = Math.min(maxWord, Math.max(rawStart, rawEnd));
+  if (lo > hi) return { state, status: 'invalid', changed: false, message: '' };
+
+  const overlapping = state.items.filter((it) => it.startIndex <= hi && it.endIndex >= lo);
+  if (overlapping.length === 1 && overlapping[0].startIndex === lo && overlapping[0].endIndex === hi) {
+    const target = overlapping[0];
+    const nextPron = Boolean(target.pronunciation || wantPron);
+    const nextUsage = Boolean(target.usage || wantUsage);
+    const changed = nextPron !== Boolean(target.pronunciation) || nextUsage !== Boolean(target.usage) || !target.locked;
+    if (!changed) {
+      return { state, status: 'unchanged', changed: false, message: '' };
+    }
+    const updated = {
+      ...target,
+      pronunciation: nextPron,
+      usage: nextUsage,
+      locked: true,
+    };
+    const items = state.items.map((it) => (it.id === target.id ? updated : it));
+    return {
+      state: {
+        ...state,
+        items,
+        activeId: state.activeId === target.id ? null : state.activeId,
+        lastMiddleSplit: null,
+      },
+      status: 'merged',
+      changed: true,
+      message: '',
+    };
+  }
+  if (overlapping.length > 0) {
+    return {
+      state,
+      status: 'overlap',
+      changed: false,
+      message: 'Đoạn vừa chọn giao với cụm đã có. Hãy chọn vùng trống hoặc bấm × bỏ cụm cũ trước.',
+    };
+  }
+
+  const text = slicePhraseText(state.wordTokens, state.text, lo, hi);
+  if (!text) return { state, status: 'invalid', changed: false, message: '' };
+  const usedIds = new Set(state.items.map((i) => i.id));
+  const { id, nextSeq } = allocateSelectionId(usedIds, state.nextSeq);
+  const created = {
+    id,
+    startIndex: lo,
+    endIndex: hi,
+    text,
+    pronunciation: wantPron,
+    usage: wantUsage,
+    locked: true,
+  };
+  const items = [...state.items, created].sort(
+    (a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex,
+  );
+  return {
+    state: {
+      ...state,
+      items,
+      activeId: null,
+      nextSeq,
+      lastMiddleSplit: null,
+    },
+    status: 'created',
+    changed: true,
+    message: '',
+  };
+}
+
+/**
+ * Select the whole Note segment `[0, wordTokens.length - 1]`:
+ * - If brush has goal(s), delegates to `applyRangeInState` (same overlap & merge rules).
+ * - If no brush goal is active: rejects if partial sub-phrases already exist;
+ *   if whole segment already selected, returns unchanged; otherwise creates 1 unlocked phrase.
+ *
+ * @param {NoteSelectionState} state
+ * @param {{pronunciation?: boolean, usage?: boolean}} brush
+ */
+export function selectWholeNoteInState(state, brush) {
+  const maxWord = state.wordTokens.length - 1;
+  if (maxWord < 0) {
+    return { state, status: 'invalid', changed: false, message: '' };
+  }
+  if (brush?.pronunciation || brush?.usage) {
+    const res = applyRangeInState(state, 0, maxWord, brush);
+    if (res.status === 'overlap') {
+      return {
+        ...res,
+        message: 'Đoạn đã có cụm riêng. Hãy bấm × bỏ cụm cũ trước khi chọn Cả đoạn.',
+      };
+    }
+    return res;
+  }
+  if (state.items.length === 1 && state.items[0].startIndex === 0 && state.items[0].endIndex === maxWord) {
+    return { state, status: 'unchanged', changed: false, message: '' };
+  }
+  if (state.items.length > 0) {
+    return {
+      state,
+      status: 'overlap',
+      changed: false,
+      message: 'Đoạn đã có cụm riêng. Hãy bấm × bỏ cụm cũ trước khi chọn Cả đoạn.',
+    };
+  }
+  const text = slicePhraseText(state.wordTokens, state.text, 0, maxWord);
+  if (!text) return { state, status: 'invalid', changed: false, message: '' };
+  const usedIds = new Set(state.items.map((i) => i.id));
+  const { id, nextSeq } = allocateSelectionId(usedIds, state.nextSeq);
+  return {
+    state: {
+      ...state,
+      items: [{
+        id,
+        startIndex: 0,
+        endIndex: maxWord,
+        text,
+        pronunciation: false,
+        usage: false,
+        locked: false,
+      }],
+      activeId: id,
+      nextSeq,
+      lastMiddleSplit: null,
+    },
+    status: 'created',
+    changed: true,
+    message: '',
+  };
+}
+
+/**
+ * Create the shared V7.1 top brush bar (2 independent color-only goal toggles + compact hint + cancel anchor).
+ *
+ * @param {{
+ *   document: Document,
+ *   brush: {pronunciation: boolean, usage: boolean},
+ *   pendingAnchor: {noteId: string, wordIndex: number, wordText: string} | null,
+ *   onToggleBrush: (goal: 'pronunciation' | 'usage') => void,
+ *   onCancelAnchor: () => void,
+ * }} opts
+ */
+export function createV7BrushBar({ document, brush, pendingAnchor, onToggleBrush, onCancelAnchor }) {
+  const bar = document.createElement('div');
+  bar.className = 'v7-brush-bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Chọn nhanh mục đích luyện');
+
+  const controls = document.createElement('div');
+  controls.className = 'v7-brush-controls';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Bút tô mục đích');
+
+  for (const [goal, label] of /** @type {const} */ ([
+    ['pronunciation', 'Luyện phát âm'],
+    ['usage', 'Luyện sử dụng'],
+  ])) {
+    const active = Boolean(brush?.[goal]);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'v7-brush-btn';
+    btn.dataset.brushGoal = goal;
+    btn.setAttribute('aria-pressed', String(active));
+    btn.textContent = label;
+    btn.addEventListener('click', () => onToggleBrush(goal));
+    controls.append(btn);
+  }
+  bar.append(controls);
+
+  const hintRow = document.createElement('div');
+  hintRow.className = 'v7-brush-hint-row';
+  const hint = document.createElement('p');
+  hint.className = 'v7-brush-hint secondary';
+  hint.setAttribute('role', 'status');
+  const brushOn = Boolean(brush?.pronunciation || brush?.usage);
+  if (pendingAnchor) {
+    hint.textContent = `Điểm đầu “${pendingAnchor.wordText}” — chạm từ cuối để chốt, chạm lại lấy 1 từ.`;
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'v7-anchor-cancel';
+    cancelBtn.textContent = 'Hủy chọn tạm';
+    cancelBtn.addEventListener('click', () => onCancelAnchor());
+    hintRow.append(hint, cancelBtn);
+  } else if (brushOn) {
+    hint.textContent = 'Kéo chuột qua cụm để tô 1 nét, hoặc chạm từ đầu rồi từ cuối.';
+    hintRow.append(hint);
+  } else {
+    hint.textContent = 'Bật mục đích ở trên để kéo chọn nhanh, hoặc bấm từng từ.';
+    hintRow.append(hint);
+  }
+  bar.append(hintRow);
+  return bar;
+}
+
+/**
+ * Render the interactive V7.1 word selector + dual color-only goal boxes + drag/2-tap handlers.
  *
  * @param {{
  *   document: Document,
  *   note: import('./notes.js').StoredNote,
  *   state: NoteSelectionState,
+ *   brush?: {pronunciation: boolean, usage: boolean},
+ *   anchorWordIndex?: number | null,
  *   onWordClick: (wordIndex: number) => void,
+ *   onRangeApply?: (startIndex: number, endIndex: number) => void,
+ *   onTouchAnchorChange?: (anchor: {wordIndex: number, wordText: string} | null) => void,
  *   onGoalClick: (itemId: string, goal: 'pronunciation' | 'usage') => void,
+ *   onRemoveSelection?: (itemId: string) => void,
+ *   registerCleanup?: (fn: () => void) => void,
  * }} opts
  */
-export function buildNoteSelectionFragment({ document, state, onWordClick, onGoalClick }) {
+export function buildNoteSelectionFragment({
+  document,
+  state,
+  brush = { pronunciation: false, usage: false },
+  anchorWordIndex = null,
+  onWordClick,
+  onRangeApply,
+  onTouchAnchorChange,
+  onGoalClick,
+  onRemoveSelection,
+  registerCleanup,
+}) {
+  const brushActive = Boolean(brush?.pronunciation || brush?.usage);
+  const brushKind = getSelectionGoalKind(brush);
   const wrap = document.createElement('div');
   wrap.className = 'v7-selector';
+  wrap.dataset.brushActive = String(brushActive);
+  wrap.dataset.brushKind = brushKind;
 
   // Sentence word buttons
   const sentence = document.createElement('div');
   sentence.className = 'v7-sentence';
   sentence.setAttribute('role', 'group');
   sentence.setAttribute('aria-label', 'Chọn từ hoặc cụm cần luyện');
+
+  /** @type {Map<number, HTMLButtonElement>} */
+  const wordButtons = new Map();
+  let dragState = null;
+  let touchStart = null;
+  let suppressClickIndex = null;
+
+  function clearDragPreview() {
+    for (const btn of wordButtons.values()) {
+      delete btn.dataset.dragPreview;
+    }
+  }
+
+  function paintDragPreview(a, b) {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    for (const [idx, btn] of wordButtons.entries()) {
+      if (idx >= lo && idx <= hi) btn.dataset.dragPreview = brushKind;
+      else delete btn.dataset.dragPreview;
+    }
+  }
+
+  function cancelActiveDrag() {
+    if (!dragState) return;
+    const win = document.defaultView;
+    win?.removeEventListener('pointermove', onWindowPointerMove);
+    win?.removeEventListener('pointerup', onWindowPointerUp);
+    win?.removeEventListener('pointercancel', onWindowPointerCancel);
+    win?.removeEventListener('blur', onWindowPointerCancel);
+    document.removeEventListener('keydown', onDragKeyDown);
+    dragState = null;
+    clearDragPreview();
+  }
+
+  function findWordIndexAtPoint(clientX, clientY) {
+    const el = document.elementFromPoint(clientX, clientY);
+    const btn = el?.closest?.('.v7-word-btn');
+    if (!btn || !sentence.contains(btn)) return null;
+    const idx = Number(btn.dataset.wordIndex);
+    return Number.isInteger(idx) ? idx : null;
+  }
+
+  function onWindowPointerMove(event) {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const idx = findWordIndexAtPoint(event.clientX, event.clientY);
+    if (idx !== null && idx !== dragState.currentIndex) {
+      dragState.currentIndex = idx;
+      paintDragPreview(dragState.startIndex, dragState.currentIndex);
+    }
+  }
+
+  function onWindowPointerUp(event) {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const { startIndex, currentIndex } = dragState;
+    cancelActiveDrag();
+    suppressClickIndex = currentIndex;
+    setTimeout(() => { suppressClickIndex = null; }, 0);
+    onRangeApply?.(startIndex, currentIndex);
+  }
+
+  function onWindowPointerCancel() {
+    cancelActiveDrag();
+  }
+
+  function onDragKeyDown(event) {
+    if (event.key === 'Escape') {
+      cancelActiveDrag();
+    }
+  }
+
+  registerCleanup?.(() => {
+    cancelActiveDrag();
+    touchStart = null;
+  });
 
   for (const token of state.tokens) {
     if (token.wordIndex === null) {
@@ -386,6 +735,7 @@ export function buildNoteSelectionFragment({ document, state, onWordClick, onGoa
     const wIdx = token.wordIndex;
     const itemIdx = state.items.findIndex((it) => wIdx >= it.startIndex && wIdx <= it.endIndex);
     const selectedItem = itemIdx >= 0 ? state.items[itemIdx] : null;
+    const goalKind = getSelectionGoalKind(selectedItem);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'v7-word-btn';
@@ -394,27 +744,120 @@ export function buildNoteSelectionFragment({ document, state, onWordClick, onGoa
     if (selectedItem) {
       btn.dataset.groupSlot = String(itemIdx % 4);
       btn.dataset.selectionId = selectedItem.id;
+      btn.dataset.goals = goalKind;
+    }
+    if (anchorWordIndex === wIdx) {
+      btn.dataset.anchor = 'true';
     }
     btn.setAttribute('aria-pressed', String(Boolean(selectedItem)));
     btn.textContent = token.raw;
-    btn.addEventListener('click', () => onWordClick(wIdx));
+
+    btn.addEventListener('pointerdown', (event) => {
+      if (!brushActive || !onRangeApply) return;
+      if (event.pointerType === 'touch') {
+        touchStart = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, wordIndex: wIdx };
+        return;
+      }
+      if (event.button !== 0) return;
+      event.preventDefault();
+      cancelActiveDrag();
+      dragState = { pointerId: event.pointerId, startIndex: wIdx, currentIndex: wIdx };
+      paintDragPreview(wIdx, wIdx);
+      const win = document.defaultView;
+      win?.addEventListener('pointermove', onWindowPointerMove);
+      win?.addEventListener('pointerup', onWindowPointerUp);
+      win?.addEventListener('pointercancel', onWindowPointerCancel);
+      win?.addEventListener('blur', onWindowPointerCancel);
+      document.addEventListener('keydown', onDragKeyDown);
+    });
+
+    btn.addEventListener('pointermove', (event) => {
+      if (!touchStart || event.pointerType !== 'touch' || event.pointerId !== touchStart.pointerId) return;
+      if (Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 10) {
+        touchStart = null;
+        if (anchorWordIndex !== null) onTouchAnchorChange?.(null);
+      }
+    });
+
+    btn.addEventListener('pointercancel', () => {
+      touchStart = null;
+      cancelActiveDrag();
+    });
+
+    btn.addEventListener('pointerup', (event) => {
+      if (!brushActive || event.pointerType !== 'touch') return;
+      const started = touchStart;
+      touchStart = null;
+      if (!started || started.pointerId !== event.pointerId) return;
+      if (Math.hypot(event.clientX - started.x, event.clientY - started.y) > 10) return;
+      suppressClickIndex = wIdx;
+      setTimeout(() => { suppressClickIndex = null; }, 0);
+      if (anchorWordIndex === null) {
+        onTouchAnchorChange?.({ wordIndex: wIdx, wordText: token.word || token.raw });
+      } else {
+        const startIdx = anchorWordIndex;
+        onTouchAnchorChange?.(null);
+        onRangeApply?.(startIdx, wIdx);
+      }
+    });
+
+    btn.addEventListener('click', (event) => {
+      if (suppressClickIndex === wIdx) {
+        suppressClickIndex = null;
+        return;
+      }
+      if (!brushActive || !onRangeApply) {
+        onWordClick(wIdx);
+        return;
+      }
+      // Keyboard / non-drag click fallback while brush is active (WCAG 2.5.7):
+      // Shift+Click or active anchor completes a range; plain click/Enter applies this word.
+      if (anchorWordIndex !== null) {
+        const startIdx = anchorWordIndex;
+        onTouchAnchorChange?.(null);
+        onRangeApply(startIdx, wIdx);
+      } else if (event.shiftKey) {
+        onTouchAnchorChange?.({ wordIndex: wIdx, wordText: token.word || token.raw });
+      } else {
+        onRangeApply(wIdx, wIdx);
+      }
+    });
+
+    wordButtons.set(wIdx, btn);
     sentence.append(btn);
   }
   wrap.append(sentence);
 
-  // Selected phrase goal rows
+  // Selected phrase goal rows (color-only goal buttons without ✓, plus 1-tap × remove button)
   if (state.items.length) {
     const phrases = document.createElement('div');
     phrases.className = 'v7-phrases';
     state.items.forEach((item, idx) => {
+      const goalKind = getSelectionGoalKind(item);
       const row = document.createElement('div');
       row.className = 'v7-phrase-row';
       row.dataset.selectionId = item.id;
       row.dataset.groupSlot = String(idx % 4);
+      row.dataset.goals = goalKind;
+
+      const head = document.createElement('div');
+      head.className = 'v7-phrase-head';
 
       const label = document.createElement('span');
       label.className = 'v7-phrase-label';
       label.textContent = item.text;
+      head.append(label);
+
+      if (onRemoveSelection) {
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'v7-phrase-remove';
+        removeBtn.dataset.removeSelectionId = item.id;
+        removeBtn.setAttribute('aria-label', `Bỏ cụm ${item.text}`);
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', () => onRemoveSelection(item.id));
+        head.append(removeBtn);
+      }
 
       const goals = document.createElement('div');
       goals.className = 'v7-goal-boxes';
@@ -432,18 +875,12 @@ export function buildNoteSelectionFragment({ document, state, onWordClick, onGoa
         box.dataset.goal = key;
         box.dataset.selectionId = item.id;
         box.setAttribute('aria-pressed', String(active));
-        const check = document.createElement('span');
-        check.className = 'v7-goal-check';
-        check.setAttribute('aria-hidden', 'true');
-        check.textContent = active ? '✓' : '';
-        const textSpan = document.createElement('span');
-        textSpan.textContent = title;
-        box.append(check, textSpan);
+        box.textContent = title;
         box.addEventListener('click', () => onGoalClick(item.id, key));
         goals.append(box);
       }
 
-      row.append(label, goals);
+      row.append(head, goals);
       phrases.append(row);
     });
     wrap.append(phrases);

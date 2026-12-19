@@ -21,7 +21,8 @@ import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
 } from './notes.js';
 import {
-  buildNoteSelectionFragment, createNoteSelectionState, serializeSelections,
+  applyRangeInState, buildNoteSelectionFragment, createNoteSelectionState, createV7BrushBar,
+  removeSelectionInState, selectWholeNoteInState, serializeSelections,
   toggleGoalInState, toggleWordInState,
 } from './note-selection.js';
 import { createV7NotePromptPanel } from './note-prompt.js';
@@ -217,8 +218,13 @@ export function createLearningView({
   const sessionReturnDraftButton = byId('session-return-draft');
   const sessionNotesStatus = byId('session-notes-status');
   const sessionNotesEmpty = byId('session-notes-empty');
+  const v7SessionBrushHost = byId('v7-session-brush-host');
   const sessionNotesList = byId('session-notes-list');
+  const sessionOtherNotesRow = byId('session-other-notes-row');
+  const sessionOtherNotesText = byId('session-other-notes-text');
+  const sessionOtherNotesOpen = byId('session-other-notes-open');
   const v7SessionPromptHost = byId('v7-session-prompt-host');
+  const v7NotesBrushHost = byId('v7-notes-brush-host');
   const v7NotesPromptHost = byId('v7-notes-prompt-host');
   const dictationContinueButton = byId('dictation-continue');
   const sessionReturnWatchButton = byId('session-return-watch');
@@ -319,9 +325,17 @@ export function createLearningView({
   let dictationFinished = false;
   let dictationResumeState = null;
   let sessionNotesItems = [];
+  let otherEpisodeNotesCount = 0;
   let sessionFinishToken = 0;
   const pendingNoteSaves = new Set();
   let lastSessionNoteError = '';
+  const v7Brush = { pronunciation: false, usage: false };
+  /** @type {{noteId: string, wordIndex: number, wordText: string} | null} */
+  let v7PendingAnchor = null;
+  /** @type {Set<() => void>} */
+  const v7SelectorCleanups = new Set();
+  /** @type {Set<string>} */
+  const expandedNoteMoreIds = new Set();
   let noteAudioPlaybackActive = false;
   let retellOpen = false;
   let retellOpener = null;
@@ -649,9 +663,28 @@ export function createLearningView({
     }
   }
 
+  function clearV7SelectorCleanups() {
+    for (const fn of v7SelectorCleanups) {
+      try { fn(); } catch { /* ignore */ }
+    }
+    v7SelectorCleanups.clear();
+  }
+
+  function cancelV7TransientSelection(rerenderTarget = null) {
+    clearV7SelectorCleanups();
+    if (!v7PendingAnchor) return false;
+    v7PendingAnchor = null;
+    if (rerenderTarget === 'notes' && mode === 'understand' && notesOpen) renderNotesPanel();
+    else if (rerenderTarget === 'summary' && ((mode === 'dictation' && dictationFinished) || (mode === 'review' && reviewFinished))) {
+      renderSessionSummary();
+    }
+    return true;
+  }
+
   function hideNotesPanel(restoreFocus = false, { cancelOpen = false } = {}) {
     const wasOpen = notesOpen;
     notesOpen = false;
+    cancelV7TransientSelection();
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
     pendingDeleteNote = null;
@@ -923,18 +956,78 @@ export function createLearningView({
     noteSelectionQueues.set(note.id, task);
   }
 
-  function buildInteractiveNoteSelector(note, { statusTarget, rerender }) {
+  function renderV7BrushBar(host, rerenderTarget) {
+    if (!host) return;
+    const active = rerenderTarget === 'notes'
+      ? (mode === 'understand' && notesOpen && !activePracticeNoteId && notesItems.length > 0)
+      : (((mode === 'dictation' && dictationFinished) || (mode === 'review' && reviewFinished)) && sessionNotesItems.length > 0);
+    host.hidden = !active;
+    if (!active) {
+      host.replaceChildren();
+      return;
+    }
+    const bar = createV7BrushBar({
+      document,
+      brush: v7Brush,
+      pendingAnchor: v7PendingAnchor,
+      onToggleBrush: (goal) => {
+        v7Brush[goal] = !v7Brush[goal];
+        cancelV7TransientSelection();
+        if (rerenderTarget === 'notes') renderNotesPanel();
+        else renderSessionSummary();
+        const nextBtn = host.querySelector(`[data-brush-goal="${goal}"]`);
+        if (nextBtn instanceof HTMLElement) nextBtn.focus({ preventScroll: true });
+      },
+      onCancelAnchor: () => {
+        cancelV7TransientSelection(rerenderTarget);
+      },
+    });
+    host.replaceChildren(bar);
+  }
+
+  function buildInteractiveNoteSelector(note, { statusTarget, rerender, rerenderTarget }) {
     const state = getSelectionStateForNote(note);
     return buildNoteSelectionFragment({
       document,
       note,
       state,
+      brush: v7Brush,
+      anchorWordIndex: v7PendingAnchor?.noteId === note.id ? v7PendingAnchor.wordIndex : null,
+      registerCleanup: (fn) => { v7SelectorCleanups.add(fn); },
       onWordClick: (wordIndex) => {
+        v7PendingAnchor = null;
         const current = getSelectionStateForNote(note);
         const next = toggleWordInState(current, wordIndex);
         note.selections = serializeSelections(next);
         queueNoteSelectionPersist(note, next, statusTarget);
         onNoteSelectionsChanged();
+        rerender();
+      },
+      onTouchAnchorChange: (anchor) => {
+        v7PendingAnchor = anchor ? { noteId: note.id, ...anchor } : null;
+        rerender();
+      },
+      onRangeApply: (startIndex, endIndex) => {
+        v7PendingAnchor = null;
+        const current = getSelectionStateForNote(note);
+        const res = applyRangeInState(current, startIndex, endIndex, v7Brush);
+        if (res.status === 'overlap') {
+          if (statusTarget) {
+            statusTarget.textContent = res.message;
+            statusTarget.hidden = false;
+          }
+          rerender();
+          return;
+        }
+        if (res.changed) {
+          if (statusTarget && statusTarget.textContent?.includes('giao với cụm đã có')) {
+            statusTarget.textContent = '';
+            statusTarget.hidden = true;
+          }
+          note.selections = serializeSelections(res.state);
+          queueNoteSelectionPersist(note, res.state, statusTarget);
+          onNoteSelectionsChanged();
+        }
         rerender();
       },
       onGoalClick: (itemId, goal) => {
@@ -945,7 +1038,40 @@ export function createLearningView({
         onNoteSelectionsChanged();
         rerender();
       },
+      onRemoveSelection: (itemId) => {
+        if (v7PendingAnchor?.noteId === note.id) v7PendingAnchor = null;
+        const current = getSelectionStateForNote(note);
+        const next = removeSelectionInState(current, itemId);
+        note.selections = serializeSelections(next);
+        queueNoteSelectionPersist(note, next, statusTarget);
+        onNoteSelectionsChanged();
+        rerender();
+      },
     });
+  }
+
+  function applyWholeNoteSelection(note, { statusTarget, rerender }) {
+    if (v7PendingAnchor?.noteId === note.id) v7PendingAnchor = null;
+    const current = getSelectionStateForNote(note);
+    const res = selectWholeNoteInState(current, v7Brush);
+    if (res.status === 'overlap') {
+      if (statusTarget) {
+        statusTarget.textContent = res.message;
+        statusTarget.hidden = false;
+      }
+      rerender();
+      return;
+    }
+    if (res.changed) {
+      if (statusTarget && statusTarget.textContent?.includes('cụm riêng')) {
+        statusTarget.textContent = '';
+        statusTarget.hidden = true;
+      }
+      note.selections = serializeSelections(res.state);
+      queueNoteSelectionPersist(note, res.state, statusTarget);
+      onNoteSelectionsChanged();
+    }
+    rerender();
   }
 
   const v7PromptPanel = createV7NotePromptPanel({
@@ -1043,8 +1169,10 @@ export function createLearningView({
     notesPracticeView.hidden = true;
     notesListView.hidden = false;
     notesEmpty.hidden = notesItems.length > 0;
+    clearV7SelectorCleanups();
+    renderV7BrushBar(v7NotesBrushHost, 'notes');
     const savedFocus = captureNoteListFocus(notesList);
-    notesList.replaceChildren(...notesItems.map((note) => {
+    notesList.replaceChildren(...notesItems.map((note, noteIndex) => {
       const li = document.createElement('li');
       li.className = 'notes-item';
       li.dataset.noteId = note.id;
@@ -1057,6 +1185,7 @@ export function createLearningView({
       const selector = buildInteractiveNoteSelector(note, {
         statusTarget: notesStatus,
         rerender: () => renderNotesPanel(),
+        rerenderTarget: 'notes',
       });
       li.append(meta, en, selector);
       if (note.vi?.trim()) {
@@ -1065,11 +1194,54 @@ export function createLearningView({
         vi.textContent = note.vi.trim();
         li.append(vi);
       }
+
+      const actions = document.createElement('div');
+      actions.className = 'notes-item-actions';
+      const wholeBtn = document.createElement('button');
+      wholeBtn.type = 'button';
+      wholeBtn.className = 'v7-whole-btn';
+      wholeBtn.dataset.noteAction = 'select-whole';
+      wholeBtn.textContent = 'Cả đoạn';
+      wholeBtn.addEventListener('click', () => {
+        applyWholeNoteSelection(note, { statusTarget: notesStatus, rerender: () => renderNotesPanel() });
+      });
+      const replayBtn = document.createElement('button');
+      replayBtn.type = 'button';
+      replayBtn.dataset.noteAction = 'replay';
+      replayBtn.textContent = 'Nghe lại';
+      replayBtn.addEventListener('click', () => { void playNoteAudio(note, notesStatus); });
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.dataset.noteAction = 'open';
+      openBtn.textContent = 'Mở đoạn';
+      openBtn.addEventListener('click', () => { void openNoteSegment(note); });
+      actions.append(replayBtn, wholeBtn, openBtn);
+      li.append(actions);
+
+      const draftEntry = notePhraseDrafts.get(note.id);
+      const moreDetails = document.createElement('details');
+      moreDetails.className = 'notes-more-disclosure';
+      const isPendingDelete = Boolean(pendingDeleteNote && pendingDeleteNote.id === note.id);
+      if (expandedNoteMoreIds.has(note.id) || Boolean(draftEntry) || isPendingDelete) {
+        moreDetails.open = true;
+      }
+      moreDetails.addEventListener('toggle', () => {
+        if (moreDetails.open) expandedNoteMoreIds.add(note.id);
+        else expandedNoteMoreIds.delete(note.id);
+      });
+      const moreSummary = document.createElement('summary');
+      moreSummary.className = 'notes-more-summary';
+      moreSummary.setAttribute('aria-label', 'Thao tác thêm');
+      moreSummary.textContent = '⋯';
+      const moreBody = document.createElement('div');
+      moreBody.className = 'notes-more-body';
+
       const phraseRow = document.createElement('div');
       phraseRow.className = 'notes-phrase-row';
-      const draftEntry = notePhraseDrafts.get(note.id);
       const phraseInput = document.createElement('input');
       phraseInput.type = 'text';
+      phraseInput.id = `note-phrase-input-${noteIndex}`;
+      phraseInput.name = `note_phrase_${noteIndex}`;
       phraseInput.value = draftEntry ? draftEntry.value : (note.phrase ?? '');
       phraseInput.placeholder = 'Cụm quan tâm (tùy chọn)…';
       phraseInput.setAttribute('aria-label', 'Cụm quan tâm');
@@ -1163,7 +1335,7 @@ export function createLearningView({
         void savePhraseWithRevision(expectedRevision, savePhraseButton);
       });
       phraseRow.append(phraseInput, savePhraseButton);
-      li.append(phraseRow);
+      moreBody.append(phraseRow);
 
       if (draftEntry?.conflict) {
         const conflictBox = document.createElement('div');
@@ -1186,19 +1358,11 @@ export function createLearningView({
           void savePhraseWithRevision(note.revision ?? null, overwrite, { isOverwrite: true });
         });
         conflictBox.append(info, useLatest, overwrite);
-        li.append(conflictBox);
+        moreBody.append(conflictBox);
       }
 
-      const actions = document.createElement('div');
-      actions.className = 'notes-item-actions';
-      const replayBtn = document.createElement('button');
-      replayBtn.type = 'button';
-      replayBtn.textContent = 'Nghe lại';
-      replayBtn.addEventListener('click', () => { void playNoteAudio(note, notesStatus); });
-      const openBtn = document.createElement('button');
-      openBtn.type = 'button';
-      openBtn.textContent = 'Mở đoạn';
-      openBtn.addEventListener('click', () => { void openNoteSegment(note); });
+      const secondaryActions = document.createElement('div');
+      secondaryActions.className = 'notes-more-actions';
       const practiceBtn = document.createElement('button');
       practiceBtn.type = 'button';
       practiceBtn.textContent = 'Luyện đặt câu';
@@ -1218,10 +1382,10 @@ export function createLearningView({
         pendingDeleteNote = { id: note.id, revision: note.revision ?? null };
         renderNotesPanel();
       });
-      actions.append(replayBtn, openBtn, practiceBtn, delBtn);
-      li.append(actions);
+      secondaryActions.append(practiceBtn, delBtn);
+      moreBody.append(secondaryActions);
 
-      if (pendingDeleteNote && pendingDeleteNote.id === note.id) {
+      if (isPendingDelete) {
         const capturedDelete = { ...pendingDeleteNote };
         const confirmRow = document.createElement('div');
         confirmRow.className = 'notes-delete-confirm';
@@ -1241,6 +1405,7 @@ export function createLearningView({
             });
             pendingDeleteNote = null;
             notePhraseDrafts.delete(note.id);
+            expandedNoteMoreIds.delete(note.id);
             await refreshNotesList();
             setNotesBanner('Đã xóa ghi chú.');
             renderNotesPanel();
@@ -1264,8 +1429,11 @@ export function createLearningView({
           renderNotesPanel();
         });
         confirmRow.append(label, yes, cancel);
-        li.append(confirmRow);
+        moreBody.append(confirmRow);
       }
+
+      moreDetails.append(moreSummary, moreBody);
+      li.append(moreDetails);
       return li;
     }));
     restoreNoteListFocus(notesList, savedFocus);
@@ -1789,6 +1957,9 @@ export function createLearningView({
     const visible = showDictation || showReview;
     sessionSummaryBox.hidden = !visible;
     if (!visible) {
+      cancelV7TransientSelection();
+      renderV7BrushBar(v7SessionBrushHost, 'summary');
+      if (sessionOtherNotesRow) sessionOtherNotesRow.hidden = true;
       syncV7Panels();
       return;
     }
@@ -1817,6 +1988,8 @@ export function createLearningView({
       sessionNotesStatus.hidden = !lastSessionNoteError;
     }
     if (sessionNotesEmpty) sessionNotesEmpty.hidden = sessionNotesItems.length > 0;
+    clearV7SelectorCleanups();
+    renderV7BrushBar(v7SessionBrushHost, 'summary');
     if (sessionNotesList) {
       const savedFocus = captureNoteListFocus(sessionNotesList);
       sessionNotesList.replaceChildren(...sessionNotesItems.map((note) => {
@@ -1832,18 +2005,35 @@ export function createLearningView({
         const selector = buildInteractiveNoteSelector(note, {
           statusTarget: sessionNotesStatus,
           rerender: () => renderSessionSummary(),
+          rerenderTarget: 'summary',
         });
         const row = document.createElement('div');
         row.className = 'notes-item-actions';
+        const wholeBtn = document.createElement('button');
+        wholeBtn.type = 'button';
+        wholeBtn.className = 'v7-whole-btn';
+        wholeBtn.dataset.noteAction = 'select-whole';
+        wholeBtn.textContent = 'Cả đoạn';
+        wholeBtn.addEventListener('click', () => {
+          applyWholeNoteSelection(note, { statusTarget: sessionNotesStatus, rerender: () => renderSessionSummary() });
+        });
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
+        playBtn.dataset.noteAction = 'replay';
         playBtn.textContent = 'Nghe lại';
         playBtn.addEventListener('click', () => { void playNoteAudio(note, sessionNotesStatus); });
-        row.append(playBtn);
+        row.append(playBtn, wholeBtn);
         li.append(meta, en, selector, row);
         return li;
       }));
       restoreNoteListFocus(sessionNotesList, savedFocus);
+    }
+    if (sessionOtherNotesRow) {
+      const showOther = otherEpisodeNotesCount > 0;
+      sessionOtherNotesRow.hidden = !showOther;
+      if (showOther && sessionOtherNotesText) {
+        sessionOtherNotesText.textContent = `Còn ${otherEpisodeNotesCount} ghi chú khác trong tập (không tự thêm vào prompt lượt này).`;
+      }
     }
     syncV7Panels();
   }
@@ -1851,6 +2041,7 @@ export function createLearningView({
   async function refreshSessionNotes(targetMode, submittedIds) {
     if (!noteStore || !video || !episode || !submittedIds.size) {
       sessionNotesItems = [];
+      otherEpisodeNotesCount = 0;
       return;
     }
     const targetVideoId = video.videoId;
@@ -1863,14 +2054,16 @@ export function createLearningView({
       if (token !== sessionFinishToken || targetScope !== scope || mode !== targetMode) return;
       if (latestVideo?.videoId) noteVideosCache.set(latestVideo.videoId, latestVideo);
       const all = latestVideo ? flattenLibraryNotes([latestVideo]) : [];
-      sessionNotesItems = all.filter((note) =>
+      const inEpisode = all.filter((note) =>
         note.videoId === targetVideoId
         && note.episodeId === targetEpisodeId
-        && note.srtVersion === targetSrtVersion
-        && submittedIds.has(note.cueId));
+        && note.srtVersion === targetSrtVersion);
+      sessionNotesItems = inEpisode.filter((note) => submittedIds.has(note.cueId));
+      otherEpisodeNotesCount = inEpisode.length - sessionNotesItems.length;
     } catch {
       if (token !== sessionFinishToken) return;
       sessionNotesItems = [];
+      otherEpisodeNotesCount = 0;
       lastSessionNoteError = 'Không đọc được danh sách ghi chú của lượt này.';
     }
   }
@@ -1980,6 +2173,36 @@ export function createLearningView({
     dictationFinished = false;
     returnToWatch(resumeCue);
   });
+
+  sessionOtherNotesOpen?.addEventListener('click', () => {
+    if (!(mode === 'dictation' && dictationFinished) && !(mode === 'review' && reviewFinished)) return;
+    dictationFinished = false;
+    reviewFinished = false;
+    returnToWatch(null);
+    void openNotesPanel(notesOpenButton);
+  });
+
+  for (const [el, target] of /** @type {const} */ ([
+    [notesPanel, 'notes'],
+    [sessionSummaryBox, 'summary'],
+    [byId('learning-sidebar'), 'summary'],
+  ])) {
+    el?.addEventListener('scroll', () => {
+      if (v7PendingAnchor) cancelV7TransientSelection(target);
+      else clearV7SelectorCleanups();
+    }, { passive: true });
+    el?.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.isComposing && v7PendingAnchor) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelV7TransientSelection(target);
+      }
+    }, true);
+  }
+  document.defaultView?.addEventListener('scroll', () => {
+    if (!v7PendingAnchor) return;
+    cancelV7TransientSelection(notesOpen ? 'notes' : 'summary');
+  }, { passive: true });
 
   sidebarFinishSessionButton?.addEventListener('click', () => {
     void finishPracticeSession();

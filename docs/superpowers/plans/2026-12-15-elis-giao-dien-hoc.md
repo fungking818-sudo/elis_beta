@@ -637,11 +637,11 @@ V7 còn lỗi cần sửa trước khi nghiệm thu. Mục này ưu tiên hơn c
 
 Brave, bản `dist/` khớp nguồn. Nhóm `V7|2b.4` đạt 10/10. Kiểm tra độc lập bằng `artifacts/local/verification/review_v7_codex.py` đạt 1/6 trên dữ liệu mẫu. Hai đường ghi mô phỏng tab khác dùng chung IndexedDB. Chưa gọi lại Gemini, chưa kiểm phim thật, cảm ứng vật lý hoặc lỗi YouTube mã 5. Kết quả chạy thật ở trên do Anti báo.
 
-- [ ] **Chặn chép nhầm.** Tab A chọn “supposed”, đóng sổ. Tab B đổi sang “pick”. A mở lại vẫn tô “supposed” nhưng chép “pick”. Trong `src/study/learning.js`, kiểm tra phiên bản khi dùng lại lựa chọn. Khi không có sửa dở, nạp đúng bản mới. Khi có nháp xung đột, giữ nháp và yêu cầu giải quyết trước khi chép, hiện ô chép tay hoặc gửi. Chữ tô, mục đích, xem trước, prompt và kho đã ghi phải khớp cùng phiên bản. Thử thêm trường hợp bấm liên tục khi kho ghi chậm.
-- [ ] **Chặn lưu sai mục.** Trong `src/study/note-selection.js`, chọn từ 1, 3, 5 rồi bỏ 1, 3, nạp lại và chọn 7. Tick Sử dụng cho “seven” hiện bật cho “five”. Cấp ID không trùng cả khi tạo mới lẫn tách giữa cụm. Trong `src/storage/library.js`, tránh âm thầm bỏ mục trùng. Kiểm lại sau đóng/mở sổ và khi xuất prompt.
-- [ ] **Lưu trong cùng tab.** Bấm Lưu cụm cũ rồi chọn từ và tick mục đích. Hiện báo nhầm xung đột với tab khác và không ghi lựa chọn. Đồng bộ phiên bản sau thao tác của chính tab, giữ kiểm tra xung đột thật. Thử cả thứ tự ngược lại.
-- [ ] **Bàn phím.** Sau kích hoạt nút từ, tiêu điểm rơi về BODY do thay cả danh sách. Giữ đúng từ hoặc ô vừa thao tác, vị trí cuộn và màn đọc. Thử bằng Tab, Enter, Space trong cả hai bảng.
-- [ ] **Gợi ý mở rộng.** `src/study/note-analysis.js` nhận “struggling to pay” cho “struggling to pay for”. Chỉ giữ gợi ý bao trọn đúng vị trí cụm đã chọn và thêm ít nhất một từ trong câu gốc. Thử từ lặp và cụm dài hơn ở chỗ khác. Bỏ gợi ý sai mà vẫn giữ phần phân tích hợp lệ.
+- [x] **Chặn chép nhầm.** Tab A chọn “supposed”, đóng sổ. Tab B đổi sang “pick”. A mở lại vẫn tô “supposed” nhưng chép “pick”. Trong `src/study/learning.js`, kiểm tra phiên bản khi dùng lại lựa chọn. Khi không có sửa dở, nạp đúng bản mới. Khi có nháp xung đột, giữ nháp và yêu cầu giải quyết trước khi chép, hiện ô chép tay hoặc gửi. Chữ tô, mục đích, xem trước, prompt và kho đã ghi phải khớp cùng phiên bản. Thử thêm trường hợp bấm liên tục khi kho ghi chậm.
+- [x] **Chặn lưu sai mục.** Trong `src/study/note-selection.js`, chọn từ 1, 3, 5 rồi bỏ 1, 3, nạp lại và chọn 7. Tick Sử dụng cho “seven” hiện bật cho “five”. Cấp ID không trùng cả khi tạo mới lẫn tách giữa cụm. Trong `src/storage/library.js`, tránh âm thầm bỏ mục trùng. Kiểm lại sau đóng/mở sổ và khi xuất prompt.
+- [x] **Lưu trong cùng tab.** Bấm Lưu cụm cũ rồi chọn từ và tick mục đích. Hiện báo nhầm xung đột với tab khác và không ghi lựa chọn. Đồng bộ phiên bản sau thao tác của chính tab, giữ kiểm tra xung đột thật. Thử cả thứ tự ngược lại.
+- [x] **Bàn phím.** Sau kích hoạt nút từ, tiêu điểm rơi về BODY do thay cả danh sách. Giữ đúng từ hoặc ô vừa thao tác, vị trí cuộn và màn đọc. Thử bằng Tab, Enter, Space trong cả hai bảng.
+- [x] **Gợi ý mở rộng.** `src/study/note-analysis.js` nhận “struggling to pay” cho “struggling to pay for”. Chỉ giữ gợi ý bao trọn đúng vị trí cụm đã chọn và thêm ít nhất một từ trong câu gốc. Thử từ lặp và cụm dài hơn ở chỗ khác. Bỏ gợi ý sai mà vẫn giữ phần phân tích hợp lệ.
 - [x] Ở Sổ ghi chú 360 px, `.notes-item-en.visually-hidden` đã bị ẩn bằng CSS. Chưa có bằng chứng hai bản tiếng Anh cùng chiếm chỗ. Giữ khả năng đọc câu liền mạch, kiểm lại ở Tổng kết và toàn màn hình trước khi bỏ phần tử.
 
 Nghiệm thu trên Brave trước. Đưa các ca lỗi vào `tests/m2b4_cases.js`, kiểm độc lập 6/6 rồi build và hồi quy các trình duyệt. Không đổi sao, lịch ôn, nháp bài, mốc lưu, quyền hoặc tự gọi API.
@@ -656,6 +656,30 @@ Nghiệm thu trên Brave trước. Đưa các ca lỗi vào `tests/m2b4_cases.js
 #### 8. Lưu bản nháp V7 lên Git
 
 Lưu bản sản phẩm `f12cc82` trên nhánh `codex/elis-study-ui-draft` cùng bản kế hoạch này. Yêu cầu bỏ dấu ✓, dùng màu ô để báo trạng thái mới được ghi vào kế hoạch và chờ triển khai. Các lỗi đã tái hiện ở V7.0.1 vẫn mở và là việc ưu tiên trước V7.1.
+
+#### 9. Kết quả triển khai V7.0.1 → V7.1 · nền `fd05eef` (19/12/2026)
+
+- **Chuỗi commit local (chưa push):**
+  1. `2ee7aa5` — **V7.0.1 (Vá đủ 5 lỗi Codex rà trên `f12cc82`):**
+     - `src/study/note-selection.js` & `src/storage/library.js`: cấp ID cụm không trùng (`allocateSelectionId`) khi tạo mới, nạp lại và tách từ giữa; `normalizeNoteSelections` báo lỗi thay vì âm thầm bỏ mục trùng.
+     - `src/study/learning.js`, `src/study/note-prompt.js`, `src/study/note-analysis.js`: theo dõi trạng thái `dirty`/`pendingCount`/`conflict` trong `noteSelectionDrafts` (tự nạp bản mới khi mở lại không có nháp xung đột; chặn chép/xem trước/gửi API khi có xung đột; chờ lượt ghi cùng tab hoàn tất trước khi kiểm kho và đối chiếu trực tiếp `liveNote.selections`); tuần tự hóa và đồng bộ `baseRevision` hai chiều giữa `Lưu cụm` và `updateNoteSelections` trong cùng tab mà vẫn giữ chặn xung đột hai tab thật; bảo toàn tiêu điểm bàn phím (`focus({ preventScroll: true })`) và vị trí cuộn khi dựng lại danh sách ở cả Sổ ghi chú và Tổng kết lượt.
+     - `src/study/note-analysis.js`: `resolveValidWiderPhrase` chỉ giữ `suggestedWiderPhrase` khi bao trọn đúng khoảng `[startIndex, endIndex]` trong câu gốc và dài hơn ít nhất 1 từ (kể cả khi có từ lặp); bỏ gợi ý sai nhưng vẫn giữ phần phân tích hợp lệ.
+     - `tests/m2b4_cases.js`: bổ sung ca hồi quy `Đợt 2b.4 V7.0.1`. `artifacts/local/verification/review_v7_codex.py` đạt **6/6 PASS** trên Brave trước khi chuyển sang V7.1.
+  2. Commit V7.1 (tiếp theo ngay sau `2ee7aa5`): **Nâng cấp UI/UX chọn nhanh Sổ Note & Tổng kết lượt:**
+     - `src/study/note-selection.js`: thêm `applyRangeInState`, `selectWholeNoteInState`, `removeSelectionInState`, `createV7BrushBar` (hai ô độc lập **Luyện phát âm** / **Luyện sử dụng** đầu danh sách, bỏ hoàn toàn dấu `✓`, dùng màu nền + viền phân biệt rõ, bật đồng thời cả hai hoặc tắt cả hai để về V7a); kéo chuột tạo trọn cụm và ghi đúng 1 lần khi thả (hủy sạch khi Esc/blur/pointercancel); chạm 2 điểm đầu–cuối trên cảm ứng (chạm lại lấy 1 từ, hủy tạm khi cuộn dọc/Esc/đổi bút/đóng bảng, không khóa cuộn); tô trùng chỉ cộng mục đích còn thiếu, không bỏ tick; cắt ngang/phủ nhiều cụm giữ nguyên và báo ngắn; thêm nút `×` xóa đúng 1 cụm.
+     - `src/study/learning.js`, `src/study/note-prompt.js`, `public/study.html`, `public/study.css`: thêm nút **Cả đoạn** trên từng Note (đặt cạnh **Nghe lại**); gom thao tác phụ (`Cụm quan tâm` có `id`/`name`, `Lưu cụm`, `Luyện đặt câu`, `Xóa`) vào `<details>` `⋯` (tự mở khi có nháp/xung đột/xóa); thanh V7b bám đáy (`position: sticky`) hiển thị đếm tách mục đích, bỏ thanh cuộn lồng nhau ở `.notes-list` để thanh bám đáy không che Note cuối; đồng thời giữ lượt sao chép chờ ghi cùng tab không bị hủy nhầm khi `revision` tự tiến lên; thêm dòng riêng ở Tổng kết lượt báo số Note khác cùng tập (không tự thêm vào prompt lượt, không lộ đáp án đang luyện).
+     - `tests/m2b4_cases.js`: bổ sung ca `Đợt 2b.4 V7.1`.
+- **Kiểm thử trên bản build cuối (`dist/`, 55 tệp):**
+  - `python scripts/build.py`: **PASS** (`55 files`).
+  - `artifacts/local/verification/review_v7_codex.py`: **6/6 PASS** trên cả **Brave**, **Chrome** và **Edge**.
+  - Hồi quy đầy đủ `ui_checks_local.py all --dist` (**297 ca**, tăng 2 ca mới V7.0.1 + V7.1 từ mốc 295):
+    - **Brave:** `297 passed, 0 failed`.
+    - **Chrome:** `297 passed, 0 failed`.
+    - **Edge:** `297 passed, 0 failed`.
+  - Đo bố cục trực tiếp trên Brave (cửa sổ thường & Fullscreen API thật `requestFullscreen()`) ở `1366×768`, `844×390`, `360×768`: **6/6 PASS** (`hasCheckmark: false`, `overflowX: false`, mọi nút chính `≥ 44×44 px`, `position: sticky`, Note cuối cùng không bị thanh đáy che và bấm được qua `elementFromPoint`).
+  - `git diff --check`: **PASS**.
+- **Phần chưa xác minh:** Chưa thử chạm ngón tay vật lý trên màn hình cảm ứng thật, chưa gọi lại Gemini API sống sau bản V7.1 (đã xác minh API sống ở bản nền `f12cc82` và không thay đổi cấu trúc request/quyền/khóa), chưa tái kiểm lỗi YouTube HTML5 `Mã 5` khi phát dài dưới Brave Shields.
+- **Gói review Claude (chờ review):** `docs/reviews/SONNET_REVIEW.md`.
 
 ## 4. Kiểm từng phiên bản và chốt
 

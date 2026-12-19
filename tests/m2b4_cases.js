@@ -4,7 +4,9 @@ import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
 } from '../src/study/notes.js';
 import {
-  createNoteSelectionState, serializeSelections as serializeNoteSelections, toggleGoalInState, toggleWordInState,
+  applyRangeInState, createNoteSelectionState, removeSelectionInState,
+  selectWholeNoteInState, serializeSelections as serializeNoteSelections,
+  toggleGoalInState, toggleWordInState,
 } from '../src/study/note-selection.js';
 import {
   buildV7NotePrompt, collectV7NoteEntries, createV7NotePromptPanel, V7_PROMPT_LIMIT,
@@ -1266,6 +1268,167 @@ test('Đợt 2b.4 V7.0.1: sửa 5 lỗi đồng bộ hai tab, trùng ID, lưu c�
       equal(byId('v7-note-prompt-copy').disabled, true);
       equal(byId('v7-note-prompt-reload').hidden, false);
       equal(copied, '');
+    }, { width: 360, height: 768 });
+  });
+});
+
+test('Đợt 2b.4 V7.1: bút tô đầu danh sách không dấu ✓, kéo chuột, chạm 2 điểm, Cả đoạn, ×, thu gọn ⋯ và thanh bám đáy', async () => {
+  // 1. Pure range, whole-segment & remove state transitions.
+  let st = createNoteSelectionState('Are your parents struggling to pay for your Techno toys?');
+  const r1 = applyRangeInState(st, 3, 7, { pronunciation: true, usage: false });
+  equal([r1.status, r1.changed, r1.state.items.length], ['created', true, 1]);
+  equal([r1.state.items[0].text, r1.state.items[0].pronunciation, r1.state.items[0].usage], ['struggling to pay for your', true, false]);
+  st = r1.state;
+
+  // Re-painting exact same range with same goal never unticks; with other goal merges into both.
+  const rSame = applyRangeInState(st, 3, 7, { pronunciation: true, usage: false });
+  equal([rSame.status, rSame.changed], ['unchanged', false]);
+  const rMerge = applyRangeInState(st, 3, 7, { pronunciation: false, usage: true });
+  equal([rMerge.status, rMerge.changed, rMerge.state.items[0].pronunciation, rMerge.state.items[0].usage], ['merged', true, true, true]);
+  st = rMerge.state;
+
+  // Crossing an existing phrase preserves boundaries untouched & reports overlap.
+  const rOverlap = applyRangeInState(st, 1, 4, { pronunciation: true, usage: false });
+  equal([rOverlap.status, rOverlap.changed, rOverlap.state.items.length], ['overlap', false, 1]);
+  expect(rOverlap.message.includes('giao với cụm đã có'), rOverlap.message);
+
+  // Cả đoạn refuses when sub-phrases exist; after × removes sub-phrase, Cả đoạn selects whole segment in 1 step!
+  const rWholeBlocked = selectWholeNoteInState(st, { pronunciation: true, usage: true });
+  equal([rWholeBlocked.status, rWholeBlocked.changed], ['overlap', false]);
+  st = removeSelectionInState(st, st.items[0].id);
+  equal(st.items.length, 0);
+  const rWhole = selectWholeNoteInState(st, { pronunciation: true, usage: true });
+  equal([rWhole.status, rWhole.changed, rWhole.state.items.length], ['created', true, 1]);
+  equal([rWhole.state.items[0].startIndex, rWhole.state.items[0].endIndex], [0, 9]);
+  equal([rWhole.state.items[0].pronunciation, rWhole.state.items[0].usage], [true, true]);
+
+  // 2. Live UI across 360x768: shared top brush bar, no ✓, mouse drag (1 write), touch 2-tap & cancel,
+  //    Cả đoạn, ×, collapsed ⋯ disclosure, sticky footer, and Session Summary other-notes link!
+  await withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+    const srt = parseSrt(
+      '1\n00:00:02,000 --> 00:00:05,000\nAre your parents struggling to pay for your toys?\n\n'
+      + '2\n00:00:05,000 --> 00:00:08,000\nMake them apply for the gold card today.\n',
+    );
+    await library.upsertVideo(VIDEO_A, { title: 'V71 Gumball Test' });
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const ep = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epId = ep.activeEpisodeId;
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-1' });
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 20, playerState: 2, videoData: { video_id: VIDEO_A } } });
+
+      byId('watch-more-toggle').click();
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').querySelectorAll('.notes-item').length === 2);
+
+      // Shared brush bar at top: 2 independent buttons, zero ✓, both can be toggled on simultaneously.
+      const brushHost = byId('v7-notes-brush-host');
+      equal(brushHost.hidden, false);
+      const pronBrush = () => brushHost.querySelector('[data-brush-goal="pronunciation"]');
+      const usageBrush = () => brushHost.querySelector('[data-brush-goal="usage"]');
+      expect(!pronBrush().textContent.includes('✓') && !usageBrush().textContent.includes('✓'), 'Brush buttons must not render ✓');
+      pronBrush().click();
+      equal([pronBrush().getAttribute('aria-pressed'), usageBrush().getAttribute('aria-pressed')], ['true', 'false']);
+      usageBrush().click();
+      equal([pronBrush().getAttribute('aria-pressed'), usageBrush().getAttribute('aria-pressed')], ['true', 'true']);
+
+      // Verify secondary actions are tucked inside collapsed ⋯ disclosure by default.
+      const cards = () => [...byId('notes-list').querySelectorAll('.notes-item')];
+      const moreDisclosure = cards()[0].querySelector('.notes-more-disclosure');
+      equal(Boolean(moreDisclosure) && moreDisclosure.open === false, true);
+
+      // Turn off usage brush so only pronunciation is active, then mouse-drag across words 3..6 on cue-1 Note (1 single commit!).
+      usageBrush().click();
+      equal([pronBrush().getAttribute('aria-pressed'), usageBrush().getAttribute('aria-pressed')], ['true', 'false']);
+      const cardFor = (substr) => cards().find((c) => c.querySelector('.notes-item-en')?.textContent.includes(substr));
+      const noteCue1 = cardFor('struggling to pay');
+      noteCue1.scrollIntoView({ block: 'center' });
+      const w3 = noteCue1.querySelector('.v7-word-btn[data-word-index="3"]');
+      const w6 = noteCue1.querySelector('.v7-word-btn[data-word-index="6"]');
+      const r3 = w3.getBoundingClientRect();
+      const r6 = w6.getBoundingClientRect();
+      w3.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 11, pointerType: 'mouse', clientX: r3.left + 4, clientY: r3.top + 4 }));
+      page.dispatchEvent(new page.PointerEvent('pointermove', { bubbles: true, pointerId: 11, pointerType: 'mouse', clientX: r6.left + 4, clientY: r6.top + 4 }));
+      equal(w6.dataset.dragPreview, 'pronunciation');
+      page.dispatchEvent(new page.PointerEvent('pointerup', { bubbles: true, pointerId: 11, pointerType: 'mouse', clientX: r6.left + 4, clientY: r6.top + 4 }));
+
+      await waitFor(doc, () => cardFor('struggling to pay').querySelectorAll('.v7-phrase-row').length === 1);
+      const phraseRow = cardFor('struggling to pay').querySelector('.v7-phrase-row');
+      equal(phraseRow.querySelector('.v7-phrase-label').textContent, 'struggling to pay for');
+      expect(!phraseRow.textContent.includes('✓'), 'Goal boxes must not render ✓');
+      equal(phraseRow.dataset.goals, 'pronunciation');
+
+      // Touch 2-tap on cue-2 Note: tap word 0 -> arm anchor -> Escape cancels without writing!
+      const n2w0 = () => cardFor('Make them apply').querySelector('.v7-word-btn[data-word-index="0"]');
+      const n2w2 = () => cardFor('Make them apply').querySelector('.v7-word-btn[data-word-index="2"]');
+      n2w0().dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: 10, clientY: 10 }));
+      n2w0().dispatchEvent(new page.PointerEvent('pointerup', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: 10, clientY: 10 }));
+      equal(n2w0().dataset.anchor, 'true');
+      byId('notes-panel').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      equal(n2w0().dataset.anchor, undefined);
+      equal(cardFor('Make them apply').querySelectorAll('.v7-phrase-row').length, 0);
+
+      // Touch 2-tap on cue-2 Note: tap word 0 then word 2 -> commits "Make them apply" with pronunciation!
+      n2w0().dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: 10, clientY: 10 }));
+      n2w0().dispatchEvent(new page.PointerEvent('pointerup', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: 10, clientY: 10 }));
+      n2w2().dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: 20, clientY: 10 }));
+      n2w2().dispatchEvent(new page.PointerEvent('pointerup', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: 20, clientY: 10 }));
+      await waitFor(doc, () => cardFor('Make them apply').querySelectorAll('.v7-phrase-row').length === 1);
+      equal(cardFor('Make them apply').querySelector('.v7-phrase-label').textContent, 'Make them apply');
+
+      // × removes only that phrase; then Cả đoạn selects the whole cue-2 Note in 1 click!
+      cardFor('Make them apply').querySelector('.v7-phrase-remove').click();
+      equal(cardFor('Make them apply').querySelectorAll('.v7-phrase-row').length, 0);
+      cardFor('Make them apply').querySelector('[data-note-action="select-whole"]').click();
+      await waitFor(doc, () => cardFor('Make them apply').querySelectorAll('.v7-phrase-row').length === 1);
+      equal(cardFor('Make them apply').querySelector('.v7-phrase-label').textContent, 'Make them apply for the gold card today');
+
+      // Sticky bottom bar + zero horizontal overflow + >= 44px controls at 360x768.
+      equal(page.getComputedStyle(byId('v7-notes-prompt-host')).position, 'sticky');
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1, 'No horizontal overflow at 360px');
+      for (const btn of [pronBrush(), usageBrush(), cardFor('struggling to pay').querySelector('.v7-phrase-remove'), cardFor('struggling to pay').querySelector('[data-note-action="select-whole"]')]) {
+        const rect = btn.getBoundingClientRect();
+        expect(rect.width >= 44 && rect.height >= 44, `Control too small: ${btn.textContent} ${rect.width}x${rect.height}`);
+      }
+
+      // Close Sổ ghi chú -> switch to Dictation -> submit ONLY cue-2 -> Finish session ->
+      // verify Session Summary shows cue-2 Note + separate other-notes link for cue-1 (NOT in session prompt)!
+      byId('notes-close').click();
+      byId('mode-dictation').click();
+      await waitFor(doc, () => !byId('learning-drawer').hidden);
+      // Move to cue-2 (skip cue-1) -> submit cue-2 -> finish!
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      await waitFor(doc, () => byId('learning-position').textContent.includes('2 / 2'));
+      byId('learning-draft').value = 'Make them apply for the gold card today.';
+      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await waitFor(doc, () => !byId('dictation-feedback').hidden);
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-finish-session').click();
+      await waitFor(doc, () => !byId('session-summary').hidden && !byId('session-other-notes-row').hidden);
+      equal(byId('session-notes-list').querySelectorAll('.notes-item').length, 1);
+      expect(byId('session-other-notes-text').textContent.includes('1 ghi chú khác'), byId('session-other-notes-text').textContent);
+
+      // Copy prompt from Session Summary -> contains ONLY cue-2, NEVER cue-1!
+      let copied = '';
+      setClipboard(async (text) => { copied = text; });
+      byId('v7-note-prompt-copy').click();
+      for (let i = 0; !copied && i < 40; i++) await new Promise((r) => setTimeout(r, 15));
+      expect(copied.includes('"totalSelectedItems": 1'), 'Session prompt must have exactly 1 selected item');
+      expect(copied.includes('"text": "Make them apply for the gold card today"'), 'Must include checked session note item');
+      expect(!copied.includes('"text": "struggling to pay for"'), 'Must NOT auto-include unsubmitted episode note item');
+
+      // Clicking "Mở Sổ ghi chú" from other-notes row opens Sổ ghi chú in Xem hiểu cleanly.
+      byId('session-other-notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden);
+      equal(byId('notes-list').querySelectorAll('.notes-item').length, 2);
     }, { width: 360, height: 768 });
   });
 });
