@@ -447,7 +447,7 @@ Trên `8f62bac`, Brave với trình phát giả lập, `artifacts/local/verifica
 
 - Sau khi nộp bài, bảng Sổ Note liệt kê từng câu đã ghi chú trong bài, kể cả câu chép đúng. Bấm một câu để xem lời gốc và nghe lại. Giữ cách ghi chú một chạm và không lộ đáp án lúc đang làm bài.
 - Trên nền tối, chữ thường màu trắng. Rê chuột chỉ làm sáng nhẹ. Bấm từ để đổi chữ sang xanh lá, bấm lại để bỏ chọn. Chọn được một từ, nhiều từ riêng hoặc một cụm liền nhau. Giữ đúng vị trí khi cùng một từ xuất hiện hai lần.
-- Mỗi từ hoặc cụm có hai ô chữ nhật đặt cạnh nhau, **Luyện phát âm** và **Luyện sử dụng**. Bấm bất kỳ đâu trong ô để bật dấu ✓ và đổi màu ô sang xanh lá. Bấm lại để tắt. Hai ô độc lập, không có hộp thoại hay nút xác nhận riêng. Mỗi mục phải chọn ít nhất một ô trước khi đưa vào prompt, có thể chọn cả hai.
+- Mỗi từ hoặc cụm có hai ô chữ nhật đặt cạnh nhau, **Luyện phát âm** và **Luyện sử dụng**. Khi bật, nền và viền ô chuyển sang xanh lá, nhãn giữ nguyên và bỏ dấu ✓ phía trước. Bấm lại để tắt. Hai ô hoạt động độc lập, có thể bật cả hai. Mỗi mục phải bật ít nhất một ô để đưa vào prompt.
 - Luyện phát âm dành cho chỗ nghe hụt, khó đọc hoặc khó nhại theo nhân vật. Luyện sử dụng dành cho nghĩa trong cảnh, sắc thái và cách tự dùng từ. Giữ lựa chọn riêng khi chuyển câu rồi quay lại.
 
 Ví dụ trong “I was supposed to pick him up”, người học chọn **supposed to** để luyện cả hai và **pick him up** chỉ để luyện sử dụng. Thay lựa chọn của cụm thứ hai không đổi cụm đầu.
@@ -459,7 +459,7 @@ Ví dụ trong “I was supposed to pick him up”, người học chọn **supp
 
 **Nghiệm thu khi triển khai**
 
-- [ ] Brave ở cửa sổ và toàn màn hình, gồm chiều rộng 360 px. Bấm cả vùng ô, dùng bàn phím hoặc chạm đều đổi trạng thái rõ ràng. Thử từng ô riêng, cả hai, bỏ cả hai và quay lại câu trước.
+- [ ] Brave ở cửa sổ và toàn màn hình, gồm chiều rộng 360 px. Khi bật hoặc tắt, ô đổi màu, giữ nguyên nhãn và cập nhật `aria-pressed`. Thử từng ô riêng, cả hai, bỏ cả hai và quay lại câu trước.
 - [ ] Giữ được Note cũ, sao, lịch ôn và vị trí. Thử câu có từ lặp, nhiều cụm với mục đích khác nhau và câu chép đúng nhưng chưa biết cách dùng.
 - [ ] Xem trước hoặc hủy không phát sinh yêu cầu mạng. Prompt chỉ gồm mục đã chọn và đúng mục đích. Kiểm riêng trường hợp không có API và trường hợp đổi lựa chọn trong khi chờ.
 
@@ -536,7 +536,126 @@ Lượt rà này đã đối chiếu `src/study/learning.js`, `src/study.js`, `s
     - **Edge:** `295 passed, 0 failed`.
   - Đo giao diện thực trên Brave (CDP + Fullscreen API thật `requestFullscreen()`) ở `1366×768` và `360×768` (cửa sổ thường & toàn màn hình): hai ô mục đích đều đạt ≥ `44×44 px` (`531×44`, `224×44`, `115×47`, `132×44`), `overflowX: false`.
   - `git diff --check 446adc9..HEAD`: **PASS**.
-- **Phần còn chờ xác minh:** Chưa gọi Gemini API thật bằng khóa cá nhân, chưa chấm chất lượng phản hồi của gia sư chat ngoài, chưa thử chạm tay trên thiết bị cảm ứng vật lý và chưa kiểm âm thanh thật trên YouTube nhúng với phiên học dài.
+- **Phần còn chờ xác minh (trước kiểm thử sống):** Chưa chấm chất lượng phản hồi của gia sư chat ngoài, chưa thử chạm tay trên thiết bị cảm ứng vật lý và chưa kiểm phiên học dài liên tục.
+- **Kiểm chứng thực tế qua `chrome-devtools` MCP trên Brave + phim thật + Gemini API thật (19/12/2026, bản `dist/` của `f12cc82`):**
+  - **Môi trường:** Brave (`chrome-devtools` MCP), nạp trực tiếp `C:\Elis_Beta\dist`, video thật *The Amazing World of Gumball — Rob's Wild TV Takeover* (`7uLIaoNu410`, `4:27`), cấp quyền tùy chọn `youtube.com` và `generativelanguage.googleapis.com`, khóa Gemini nhập trực tiếp theo phiên (`chrome.storage.session`).
+  - **Kết quả đạt:**
+    - Tự lấy phụ đề tiếng Anh thật thành **32 đoạn ghép** (`1 / 32`); Xem hiểu hiện phụ đề khớp cảnh; Nghe chép phát đúng đoạn, tự lưu nháp, chấm `Enter` hiện dấu `**` và bộ tra cứu ngoài.
+    - V7a lưu Note trọn đoạn ghép dài (`cue-1`, `cue-2`), không mất focus ô gõ; bấm liên tiếp `struggling` → `to` → `pay` → `for` gom thành cụm `struggling to pay for` và bật đồng thời 2 mục đích.
+    - V7b gọi thật `POST .../v1beta/models/gemini-3.5-flash-lite:generateContent` → **HTTP 200** ở cả 2 lượt (1 mục tại Kết thúc lượt, 2 mục tại Sổ ghi chú); xem trước JSON trước khi gửi, vượt kiểm tra lược đồ và chép ra prompt kèm phân tích (`3.880` ký tự) sát ngữ cảnh tập Gumball.
+    - Thử model `Sâu · gemini-3.8-flash` gặp **HTTP 503** tạm thời phía server: Elis giữ nguyên lựa chọn, báo lỗi gọn và vẫn dùng được **Sao chép prompt (2 mục)**; `0` lỗi JS console.
+  - **Quan sát thực tế cần xử lý ở đợt tinh chỉnh tiếp theo:**
+    1. **Câu dài phải bấm quá nhiều lần:** đoạn ghép 25–30 từ (như câu quảng cáo Gumball) buộc bấm từng từ rồi bấm mục đích; cần cơ chế chọn nhanh / vuốt theo mục đích.
+    2. **Lặp toàn bộ câu gốc 2 lần trên mỗi thẻ Note:** hiện vừa in `<p>` câu gốc vừa in lại toàn bộ dãy nút từng từ ngay bên dưới, tốn ~40–50% chiều cao khung 320–360 px.
+    3. **`suggestedWiderPhrase` ngắn hơn cụm gốc:** với `"struggling to pay for"`, Gemini trả `"struggling to pay"` — cần lọc bỏ nếu số từ không lớn hơn cụm người học chọn.
+    4. **Ghi chú ở câu bỏ qua chưa `Enter`:** câu đã bấm Note nhưng chưa chấm vẫn có trong **Sổ ghi chú**, nhưng không hiện ở màn **Tổng kết lượt Nghe chép** (dễ gây tưởng nhầm bị mất nếu không có dòng liên kết mở nhanh).
+    5. **Phát sinh 1 lần YouTube HTML5 `Mã 5`** khi phát nền ~1 phút trong Brave (cần kiểm tay thêm với Brave Shields) và 6 cảnh báo DevTools `issue` về ô nhập động thiếu `id`/`name`.
+
+### V7.1 · Đề xuất nâng cấp UI/UX chọn nhanh & Sổ Note · Chưa triển khai (chờ duyệt)
+
+**Trạng thái:** Chỉ lập kế hoạch theo phương pháp Superpowers + chuẩn `ui-ux-pro-max`. **Chưa sửa mã nguồn, CSS hay test.**
+
+#### 1. Vấn đề cốt lõi từ trải nghiệm thực tế
+
+- Câu ghép từ YouTube thường dài 15–30 từ. Chọn một cụm 7 từ + bật mục đích tốn **8 lần bấm**; muốn luyện nhiều cụm hoặc cả câu thì tốn hàng chục lần bấm → gãy mạch học.
+- Mọi từ đang chọn hiện đều dùng cùng một màu xanh lá; nhìn vào câu không phân biệt ngay cụm nào đang bật **Phát âm**, cụm nào bật **Sử dụng**, hay bật **Cả hai** mà phải dò xuống danh sách bên dưới.
+- Trên khung hẹp `320–360 px` và toàn màn hình, thẻ Note hiện lặp lời thoại 2 lần và bày đồng thời cả ô cũ (`Cụm quan tâm`, `Lưu cụm`, `Luyện đặt câu`, `Xóa`), đẩy nút **Sao chép prompt** / **Phân tích AI** xuống tít cuối cuộn.
+
+#### 2. Nguyên tắc thiết kế áp dụng (`ui-ux-pro-max`)
+
+- **WCAG 2.5.7 Dragging Movements (Ưu tiên 1 — Accessibility):** Vuốt/kéo là đường tăng tốc, **tuyệt đối không được là cách duy nhất**. Mọi thao tác chọn dải từ đều phải có đường thay thế bằng chạm đơn (tap đầu → tap cuối), nút chọn nhanh (`Cả câu` / `Từng vế`) và bàn phím (`Tab`, `Enter`, `Shift`).
+- **Touch & Interaction (Ưu tiên 2):** Nút công cụ mục đích, nút xóa cụm và nút hành động chính giữ vùng bấm tối thiểu `44×44 px`, khoảng cách tối thiểu `8 px`. Không để thao tác vuốt phá vỡ cuộn dọc trên màn hình cảm ứng.
+- **Semantic Visual Encoding (Ưu tiên 4 & 6):** Dùng biểu tượng **SVG 14–16 px** thay emoji; phân biệt 2 mục đích bằng **màu ngữ nghĩa + kiểu gạch/biểu tượng** (không dùng mỗi màu để truyền nghĩa), tương phản tối thiểu `4.5:1` cả nền sáng và nền tối.
+- **Compact Label & Progressive Disclosure (Ưu tiên 5 & 8):** Nhãn cụm gọn (`min-width: 0`, xuống dòng tự nhiên, không cắt mất chữ bằng tooltip hover-only); thu gọn thao tác ít dùng vào menu phụ `⋯`; giữ thanh hành động V7b luôn dễ với tới (`position: sticky`).
+
+#### 3. Giải pháp tương tác trung tâm: “Bút tô theo mục đích” + Chọn nhanh câu dài
+
+Thay vì ép chọn từng chữ rồi mới đi tick mục đích, thêm một **thanh bút tô gọn (Segmented Brush Bar)** ngay đầu thẻ Note hoặc đầu danh sách Note:
+
+| Chế độ bút / nút nhanh | Ý nghĩa dữ liệu (giữ nguyên schema V7) | Cách thao tác |
+|---|---|---|
+| **Bút Phát âm** *(SVG sóng âm · tông Xanh dương)* | Gán trực tiếp `pronunciation: true` | **Chuột/bút:** nhấn giữ từ đầu và kéo qua từ cuối (1 nét vuốt = chọn trọn cụm + bật sẵn Phát âm). **Chạm/không kéo:** chạm từ đầu rồi chạm từ cuối, hoặc chạm 1 từ đơn. |
+| **Bút Sử dụng** *(SVG thẻ cụm · tông Xanh lá)* | Gán trực tiếp `usage: true` | Tương tự: vuốt 1 nét qua cụm bất kỳ để vừa chọn vừa bật sẵn **Sử dụng**. Vuốt đè lên cụm đã có **Phát âm** sẽ **cộng gộp** thành **Cả hai** (không xóa mục đích cũ). |
+| **Bút Cả hai** *(tùy chọn gọn)* | Gán `pronunciation: true` & `usage: true` | Dành cho cụm vừa nghe hụt vừa muốn học cách dùng trong 1 nét vuốt duy nhất. |
+| **Chọn nhanh câu dài** | Chọn trọn câu hoặc 1 vế câu | Hiện chip **`+ Cả câu`** (1 chạm chọn toàn bộ đoạn ghép vào mục đích bút đang bật). Nếu đoạn ghép có ≥ 2 câu tách theo `. ? !`, hiện nút tách nhanh **`Câu 1` / `Câu 2`…** để chọn đúng vế cần học mà không phải vuốt dài. |
+| **Chế độ Mặc định / Tẩy nhanh** | Giữ hành vi V7a cũ | Khi tắt bút (hoặc bấm lại nút bút đang bật để tắt), chạm từng từ hoạt động y hệt V7a; mỗi cụm ở dưới có nút **`×`** riêng để bỏ trọn cụm dài bằng **1 chạm** thay vì bấm bỏ từng từ. |
+
+**Xử lý an toàn vuốt & cuộn (tránh kẹt cuộn ở 360 px):**
+- **Chuột / Trackpad / Bút (`pointerType === 'mouse' | 'pen'`):** luôn hỗ trợ nhấn-kéo mượt qua các từ (`pointerdown` → `pointerenter`/`elementFromPoint` → `pointerup`) với hiệu ứng xem trước dải chọn theo thời gian thực (`data-preview="true"`), không gọi `rerender()` toàn DOM trong lúc đang kéo để tránh giật.
+- **Màn hình cảm ứng (`pointerType === 'touch'`):**
+  - Mặc định giữ `touch-action: pan-y` để cuộn dọc bình thường; hỗ trợ **chạm 2 điểm** (chạm từ đầu → hiện chốt điểm đầu → chạm từ cuối để nối trọn cụm ngay lập tức).
+  - Nếu người học chủ động bật công tắc khóa **Vuốt chọn** trên thanh bút, chỉ khóa `touch-action: none` bên trong vùng `.v7-sentence` và hiện gợi ý ngắn 1 dòng để tắt lại ngay khi muốn cuộn.
+- **Quy tắc chồng lấn khi vuốt qua cụm đã có:**
+  - Nếu nét vuốt phủ khớp đúng cụm đã có → bật/tắt mục đích của bút đang chọn trên cụm đó.
+  - Nếu nét vuốt giao một phần với cụm cũ → không xóa ngầm cụm cũ; ưu tiên gộp khi cùng mục đích hoặc báo nhẹ và giữ ranh giới sạch theo đúng luật V7a (không phá dữ liệu cụm bên cạnh).
+
+#### 4. Các nâng cấp UI/UX đi kèm cho V7a & V7b
+
+1. **Bỏ lặp câu gốc 2 lần trên thẻ Note:** Gộp câu gốc và dãy nút từ thành **một khối văn bản tương tác duy nhất** (`.v7-sentence` giữ định dạng đọc tự nhiên `line-height: 1.75`, khoảng đệm giữa từ gọn gàng), tiết kiệm ~40% chiều cao khung.
+2. **Mã hóa màu + ký hiệu trực tiếp trên từng từ đã chọn:**
+   - Chưa gán mục đích: viền đứt nét trung tính (`Slate`).
+   - Chỉ **Phát âm**: tông Xanh dương (`#0284C7` sáng / `#38BDF8` tối) + gạch chân liền mảnh.
+   - Chỉ **Sử dụng**: tông Xanh lá (`#059669` sáng / `#4ADE80` tối) + nền tint nhẹ.
+   - **Cả hai**: viền kép / gạch chân đôi Xanh dương + Xanh lá để nhìn lướt câu là biết ngay cụm nào luyện gì.
+3. **Danh sách cụm đã chọn siêu gọn + nút `×` xóa nhanh 1 cụm:**
+   - Mỗi cụm hiển thị dạng hàng gọn: nhãn cụm (màu khớp mục đích) + 2 nút công tắc `Phát âm` / `Sử dụng` (`≥ 44×44 px`) + nút `×` (xóa gọn cả cụm 7 từ bằng 1 bấm, không xóa Note).
+   - Khi chưa chọn từ nào, ẩn toàn bộ khung danh sách cụm và hiện 1 dòng gợi ý rất ngắn (`"Chọn bút rồi vuốt qua cụm cần luyện, hoặc bấm + Cả câu"`).
+4. **Thu gọn thao tác phụ trên thẻ Note (Progressive Disclosure):**
+   - Giữ **Nghe lại** (và **Mở đoạn** trong Sổ ghi chú) lộ trực tiếp 1 chạm.
+   - Đưa ô nhập cũ **Cụm quan tâm / Lưu cụm**, **Luyện đặt câu** và **Xóa Note** vào mục mở rộng / nút `⋯` gọn để không làm loãng luồng chọn từ V7.
+5. **Thanh hành động V7b bám đáy (`position: sticky`):**
+   - Cố định thanh tóm tắt ở đáy khung Tổng kết lượt và Sổ ghi chú: hiển thị 1 `role="status"` đếm rõ (`"2 mục · 2 phát âm · 1 sử dụng"`) + nút **Sao chép prompt** + nút **Phân tích AI** (khi đã bật Google AI).
+   - Khung xem trước JSON + nút xác nhận **Gửi Google AI phân tích** trượt mở gọn ngay trên thanh bám đáy, có nút **Thu gọn/Hủy** rõ ràng.
+6. **Tinh chỉnh nhỏ từ kiểm thử thật:**
+   - Trong `src/study/note-analysis.js`, chỉ giữ `suggestedWiderPhrase` khi số từ **lớn hơn** cụm người học chọn và nằm trong `sourceSentence`.
+   - Tại màn **Tổng kết lượt Nghe chép**, nếu trong tập có Note đã lưu ở câu bỏ qua chưa `Enter`, hiện 1 dòng phụ gọn (`"Còn N ghi chú khác trong tập — Mở Sổ ghi chú"`) để người học không tưởng bị mất Note.
+   - Bổ sung `id`/`name` hợp lệ cho các trường nhập động để sạch cảnh báo DevTools.
+
+#### 5. Các phương án Anti đưa ra trước khi rà V7.1
+
+1. **Tên nhãn 2 mục đích trên UI:** Giữ nguyên **`Luyện phát âm`** / **`Luyện sử dụng`** như V7 đã chốt, hay đổi nhãn hiển thị sang **`Nghe & Phát âm`** / **`Nói & Sử dụng`** (vẫn giữ nguyên khóa dữ liệu `pronunciation` / `usage` để tương thích 100%)?
+2. **Vị trí thanh Bút tô:** Đặt **1 thanh Bút tô dùng chung** ở đầu khung (áp cho mọi thẻ Note trong danh sách — ít rối mắt hơn), hay đặt riêng trên từng thẻ Note? *(Khuyến nghị: 1 thanh dùng chung bám phía trên danh sách + nút `+ Cả câu` gọn trên từng thẻ Note.)*
+3. **Chọn cụm theo vế câu (`. ? !`):** Có cần chip chọn nhanh từng câu con (`Câu 1`, `Câu 2`) khi đoạn ghép có nhiều câu, hay chỉ cần **`+ Cả câu`** + **Vuốt** là đủ gọn?
+4. **Hành vi vuốt đè lên cụm cũ khác mục đích:** Tự động bật thêm mục đích mới vào cụm cũ (thành `Cả hai`), hay giữ nguyên ranh giới cụm cũ không cho vuốt đè? *(Khuyến nghị: nếu phủ trùng cụm cũ thì cộng thêm mục đích; nếu cắt chéo một phần thì không phá cụm cũ.)*
+
+#### 6. Phạm vi tệp dự kiến & Tiêu chí nghiệm thu khi duyệt triển khai V7.1
+
+- **Phạm vi dự kiến:** `src/study/note-selection.js` (thêm hàm chọn dải `applyRangeInState`, chọn cả câu/vế, xóa 1 cụm `removeSelectionInState`, gắn Pointer Events vuốt + tap 2 điểm), `src/study/note-analysis.js` (lọc `suggestedWiderPhrase`), `src/study/learning.js` (bỏ lặp `<p>` câu gốc, nối thanh Bút tô & thanh bám đáy), `public/study.css` (hệ màu 2 mục đích sáng/tối, SVG icon, sticky bar, `touch-action`), `tests/m2b4_cases.js` & `tests/m2c_cases.js`. **Không đổi schema IndexedDB, manifest, CSP, quyền mạng hay lịch ôn.**
+- **Nghiệm thu bắt buộc sau khi làm:**
+  - [ ] Vuốt 1 nét bằng chuột chọn trọn cụm 7+ từ và bật sẵn mục đích của bút (không cần bấm từng từ).
+  - [ ] Đường thay thế không cần kéo (WCAG 2.5.7): chạm 2 điểm đầu–cuối, bấm từng từ, bấm `+ Cả câu` và thao tác bàn phím đều hoạt động đủ.
+  - [ ] Nút `×` xóa trọn cụm dài bằng 1 chạm; giữ nguyên Note và các cụm bên cạnh.
+  - [ ] Phân biệt trực quan 3 trạng thái (`Phát âm`, `Sử dụng`, `Cả hai`) cả nền sáng & tối, tương phản ≥ `4.5:1`, không lặp câu gốc 2 lần.
+  - [ ] Kiểm `1366×768`, `844×390`, `360×768` (thường & toàn màn hình thật trên Brave): mọi nút chính ≥ `44×44 px`, không tràn ngang, cuộn dọc không bị kẹt, thanh bám đáy không che câu cuối.
+  - [ ] Build `dist/` và hồi quy đầy đủ Brave/Chrome/Edge (`295+` ca PASS), thử lại trên YouTube thật + Gemini API thật.
+
+#### 7. Codex rà V7 trên `f12cc82` và đề xuất thứ tự V7.1
+
+V7 còn lỗi cần sửa trước khi nghiệm thu. Mục này ưu tiên hơn các phương án còn mâu thuẫn ở trên. Lượt rà này chỉ kiểm tra giao diện và mã sản phẩm.
+
+**V7.0.1 · Sửa lỗi chọn và lưu trước khi thêm vuốt**
+
+Brave, bản `dist/` khớp nguồn. Nhóm `V7|2b.4` đạt 10/10. Kiểm tra độc lập bằng `artifacts/local/verification/review_v7_codex.py` đạt 1/6 trên dữ liệu mẫu. Hai đường ghi mô phỏng tab khác dùng chung IndexedDB. Chưa gọi lại Gemini, chưa kiểm phim thật, cảm ứng vật lý hoặc lỗi YouTube mã 5. Kết quả chạy thật ở trên do Anti báo.
+
+- [ ] **Chặn chép nhầm.** Tab A chọn “supposed”, đóng sổ. Tab B đổi sang “pick”. A mở lại vẫn tô “supposed” nhưng chép “pick”. Trong `src/study/learning.js`, kiểm tra phiên bản khi dùng lại lựa chọn. Khi không có sửa dở, nạp đúng bản mới. Khi có nháp xung đột, giữ nháp và yêu cầu giải quyết trước khi chép, hiện ô chép tay hoặc gửi. Chữ tô, mục đích, xem trước, prompt và kho đã ghi phải khớp cùng phiên bản. Thử thêm trường hợp bấm liên tục khi kho ghi chậm.
+- [ ] **Chặn lưu sai mục.** Trong `src/study/note-selection.js`, chọn từ 1, 3, 5 rồi bỏ 1, 3, nạp lại và chọn 7. Tick Sử dụng cho “seven” hiện bật cho “five”. Cấp ID không trùng cả khi tạo mới lẫn tách giữa cụm. Trong `src/storage/library.js`, tránh âm thầm bỏ mục trùng. Kiểm lại sau đóng/mở sổ và khi xuất prompt.
+- [ ] **Lưu trong cùng tab.** Bấm Lưu cụm cũ rồi chọn từ và tick mục đích. Hiện báo nhầm xung đột với tab khác và không ghi lựa chọn. Đồng bộ phiên bản sau thao tác của chính tab, giữ kiểm tra xung đột thật. Thử cả thứ tự ngược lại.
+- [ ] **Bàn phím.** Sau kích hoạt nút từ, tiêu điểm rơi về BODY do thay cả danh sách. Giữ đúng từ hoặc ô vừa thao tác, vị trí cuộn và màn đọc. Thử bằng Tab, Enter, Space trong cả hai bảng.
+- [ ] **Gợi ý mở rộng.** `src/study/note-analysis.js` nhận “struggling to pay” cho “struggling to pay for”. Chỉ giữ gợi ý bao trọn đúng vị trí cụm đã chọn và thêm ít nhất một từ trong câu gốc. Thử từ lặp và cụm dài hơn ở chỗ khác. Bỏ gợi ý sai mà vẫn giữ phần phân tích hợp lệ.
+- [x] Ở Sổ ghi chú 360 px, `.notes-item-en.visually-hidden` đã bị ẩn bằng CSS. Chưa có bằng chứng hai bản tiếng Anh cùng chiếm chỗ. Giữ khả năng đọc câu liền mạch, kiểm lại ở Tổng kết và toàn màn hình trước khi bỏ phần tử.
+
+Nghiệm thu trên Brave trước. Đưa các ca lỗi vào `tests/m2b4_cases.js`, kiểm độc lập 6/6 rồi build và hồi quy các trình duyệt. Không đổi sao, lịch ôn, nháp bài, mốc lưu, quyền hoặc tự gọi API.
+
+**V7.1 · Chọn nhanh sau khi V7.0.1 đạt**
+
+1. Giữ hai ô **Luyện phát âm** và **Luyện sử dụng** độc lập trong một thanh chung đầu danh sách. Ô bật đổi màu, nhãn giữ nguyên và bỏ dấu ✓. Bật cả hai bằng cách bấm cả hai ô. Tắt cả hai thì bấm từng từ như V7a. Đổi thẻ không nối dải đang chọn sang Note khác.
+2. Khi có mục đích, kéo chuột từ đầu đến cuối để tạo một cụm, chỉ ghi một lần khi thả. Khi chạm, chạm đầu để đánh dấu tạm, chạm cuối để chốt, chạm lại cùng từ để lấy một từ. Có chỉ dẫn ngắn và cách hủy. Cuộn dọc, Esc, mất con trỏ, đóng bảng hoặc đổi bút hủy phần tạm, không ghi nhầm. Không thêm khóa cuộn. Giữ đường chọn không cần kéo và bàn phím.
+3. Một nút **Cả đoạn** trên từng Note vì đoạn có thể gồm nhiều câu. Hoãn chip Câu 1/2. Trùng khít thì chỉ cộng mục đích còn thiếu, tô lại cùng mục đích không bỏ tick. Cắt ngang hoặc phủ nhiều cụm thì giữ nguyên và báo ngắn, kể cả Cả đoạn. Đổi hoặc bỏ mục đích bằng hai ô trên cụm, × chỉ bỏ đúng cụm.
+4. Giữ Nghe lại và Sao chép prompt dễ thấy. Gom thao tác cũ vào ⋯. Thanh đáy không che câu cuối, có thể cuộn tới mọi mục ở 360×768 và 844×390. Tổng kết chỉ tính câu đã Enter. Gợi ý mở các Note khác cùng tập là đường riêng, không tự thêm vào prompt, không lộ đáp án đang luyện.
+
+#### 8. Lưu bản nháp V7 lên Git
+
+Lưu bản sản phẩm `f12cc82` trên nhánh `codex/elis-study-ui-draft` cùng bản kế hoạch này. Yêu cầu bỏ dấu ✓, dùng màu ô để báo trạng thái mới được ghi vào kế hoạch và chờ triển khai. Các lỗi đã tái hiện ở V7.0.1 vẫn mở và là việc ưu tiên trước V7.1.
 
 ## 4. Kiểm từng phiên bản và chốt
 
