@@ -1432,3 +1432,241 @@ test('Đợt 2b.4 V7.1: bút tô đầu danh sách không dấu ✓, kéo chuộ
     }, { width: 360, height: 768 });
   });
 });
+
+test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn nhiều lần hủy kéo, pointercancel cảm ứng và báo chồng lấn ở Tổng kết Nghe chép/Ôn tập', async () => {
+  // 1. Copy during slow IndexedDB write + clipboard reject fallback + scroll twice cancels drag + touch pointercancel.
+  await withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+    const srt = parseSrt(
+      '1\n00:00:02,000 --> 00:00:05,000\nAre your parents struggling to pay for your toys?\n\n'
+      + '2\n00:00:05,000 --> 00:00:08,000\nMake them apply for the gold card today.\n',
+    );
+    await library.upsertVideo(VIDEO_A, { title: 'V71 Fix Video' });
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const ep = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epId = ep.activeEpisodeId;
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-1' });
+    await library.saveNote(VIDEO_A, { episodeId: epId, srtVersion: 1, cueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, {
+      mode: 'understand',
+      review: {
+        cards: {
+          'cue-2': {
+            cueId: 'cue-2',
+            starred: true,
+            dueDate: '2020-01-01',
+            intervalDays: 1,
+            attempts: 1,
+            lastOutcome: 'wrong',
+          },
+        },
+      },
+    });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 20, playerState: 2, videoData: { video_id: VIDEO_A } } });
+
+      byId('watch-more-toggle').click();
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').querySelectorAll('.notes-item').length === 2);
+
+      // 1a. Activate usage brush -> scroll multiple times (both scrollTop & event) -> drag + scroll cancels with 0 writes!
+      byId('v7-notes-brush-host').querySelector('[data-brush-goal="usage"]').click();
+      const panel = byId('notes-panel');
+      const word = (i) => byId('notes-list').querySelector(`.v7-word-btn[data-word-index="${i}"]`);
+      const mousePtr = (type, i) => word(i).dispatchEvent(new page.PointerEvent(type, { pointerId: 31, pointerType: 'mouse', button: 0, bubbles: true }));
+      panel.scrollTop = 40;
+      panel.dispatchEvent(new page.Event('scroll'));
+      await new Promise((r) => setTimeout(r, 40));
+      mousePtr('pointerdown', 2);
+      panel.scrollTop = 0;
+      panel.dispatchEvent(new page.Event('scroll'));
+      await new Promise((r) => setTimeout(r, 40));
+      mousePtr('pointerup', 2);
+      await new Promise((r) => setTimeout(r, 120));
+      equal(Object.values((await library.getVideo(VIDEO_A)).notes).flatMap((n) => n.selections ?? []), []);
+
+      // 1b. Touch pointercancel on 2nd touch clears first anchor; next tap starts clean new anchor.
+      const touchPtr = (type, i, id) => word(i).dispatchEvent(new page.PointerEvent(type, { pointerId: id, pointerType: 'touch', button: 0, bubbles: true }));
+      touchPtr('pointerdown', 1, 41);
+      touchPtr('pointerup', 1, 41);
+      equal(word(1).dataset.anchor, 'true');
+      touchPtr('pointerdown', 3, 42);
+      touchPtr('pointercancel', 3, 42);
+      equal(word(1).dataset.anchor ?? null, null);
+      touchPtr('pointerdown', 4, 43);
+      touchPtr('pointerup', 4, 43);
+      equal(word(4).dataset.anchor, 'true');
+      byId('v7-notes-brush-host').querySelector('.v7-anchor-cancel').click();
+      equal(word(4).dataset.anchor ?? null, null);
+
+      // 1c. Copy during slow IndexedDB write (180ms lag): 1 click -> 1 clipboard write + exact status!
+      let writes = [];
+      setClipboard(async (text) => { writes.push(text); });
+      const txProto = page.IDBTransaction.prototype;
+      const origAdd = txProto.addEventListener;
+      const origDesc = Object.getOwnPropertyDescriptor(txProto, 'oncomplete');
+      let lagMs = 180;
+      txProto.addEventListener = function (type, handler, ...args) {
+        if (lagMs > 0 && type === 'complete' && this.mode === 'readwrite') {
+          return origAdd.call(this, type, (...ev) => setTimeout(() => handler.apply(this, ev), lagMs), ...args);
+        }
+        return origAdd.call(this, type, handler, ...args);
+      };
+      Object.defineProperty(txProto, 'oncomplete', {
+        ...origDesc,
+        set(handler) {
+          return origDesc.set.call(
+            this,
+            lagMs > 0 && this.mode === 'readwrite' && handler
+              ? (...ev) => setTimeout(() => handler.apply(this, ev), lagMs)
+              : handler,
+          );
+        },
+      });
+      try {
+        byId('notes-list').querySelector('[data-note-action="select-whole"]').click();
+        await new Promise((r) => setTimeout(r, 60));
+        byId('v7-note-prompt-copy').click();
+        await waitFor(doc, () => writes.length === 1 && byId('v7-note-prompt-status').textContent === 'Đã sao chép prompt ghi chú.');
+        equal(writes.length, 1);
+
+        // Clipboard rejection during slow write -> reveals manual copy fallback after verifying DB!
+        setClipboard(async () => { throw new Error('denied'); });
+        byId('notes-list').querySelector('.v7-phrase-remove').click();
+        await new Promise((r) => setTimeout(r, 260));
+        byId('notes-list').querySelector('[data-note-action="select-whole"]').click();
+        await new Promise((r) => setTimeout(r, 60));
+        byId('v7-note-prompt-copy').click();
+        await new Promise((r) => setTimeout(r, 450));
+        expect(
+          !byId('v7-note-prompt-manual').hidden && byId('v7-note-prompt-manual').value.includes('"totalSelectedItems": 1'),
+          `Manual copy missing: hidden=${byId('v7-note-prompt-manual').hidden}, status=${byId('v7-note-prompt-status').textContent}, panelHidden=${byId('v7-note-prompt-panel').hidden}, disabled=${byId('v7-note-prompt-copy').disabled}`,
+        );
+      } finally {
+        lagMs = 0;
+        txProto.addEventListener = origAdd;
+        Object.defineProperty(txProto, 'oncomplete', origDesc);
+      }
+
+      // 1d. Overlap warning in Tổng kết lượt (Nghe chép) persists and clears after valid action!
+      byId('notes-close').click();
+      byId('mode-dictation').click();
+      await waitFor(doc, () => !byId('learning-drawer').hidden);
+      byId('learning-next').click();
+      byId('dictation-confirm-yes').click();
+      await waitFor(doc, () => byId('learning-position').textContent.includes('2 / 2'));
+      byId('learning-draft').value = 'Make them apply for the gold card today.';
+      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await waitFor(doc, () => !byId('dictation-feedback').hidden);
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-finish-session').click();
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-notes-list').querySelectorAll('.notes-item').length === 1);
+
+      // Clear previous whole-note selection first, select 1 word, then click Cả đoạn -> warning must stay visible!
+      const sList = byId('session-notes-list');
+      sList.querySelector('.v7-phrase-remove')?.click();
+      // Turn off brush so clicking word 2 selects single word "apply"
+      byId('v7-session-brush-host').querySelector('[data-brush-goal="usage"]').click();
+      sList.querySelector('.v7-word-btn[data-word-index="2"]').click();
+      sList.querySelector('[data-note-action="select-whole"]').click();
+      equal(byId('session-notes-status').hidden, false);
+      expect(byId('session-notes-status').textContent.includes('cụm riêng'), byId('session-notes-status').textContent);
+      // Next valid action (remove phrase) clears the overlap warning!
+      sList.querySelector('.v7-phrase-remove').click();
+      equal(byId('session-notes-status').hidden, true);
+
+      // 1e. Same overlap warning check in Tổng kết lượt (Ôn tập)!
+      byId('mode-review').click();
+      await waitFor(doc, () => !byId('review-listen-box').hidden || !byId('dictation-input-wrap').hidden);
+      if (!byId('review-listen-box').hidden) byId('review-ready-input').click();
+      byId('learning-draft').value = 'Make them apply for the gold card today.';
+      byId('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await waitFor(doc, () => !byId('dictation-feedback').hidden);
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-finish-session').click();
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-summary-heading').textContent.includes('Ôn tập') && byId('session-notes-list').querySelectorAll('.notes-item').length === 1);
+      byId('session-notes-list').querySelector('.v7-word-btn[data-word-index="2"]').click();
+      byId('session-notes-list').querySelector('[data-note-action="select-whole"]').click();
+      equal(byId('session-notes-status').hidden, false);
+      expect(byId('session-notes-status').textContent.includes('cụm riêng'), byId('session-notes-status').textContent);
+      byId('session-notes-list').querySelector('.v7-phrase-remove').click();
+      equal(byId('session-notes-status').hidden, true);
+    }, { width: 360, height: 768 });
+  });
+
+  // 2. Google AI preview & send survive same-tab slow-save revision advance, never auto-sending before confirm.
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const win = frame.contentWindow;
+    const doc = win.document;
+    const host = doc.createElement('div');
+    doc.body.append(host);
+    let rev = 'rev-1';
+    let resolvePendingSave = null;
+    const pendingPromise = new Promise((r) => { resolvePendingSave = r; });
+    const makeNote = (r) => ({
+      id: `${VIDEO_A}/ep-1/1/cue-1`,
+      noteKey: 'ep-1/1/cue-1',
+      revision: r,
+      videoId: VIDEO_A,
+      episodeId: 'ep-1',
+      srtVersion: 1,
+      cueId: 'cue-1',
+      startMs: 1000,
+      endMs: 4000,
+      en: 'I was supposed to pick him up.',
+      selections: [{ id: 'sel-1', startIndex: 2, endIndex: 3, text: 'supposed to', pronunciation: true, usage: false, locked: true }],
+    });
+    const noteStore = {
+      getVideo: async () => ({ videoId: VIDEO_A, notes: { 'ep-1/1/cue-1': makeNote(rev) } }),
+    };
+    const sent = [];
+    const gemini = {
+      getStatus: () => ({ ready: true, sessionEpoch: 1 }),
+      subscribe: () => () => {},
+      sendStructured: async (req) => {
+        sent.push(req);
+        return {
+          ok: true,
+          data: new Map([['n1-1', { partOfSpeech: 'cấu trúc', commonality: 'thông dụng', contextNote: 'dự định', practiceFocus: 'nghe lại' }]]),
+        };
+      },
+    };
+    const promptPanel = createV7NotePromptPanel({
+      document: doc,
+      noteStore,
+      waitForPending: async () => { await pendingPromise; },
+      getState: () => ({ host, key: 'notes-panel:ep-1:1', notes: [makeNote(rev)] }),
+    });
+    const analysisPanel = createV7NoteAnalysis({ document: doc, gemini, noteStore, promptPanel });
+    promptPanel.sync();
+    analysisPanel.sync();
+
+    // Open preview while save is still pending -> 0 API calls!
+    doc.getElementById('v7-analysis-preview').click();
+    equal(doc.getElementById('v7-analysis-confirmation').hidden, false);
+    equal(sent.length, 0);
+
+    // Same-tab save finishes and advances revision from rev-1 -> rev-2 while preview is open!
+    rev = 'rev-2';
+    promptPanel.sync();
+    analysisPanel.sync();
+    // Preview MUST stay open and STILL 0 API calls until user clicks confirm!
+    equal(doc.getElementById('v7-analysis-confirmation').hidden, false);
+    equal(sent.length, 0);
+
+    // Now user explicitly clicks confirm -> awaits pending, verifies rev-2 in DB, sends 1 API call!
+    resolvePendingSave();
+    doc.getElementById('v7-analysis-send').click();
+    await new Promise((r) => setTimeout(r, 40));
+    equal(sent.length, 1);
+    equal(doc.getElementById('v7-analysis-result').hidden, false);
+  } finally {
+    frame.remove();
+  }
+});

@@ -317,7 +317,15 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     return JSON.stringify([
       epoch,
       snap.key,
-      snap.entries.map((e) => [e.note.id, e.note.revision ?? null, e.sourceMatched, e.items]),
+      snap.entries.map((e) => [e.note.id, e.note.revision ?? null, e.note.en, e.note.startMs, e.note.endMs, e.note.srtVersion, e.sourceMatched, e.items]),
+    ]);
+  }
+
+  function buildContentSig(epoch, snap) {
+    return JSON.stringify([
+      epoch,
+      snap.key,
+      snap.entries.map((e) => [e.note.id, e.note.en, e.note.startMs, e.note.endMs, e.note.srtVersion, e.sourceMatched, e.items]),
     ]);
   }
 
@@ -329,7 +337,16 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
       return;
     }
     const sig = buildSig(status.sessionEpoch, snap);
+    const contentSig = buildContentSig(status.sessionEpoch, snap);
     if (context?.sig === sig) {
+      box.hidden = false;
+      return;
+    }
+    // Preserve open preview or in-flight pre-send check when ONLY same-tab revision advanced
+    // on the exact same panel, source, selections and goals.
+    if (context && context.contentSig === contentSig && (!confirmBox.hidden || active)) {
+      context.sig = sig;
+      context.entries = snap.entries;
       box.hidden = false;
       return;
     }
@@ -338,6 +355,7 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     const userText = JSON.stringify(payload, null, 2);
     context = {
       sig,
+      contentSig,
       key: snap.key,
       epoch: status.sessionEpoch,
       entries: snap.entries,
@@ -391,6 +409,13 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     if (promptPanel.waitForPending) {
       await promptPanel.waitForPending(snapshot.entries);
       if (active !== controller || ticket !== generation || !isCurrent(snapshot)) return;
+      const refreshedSnap = promptPanel.getSnapshot();
+      const status = gemini?.getStatus?.();
+      if (!refreshedSnap || !status?.ready || buildContentSig(status.sessionEpoch, refreshedSnap) !== snapshot.contentSig) {
+        return;
+      }
+      snapshot.entries = refreshedSnap.entries;
+      snapshot.sig = buildSig(status.sessionEpoch, refreshedSnap);
     }
 
     const preCheck = await verifyNotesSnapshot(snapshot.entries, noteStore);

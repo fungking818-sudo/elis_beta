@@ -681,6 +681,37 @@ Lưu bản sản phẩm `f12cc82` trên nhánh `codex/elis-study-ui-draft` cùng
 - **Phần chưa xác minh:** Chưa thử chạm ngón tay vật lý trên màn hình cảm ứng thật, chưa gọi lại Gemini API sống sau bản V7.1 (đã xác minh API sống ở bản nền `f12cc82` và không thay đổi cấu trúc request/quyền/khóa), chưa tái kiểm lỗi YouTube HTML5 `Mã 5` khi phát dài dưới Brave Shields.
 - **Gói review Claude (chờ review):** `docs/reviews/SONNET_REVIEW.md`.
 
+#### 10. Codex rà V7.1 trên `b4661b9` · cần vá trước khi đẩy
+
+Đã đối chiếu `fd05eef..b4661b9`, bản `dist/` khớp nguồn và `git diff --check` đạt. Trên Brave, `review_v7_codex.py` đạt 6/6. Nhóm `V7|2b.4` đạt 11/12 lần đầu rồi 12/12 hai lần liên tiếp. Bộ lọc log lần đầu làm mất tên ca lỗi. Tám ca bổ sung trong `artifacts/local/verification/review_v71_codex.py` đạt 2/8. Sáu ca lỗi thuộc bốn nhóm dưới đây. Đây là kiểm thử tự động với phụ đề mẫu, clipboard giả lập, thao tác con trỏ mô phỏng và IndexedDB của Brave. Chưa kiểm lại YouTube, Gemini thật hay thiết bị cảm ứng.
+
+1. **Ưu tiên cao · chép khi đang lưu.** Trong Sổ ghi chú bật Luyện sử dụng → Cả đoạn → Sao chép ngay. Cả hai ca bấm ngay và bấm sau 100 ms khi trì hoãn xác nhận ghi 330 ms đều lưu được Note nhưng ghi clipboard 0 lần, trạng thái trống. Bấm sau khi lưu xong đạt. `src/study/learning.js` tạo khóa bảng gồm revision của từng Note. Khi chính lần lưu này thay revision, `src/study/note-prompt.js` hủy lệnh đang chờ. Chỉ chấp nhận thay đổi phiên bản từ chính lượt ghi hợp lệ khi bảng, nguồn, lựa chọn và mục đích vẫn khớp. Kiểm tra lại kho trước khi chép. Bấm một lần phải chép đúng một lần hoặc hiện đường chép tay nếu trình duyệt từ chối. Đổi lựa chọn, đóng bảng, đổi nguồn hoặc xung đột thật phải hủy dữ liệu cũ. Kiểm cả xem trước Google AI khi ghi chậm, chỉ gửi sau xác nhận.
+2. **Ưu tiên cao · hủy kéo sau khi cuộn.** Cuộn bảng một lần, bắt đầu kéo, cuộn tiếp rồi thả. Cả ca phát sự kiện và ca thay đổi `scrollTop` ở 360 px đều lưu nhầm một từ. Trong `learning.js`, `clearV7SelectorCleanups()` dùng hết danh sách hàm hủy ngay lần cuộn đầu. Tách hủy thao tác tạm khỏi gỡ đăng ký khi hủy giao diện. Cuộn bao nhiêu lần cũng phải hủy nét kéo đang dở và ghi 0 lần. Kéo mới hợp lệ vẫn ghi một lần.
+3. **Cảm ứng.** Chạm điểm đầu rồi để trình duyệt phát `pointercancel` khi chạm điểm thứ hai. `src/study/note-selection.js` còn giữ điểm đầu. Hủy cả điểm đầu và vùng xem trước. Lần chạm sau phải mở lựa chọn mới.
+4. **Tổng kết lượt.** Chọn một từ rồi bấm Cả đoạn. Ranh giới cụm được giữ nhưng `renderSessionSummary()` trong `learning.js` lập tức xóa lời báo chồng lấn. Giữ thông báo đủ đọc và xóa đúng lúc sau thao tác hợp lệ. Kiểm cả Nghe chép và Ôn tập.
+
+Nghiệm thu bằng hai script độc lập nguyên bản đạt 6/6 và 8/8. Đưa ca tương ứng vào `tests/m2b4_cases.js`, kiểm Brave trước, build và hồi quy bản cuối. Ghi đè `docs/reviews/SONNET_REVIEW.md` với diff thực tế gồm cả JS, CSS và test của bản vá. Gói hiện tại chỉ có hai đoạn diff HTML và kho dữ liệu. Chỉ rà và ghi kế hoạch trong lượt này.
+
+#### 11. Kết quả vá 4 lỗi mục 10 · nền `b4661b9` (19/12/2026)
+
+- **Phạm vi vá (chỉ sửa lỗi, giữ nguyên thiết kế V7.1):**
+  1. **Chép & xem trước Google AI khi đang lưu chậm (`src/study/learning.js`, `src/study/note-prompt.js`, `src/study/note-analysis.js`):** tách `revision` khỏi khóa bảng Sổ ghi chú (`notes-panel:${scope}:${notesPanelSessionId}`), chỉ chấp nhận `revision` tiến lên từ chính lượt ghi hợp lệ cùng tab khi bảng, nguồn, lựa chọn và mục đích còn khớp (`entriesContentSig` / `buildContentSig`), giữ `copyBtn.disabled = copying || !evaluated.ok`, kiểm lại kho `verifyNotesSnapshot` trước khi chép hoặc hiện ô chép tay; bổ sung `resolveLiveNote(note)` trong các handler chọn từ/cụm/`×`/`Cả đoạn` để không đọc lại `revision` cũ từ closure sau khi lưu xong trong cùng tab; giữ xem trước Google AI mở ổn định khi ghi chậm và chỉ gửi sau khi bấm xác nhận.
+  2. **Cuộn nhiều lần vẫn hủy nét kéo (`src/study/learning.js`):** tách `cancelActiveV7Drags()` (hủy nét kéo đang dở mà không xóa danh sách callback) khỏi `disposeV7SelectorCleanups()` (chỉ dọn khi dựng lại hoặc đóng bảng).
+  3. **Cảm ứng `pointercancel` xóa điểm đầu (`src/study/note-selection.js`):** gọi `onTouchAnchorChange?.(null)` trong `pointercancel` cùng với hủy kéo để xóa sạch điểm đầu tạm và xem trước.
+  4. **Giữ thông báo chồng lấn ở Tổng kết lượt (`src/study/learning.js`):** bổ sung `setV7NoteStatus(statusTarget, message)` đồng bộ `lastSessionNoteError` cho `sessionNotesStatus` nên `renderSessionSummary()` giữ nguyên lời báo chồng lấn và xóa sạch sau thao tác hợp lệ kế tiếp ở cả Nghe chép lẫn Ôn tập.
+  5. **Regression test (`tests/m2b4_cases.js`):** thêm ca `Đợt 2b.4 V7.1 vá` kiểm đủ 4 nhóm gồm trì hoãn IndexedDB `readwrite`, từ chối clipboard sang chép tay, xem trước/xác nhận Google AI khi ghi chậm, cuộn nhiều lần, `pointercancel` cảm ứng và báo chồng lấn ở cả Nghe chép và Ôn tập.
+- **Kiểm thử trên bản build cuối (`dist/`, 55 tệp):**
+  - `python scripts/build.py`: **PASS** (`55 files`).
+  - `artifacts/local/verification/review_v71_codex.py` (nguyên bản): **8/8 PASS** trên **Brave**, **Chrome** và **Edge**.
+  - `artifacts/local/verification/review_v7_codex.py` (nguyên bản): **6/6 PASS** trên **Brave**, **Chrome** và **Edge**.
+  - Hồi quy đầy đủ `ui_checks_local.py all --dist` (**298 ca**, +1 ca mới `V7.1 vá`):
+    - **Brave:** `298 passed, 0 failed`
+    - **Chrome:** `298 passed, 0 failed`
+    - **Edge:** `298 passed, 0 failed`
+  - `git diff --check`: **PASS**.
+- **Phần chưa xác minh:** Chưa thử chạm tay vật lý trên màn hình cảm ứng thật, chưa gọi lại Gemini API thật và YouTube thật trên bản vá (không thay đổi cầu nối API, quyền mạng, CSS hay bộ phát video).
+- **Gói review Claude (chờ review):** `docs/reviews/SONNET_REVIEW.md` (đã ghi đè kèm diff thực tế đầy đủ JS, CSS V7.1 và test).
+
 ## 4. Kiểm từng phiên bản và chốt
 
 **Brave trước, Chrome và Edge kiểm tương thích.** Người học dùng Brave khoảng 90% thời gian. Không dùng kết quả Chrome thay Brave. Đặt `M0_CHROME` trong phiên PowerShell riêng, giữ nguyên cấu hình Brave của người học. Chạy nhóm cần sửa trước với nguồn hiện tại, sau đó build và chạy cả bộ trên bản cuối. Ví dụ khi vượt 30 giây, dùng bộ chạy cục bộ bên dưới. Nếu không có `python` trên PATH, thay lệnh `python` bằng `& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"` trên máy này.

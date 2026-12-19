@@ -782,6 +782,7 @@ export function buildNoteSelectionFragment({
     btn.addEventListener('pointercancel', () => {
       touchStart = null;
       cancelActiveDrag();
+      onTouchAnchorChange?.(null);
     });
 
     btn.addEventListener('pointerup', (event) => {

@@ -383,11 +383,19 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
   /** @type {{key: string, entries: V7PromptNoteEntry[], evaluated: ReturnType<typeof buildV7NotePrompt>} | null} */
   let current = null;
   let copying = false;
-  /** @type {{key: string, itemsSig: string} | null} */
+  /** @type {{key: string, contentSig: string} | null} */
   let awaitingPendingCopy = null;
 
-  function entriesItemsSig(entries) {
-    return JSON.stringify(entries.map((e) => [e.note.id, e.items]));
+  function entriesContentSig(entries) {
+    return JSON.stringify(entries.map((e) => [
+      e.note.id,
+      e.note.en,
+      e.note.startMs,
+      e.note.endMs,
+      e.note.srtVersion,
+      e.sourceMatched,
+      e.items,
+    ]));
   }
 
   function clearFeedback() {
@@ -450,7 +458,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
 
     const samePendingCopy = awaitingPendingCopy
       && awaitingPendingCopy.key === state.key
-      && awaitingPendingCopy.itemsSig === entriesItemsSig(entries);
+      && awaitingPendingCopy.contentSig === entriesContentSig(entries);
     if (!samePendingCopy) {
       generation++;
       copying = false;
@@ -474,7 +482,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
     if (usageCount) parts.push(`${usageCount} sử dụng`);
     meta.textContent = parts.join(' · ');
     copyBtn.textContent = `Sao chép prompt (${totalItems} mục)`;
-    copyBtn.disabled = !evaluated.ok;
+    copyBtn.disabled = copying || !evaluated.ok;
     if (!evaluated.ok) {
       status.textContent = evaluated.message;
       status.hidden = false;
@@ -556,8 +564,8 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
     clearFeedback();
     try {
       if (waitForPending) {
-        const expectedItemsSig = entriesItemsSig(snap.entries);
-        awaitingPendingCopy = { key: snap.key, itemsSig: expectedItemsSig };
+        const expectedContentSig = entriesContentSig(snap.entries);
+        awaitingPendingCopy = { key: snap.key, contentSig: expectedContentSig };
         await waitForPending(snap.entries);
         awaitingPendingCopy = null;
         if (ticket !== generation) return;
@@ -570,7 +578,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
         // Rebuild entries with freshly persisted revisions if same-tab writes just finished.
         const freshEntries = collectV7NoteEntries(freshState.notes, freshState.videosById);
         const freshEval = buildV7NotePrompt({ entries: freshEntries });
-        if (!freshEntries.length || !freshEval.ok || entriesItemsSig(freshEntries) !== expectedItemsSig) {
+        if (!freshEntries.length || !freshEval.ok || entriesContentSig(freshEntries) !== expectedContentSig) {
           sync();
           return;
         }

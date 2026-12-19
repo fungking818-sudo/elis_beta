@@ -327,6 +327,7 @@ export function createLearningView({
   let sessionNotesItems = [];
   let otherEpisodeNotesCount = 0;
   let sessionFinishToken = 0;
+  let notesPanelSessionId = 0;
   const pendingNoteSaves = new Set();
   let lastSessionNoteError = '';
   const v7Brush = { pronunciation: false, usage: false };
@@ -663,15 +664,19 @@ export function createLearningView({
     }
   }
 
-  function clearV7SelectorCleanups() {
+  function cancelActiveV7Drags() {
     for (const fn of v7SelectorCleanups) {
       try { fn(); } catch { /* ignore */ }
     }
+  }
+
+  function disposeV7SelectorCleanups() {
+    cancelActiveV7Drags();
     v7SelectorCleanups.clear();
   }
 
   function cancelV7TransientSelection(rerenderTarget = null) {
-    clearV7SelectorCleanups();
+    cancelActiveV7Drags();
     if (!v7PendingAnchor) return false;
     v7PendingAnchor = null;
     if (rerenderTarget === 'notes' && mode === 'understand' && notesOpen) renderNotesPanel();
@@ -681,10 +686,22 @@ export function createLearningView({
     return true;
   }
 
+  function setV7NoteStatus(statusTarget, message) {
+    if (statusTarget === sessionNotesStatus) {
+      lastSessionNoteError = message;
+    }
+    if (statusTarget) {
+      statusTarget.textContent = message;
+      statusTarget.hidden = !message;
+    }
+  }
+
   function hideNotesPanel(restoreFocus = false, { cancelOpen = false } = {}) {
     const wasOpen = notesOpen;
     notesOpen = false;
-    cancelV7TransientSelection();
+    notesPanelSessionId++;
+    disposeV7SelectorCleanups();
+    v7PendingAnchor = null;
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
     pendingDeleteNote = null;
@@ -944,12 +961,12 @@ export function createLearningView({
             latestEntry.conflict = error.message;
           }
         }
-        if (statusTarget) {
-          statusTarget.textContent = error?.code === 'NOTE_CONFLICT'
+        setV7NoteStatus(
+          statusTarget,
+          error?.code === 'NOTE_CONFLICT'
             ? `${error.message} Lựa chọn hiện tại vẫn được giữ.`
-            : 'Chưa lưu được lựa chọn từ. Hãy thử lại.';
-          statusTarget.hidden = false;
-        }
+            : 'Chưa lưu được lựa chọn từ. Hãy thử lại.',
+        );
         onNoteSelectionsChanged();
       }
     });
@@ -985,6 +1002,12 @@ export function createLearningView({
     host.replaceChildren(bar);
   }
 
+  function resolveLiveNote(note) {
+    return notesItems.find((n) => n.id === note.id)
+      ?? sessionNotesItems.find((n) => n.id === note.id)
+      ?? note;
+  }
+
   function buildInteractiveNoteSelector(note, { statusTarget, rerender, rerenderTarget }) {
     const state = getSelectionStateForNote(note);
     return buildNoteSelectionFragment({
@@ -995,11 +1018,13 @@ export function createLearningView({
       anchorWordIndex: v7PendingAnchor?.noteId === note.id ? v7PendingAnchor.wordIndex : null,
       registerCleanup: (fn) => { v7SelectorCleanups.add(fn); },
       onWordClick: (wordIndex) => {
+        const targetNote = resolveLiveNote(note);
         v7PendingAnchor = null;
-        const current = getSelectionStateForNote(note);
+        setV7NoteStatus(statusTarget, '');
+        const current = getSelectionStateForNote(targetNote);
         const next = toggleWordInState(current, wordIndex);
-        note.selections = serializeSelections(next);
-        queueNoteSelectionPersist(note, next, statusTarget);
+        targetNote.selections = serializeSelections(next);
+        queueNoteSelectionPersist(targetNote, next, statusTarget);
         onNoteSelectionsChanged();
         rerender();
       },
@@ -1008,42 +1033,41 @@ export function createLearningView({
         rerender();
       },
       onRangeApply: (startIndex, endIndex) => {
+        const targetNote = resolveLiveNote(note);
         v7PendingAnchor = null;
-        const current = getSelectionStateForNote(note);
+        const current = getSelectionStateForNote(targetNote);
         const res = applyRangeInState(current, startIndex, endIndex, v7Brush);
         if (res.status === 'overlap') {
-          if (statusTarget) {
-            statusTarget.textContent = res.message;
-            statusTarget.hidden = false;
-          }
+          setV7NoteStatus(statusTarget, res.message);
           rerender();
           return;
         }
         if (res.changed) {
-          if (statusTarget && statusTarget.textContent?.includes('giao với cụm đã có')) {
-            statusTarget.textContent = '';
-            statusTarget.hidden = true;
-          }
-          note.selections = serializeSelections(res.state);
-          queueNoteSelectionPersist(note, res.state, statusTarget);
+          setV7NoteStatus(statusTarget, '');
+          targetNote.selections = serializeSelections(res.state);
+          queueNoteSelectionPersist(targetNote, res.state, statusTarget);
           onNoteSelectionsChanged();
         }
         rerender();
       },
       onGoalClick: (itemId, goal) => {
-        const current = getSelectionStateForNote(note);
+        const targetNote = resolveLiveNote(note);
+        setV7NoteStatus(statusTarget, '');
+        const current = getSelectionStateForNote(targetNote);
         const next = toggleGoalInState(current, itemId, goal);
-        note.selections = serializeSelections(next);
-        queueNoteSelectionPersist(note, next, statusTarget);
+        targetNote.selections = serializeSelections(next);
+        queueNoteSelectionPersist(targetNote, next, statusTarget);
         onNoteSelectionsChanged();
         rerender();
       },
       onRemoveSelection: (itemId) => {
-        if (v7PendingAnchor?.noteId === note.id) v7PendingAnchor = null;
-        const current = getSelectionStateForNote(note);
+        const targetNote = resolveLiveNote(note);
+        if (v7PendingAnchor?.noteId === targetNote.id) v7PendingAnchor = null;
+        setV7NoteStatus(statusTarget, '');
+        const current = getSelectionStateForNote(targetNote);
         const next = removeSelectionInState(current, itemId);
-        note.selections = serializeSelections(next);
-        queueNoteSelectionPersist(note, next, statusTarget);
+        targetNote.selections = serializeSelections(next);
+        queueNoteSelectionPersist(targetNote, next, statusTarget);
         onNoteSelectionsChanged();
         rerender();
       },
@@ -1051,24 +1075,19 @@ export function createLearningView({
   }
 
   function applyWholeNoteSelection(note, { statusTarget, rerender }) {
-    if (v7PendingAnchor?.noteId === note.id) v7PendingAnchor = null;
-    const current = getSelectionStateForNote(note);
+    const targetNote = resolveLiveNote(note);
+    if (v7PendingAnchor?.noteId === targetNote.id) v7PendingAnchor = null;
+    const current = getSelectionStateForNote(targetNote);
     const res = selectWholeNoteInState(current, v7Brush);
     if (res.status === 'overlap') {
-      if (statusTarget) {
-        statusTarget.textContent = res.message;
-        statusTarget.hidden = false;
-      }
+      setV7NoteStatus(statusTarget, res.message);
       rerender();
       return;
     }
     if (res.changed) {
-      if (statusTarget && statusTarget.textContent?.includes('cụm riêng')) {
-        statusTarget.textContent = '';
-        statusTarget.hidden = true;
-      }
-      note.selections = serializeSelections(res.state);
-      queueNoteSelectionPersist(note, res.state, statusTarget);
+      setV7NoteStatus(statusTarget, '');
+      targetNote.selections = serializeSelections(res.state);
+      queueNoteSelectionPersist(targetNote, res.state, statusTarget);
       onNoteSelectionsChanged();
     }
     rerender();
@@ -1103,7 +1122,7 @@ export function createLearningView({
         const { notes, conflictMessage } = resolveNotesForV7Prompt(notesItems);
         return {
           host: v7NotesPromptHost,
-          key: `notes-panel:${scope}:${notes.map((n) => `${n.id}@${n.revision ?? ''}`).join(',')}`,
+          key: `notes-panel:${scope}:${notesPanelSessionId}`,
           notes,
           videosById: noteVideosCache,
           conflictMessage,
@@ -1120,6 +1139,7 @@ export function createLearningView({
         await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
         renderSessionSummary();
       } else if (mode === 'understand' && notesOpen) {
+        notesPanelSessionId++;
         await refreshNotesList();
         renderNotesPanel();
       }
@@ -1139,6 +1159,7 @@ export function createLearningView({
         await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
         renderSessionSummary();
       } else if (mode === 'understand' && notesOpen) {
+        notesPanelSessionId++;
         await refreshNotesList();
         renderNotesPanel();
       }
@@ -1169,7 +1190,7 @@ export function createLearningView({
     notesPracticeView.hidden = true;
     notesListView.hidden = false;
     notesEmpty.hidden = notesItems.length > 0;
-    clearV7SelectorCleanups();
+    disposeV7SelectorCleanups();
     renderV7BrushBar(v7NotesBrushHost, 'notes');
     const savedFocus = captureNoteListFocus(notesList);
     notesList.replaceChildren(...notesItems.map((note, noteIndex) => {
@@ -1445,6 +1466,7 @@ export function createLearningView({
     if (retellOpen) hideRetellSurface(false);
     cancelPendingNoteOpen();
     notesOpen = true;
+    notesPanelSessionId++;
     notesOpener = opener ?? notesOpenButton;
     activePracticeNoteId = null;
     practiceMeaningRevealed = false;
@@ -1957,7 +1979,9 @@ export function createLearningView({
     const visible = showDictation || showReview;
     sessionSummaryBox.hidden = !visible;
     if (!visible) {
-      cancelV7TransientSelection();
+      disposeV7SelectorCleanups();
+      v7PendingAnchor = null;
+      lastSessionNoteError = '';
       renderV7BrushBar(v7SessionBrushHost, 'summary');
       if (sessionOtherNotesRow) sessionOtherNotesRow.hidden = true;
       syncV7Panels();
@@ -1988,7 +2012,7 @@ export function createLearningView({
       sessionNotesStatus.hidden = !lastSessionNoteError;
     }
     if (sessionNotesEmpty) sessionNotesEmpty.hidden = sessionNotesItems.length > 0;
-    clearV7SelectorCleanups();
+    disposeV7SelectorCleanups();
     renderV7BrushBar(v7SessionBrushHost, 'summary');
     if (sessionNotesList) {
       const savedFocus = captureNoteListFocus(sessionNotesList);
@@ -2189,7 +2213,7 @@ export function createLearningView({
   ])) {
     el?.addEventListener('scroll', () => {
       if (v7PendingAnchor) cancelV7TransientSelection(target);
-      else clearV7SelectorCleanups();
+      else cancelActiveV7Drags();
     }, { passive: true });
     el?.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !event.isComposing && v7PendingAnchor) {
