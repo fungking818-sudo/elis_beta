@@ -200,6 +200,7 @@
                       <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Ghi chú câu này" disabled>Ghi chú</button>
                       <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Ưu tiên ôn</button>
                       <button id="practice-sequential" class="popover-item" type="button" hidden>Luyện từ đây</button>
+                      <button id="sidebar-finish-session" class="popover-item" type="button">Kết thúc lượt</button>
                       <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
                       <button id="learning-redo" class="popover-item popover-item-danger" type="button">Xóa bài làm đoạn này</button>
                     </div>
@@ -208,6 +209,25 @@
                 <p id="dictation-hint-output" class="dictation-hint-output" role="status" hidden></p>
                 <span id="priority-status" class="secondary" role="status" hidden></span>
                 <span id="sidebar-note-status" class="secondary sidebar-note-status" role="status" hidden></span>
+                <p id="session-finish-status" class="secondary session-finish-status" role="status" hidden></p>
+                <section id="session-summary" class="session-summary tool-form" aria-labelledby="session-summary-heading" hidden>
+                  <div class="session-summary-header">
+                    <h3 id="session-summary-heading">Tổng kết lượt</h3>
+                    <span id="session-summary-meta" class="secondary"></span>
+                  </div>
+                  <div id="session-unfinished-draft" class="missing-box" hidden>
+                    <p id="session-unfinished-text"></p>
+                    <button id="session-return-draft" type="button">Quay lại sửa câu dở</button>
+                  </div>
+                  <p id="session-notes-status" class="secondary" role="status" hidden></p>
+                  <p id="session-notes-empty" class="secondary" hidden>Chưa có ghi chú nào trong các đoạn đã kiểm của lượt này.</p>
+                  <ul id="session-notes-list" class="v7-notes-list" aria-label="Ghi chú trong lượt vừa làm"></ul>
+                  <div id="v7-session-prompt-host" class="v7-prompt-host"></div>
+                  <div class="row session-summary-actions">
+                    <button id="dictation-continue" class="primary" type="button" hidden>Làm tiếp</button>
+                    <button id="session-return-watch" type="button">Về phim</button>
+                  </div>
+                </section>
                 <section id="dictation-feedback" hidden>
                   <p id="dictation-status" role="status"></p>
                   <p id="review-outcome-status" class="review-outcome" role="status" hidden></p>

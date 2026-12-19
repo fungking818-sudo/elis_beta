@@ -200,7 +200,21 @@ export function createLearningView({
   const cueSuspectToggle = byId('cue-suspect-toggle');
   const sidebarMoreToggle = byId('sidebar-more-toggle');
   const sidebarMoreMenuEl = byId('sidebar-more-menu');
+  const sidebarFinishSessionButton = byId('sidebar-finish-session');
   const sidebarSavePositionButton = byId('sidebar-save-position');
+  const sessionFinishStatus = byId('session-finish-status');
+  const sessionSummaryBox = byId('session-summary');
+  const sessionSummaryHeading = byId('session-summary-heading');
+  const sessionSummaryMeta = byId('session-summary-meta');
+  const sessionUnfinishedDraftBox = byId('session-unfinished-draft');
+  const sessionUnfinishedText = byId('session-unfinished-text');
+  const sessionReturnDraftButton = byId('session-return-draft');
+  const sessionNotesStatus = byId('session-notes-status');
+  const sessionNotesEmpty = byId('session-notes-empty');
+  const sessionNotesList = byId('session-notes-list');
+  const dictationContinueButton = byId('dictation-continue');
+  const sessionReturnWatchButton = byId('session-return-watch');
+  const practiceActionsRow = document.querySelector('#learning-sidebar .practice-actions');
   const reviewListenBox = byId('review-listen-box');
   const reviewReadyInputButton = byId('review-ready-input');
   const dictationInputWrap = byId('dictation-input-wrap');
@@ -292,6 +306,15 @@ export function createLearningView({
   const reviewAnswers = new Map();
   let reviewDay = '';
   let reviewFinished = false;
+  let reviewResumeState = null;
+  const dictationSessionSubmitted = new Map();
+  let dictationFinished = false;
+  let dictationResumeState = null;
+  let sessionNotesItems = [];
+  let sessionFinishToken = 0;
+  const pendingNoteSaves = new Set();
+  let lastSessionNoteError = '';
+  let noteAudioPlaybackActive = false;
   let retellOpen = false;
   let retellOpener = null;
   let retellTimerInterval = null;
@@ -934,7 +957,10 @@ export function createLearningView({
     const targetVideoId = video.videoId;
     const targetEpisodeId = episode.id;
     const targetSrtVersion = episode.srtVersion;
-    const targetCueId = targetCue.anchorCueId ?? targetCue.id;
+    const targetCueIds = Array.isArray(targetCue.cueIds) && targetCue.cueIds.length > 1
+      ? [...targetCue.cueIds]
+      : undefined;
+    const targetCueId = targetCueIds ? targetCue.id : (targetCue.anchorCueId ?? targetCue.id);
     const targetScope = scope;
     const targetMode = mode;
     const token = ++noteSaveToken;
@@ -942,27 +968,82 @@ export function createLearningView({
       && (isWatch || selected === targetCue);
     const statusEl = isWatch ? noteQuickStatus : sidebarNoteStatus;
     statusEl.hidden = true;
+    lastSessionNoteError = '';
+    const savePromise = (async () => {
+      try {
+        const res = await noteStore.saveNote(targetVideoId, {
+          episodeId: targetEpisodeId,
+          srtVersion: targetSrtVersion,
+          cueId: targetCueId,
+          ...(targetCueIds ? { cueIds: targetCueIds } : {}),
+        });
+        if (token !== noteSaveToken) return;
+        if (notesOpen && mode === 'understand') {
+          await refreshNotesList();
+          renderNotesPanel();
+        }
+        if (statusEl && stillHere()) {
+          statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ ghi chú' : 'Đã thêm vào Sổ ghi chú';
+          statusEl.hidden = false;
+        }
+      } catch {
+        lastSessionNoteError = 'Chưa lưu được ghi chú vừa chọn. Hãy thử lại.';
+        if (token !== noteSaveToken) return;
+        if (statusEl && stillHere()) {
+          statusEl.textContent = 'Chưa lưu được ghi chú. Hãy thử lại.';
+          statusEl.hidden = false;
+        }
+      }
+    })();
+    pendingNoteSaves.add(savePromise);
     try {
-      const res = await noteStore.saveNote(targetVideoId, {
-        episodeId: targetEpisodeId,
-        srtVersion: targetSrtVersion,
-        cueId: targetCueId,
-      });
-      if (token !== noteSaveToken) return;
-      if (notesOpen && mode === 'understand') {
-        await refreshNotesList();
-        renderNotesPanel();
+      await savePromise;
+    } finally {
+      pendingNoteSaves.delete(savePromise);
+    }
+  }
+
+  async function playNoteAudio(note, statusTarget) {
+    if (!note || !noteStore || !player.ready || player.isAd === true) return false;
+    try {
+      const latestVideo = await noteStore.getVideo(note.videoId);
+      const check = validateNoteSourceMatch(note, latestVideo);
+      if (!check.ok) {
+        if (statusTarget) {
+          statusTarget.textContent = check.message;
+          statusTarget.hidden = false;
+        }
+        return false;
       }
-      if (statusEl && stillHere()) {
-        statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ ghi chú' : 'Đã thêm vào Sổ ghi chú';
-        statusEl.hidden = false;
+      if (!video || video.videoId !== note.videoId) {
+        if (statusTarget) {
+          statusTarget.textContent = 'Hãy mở đúng video gốc để nghe lại đoạn này.';
+          statusTarget.hidden = false;
+        }
+        return false;
       }
+      const pausing = navigationPausePending || [1, 3].includes(player.playerState);
+      navigationPausePending = false;
+      cancelPlayback('note-replay');
+      const range = { startMs: note.startMs, endMs: note.endMs };
+      const { playbackToken } = playback.begin('sentence', range, currentMs, performance.now(), pausing);
+      const sent = pausing ? player.pause() : player.playSegment(range.startMs / 1000);
+      if (!sent) {
+        cancelPlayback('start-failed');
+        return false;
+      }
+      noteAudioPlaybackActive = true;
+      waitingForCueStart = true;
+      watchdog = document.defaultView.setInterval(() => {
+        if (!player.isAd) applyPlaybackEvents(playback.checkTimeout(playbackToken, performance.now()));
+      }, 250);
+      return true;
     } catch {
-      if (token !== noteSaveToken) return;
-      if (statusEl && stillHere()) {
-        statusEl.textContent = 'Chưa lưu được ghi chú. Hãy thử lại.';
-        statusEl.hidden = false;
+      if (statusTarget) {
+        statusTarget.textContent = 'Chưa phát lại được đoạn ghi chú. Hãy thử lại.';
+        statusTarget.hidden = false;
       }
+      return false;
     }
   }
 
@@ -1275,12 +1356,31 @@ export function createLearningView({
       : { queue: [], dueTotal: 0, newTotal: 0, dueDoneToday: 0, newDoneToday: 0, maxReview: 10, maxNew: 5, suspectCues: [] };
   }
 
+  function clearSessionFinishStatus() {
+    if (!sessionFinishStatus) return;
+    sessionFinishStatus.hidden = true;
+    sessionFinishStatus.textContent = '';
+  }
+
+  function clearDictationSession() {
+    dictationSessionSubmitted.clear();
+    dictationFinished = false;
+    dictationResumeState = null;
+    sessionNotesItems = [];
+    sessionFinishToken++;
+    clearSessionFinishStatus();
+  }
+
   function resetReviewAnswers() {
     analysisPanel.clear();
     reviewLesson.checked = false;
     reviewAnswers.clear();
     reviewDay = getTodayKey();
     reviewFinished = false;
+    reviewResumeState = null;
+    sessionNotesItems = [];
+    sessionFinishToken++;
+    clearSessionFinishStatus();
     summaryRange.replaceChildren();
     summaryCopy.render(null);
     checkedCopy.render(null);
@@ -1334,6 +1434,193 @@ export function createLearningView({
     if (mode !== 'review' || !reviewFinished) return;
     resetReviewAnswers();
     loadReviewQueue();
+  });
+
+  function renderSessionSummary() {
+    if (!sessionSummaryBox) return;
+    const showDictation = mode === 'dictation' && dictationFinished;
+    const showReview = mode === 'review' && reviewFinished;
+    const visible = showDictation || showReview;
+    sessionSummaryBox.hidden = !visible;
+    if (!visible) return;
+    const submittedCount = showDictation ? dictationSessionSubmitted.size : reviewAnswers.size;
+    if (sessionSummaryHeading) {
+      sessionSummaryHeading.textContent = showDictation ? 'Tổng kết lượt Nghe chép' : 'Tổng kết lượt Ôn tập';
+    }
+    if (sessionSummaryMeta) {
+      sessionSummaryMeta.textContent = `Đã kiểm tra ${submittedCount} đoạn`;
+    }
+    const hasReviewDraft = showReview && Boolean(
+      reviewResumeState?.turn?.value?.trim()
+      && (reviewResumeState.turn.checkedValue === undefined
+        || reviewResumeState.turn.value !== reviewResumeState.turn.checkedValue),
+    );
+    if (sessionUnfinishedDraftBox) {
+      sessionUnfinishedDraftBox.hidden = !hasReviewDraft;
+      if (hasReviewDraft && sessionUnfinishedText) {
+        sessionUnfinishedText.textContent = 'Bạn còn bản nháp chưa kiểm tra ở câu vừa dừng. Có thể quay lại sửa trước khi mở lượt ôn mới.';
+      }
+    }
+    if (dictationContinueButton) dictationContinueButton.hidden = !showDictation;
+    if (sessionReturnWatchButton) sessionReturnWatchButton.hidden = !showDictation;
+    if (sessionNotesStatus) {
+      sessionNotesStatus.textContent = lastSessionNoteError;
+      sessionNotesStatus.hidden = !lastSessionNoteError;
+    }
+    if (sessionNotesEmpty) sessionNotesEmpty.hidden = sessionNotesItems.length > 0;
+    if (sessionNotesList) {
+      sessionNotesList.replaceChildren(...sessionNotesItems.map((note) => {
+        const li = document.createElement('li');
+        li.className = 'notes-item';
+        const meta = document.createElement('p');
+        meta.className = 'notes-item-meta';
+        meta.textContent = formatNoteMeta(note);
+        const en = document.createElement('p');
+        en.className = 'notes-item-en';
+        en.textContent = note.en;
+        const row = document.createElement('div');
+        row.className = 'notes-item-actions';
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.textContent = 'Nghe lại';
+        playBtn.addEventListener('click', () => { void playNoteAudio(note, sessionNotesStatus); });
+        row.append(playBtn);
+        li.append(meta, en, row);
+        return li;
+      }));
+    }
+  }
+
+  async function refreshSessionNotes(targetMode, submittedIds) {
+    if (!noteStore || !video || !episode || !submittedIds.size) {
+      sessionNotesItems = [];
+      return;
+    }
+    const targetVideoId = video.videoId;
+    const targetEpisodeId = episode.id;
+    const targetSrtVersion = episode.srtVersion;
+    const targetScope = scope;
+    const token = ++sessionFinishToken;
+    try {
+      const latestVideo = await noteStore.getVideo(targetVideoId);
+      if (token !== sessionFinishToken || targetScope !== scope || mode !== targetMode) return;
+      const all = latestVideo ? flattenLibraryNotes([latestVideo]) : [];
+      sessionNotesItems = all.filter((note) =>
+        note.videoId === targetVideoId
+        && note.episodeId === targetEpisodeId
+        && note.srtVersion === targetSrtVersion
+        && submittedIds.has(note.cueId));
+    } catch {
+      if (token !== sessionFinishToken) return;
+      sessionNotesItems = [];
+      lastSessionNoteError = 'Không đọc được danh sách ghi chú của lượt này.';
+    }
+  }
+
+  async function finishPracticeSession() {
+    closeConfirm();
+    closeResetConfirm();
+    sidebarMoreMenu.close();
+    clearSessionFinishStatus();
+    if (!practicesCue()) return;
+    const targetMode = mode;
+    const targetScope = scope;
+    if (targetMode === 'dictation') {
+      if (dictationSessionSubmitted.size === 0) {
+        if (sessionFinishStatus) {
+          sessionFinishStatus.textContent = 'Hãy kiểm tra một câu bằng Enter để xem tổng kết';
+          sessionFinishStatus.hidden = false;
+        }
+        return;
+      }
+      dictationResumeState = {
+        cueId: selected?.id ?? null,
+        draftValue: input.value,
+        quickPractice,
+      };
+      if (cancelPlayback('finish-session')) pauseForNavigation();
+      if (pendingNoteSaves.size) await Promise.allSettled([...pendingNoteSaves]);
+      if (targetScope !== scope || mode !== 'dictation') return;
+      dictationFinished = true;
+      await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
+      if (targetScope !== scope || mode !== 'dictation' || !dictationFinished) return;
+      renderEditor();
+      renderTasks();
+      return;
+    }
+    if (targetMode === 'review') {
+      if (reviewAnswers.size === 0) {
+        if (sessionFinishStatus) {
+          sessionFinishStatus.textContent = 'Hãy kiểm tra một câu bằng Enter để xem tổng kết';
+          sessionFinishStatus.hidden = false;
+        }
+        return;
+      }
+      reviewResumeState = selected && reviewTurn
+        ? { index: reviewIndex, cue: selected, turn: { ...reviewTurn }, phase: reviewPhase }
+        : null;
+      if (cancelPlayback('finish-session')) pauseForNavigation();
+      if (pendingNoteSaves.size) await Promise.allSettled([...pendingNoteSaves]);
+      if (targetScope !== scope || mode !== 'review') return;
+      reviewQueue = refreshReviewSnapshot().queue;
+      reviewFinished = true;
+      reviewIndex = -1;
+      reviewTurn = null;
+      selected = null;
+      await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
+      if (targetScope !== scope || mode !== 'review' || !reviewFinished) return;
+      renderEditor();
+      renderTasks();
+    }
+  }
+
+  dictationContinueButton?.addEventListener('click', () => {
+    if (mode !== 'dictation' || !dictationFinished) return;
+    const resume = dictationResumeState;
+    clearDictationSession();
+    quickPractice = Boolean(resume?.quickPractice);
+    const cue = (resume?.cueId && findDictationItem(dictationItems, resume.cueId))
+      ?? selected
+      ?? dictationItems[0];
+    if (cue) {
+      if (resume && typeof resume.draftValue === 'string') {
+        const current = dictationAttempts.get(scope)?.get(cue.id);
+        if ((current?.value ?? '') !== resume.draftValue) {
+          if (!dictationAttempts.has(scope)) dictationAttempts.set(scope, new Map());
+          dictationAttempts.get(scope).set(cue.id, { ...current, value: resume.draftValue });
+        }
+      }
+      renderSelected(cue);
+      if (resume && typeof resume.draftValue === 'string') input.value = resume.draftValue;
+      input.focus({ preventScroll: true });
+    } else {
+      renderEditor();
+    }
+    renderTasks();
+  });
+
+  sessionReturnDraftButton?.addEventListener('click', () => {
+    if (mode !== 'review' || !reviewFinished || !reviewResumeState) return;
+    const resume = reviewResumeState;
+    reviewFinished = false;
+    reviewResumeState = null;
+    reviewIndex = resume.index;
+    selected = resume.cue;
+    reviewTurn = resume.turn;
+    reviewPhase = resume.phase;
+    renderEditor();
+    if (reviewPhase === 'input') input.focus({ preventScroll: true });
+  });
+
+  sessionReturnWatchButton?.addEventListener('click', () => {
+    const resumeCue = (dictationResumeState?.cueId && findDictationItem(dictationItems, dictationResumeState.cueId))
+      ?? selected;
+    dictationFinished = false;
+    returnToWatch(resumeCue);
+  });
+
+  sidebarFinishSessionButton?.addEventListener('click', () => {
+    void finishPracticeSession();
   });
 
   function enterReviewItem(index, autoPlay = true) {
@@ -1807,12 +2094,15 @@ export function createLearningView({
   function renderEditor() {
     const dictating = mode === 'dictation';
     const reviewing = mode === 'review';
+    const showDictSummary = dictating && dictationFinished;
+    const showReviewSummary = reviewing && reviewFinished;
     const single = dictating && quickPractice;
     sidebarHeading.textContent = reviewing ? 'Ôn tập'
       : single && selected ? 'Đoạn ' + (dictationItems.indexOf(selected) + 1) : 'Nghe chép';
-    navigation.hidden = single || !selected;
-    sequentialButton.hidden = !single || !selected;
-    transport.hidden = !selected;
+    navigation.hidden = showDictSummary || single || !selected;
+    sequentialButton.hidden = showDictSummary || !single || !selected;
+    transport.hidden = showDictSummary || !selected;
+    if (practiceActionsRow) practiceActionsRow.hidden = showDictSummary || showReviewSummary;
     const snap = reviewing ? refreshReviewSnapshot() : null;
     if (reviewBanner) {
       reviewBanner.hidden = !reviewing;
@@ -1838,12 +2128,20 @@ export function createLearningView({
         dictationInputWrap.hidden = !hasItem || reviewPhase !== 'input';
       } else {
         reviewListenBox.hidden = true;
-        dictationInputWrap.hidden = false;
+        dictationInputWrap.hidden = showDictSummary || !selected;
       }
     }
     if (snap) renderSuspectList(snap.suspectCues);
     else if (reviewSuspectBox) reviewSuspectBox.hidden = true;
     renderCueFlags();
+    renderSessionSummary();
+
+    if (showDictSummary) {
+      feedback.hidden = true;
+      lookupNav.hidden = true;
+      dictationDetails.hidden = true;
+      return;
+    }
 
     const value = dictating ? (currentAttempt()?.value ?? '') : reviewing ? (reviewTurn?.value ?? '') : '';
     if (input.value !== value) input.value = value;
@@ -2196,6 +2494,7 @@ export function createLearningView({
     if (key !== scope) {
       resetLessonOptions();
       resetReviewAnswers();
+      clearDictationSession();
       quickPractice = false;
       reviewOrigin = null;
       positionWrite++;
@@ -2613,6 +2912,8 @@ export function createLearningView({
   function returnToWatch(resumeCue = selected) {
     closeConfirm();
     clearSeekPending();
+    clearSessionFinishStatus();
+    dictationFinished = false;
     const wasDictating = mode === 'dictation';
     const origin = mode === 'review' ? reviewOrigin : null;
     reviewOrigin = null;
@@ -2911,6 +3212,7 @@ export function createLearningView({
   });
   input.addEventListener('input', () => {
     if (!selected) return;
+    clearSessionFinishStatus();
     viewlog?.recordInteraction();
     if (mode === 'review') {
       if (!reviewTurn) return;
@@ -3021,7 +3323,9 @@ export function createLearningView({
       || selected.id !== target.cueId
     ) return;
     clearHintOutput();
+    clearSessionFinishStatus();
     const cueId = selected.id;
+    dictationSessionSubmitted.delete(cueId);
     dictationAttempts.get(scope)?.delete(cueId);
     persistDictationDelta(cueId, { reset: true });
     input.value = '';
@@ -3038,29 +3342,30 @@ export function createLearningView({
   });
   nextButton.addEventListener('click', () => {
     if (navigation.hidden) return;
+    clearSessionFinishStatus();
     if (mode === 'review') {
       if (!selected) return;
       if (reviewIndex < reviewQueue.length - 1) {
         enterReviewItem(reviewIndex + 1, true);
       } else {
-        loadReviewQueue(false, true);
-        renderTasks();
+        void finishPracticeSession();
       }
       return;
     }
     if (mode !== 'dictation' || !selected) return;
     const index = dictationItems.indexOf(selected);
     const isLast = index >= dictationItems.length - 1;
-    if (isCueCompleted(selected)) {
-      closeConfirm();
-      if (isLast) returnToWatch(selected);
-      else {
-        selectCue(dictationItems[index + 1]);
-        input.focus();
-      }
+    if (isLast) {
+      void finishPracticeSession();
       return;
     }
-    openConfirm(isLast ? 'finish' : 'next');
+    if (isCueCompleted(selected)) {
+      closeConfirm();
+      selectCue(dictationItems[index + 1]);
+      input.focus();
+      return;
+    }
+    openConfirm('next');
   });
   confirmNoButton.addEventListener('click', () => closeConfirm(true));
   confirmYesButton.addEventListener('click', () => {
@@ -3133,6 +3438,7 @@ export function createLearningView({
       event.preventDefault();
       closeConfirm();
       clearHintOutput();
+      clearSessionFinishStatus();
       const targetCue = selected;
       const targetTurn = reviewTurn;
       const targetScope = scope;
@@ -3211,8 +3517,18 @@ export function createLearningView({
       event.preventDefault();
       closeConfirm();
       clearHintOutput();
+      clearSessionFinishStatus();
       const prev = currentAttempt();
       const analysis = analyzeDictation(selected.text, input.value);
+      if (analysis.expectedCount > 0) {
+        dictationSessionSubmitted.set(selected.id, {
+          scope,
+          itemId: selected.id,
+          cueIds: selected.cueIds ? [...selected.cueIds] : [selected.id],
+          checkedValue: input.value,
+          complete: analysis.complete,
+        });
+      }
       viewlog?.recordInteraction();
       if (video && episode) {
         viewlog?.recordCheckedCue({
@@ -3318,7 +3634,7 @@ export function createLearningView({
         }
       }
     }
-    if (!event.isAd && !navigationPausePending && !playback.range && event.playerState === 1 && previousState !== 1) startPractice();
+    if (!event.isAd && !navigationPausePending && !playback.range && !dictationFinished && !reviewFinished && event.playerState === 1 && previousState !== 1) startPractice();
     if (mode === 'understand' && !watched && !wasSeekPending && cues.length && !event.isAd && previousState === 1
       && previousMs >= episode.startMs && previousMs < episode.endMs && sampleMs >= episode.endMs) {
       watched = true;

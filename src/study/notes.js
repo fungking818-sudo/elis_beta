@@ -13,6 +13,16 @@ import { normalizeYouTubeTitle } from '../video/url.js';
 /**
  * @typedef {{
  *   id: string,
+ *   startIndex: number,
+ *   endIndex: number,
+ *   text: string,
+ *   pronunciation: boolean,
+ *   usage: boolean,
+ *   locked: boolean,
+ * }} NoteSelectionItem
+ *
+ * @typedef {{
+ *   id: string,
  *   noteKey: string,
  *   revision?: string,
  *   videoId: string,
@@ -21,11 +31,13 @@ import { normalizeYouTubeTitle } from '../video/url.js';
  *   episodeTitle: string,
  *   srtVersion: number,
  *   cueId: string,
+ *   cueIds?: string[],
  *   startMs: number,
  *   endMs: number,
  *   en: string,
  *   vi?: string,
  *   phrase?: string,
+ *   selections?: NoteSelectionItem[],
  *   createdAt: number,
  *   updatedAt: number,
  * }} StoredNote
@@ -128,6 +140,39 @@ export function validateNoteSourceMatch(note, video) {
       message: 'Phạm vi tập gốc không còn hợp lệ để mở đoạn này.',
     };
   }
+  if (Array.isArray(note.cueIds) && note.cueIds.length > 1) {
+    const startIdx = range.cues.findIndex(c => c.id === note.cueIds[0]);
+    if (startIdx < 0 || startIdx + note.cueIds.length > range.cues.length) {
+      return {
+        ok: false,
+        reason: 'cue-missing',
+        message: 'Đoạn gốc của ghi chú không còn đầy đủ trong phạm vi tập này.',
+      };
+    }
+    const matchedCues = [];
+    for (let i = 0; i < note.cueIds.length; i++) {
+      const candidate = range.cues[startIdx + i];
+      if (!candidate || candidate.id !== note.cueIds[i]) {
+        return {
+          ok: false,
+          reason: 'cue-changed',
+          message: 'Thứ tự câu nguồn của đoạn ghép đã thay đổi nên không thể mở đúng đoạn gốc.',
+        };
+      }
+      matchedCues.push(candidate);
+    }
+    const joinedEn = matchedCues.map(c => c.text.trim()).filter(Boolean).join(' ');
+    const groupStartMs = matchedCues[0].startMs;
+    const groupEndMs = matchedCues[matchedCues.length - 1].endMs;
+    if (joinedEn !== note.en || groupStartMs !== note.startMs || groupEndMs !== note.endMs) {
+      return {
+        ok: false,
+        reason: 'cue-changed',
+        message: 'Nội dung hoặc mốc thời gian đoạn ghép đã thay đổi nên không thể mở đúng đoạn gốc.',
+      };
+    }
+    return { ok: true, episode, cue: matchedCues[0], cues: matchedCues };
+  }
   const cue = range.cues.find(c => c.id === note.cueId);
   if (!cue) {
     return {
@@ -143,7 +188,7 @@ export function validateNoteSourceMatch(note, video) {
       message: 'Nội dung hoặc mốc thời gian câu đã thay đổi nên không thể mở đúng đoạn gốc.',
     };
   }
-  return { ok: true, episode, cue };
+  return { ok: true, episode, cue, cues: [cue] };
 }
 
 /**

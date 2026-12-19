@@ -583,3 +583,105 @@ test('V3b: phản hồi ghi chú đến ngược thứ tự hoặc sau đổi vi
     equal([el('note-quick-status').hidden, el('restore-position').hidden], [true,true]);
   } finally { frame.remove(); }
 });
+
+test('V7a phần 1: lưu Note đủ đoạn ghép không ghi đè câu đầu, Kết thúc lượt (0 nộp / giữa bài / câu cuối / bảo toàn nháp) và phát lại dừng đúng cuối đoạn', () =>
+  withStudy(async ({ library, open, emitPlayer, commands }) => {
+    const srt = parseSrt(
+      '1\n00:00:02,000 --> 00:00:04,000\nI was supposed to\n\n'
+      + '2\n00:00:04,000 --> 00:00:06,500\npick him up.\n\n'
+      + '3\n00:00:09,000 --> 00:00:12,000\nShe waited outside.\n',
+    );
+    await library.upsertVideo(VIDEO_A, { title: 'V7 Part 1' });
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const savedEp = await library.saveEpisode(VIDEO_A, { title: 'Tập V7', startCueId: 'cue-1', endCueId: 'cue-3' });
+    const episodeId = savedEp.activeEpisodeId;
+
+    // Pre-existing single-cue Note on cue-1 must NOT be overwritten when saving grouped Note (cue-1 + cue-2).
+    const singleNoteRes = await library.saveNote(VIDEO_A, { episodeId, srtVersion: 1, cueId: 'cue-1', phrase: 'supposed' });
+    equal(singleNoteRes.status, 'created');
+    const groupNoteRes = await library.saveNote(VIDEO_A, {
+      episodeId, srtVersion: 1, cueId: 'grp:v1:cue-1:cue-2', cueIds: ['cue-1', 'cue-2'],
+    });
+    equal([groupNoteRes.status, groupNoteRes.note.en, groupNoteRes.note.startMs, groupNoteRes.note.endMs, groupNoteRes.note.cueIds],
+      ['created', 'I was supposed to pick him up.', 2000, 6500, ['cue-1', 'cue-2']]);
+    const videoAfterGroup = await library.getVideo(VIDEO_A);
+    equal(Object.keys(videoAfterGroup.notes).length, 2);
+    equal(validateNoteSourceMatch(groupNoteRes.note, videoAfterGroup).ok, true);
+    // Altering cue-2 text invalidates grouped Note source match.
+    const alteredVideo = {
+      ...videoAfterGroup,
+      srt: {
+        ...videoAfterGroup.srt,
+        cues: videoAfterGroup.srt.cues.map(c => c.id === 'cue-2' ? { ...c, text: 'call him back.' } : c),
+      },
+    };
+    equal(validateNoteSourceMatch(groupNoteRes.note, alteredVideo).ok, false);
+
+    // Delete the pre-seeded group note so we test live UI saving + session finish.
+    await library.deleteNote(VIDEO_A, { noteKey: groupNoteRes.note.noteKey });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'dictation' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('learning-modes').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.0, duration: 20, playerState: 2, videoData: { video_id: VIDEO_A } } });
+      if (byId('learning-sidebar').hidden) byId('learning-drawer-toggle').click();
+
+      // 1. 0 submitted segments + draft -> ⋯ → Kết thúc lượt keeps cue, draft, clock and shows guidance.
+      const input = byId('learning-draft');
+      input.value = 'I was supposed';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-finish-session').click();
+      equal([byId('session-summary').hidden, byId('session-finish-status').hidden, input.value],
+        [true, false, 'I was supposed']);
+      expect(byId('session-finish-status').textContent.includes('Enter'), byId('session-finish-status').textContent);
+
+      // 2. Submit grouped item 1 correctly + save Note via sidebar -> move to item 2, type draft (no Enter), click Kết thúc.
+      input.value = 'I was supposed to pick him up.';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+      input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      byId('sidebar-more-toggle').click();
+      byId('sidebar-note-save').click();
+
+      byId('learning-next').click();
+      equal([byId('learning-position').textContent, byId('learning-next-label').textContent], ['2 / 2', 'Kết thúc']);
+      input.value = 'She waited';
+      input.dispatchEvent(new page.Event('input', { bubbles: true }));
+
+      // Temporarily switch to Review then back to Dictation -> dictation session submitted list stays intact!
+      byId('mode-review').click();
+      byId('mode-dictation').click();
+      equal(input.value, 'She waited');
+
+      // Click Kết thúc -> awaits Note save, opens Session Summary showing grouped Note (full sentence) without skipping item 2!
+      byId('learning-next').click();
+      await waitFor(doc, () => !byId('session-summary').hidden);
+      equal(byId('session-summary-meta').textContent, 'Đã kiểm tra 1 đoạn');
+      const items = [...byId('session-notes-list').querySelectorAll('.notes-item-en')].map(el => el.textContent);
+      equal(items, ['I was supposed to pick him up.']);
+
+      // Replay Note via playback.begin -> stops cleanly at endMs (6.5s).
+      const beforePlay = commands.length;
+      byId('session-notes-list').querySelector('button').click();
+      await waitFor(doc, () => commands.slice(beforePlay).some(c => c.func === 'seekTo'));
+      const pausesBefore = commands.filter(c => c.func === 'pauseVideo').length;
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 6.5, duration: 20, playerState: 1, videoData: { video_id: VIDEO_A } } });
+      equal(commands.filter(c => c.func === 'pauseVideo').length, pausesBefore + 1);
+
+      // Click Làm tiếp -> opens a NEW turn, returns to item 2/2 and preserves draft "She waited"!
+      byId('dictation-continue').click();
+      equal([byId('session-summary').hidden, byId('learning-position').textContent, input.value],
+        [true, '2 / 2', 'She waited']);
+
+      // New turn has 0 submitted -> clicking Kết thúc again shows Enter guidance (old turn does NOT leak!).
+      byId('learning-next').click();
+      equal([byId('session-summary').hidden, byId('session-finish-status').hidden], [true, false]);
+    }, { width: 1366, height: 768 });
+
+    // Confirm single-cue Note on cue-1 survived alongside grouped Note!
+    const finalVideo = await library.getVideo(VIDEO_A);
+    equal(Object.keys(finalVideo.notes).length, 2);
+  }));

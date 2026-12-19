@@ -951,7 +951,37 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     return error;
   }
 
-  async function saveNote(videoId, { episodeId, srtVersion, cueId, phrase }) {
+  function normalizeNoteSelections(selections) {
+    if (!Array.isArray(selections)) throw new Error('Danh sách từ chọn không hợp lệ.');
+    const clean = [];
+    const seen = new Set();
+    for (const item of selections) {
+      if (!isPlainRecord(item) || typeof item.id !== 'string' || !item.id.trim()) {
+        throw new Error('Mục từ chọn không hợp lệ.');
+      }
+      const startIndex = item.startIndex;
+      const endIndex = item.endIndex;
+      const text = typeof item.text === 'string' ? item.text.trim() : '';
+      if (!Number.isInteger(startIndex) || startIndex < 0 || !Number.isInteger(endIndex) || endIndex < startIndex || !text) {
+        throw new Error('Vị trí từ chọn không hợp lệ.');
+      }
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      clean.push({
+        id: item.id,
+        startIndex,
+        endIndex,
+        text,
+        pronunciation: Boolean(item.pronunciation),
+        usage: Boolean(item.usage),
+        locked: Boolean(item.locked || item.pronunciation || item.usage),
+      });
+    }
+    clean.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex);
+    return clean;
+  }
+
+  async function saveNote(videoId, { episodeId, srtVersion, cueId, cueIds, phrase }) {
     /** @type {{status: 'created' | 'exists', note: import('../study/notes.js').StoredNote} | null} */
     let outcome = null;
     const saved = await changeSavedVideo(videoId, (video) => {
@@ -961,14 +991,43 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         throw new Error('Phụ đề hoặc tập đã thay đổi. Không thể ghi dấu Note cho câu này.');
       }
       const range = validateEpisodeSelection(srt, episode);
-      const cue = range.ok ? range.cues.find((entry) => entry.id === cueId) : undefined;
-      if (!cue) {
+      if (!range.ok) {
         throw new Error('Câu cần ghi dấu nằm ngoài phạm vi tập hiện tại.');
+      }
+      /** @type {import('../subtitles/srt.js').Cue[]} */
+      let resolvedCues = [];
+      let effectiveCueId = cueId;
+      if (Array.isArray(cueIds) && cueIds.length > 1) {
+        const startIdx = range.cues.findIndex((entry) => entry.id === cueIds[0]);
+        if (startIdx >= 0 && startIdx + cueIds.length <= range.cues.length) {
+          let matches = true;
+          for (let i = 0; i < cueIds.length; i++) {
+            if (range.cues[startIdx + i].id !== cueIds[i]) {
+              matches = false;
+              break;
+            }
+          }
+          if (matches) resolvedCues = range.cues.slice(startIdx, startIdx + cueIds.length);
+        }
+        if (resolvedCues.length !== cueIds.length) {
+          throw new Error('Đoạn ghép cần ghi dấu không còn khớp phạm vi tập hiện tại.');
+        }
+        if (typeof effectiveCueId !== 'string' || !effectiveCueId.trim()) {
+          effectiveCueId = `grp:v${srt.version}:${resolvedCues[0].id}:${resolvedCues[resolvedCues.length - 1].id}`;
+        }
+      } else {
+        const singleId = Array.isArray(cueIds) && cueIds.length === 1 ? cueIds[0] : cueId;
+        const cue = range.cues.find((entry) => entry.id === singleId);
+        if (!cue) {
+          throw new Error('Câu cần ghi dấu nằm ngoài phạm vi tập hiện tại.');
+        }
+        resolvedCues = [cue];
+        effectiveCueId = cue.id;
       }
       if (phrase !== undefined && typeof phrase !== 'string') {
         throw new Error('Cụm quan tâm phải là văn bản.');
       }
-      const noteKey = buildNoteKey({ episodeId: episode.id, srtVersion: srt.version, cueId: cue.id });
+      const noteKey = buildNoteKey({ episodeId: episode.id, srtVersion: srt.version, cueId: effectiveCueId });
       const existing = video.notes?.[noteKey];
       if (existing) {
         outcome = { status: 'exists', note: existing };
@@ -976,14 +1035,17 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       }
       const savedTranslations = getEpisodeTranslations(video, episode.id);
       const vi = savedTranslations?.srtVersion === srt.version
-        ? savedTranslations.lines?.[cue.id]?.vi?.trim() || undefined
+        ? resolvedCues.map((c) => savedTranslations.lines?.[c.id]?.vi?.trim() || '').filter(Boolean).join(' ') || undefined
         : undefined;
       const realVideoTitle = normalizeYouTubeTitle(video.title, video.videoId);
       const cleanPhrase = phrase?.trim() || undefined;
       const now = Date.now();
+      const en = resolvedCues.length > 1
+        ? resolvedCues.map((c) => c.text.trim()).filter(Boolean).join(' ')
+        : resolvedCues[0].text;
       /** @type {import('../study/notes.js').StoredNote} */
       const note = {
-        id: buildNoteId({ videoId: video.videoId, episodeId: episode.id, srtVersion: srt.version, cueId: cue.id }),
+        id: buildNoteId({ videoId: video.videoId, episodeId: episode.id, srtVersion: srt.version, cueId: effectiveCueId }),
         noteKey,
         revision: newNoteRevision(),
         videoId: video.videoId,
@@ -991,10 +1053,11 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
         episodeId: episode.id,
         episodeTitle: episode.title,
         srtVersion: srt.version,
-        cueId: cue.id,
-        startMs: cue.startMs,
-        endMs: cue.endMs,
-        en: cue.text,
+        cueId: effectiveCueId,
+        ...(resolvedCues.length > 1 ? { cueIds: resolvedCues.map((c) => c.id) } : {}),
+        startMs: resolvedCues[0].startMs,
+        endMs: resolvedCues[resolvedCues.length - 1].endMs,
+        en,
         ...(vi ? { vi } : {}),
         ...(cleanPhrase ? { phrase: cleanPhrase } : {}),
         createdAt: now,
@@ -1004,6 +1067,29 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       return { notes: { ...video.notes, [noteKey]: note } };
     });
     return { .../** @type {{status: 'created' | 'exists', note: import('../study/notes.js').StoredNote}} */ (outcome), video: saved };
+  }
+
+  /** @param {string} videoId @param {{noteKey: string, selections: import('../study/notes.js').NoteSelectionItem[], expectedRevision?: string | null}} input */
+  function updateNoteSelections(videoId, { noteKey, selections, expectedRevision }) {
+    return changeSavedVideo(videoId, (video) => {
+      if (typeof noteKey !== 'string' || !noteKey) {
+        throw new Error('Mã Note không hợp lệ.');
+      }
+      const cleanSelections = normalizeNoteSelections(selections);
+      const existing = video.notes?.[noteKey];
+      if (!existing) {
+        throw expectedRevision !== undefined
+          ? noteConflictError('Note này đã bị xóa ở tab khác.')
+          : new Error('Không tìm thấy Note này trong sổ.');
+      }
+      if (expectedRevision !== undefined && (existing.revision ?? null) !== expectedRevision) {
+        throw noteConflictError('Note đã thay đổi ở tab khác. Hãy tải lại trước khi lưu lựa chọn.');
+      }
+      const updated = { ...existing, revision: newNoteRevision(), updatedAt: Date.now() };
+      if (cleanSelections.length) updated.selections = cleanSelections;
+      else delete updated.selections;
+      return { notes: { ...video.notes, [noteKey]: updated } };
+    });
   }
 
   /** @param {string} videoId @param {{noteKey: string, phrase: string, expectedRevision?: string | null}} input */
@@ -1053,7 +1139,7 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
     upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
     createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes, saveStudyProgress,
     saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
-    saveNote, updateNotePhrase, deleteNote,
+    saveNote, updateNotePhrase, updateNoteSelections, deleteNote,
   };
 }
 
@@ -1061,5 +1147,5 @@ export const {
   upsertVideo, listVideos, getVideo, renameVideo, backfillVideoTitle, saveVideoSrt, saveEpisode, selectEpisode,
   createTranslationExport, saveEpisodeTranslations, saveVideoTranslationNotes, saveStudyProgress,
   saveCharacterProfile, mergeCharacterProfiles, acceptCharacterProposal, undoEpisodeEdit, editCueTranslation, restoreEpisodeBackup,
-  saveNote, updateNotePhrase, deleteNote,
+  saveNote, updateNotePhrase, updateNoteSelections, deleteNote,
 } = createLibrary();

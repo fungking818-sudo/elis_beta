@@ -5,7 +5,7 @@ import { ensureEmbedRefererRules } from './extension/embed-referer.js';
 import {
   acceptCharacterProposal, backfillVideoTitle, createTranslationExport, deleteNote, editCueTranslation, getVideo, listVideos, mergeCharacterProfiles,
   renameVideo, restoreEpisodeBackup, saveCharacterProfile, saveEpisode, saveEpisodeTranslations, saveNote, undoEpisodeEdit,
-  saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, updateNotePhrase, upsertVideo, WholePromptTooLongError,
+  saveStudyProgress, saveVideoSrt, saveVideoTranslationNotes, selectEpisode, updateNotePhrase, updateNoteSelections, upsertVideo, WholePromptTooLongError,
 } from './storage/library.js';
 import { getDaySummary, writeDayBatches } from './storage/viewlog.js';
 import { getBoundaryPreview, getEpisodeCues } from './subtitles/episodes.js';
@@ -95,6 +95,7 @@ const learning = createLearningView({ document, player, saveProgress: saveStudyP
   noteStore: {
     saveNote,
     updateNotePhrase,
+    updateNoteSelections,
     deleteNote,
     listVideos,
     getVideo,

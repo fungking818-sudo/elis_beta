@@ -587,6 +587,13 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       byId('learning-fullscreen').click();
       byId('learning-drawer-toggle').click();
 
+      // Unfinished Sau on cue 1 opens confirm; Escape cancels confirmation WITHOUT exiting fullscreen.
+      byId('learning-next').click();
+      equal(byId('dictation-confirm').hidden, false);
+      byId('dictation-confirm-no').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      equal([byId('dictation-confirm').hidden, doc.fullscreenElement === workspace, byId('learning-position').textContent],
+        [true, true, '1 / 2']);
+
       // Complete cue 1, advance to cue 2.
       const input = byId('learning-draft');
       input.value = 'First sentence.';
@@ -594,13 +601,6 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       byId('learning-next').click();
       equal([byId('learning-position').textContent, byId('learning-next-label').textContent], ['2 / 2', 'Kết thúc']);
-
-      // Unfinished Kết thúc opens confirm; Escape cancels confirmation WITHOUT exiting fullscreen.
-      byId('learning-next').click();
-      equal(byId('dictation-confirm').hidden, false);
-      byId('dictation-confirm-no').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-      equal([byId('dictation-confirm').hidden, doc.fullscreenElement === workspace, byId('learning-position').textContent],
-        [true, true, '2 / 2']);
 
       // Type wrong answer on cue 2, reveal answer, then confirm Xóa bài làm đoạn này -> clears only cue 2.
       input.value = 'Wrong text';
@@ -615,16 +615,18 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       equal([input.value, byId('dictation-answer').hidden, byId('dictation-summary').textContent],
         ['', true, '1 làm / 0 bỏ qua / 2']);
 
-      // Confirming Kết thúc on unfinished cue 2 marks cue 2 skipped and returns to Xem hiểu.
+      // V7: Clicking Kết thúc opens Session Summary without marking cue 2 skipped; Về phim returns to Xem hiểu.
       byId('learning-next').click();
-      byId('dictation-confirm-yes').click();
+      await waitFor(doc, () => !byId('session-summary').hidden);
+      equal(byId('session-summary-meta').textContent, 'Đã kiểm tra 1 đoạn');
+      byId('session-return-watch').click();
       equal([byId('mode-understand').getAttribute('aria-pressed'), byId('watch-bar').hidden], ['true', false]);
-      // Keep the frame alive until both queued writes (skip, then return) have committed.
+      // Keep the frame alive until queued writes have committed.
       const deadline = performance.now() + 4000;
       for (;;) {
         const { studyProgress } = await library.getVideo(VIDEO_A);
-        if (studyProgress?.mode === 'understand' && studyProgress.episodes[episodeId]?.dictation?.['cue-2']?.skipped) break;
-        if (performance.now() > deadline) throw new Error('Skip and return did not finish saving');
+        if (studyProgress?.mode === 'understand') break;
+        if (performance.now() > deadline) throw new Error('Return to watch did not finish saving');
         await new Promise(resolve => setTimeout(resolve, 20));
       }
     });
@@ -632,7 +634,7 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
     const after = await library.getVideo(VIDEO_A);
     equal(after.translations, beforeTranslations);
     equal(after.studyProgress.episodes[episodeId].dictation['cue-1'].checkedValue, 'First sentence.');
-    equal(after.studyProgress.episodes[episodeId].dictation['cue-2'], { skipped: true });
+    equal(after.studyProgress.episodes[episodeId].dictation['cue-2'], undefined);
   }));
 
 test('Đợt 2a vá: forward seek waits for destination, does not mark watched on jump, and keeps continuous playback completion', () =>
