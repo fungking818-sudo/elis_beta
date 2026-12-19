@@ -9,6 +9,9 @@ import {
 import {
   buildV7NotePrompt, collectV7NoteEntries, createV7NotePromptPanel, V7_PROMPT_LIMIT,
 } from '../src/study/note-prompt.js';
+import {
+  buildV7NoteApiPayload, createV7NoteAnalysis, validateV7NoteAnalysis,
+} from '../src/study/note-analysis.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
@@ -907,6 +910,198 @@ test('V7b phần 3: prompt tổng hợp tại máy, trần 24.000 ký tự, ki�
     await new Promise(r => setTimeout(r, 20));
     equal(clipboardWrites.length, 1);
     equal(clipboardWrites[0], built.prompt);
+  } finally {
+    frame.remove();
+  }
+});
+
+test('V7b phần 4: phân tích ngữ cảnh API tùy chọn (xem trước, xác nhận, loại thiếu/trùng/thừa/sai mục đích, chống đổi lựa chọn & hai tab)', async () => {
+  const srt = parseSrt(
+    '1\n00:00:00,500 --> 00:00:02,000\nWhere were you?\n\n'
+    + '2\n00:00:02,000 --> 00:00:04,000\nI was supposed to\n\n'
+    + '3\n00:00:04,000 --> 00:00:06,500\npick him up.\n',
+  );
+  const ep = { id: 'ep-1', title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-3', startMs: 500, endMs: 6500, srtVersion: 1 };
+  const liveNote = {
+    id: `${VIDEO_A}/ep-1/1/grp:v1:cue-2:cue-3`,
+    noteKey: 'ep-1/1/grp:v1:cue-2:cue-3',
+    revision: 'rev-1',
+    videoId: VIDEO_A,
+    episodeId: 'ep-1',
+    episodeTitle: 'Tập 1',
+    srtVersion: 1,
+    cueId: 'grp:v1:cue-2:cue-3',
+    cueIds: ['cue-2', 'cue-3'],
+    startMs: 2000,
+    endMs: 6500,
+    en: 'I was supposed to pick him up.',
+    selections: [
+      { id: 'sel-1', startIndex: 2, endIndex: 3, text: 'supposed to', pronunciation: true, usage: true, locked: true },
+      { id: 'sel-2', startIndex: 4, endIndex: 6, text: 'pick him up', pronunciation: false, usage: true, locked: true },
+    ],
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  let currentVideo = { videoId: VIDEO_A, title: 'Demo', srt: { ...srt, version: 1 }, episodes: [ep], notes: { [liveNote.noteKey]: liveNote } };
+  const entries = collectV7NoteEntries([liveNote], new Map([[VIDEO_A, currentVideo]]));
+
+  // 1. Payload excludes keys/scores/translations/full notebook and keeps only ticked items + verified context.
+  const payload = buildV7NoteApiPayload(entries);
+  equal(payload.notes.length, 1);
+  equal(payload.notes[0].contextBefore, ['Where were you?']);
+  equal(payload.notes[0].items.map(i => [i.id, i.text, i.goals]), [
+    ['n1-1', 'supposed to', ['pronunciation', 'usage']],
+    ['n1-2', 'pick him up', ['usage']],
+  ]);
+
+  // 2. Validator accepts exact match + valid suggestedWiderPhrase, and rejects missing/duplicate/extra/wrong-goal/fabricated.
+  const validRaw = {
+    items: [
+      {
+        id: 'n1-1',
+        goals: ['pronunciation', 'usage'],
+        partOfSpeech: 'cấu trúc động từ',
+        commonality: 'rất thông dụng trong hội thoại',
+        contextNote: 'diễn tả việc lẽ ra phải làm theo hẹn',
+        practiceFocus: 'nghe lại mốc gốc để đối chiếu nối âm supposed to và đặt câu về việc bị lỡ hẹn',
+        suggestedWiderPhrase: 'was supposed to',
+      },
+      {
+        id: 'n1-2',
+        goals: ['usage'],
+        partOfSpeech: 'cụm động từ',
+        commonality: 'rất thông dụng hằng ngày',
+        contextNote: 'đón ai đó bằng xe',
+        practiceFocus: 'đặt câu dùng cấu trúc pick + đại từ + up',
+      },
+    ],
+  };
+  const okCheck = validateV7NoteAnalysis(validRaw, entries);
+  equal(okCheck.ok, true);
+  equal(okCheck.data.get('n1-1').suggestedWiderPhrase, 'was supposed to');
+
+  // Missing item
+  equal(validateV7NoteAnalysis({ items: [validRaw.items[0]] }, entries).ok, false);
+  // Duplicate item
+  equal(validateV7NoteAnalysis({ items: [validRaw.items[0], validRaw.items[0]] }, entries).ok, false);
+  // Extra item
+  equal(validateV7NoteAnalysis({ items: [...validRaw.items, { ...validRaw.items[1], id: 'n1-3' }] }, entries).ok, false);
+  // Wrong goal
+  equal(validateV7NoteAnalysis({
+    items: [validRaw.items[0], { ...validRaw.items[1], goals: ['pronunciation', 'usage'] }],
+  }, entries).ok, false);
+  // Fabricated wider phrase not in sourceSentence
+  equal(validateV7NoteAnalysis({
+    items: [{ ...validRaw.items[0], suggestedWiderPhrase: 'totally made up phrase' }, validRaw.items[1]],
+  }, entries).ok, false);
+
+  // 3. Live controller flow: preview/cancel 0 requests, stale selection aborts, cross-tab edit blocks send & copy, valid flow copies!
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  try {
+    const win = frame.contentWindow;
+    const doc = win.document;
+    const host = doc.createElement('div');
+    doc.body.append(host);
+    const clipboardWrites = [];
+    Object.defineProperty(win.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => { clipboardWrites.push(text); } },
+    });
+
+    const listeners = new Set();
+    let epoch = 1;
+    let ready = true;
+    const sentCalls = [];
+    let pendingSend = null;
+    const mockGemini = {
+      getStatus: () => ({ ready, sessionEpoch: epoch }),
+      subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      sendStructured: (req) => new Promise((resolve) => {
+        sentCalls.push(req);
+        pendingSend = { req, resolve };
+      }),
+    };
+    const mockStore = { getVideo: async () => currentVideo };
+    let activeNotes = [liveNote];
+    const promptPanel = createV7NotePromptPanel({
+      document: doc,
+      noteStore: mockStore,
+      getState: () => ({ host, key: 'session-1', notes: activeNotes, videosById: new Map([[VIDEO_A, currentVideo]]) }),
+    });
+    const analysisPanel = createV7NoteAnalysis({
+      document: doc,
+      gemini: mockGemini,
+      noteStore: mockStore,
+      promptPanel,
+    });
+    promptPanel.sync();
+    analysisPanel.sync();
+
+    // Preview & Cancel -> 0 requests!
+    doc.getElementById('v7-analysis-preview').click();
+    equal([doc.getElementById('v7-analysis-confirmation').hidden, sentCalls.length], [false, 0]);
+    expect(doc.getElementById('v7-analysis-data').value.includes('supposed to'), 'Preview must show exact payload');
+    doc.getElementById('v7-analysis-cancel').click();
+    equal([doc.getElementById('v7-analysis-confirmation').hidden, sentCalls.length], [true, 0]);
+
+    // Cross-tab edit BEFORE Send -> aborts with 0 network requests!
+    doc.getElementById('v7-analysis-preview').click();
+    currentVideo = { ...currentVideo, notes: { [liveNote.noteKey]: { ...liveNote, revision: 'rev-2' } } };
+    doc.getElementById('v7-analysis-send').click();
+    await new Promise(r => setTimeout(r, 20));
+    equal([sentCalls.length, doc.getElementById('v7-analysis-reload').hidden], [0, false]);
+
+    // Restore rev-1, send -> double-click sends only 1 request -> changing selection mid-flight aborts controller!
+    currentVideo = { ...currentVideo, notes: { [liveNote.noteKey]: liveNote } };
+    doc.getElementById('v7-analysis-preview').click();
+    doc.getElementById('v7-analysis-send').click();
+    doc.getElementById('v7-analysis-send').click();
+    await new Promise(r => setTimeout(r, 10));
+    equal(sentCalls.length, 1);
+    const firstSignal = sentCalls[0].signal;
+    equal(firstSignal.aborted, false);
+    activeNotes = [{ ...liveNote, selections: [liveNote.selections[0]] }];
+    promptPanel.sync();
+    analysisPanel.sync();
+    equal(firstSignal.aborted, true);
+    pendingSend.resolve({ ok: true, data: okCheck.data });
+    await new Promise(r => setTimeout(r, 20));
+    equal(doc.getElementById('v7-analysis-result').hidden, true);
+
+    // Valid send -> produces analyzed prompt preserving original text & goals + widerPhrase suggestion, copies after async verify!
+    activeNotes = [liveNote];
+    promptPanel.sync();
+    analysisPanel.sync();
+    doc.getElementById('v7-analysis-preview').click();
+    doc.getElementById('v7-analysis-send').click();
+    await new Promise(r => setTimeout(r, 10));
+    equal(sentCalls.length, 2);
+    const validated = sentCalls[1].validate(validRaw);
+    equal(validated.ok, true);
+    pendingSend.resolve({ ok: true, data: validated.data });
+    await new Promise(r => setTimeout(r, 20));
+    equal(doc.getElementById('v7-analysis-result').hidden, false);
+
+    // Cross-tab edit right before copying analyzed prompt -> 0 clipboard writes!
+    currentVideo = { ...currentVideo, notes: { [liveNote.noteKey]: { ...liveNote, revision: 'rev-3' } } };
+    doc.getElementById('v7-analysis-copy').click();
+    await new Promise(r => setTimeout(r, 20));
+    equal([clipboardWrites.length, doc.getElementById('v7-analysis-manual').hidden], [0, true]);
+
+    // Valid copy -> writes exact analyzed prompt!
+    currentVideo = { ...currentVideo, notes: { [liveNote.noteKey]: liveNote } };
+    doc.getElementById('v7-analysis-copy').click();
+    await new Promise(r => setTimeout(r, 20));
+    equal(clipboardWrites.length, 1);
+    expect(clipboardWrites[0].includes('"suggestedWiderPhrase": "was supposed to"'), 'Must keep wider phrase separately');
+    expect(clipboardWrites[0].includes('"text": "supposed to"'), 'Must preserve learner original phrase');
+
+    // When API is turned off, analysis panel hides while local prompt stays available!
+    ready = false;
+    epoch++;
+    for (const fn of listeners) fn();
+    equal([doc.getElementById('v7-analysis-panel').hidden, doc.getElementById('v7-note-prompt-panel').hidden], [true, false]);
   } finally {
     frame.remove();
   }

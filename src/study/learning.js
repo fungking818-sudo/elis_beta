@@ -25,6 +25,7 @@ import {
   toggleGoalInState, toggleWordInState,
 } from './note-selection.js';
 import { createV7NotePromptPanel } from './note-prompt.js';
+import { createV7NoteAnalysis } from './note-analysis.js';
 import { resolveViewlogActivity } from './viewlog.js';
 import {
   isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, setupSubtitleDisplay,
@@ -857,7 +858,30 @@ export function createLearningView({
       }
     },
   });
-  onNoteSelectionsChanged = () => v7PromptPanel.sync();
+  const v7AnalysisPanel = createV7NoteAnalysis({
+    document,
+    gemini,
+    noteStore,
+    promptPanel: v7PromptPanel,
+    onReload: async () => {
+      noteSelectionDrafts.clear();
+      if (mode === 'dictation' && dictationFinished) {
+        await refreshSessionNotes('dictation', new Set(dictationSessionSubmitted.keys()));
+        renderSessionSummary();
+      } else if (mode === 'review' && reviewFinished) {
+        await refreshSessionNotes('review', new Set(reviewAnswers.keys()));
+        renderSessionSummary();
+      } else if (mode === 'understand' && notesOpen) {
+        await refreshNotesList();
+        renderNotesPanel();
+      }
+    },
+  });
+  function syncV7Panels() {
+    v7PromptPanel.sync();
+    v7AnalysisPanel.sync();
+  }
+  onNoteSelectionsChanged = () => syncV7Panels();
 
   function renderNotesPanel() {
     if (!notesPanel) return;
@@ -867,7 +891,7 @@ export function createLearningView({
     }
     notesPanel.hidden = !notesOpen;
     if (!notesOpen) {
-      v7PromptPanel.sync();
+      syncV7Panels();
       return;
     }
     if (notesCount) notesCount.textContent = notesItems.length ? `(${notesItems.length})` : '';
@@ -1080,7 +1104,7 @@ export function createLearningView({
       }
       return li;
     }));
-    v7PromptPanel.sync();
+    syncV7Panels();
   }
 
   async function openNotesPanel(opener) {
@@ -1600,7 +1624,7 @@ export function createLearningView({
     const visible = showDictation || showReview;
     sessionSummaryBox.hidden = !visible;
     if (!visible) {
-      v7PromptPanel.sync();
+      syncV7Panels();
       return;
     }
     const submittedCount = showDictation ? dictationSessionSubmitted.size : reviewAnswers.size;
@@ -1653,7 +1677,7 @@ export function createLearningView({
         return li;
       }));
     }
-    v7PromptPanel.sync();
+    syncV7Panels();
   }
 
   async function refreshSessionNotes(targetMode, submittedIds) {
