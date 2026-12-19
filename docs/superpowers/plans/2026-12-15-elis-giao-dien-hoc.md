@@ -122,7 +122,7 @@ Rà tĩnh tại `8a0249e`, chưa chạy lại hoặc tái hiện trên video th�
 ### Giới hạn và các lỗi phải bắt
 
 - Không đổi prompt dịch v1.2.1, schema, cách ghép câu, đệm phát, ngưỡng ôn, điểm, hồ sơ nhân vật hoặc định dạng sao lưu. Không thêm framework, dịch vụ, tài khoản hay quyền mới.
-- **R1** cập nhật từ bản có khóa Gemini cũ. Chỉ xóa dữ liệu tích hợp đã được duyệt, không xóa cả kho.
+- **R1** giữ cấu hình và khóa Gemini hiện có theo V1 đã duyệt. Chỉ gửi dữ liệu lỗi đã xem trước và xác nhận.
 - **R2** khi chuyển tiêu điểm vào iframe, menu không giữ chuột, thanh học trả lại chiều cao và vùng bấm.
 - **R3** đổi tập/video hoặc thao tác hai tab trong khi ghi chậm. Không báo thành công nhầm, không trộn mốc, nháp, sao và Note.
 - **R4** sau khi sửa bài đã nộp, không chép prompt của lượt cũ. Chặn lộ đáp án trước khi nộp và trong pha nghe Ôn tập.
@@ -130,7 +130,7 @@ Rà tĩnh tại `8a0249e`, chưa chạy lại hoặc tái hiện trên video th�
 
 ## 3. Thứ tự sau khi duyệt
 
-**V0 → V3a → V2 → V2.1 → V2.2 → V4 và V3b → V5a → V5b → V5c.** Chốt từng đợt trên Brave. V1 vẫn là quyết định riêng, không tự gỡ Gemini.
+**V0 → V3a → V2 → V2.1 → V2.2 → V4 và V3b → V5a → V5b → V5c.** Chốt từng đợt trên Brave. V1 đã được người học duyệt sau V6, xem mục V1 bên dưới.
 
 Mỗi phần có thể dừng hoặc hoàn tác riêng. Viết ca kiểm tra trước, ghi lỗi tái hiện, sửa tối thiểu rồi chạy lại. Mỗi lần chốt cập nhật đúng mục kế hoạch, ghi đè `docs/reviews/SONNET_REVIEW.md` kèm diff thật, kết quả và câu hỏi. Chỉ commit đường dẫn thuộc phần đó. Không gộp thay đổi rời của người dùng.
 
@@ -415,13 +415,29 @@ Nếu mất ngữ cảnh buổi trước, nói rõ dữ liệu còn thiếu. Ch�
 - Đối chiếu riêng bản lời Anh The Downer trên máy. Chỉ dẫn trùng mẫu đã duyệt, 18.638 ký tự, đủ 98/98 ID, mốc đầu, mốc cuối và lời gốc. Chưa kiểm hành vi trả lời của AI ngoài, giọng nói, khả năng nhớ sau buổi hay chuyển sang cảnh khác. Người học hẹn thử sau.
 
 
-### V1 · Việc riêng sau khi duyệt UI, chỉ gỡ Gemini nếu có quyết định riêng
+#### Sau V6 · Ghi nhận khi dùng Ôn tập và Tiến độ, chưa sửa mã
 
-- [ ] Kiểm tra trước trong `tests/m2c_cases.js` và `scripts/test_m0.py`. Dựng bản cũ có khóa giả, một tập, bản dịch, nháp, sao, lịch, Note và nhật ký. Kiểm R1 sau nâng cấp và lần mở thứ hai. Ghi rõ ca tích hợp nào được thay bằng ca di chuyển dữ liệu.
-- [ ] Chỉnh `public/manifest.json`, `scripts/build.py`, `scripts/test_m0.py` để loại riêng quyền Google AI và bắt lỗi nếu nó quay lại. Giữ quyền YouTube. Gỡ kết nối ở `src/study.js`, `src/extension/action.js`, `src/ai/gemini.js`, `src/study/ai-settings.js`. Thay mã quyền trong `src/storage/gemini-permission.js` bằng dọn dữ liệu cũ có thể chạy lại sau lỗi, không đọc giá trị khóa.
-- [ ] Chỉ dọn trong local hai mục `elis_google_ai_settings_v1`, `elis_google_ai_remembered_key_v1`, trong session hai mục `elis_google_ai_api_key_v1`, `elis_google_ai_permission_reenable_v1` và kho dấu riêng `elis-google-ai-permission`. Thử lại khi kho bận. Không xóa khóa trên tài khoản Google.
-- [ ] Gỡ UI và xử lý gửi ở `public/study.html`, `public/study.css`, `src/study/learning.js`, `src/study/review.js`, `src/study/viewlog-ui.js`, `src/study/viewlog.js`. Giữ IPA, lịch ôn cục bộ và các hàm tạo prompt. Giữ prompt phản hồi bài Ôn tập V5c. Không tạo thêm nút sao chép xếp hạng ôn.
-- [ ] Kiểm các đường sao chép Dịch, Kể lại Nói, Kể lại Viết, Luyện đặt câu, Tổng kết ngày, Nghe chép và Ôn tập đã triển khai, cả khi từ chối clipboard. Thử nhập JSON dịch và khôi phục bản sao lưu v1. Đối chiếu dữ liệu học riêng. Build và chạy cả hai trình duyệt. Commit dự kiến `remove integrated Gemini and preserve manual prompts`.
+Trên `8f62bac`, Brave với trình phát giả lập, `artifacts/local/verification/check_finish_1.py` đạt 2/2 ca xác minh hành vi hiện tại. Ca đầu **tái hiện lỗi** ở `src/study/learning.js`. Với 1/1, đoạn 01:00–01:08, gõ dở rồi bấm Kết thúc khi chưa nộp câu nào khiến `loadReviewQueue(false, true)` mở lại phần nghe, mất chữ và đặt đồng hồ đoạn về 0:00/0:08. Không thấy lệnh `seekTo`. Sau Enter, Kết thúc mở tổng kết một câu. Chưa xác minh tua cả video thật.
+
+- [ ] Đề xuất 2b.2/V5c, ưu tiên trước. Chưa có bài nộp thì không dựng lại hàng ôn khi bấm Kết thúc. Giữ bài dở và hướng dẫn Enter hoặc Về bài. Khi đã có bài nộp, tổng kết đúng phần đã kiểm, cảnh báo trước khi bỏ phần gõ dở. Kiểm 1/1, nhiều câu, phim và đồng hồ đoạn riêng.
+- [x] Đề xuất 2b.5/2c.3 được thay bằng quyết định V1 bên dưới. Phân biệt tổng kết lượt ôn với tổng kết ngày. Cân nhắc ẩn lệnh Google AI khi chưa cấu hình. Ca `tests/m2c_cases.js` với mạng giả lập ghi nhận mở xem trước 0 yêu cầu, xác nhận gửi hai lần liên tiếp chỉ 1 yêu cầu. Đã xuất mẫu độc lập từ bản đóng gói tại `artifacts/local/prompts/ELIS_MAU_PROMPT_ON_TAP_VA_TIEN_DO.txt`. Chưa gửi AI thật.
+
+### V1 · Phân tích lỗi để tạo prompt buổi học · nền `8f62bac`
+
+**Quyết định thay thế yêu cầu gỡ API.** Giữ kết nối, cấu hình, quyền tùy chọn và khóa đã lưu. Bản thử gỡ không phát hành. Gỡ giao diện gửi trực tiếp để sửa Viết, chấm Note, xếp lại hàng ôn và tổng kết ngày. Google AI chỉ chọn trọng tâm từ lỗi nghe. Elis ghép kết quả vào mẫu V6. Gia sư trong chat ngoài hướng dẫn viết, kể hai lần và tự sửa.
+
+- [x] Xem hiểu → Thêm → Kể lại → Buổi học, chọn kèm lỗi Nghe chép. Trong Ôn tập, chọn buổi học sau khi mở đáp án hoặc dùng phần cuối lượt có lỗi. Giữ chép thủ công độc lập, chỉ đề xuất phân tích khi có lỗi hợp lệ và kết nối đã sẵn sàng.
+- [x] Chỉ dùng lời Anh thuộc phần đã chọn và đáp án đã kiểm còn sai. Ôn chỉ dùng các đoạn sai của lượt hiện tại. Bỏ qua nháp, câu đã sửa đúng, nhóm thiếu thành viên, câu nghi sai. Xem trước đúng dữ liệu và xác nhận trước khi gửi. Không gửi bài viết, khóa trong nội dung, ghi chú, bản dịch, tên video, số liệu ngày hay ID nội bộ.
+- [x] Xác thực kết quả phân tích theo lỗi có thật. Tạo prompt bằng mẫu cố định ở máy, tối đa hai trọng tâm có căn cứ. Giữ chỉ dẫn V6, kèm bài viết vào bản chép tay nếu tự chọn. Không thay lịch ôn, điểm hay bản dịch. Đổi lựa chọn hoặc phiên thì hủy kết quả cũ. Khi lỗi hoặc vượt 24.000 ký tự không gửi lại tự động, không cắt dữ liệu, vẫn chép prompt thường được nếu vừa trần.
+- [x] Kiểm dữ liệu, quyền, chặn gửi kép, phản hồi muộn, từ chối clipboard, lỗi mạng và bố cục. Build, hồi quy Brave, Chrome, Edge. Xác minh giao diện Brave với hồ sơ tạm và kết nối giả lập, không dùng khóa cá nhân. Báo riêng phần chưa có bằng chứng dịch vụ thật.
+
+**Bản kiểm tra trên nền `8f62bac`**, nhánh `codex/elis-study-ui-draft`. Mã cũ vẫn có trong lịch sử Git. Giữ nguyên manifest, quyền mạng tùy chọn và kho khóa. Không chạy dọn khóa hay thay đổi kho học.
+
+- `public/study.html`, `public/study.css`, `src/study.js`, `src/study/learning.js`, `src/study/lesson-analysis.js` và `src/study/retell.js` dùng chung bảng xem trước, xác nhận và sao chép. Google AI chọn tối đa hai cụm từ lời sai và dạng bài. Elis kiểm đối chiếu, ghép vào prompt V6 đầy đủ. Phần lời xung quanh và bài viết tự chọn chỉ vào prompt chép ra. Chỉ người học quyết định dán cho gia sư nào.
+- `src/ai/gemini.js`, `src/study/review.js`, `src/study/viewlog-ui.js` và `src/study/viewlog.js` bỏ bốn tác vụ API cũ. Không gửi bài viết, Note, điểm hay nhật ký ngày đi phân tích. Không đổi quy tắc chọn câu ôn và giới hạn theo ngày.
+- `tests/m2c_cases.js` thay các ca gọi API cũ bằng kiểm tra dữ liệu và luồng mới. Brave đạt 44/44 ca liên quan trước build. `scripts/build.py` đạt 52 tệp. Bộ chạy cục bộ `ui_checks_local.py all --dist` đạt 290/290 trên từng trình duyệt Brave, Chrome, Edge. Sau đó chỉ bổ sung kiểm thử hai tab, chạy lại 5/5 ca V1 ở cả ba trình duyệt, trong đó 4 ca đã thuộc bộ 290. Lần đầu Edge hết hạn chờ khi thử ghi khóa trước khi lệnh xóa hoàn tất. Đã sửa ca thử chờ xác nhận xóa và nút khả dụng. Không thay mã sản phẩm sau build.
+- Brave mô phỏng Google AI đạt 3/3 bố cục ở 360×768, 844×390, 1366×768. Kiểm bấm Hủy, Gửi và Sao chép sau cuộn. Brave cài `dist` trong hồ sơ tạm ở 1366×768 với YouTube thật `M7lc1UVf-VE` tắt âm, phụ đề mẫu, clipboard giả. Chép prompt thường không có khóa ở cửa sổ và toàn màn hình cho cùng nội dung. Đã tạo mẫu 4.367 ký tự với phân tích giả tại `artifacts/local/prompts/ELIS_V6_PHAN_TICH_LOI.txt`.
+- Chưa gọi Gemini thật, chưa đánh giá đầu ra của gia sư chat hay kỹ năng học. Lỗi Kết thúc khi chưa nộp bài được ghi riêng phía trên.
 
 ## 4. Kiểm từng phiên bản và chốt
 

@@ -344,7 +344,7 @@ export function formatDurationVi(ms) {
 }
 
 /**
- * Build the day-scoped aggregated JSON payload shared by both clipboard prompt and optional Google AI.
+ * Build the day-scoped aggregated JSON payload for the clipboard prompt.
  * Never includes internal IDs, video titles, cue text, or other days' data.
  *
  * @param {{summary: ReturnType<typeof aggregateViewlogDay>, note?: string}} input

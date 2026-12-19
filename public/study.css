@@ -693,6 +693,9 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
 .feedback-copy { display: grid; gap: 6px; font-size: .85rem; min-width: 0; }
 .feedback-copy button { justify-self: start; max-width: 100%; }
+#analysis-panel { border-top: 1px solid var(--card-border); padding-top: 8px; }
+#analysis-panel button { white-space: normal; overflow-wrap: anywhere; }
+#analysis-message:empty { display: none; }
 .feedback-copy select { min-width: 0; max-width: 100%; }
 .feedback-copy textarea { width: 100%; min-width: 0; }
 #dictation-feedback { display: grid; gap: 8px; }
@@ -841,49 +844,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .retell-range-fields select { width: 100%; min-width: 0; }
 .retell-timer-bar { align-items: center; gap: 8px; flex-wrap: wrap; }
 #retell-timer-clock { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3.4rem; }
-#retell-writing, #retell-fallback-text, #retell-ai-preview-text, #notes-practice-input, #notes-practice-fallback-text, #notes-practice-ai-preview-text, #viewlog-ai-preview-text, #review-ai-preview-text {
+#retell-writing, #retell-fallback-text, #notes-practice-input, #notes-practice-fallback-text {
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
 }
-.review-ai-compare {
-  display: grid;
-  gap: 8px;
-}
-.ai-preview-box, .ai-result-box {
-  padding: 10px;
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  background: var(--background-secondary);
-}
-.ai-result-box h3 { margin: 0; font-size: .95rem; }
-.ai-result-block {
-  display: grid;
-  gap: 4px;
-  padding: 8px;
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  background: var(--background-primary);
-  min-width: 0;
-}
-.ai-result-block p { margin: 0; overflow-wrap: anywhere; }
-.ai-notes-list {
-  display: grid;
-  gap: 6px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.ai-notes-list li {
-  display: grid;
-  gap: 3px;
-  padding: 6px 8px;
-  border-left: 3px solid var(--focus);
-  background: var(--background-secondary);
-  font-size: .88rem;
-  overflow-wrap: anywhere;
-}
-.ai-notes-list p { margin: 0; overflow-wrap: anywhere; }
 #note-quick-status { margin-top: 4px; font-size: .88rem; }
 .notes-panel {
   margin-top: 10px;

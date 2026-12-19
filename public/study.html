@@ -64,36 +64,8 @@
           <textarea id="viewlog-note" rows="3" maxlength="500" placeholder="Ví dụ: Đoạn nói nhanh nghe sót từ cuối. Chiều đã kể lại 10 phút bên ngoài."></textarea>
           <div class="row viewlog-note-footer">
             <span id="viewlog-note-count" class="secondary">0 / 500</span>
-            <div class="row">
-              <button id="viewlog-copy" class="primary" type="button">Sao chép prompt tổng kết</button>
-              <button id="viewlog-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
-            </div>
+            <button id="viewlog-copy" class="primary" type="button">Sao chép prompt tổng kết</button>
           </div>
-          <div id="viewlog-ai-preview-box" class="ai-preview-box tool-form" hidden>
-            <p id="viewlog-ai-preview-meta" class="secondary"></p>
-            <label for="viewlog-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ số liệu ngày đã chọn và ghi chú):</label>
-            <textarea id="viewlog-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
-            <div class="row">
-              <button id="viewlog-ai-send" class="primary" type="button">Gửi Google AI</button>
-              <button id="viewlog-ai-cancel" type="button">Đóng xem trước</button>
-            </div>
-          </div>
-          <p id="viewlog-ai-status" class="secondary" role="status" hidden></p>
-          <section id="viewlog-ai-result" class="ai-result-box tool-form" aria-label="Nhận xét Nhật ký học từ Google AI" hidden>
-            <h3>Nhận xét Google AI</h3>
-            <div class="ai-result-block">
-              <strong>1. Nhận xét có số liệu</strong>
-              <p id="viewlog-ai-observation" class="cue-text"></p>
-            </div>
-            <div class="ai-result-block">
-              <strong>2. Điều chưa đủ bằng chứng</strong>
-              <p id="viewlog-ai-caveat" class="cue-text"></p>
-            </div>
-            <div class="ai-result-block">
-              <strong>3. Bài luyện cụ thể cho buổi sau</strong>
-              <p id="viewlog-ai-next-drill" class="cue-text"></p>
-            </div>
-          </section>
           <p id="viewlog-copy-status" class="secondary" role="status" hidden></p>
           <div id="viewlog-fallback-box" class="tool-form" hidden>
             <label for="viewlog-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
@@ -107,8 +79,8 @@
         <h2 id="ai-settings-heading">Cài đặt</h2>
         <span id="ai-status-badge" class="secondary" role="status">Đang tắt</span>
       </div>
-      <h3>Google AI (tùy chọn)</h3>
-      <p class="secondary">Chỉ kết nối tới generativelanguage.googleapis.com khi bạn đã bật, xem trước nội dung và bấm Gửi Google AI. Khóa riêng gửi qua header, không ghi vào URL, log hay bản sao lưu.</p>
+      <h3>Google AI · Phân tích lỗi nghe (tùy chọn)</h3>
+      <p class="secondary">Google AI chọn lỗi nghe cần luyện sau khi bạn xem trước và xác nhận. Elis tạo prompt để bạn dán vào chat. Bài viết chỉ dành cho chat bạn chọn. Bạn luôn có thể sao chép prompt thường mà không cần khóa.</p>
       <div class="row">
         <button id="ai-enable-toggle" class="primary" type="button" aria-pressed="false">Bật Google AI</button>
         <button id="ai-check-permission" type="button">Kiểm tra quyền</button>
@@ -228,7 +200,6 @@
                       <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Ghi chú câu này" disabled>Ghi chú</button>
                       <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Ưu tiên ôn</button>
                       <button id="practice-sequential" class="popover-item" type="button" hidden>Luyện từ đây</button>
-                      <button id="review-ai-preview-btn" class="popover-item" type="button" hidden disabled>Xem trước gợi ý câu ôn (Google AI)</button>
                       <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
                       <button id="learning-redo" class="popover-item popover-item-danger" type="button">Xóa bài làm đoạn này</button>
                     </div>
@@ -308,40 +279,6 @@
                     <textarea id="summary-manual" rows="5" aria-label="Prompt tổng kết lượt ôn" readonly hidden></textarea>
                   </div>
                   <button id="review-continue" type="button" hidden>Ôn tiếp</button>
-                  <div id="review-ai-section" class="review-ai-section tool-form" hidden>
-                    <div id="review-ai-preview-box" class="ai-preview-box tool-form" hidden>
-                      <p id="review-ai-preview-meta" class="secondary"></p>
-                      <label for="review-ai-preview-text">Xem trước ứng viên gửi Google AI (chỉ ID tạm, lời câu và thống kê lỗi):</label>
-                      <textarea id="review-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
-                      <div class="row">
-                        <button id="review-ai-send" class="primary" type="button">Gửi Google AI</button>
-                        <button id="review-ai-cancel" type="button">Đóng xem trước</button>
-                      </div>
-                    </div>
-                    <p id="review-ai-status" class="secondary" role="status" hidden></p>
-                    <section id="review-ai-result" class="ai-result-box tool-form" aria-label="So sánh gợi ý câu ôn với lịch tại máy" hidden>
-                      <h3>Đối chiếu thứ tự ôn</h3>
-                      <div class="review-ai-compare">
-                        <div class="ai-result-block">
-                          <strong>Lựa chọn tại máy (Elis)</strong>
-                          <ol id="review-ai-local-list" class="ai-notes-list"></ol>
-                        </div>
-                        <div class="ai-result-block">
-                          <strong>Đề xuất Google AI</strong>
-                          <ol id="review-ai-suggested-list" class="ai-notes-list"></ol>
-                        </div>
-                      </div>
-                      <div class="ai-result-block">
-                        <strong>Điểm hữu ích có căn cứ</strong>
-                        <ul id="review-ai-grounded" class="ai-notes-list"></ul>
-                      </div>
-                      <div class="ai-result-block">
-                        <strong>Điểm thiếu căn cứ / giới hạn áp dụng</strong>
-                        <ul id="review-ai-ungrounded" class="ai-notes-list"></ul>
-                      </div>
-                      <button id="review-ai-apply" class="primary" type="button">Áp dụng thứ tự cho phiên này</button>
-                    </section>
-                  </div>
                 </div>
                 <details id="review-suspect-box" class="review-suspect-box" hidden>
                   <summary id="review-suspect-summary">Câu nghi sai phụ đề (0)</summary>
@@ -439,6 +376,24 @@
             </label>
             <button id="retell-copy-lesson" class="primary" type="button">Sao chép buổi học</button>
             <p class="secondary">Dán vào chat AI để luyện kể lại, tự sửa và ôn theo đoạn đã chọn.</p>
+            <section id="analysis-panel" class="feedback-copy" aria-label="Tạo prompt từ lỗi nghe" hidden>
+              <button id="analysis-preview" type="button">Phân tích lỗi nghe để tạo prompt</button>
+              <div id="analysis-confirmation" class="tool-form" hidden>
+                <label for="analysis-data">Google AI chỉ nhận lời Anh của đoạn sai và câu đã nộp. Không gửi bài viết.</label>
+                <textarea id="analysis-data" rows="5" readonly spellcheck="false"></textarea>
+                <div class="row">
+                  <button id="analysis-send" type="button" class="primary">Gửi Google AI phân tích</button>
+                  <button id="analysis-cancel" type="button">Hủy</button>
+                </div>
+              </div>
+              <span id="analysis-message" role="status"></span>
+              <div id="analysis-prompt" class="feedback-copy" hidden>
+                <span id="analysis-meta"></span>
+                <button id="analysis-copy" type="button" class="primary">Sao chép prompt theo lỗi</button>
+                <span id="analysis-status" role="status" hidden></span>
+                <textarea id="analysis-manual" rows="5" aria-label="Prompt theo lỗi để chép tay" readonly hidden></textarea>
+              </div>
+            </section>
           </div>
           <div id="retell-speak-section" class="tool-form" hidden>
             <p class="secondary">Gồm toàn bộ lời Anh đã chọn. Dán vào chat AI rồi kể lại bằng giọng nói.</p>
@@ -462,33 +417,7 @@
             <p class="secondary">Gồm lời Anh đã chọn và bài viết. Bài viết mất khi tải lại hoặc đóng trang.</p>
             <div class="row">
               <button id="retell-copy-write" class="primary" type="button" disabled>Sao chép prompt</button>
-              <button id="retell-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
             </div>
-            <div id="retell-ai-preview-box" class="ai-preview-box tool-form" hidden>
-              <p id="retell-ai-preview-meta" class="secondary"></p>
-              <label for="retell-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ đoạn nguồn đã chọn và bài viết của bạn):</label>
-              <textarea id="retell-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
-              <div class="row">
-                <button id="retell-ai-send" class="primary" type="button">Gửi Google AI</button>
-                <button id="retell-ai-cancel" type="button">Đóng xem trước</button>
-              </div>
-            </div>
-            <p id="retell-ai-status" class="secondary" role="status" hidden></p>
-            <section id="retell-ai-result" class="ai-result-box tool-form" aria-label="Nhận xét bài viết từ Google AI" hidden>
-              <h3>Phản hồi Google AI</h3>
-              <div class="ai-result-block">
-                <strong>Bản sửa tự nhiên</strong>
-                <p id="retell-ai-natural" class="cue-text"></p>
-              </div>
-              <div class="ai-result-block">
-                <strong>Bản sửa trung tính</strong>
-                <p id="retell-ai-neutral" class="cue-text"></p>
-              </div>
-              <div class="ai-result-block">
-                <strong>Nhận xét lỗi có căn cứ (ưu tiên trật tự từ)</strong>
-                <ul id="retell-ai-notes" class="ai-notes-list"></ul>
-              </div>
-            </section>
           </div>
           <p id="retell-copy-status" class="secondary" role="status" hidden></p>
           <div id="retell-fallback-box" class="tool-form" hidden>
@@ -522,33 +451,7 @@
             <textarea id="notes-practice-input" rows="3" placeholder="Đặt một câu tiếng Anh mới theo tình huống của bạn…"></textarea>
             <div class="row">
               <button id="notes-practice-copy" class="primary" type="button" disabled>Sao chép prompt</button>
-              <button id="notes-practice-ai-preview-btn" type="button" disabled>Xem trước gửi Google AI</button>
             </div>
-            <div id="notes-practice-ai-preview-box" class="ai-preview-box tool-form" hidden>
-              <p id="notes-practice-ai-preview-meta" class="secondary"></p>
-              <label for="notes-practice-ai-preview-text">Xem trước dữ liệu gửi tới Google AI (chỉ ghi chú đang chọn và câu mới của bạn):</label>
-              <textarea id="notes-practice-ai-preview-text" rows="5" spellcheck="false" readonly></textarea>
-              <div class="row">
-                <button id="notes-practice-ai-send" class="primary" type="button">Gửi Google AI</button>
-                <button id="notes-practice-ai-cancel" type="button">Đóng xem trước</button>
-              </div>
-            </div>
-            <p id="notes-practice-ai-status" class="secondary" role="status" hidden></p>
-            <section id="notes-practice-ai-result" class="ai-result-box tool-form" aria-label="Nhận xét đặt câu từ Google AI" hidden>
-              <h3>Phản hồi Google AI</h3>
-              <div class="ai-result-block">
-                <strong>Bản sửa câu</strong>
-                <p id="notes-practice-ai-revised" class="cue-text"></p>
-              </div>
-              <div class="ai-result-block">
-                <strong>Sắc thái &amp; nhận xét</strong>
-                <p id="notes-practice-ai-nuance" class="cue-text"></p>
-              </div>
-              <div class="ai-result-block">
-                <strong>Ví dụ ngắn</strong>
-                <p id="notes-practice-ai-example" class="cue-text"></p>
-              </div>
-            </section>
             <p id="notes-practice-status" class="secondary" role="status" hidden></p>
             <div id="notes-practice-fallback-box" class="tool-form" hidden>
               <label for="notes-practice-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>

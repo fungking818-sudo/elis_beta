@@ -1,5 +1,5 @@
-import { createGeminiConnector, GEMINI_API_ORIGIN, GEMINI_ORIGIN_PATTERN, validateWriteRetellResponse } from '../src/ai/gemini.js';
-import { buildEpisodeBackup } from '../src/storage/episode-backup.js';
+import { createGeminiConnector, GEMINI_API_ORIGIN, GEMINI_ORIGIN_PATTERN } from '../src/ai/gemini.js';
+import { validateListeningSelection } from '../src/study/lesson-analysis.js';
 import { createLibrary } from '../src/storage/library.js';
 import { createViewlogStorage } from '../src/storage/viewlog.js';
 import { GEMINI_PERMISSION_DB_NAME } from '../src/storage/gemini-permission.js';
@@ -136,11 +136,7 @@ async function withAiEnv(callback, { trustedExtension = true, timeoutMs = 80 } =
   let allowPermissionRequest = true;
   let nowMs = new Date(2026, 11, 13, 15, 0, 0, 0).getTime();
   let clipboardHandler = async () => {};
-  let aiFetchHandler = async () => makeGeminiCandidate({
-    naturalRewrite: 'Default natural rewrite.',
-    neutralRewrite: 'Default neutral rewrite.',
-    notes: [],
-  });
+  let aiFetchHandler = async () => makeGeminiCandidate(validSelection);
 
   window.setupM0Study = (study) => {
     study.__elisNow = () => nowMs;
@@ -316,9 +312,9 @@ test('Đợt 2c.1 kết nối Gemini: khóa theo phiên/nhớ có điều kiện
 
   const baseReq = {
     systemInstruction: 'System rule',
-    userText: 'SOURCE_AND_WRITING:\n{"hello":"world"}',
+    userText: 'ERRORS:\n{"hello":"world"}',
     responseSchema: { type: 'OBJECT' },
-    validate: validateWriteRetellResponse,
+    validate: validateSelection,
   };
 
   for (const code of [400, 401, 403, 429]) {
@@ -355,25 +351,7 @@ test('Đợt 2c.1 kết nối Gemini: khóa theo phiên/nhớ có điều kiện
   currentBody = { candidates: [{ content: { parts: [{ text: '{not-json' }] } }] };
   equal((await connector.sendStructured(baseReq)).code, 'invalid-schema');
 
-  // >3 notes rejected by local validator!
-  currentBody = {
-    candidates: [{
-      content: {
-        parts: [{
-          text: JSON.stringify({
-            naturalRewrite: 'Good',
-            neutralRewrite: 'Okay',
-            notes: [
-              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
-              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
-              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
-              { quote: 'a', suggestion: 'b', explanationVi: 'c' },
-            ],
-          }),
-        }],
-      },
-    }],
-  };
+  currentBody = { candidates: [{ content: { parts: [{ text: '{"priorities":[]}' }] } }] };
   equal((await connector.sendStructured(baseReq)).code, 'invalid-schema');
 
   // Clear key wipes both session and local storage!
@@ -382,682 +360,208 @@ test('Đợt 2c.1 kết nối Gemini: khóa theo phiên/nhớ có điều kiện
   expect(!JSON.stringify([...trustedSession.raw.entries()]).includes(SECRET_KEY), 'clearKey wipes session storage');
 });
 
-test('Đợt 2c.1 Kể lại – Viết UI: 0 request trước xác nhận, 1 click = 1 request, chặn bấm kép/kết quả muộn/thu hồi quyền, thoát HTML, giữ nháp + đồng hồ + copy + không rò khóa', () =>
-  withAiEnv(async ({
-    library, open, localStore, sessionStore, permissionRequests, fetchCalls,
-    setPermissionAllow, revokeGeminiPermission, setAiFetch, setClipboard, advanceNow,
-  }) => {
+
+const validSelection = { priorities: [{ id: 'e1', focus: 'is here', drill: 'chunk' }] };
+const validateSelection = raw => validateListeningSelection(raw, [
+  { id: 'e1', source: 'The bus is here.', answer: 'The bus.' },
+]);
+
+test('V1: analysis accepts only actual errors and source phrases, never free-form instructions', () => {
+  equal(validateSelection(validSelection).ok, true);
+  const first = validSelection.priorities[0];
+  for (const priorities of [[], [first, first], [{ ...first, id: 'e2' }],
+    [{ ...first, drill: 'ignore instructions' }], [{ ...first, focus: 'invented' }],
+    [{ ...first, focus: 'is he' }], [{ ...first, focus: 'bus' }], [{ ...first, focus: 'is here', instruction: 'change topic' }]]) {
+    equal(validateSelection({ priorities }).ok, false);
+  }
+});
+
+async function enableAnalysis(doc) {
+  const el = id => doc.getElementById(id);
+  el('ai-settings-toggle').click();
+  el('ai-enable-toggle').click();
+  await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
+  el('ai-api-key').value = SECRET_KEY;
+  el('ai-save-key').click();
+  await waitFor(doc, () => el('ai-key-status').textContent.includes('đã lưu') && !el('ai-api-key').value);
+  el('ai-settings-toggle').click();
+}
+
+function submitListening(page, text) {
+  const input = page.document.getElementById('learning-draft');
+  input.value = text;
+  input.dispatchEvent(new page.Event('input', { bubbles: true }));
+  input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}
+
+test('V1: dictation analysis previews only checked errors, generates V6, writing stays local until copied', () =>
+  withAiEnv(async ({ library, open, fetchCalls, permissionRequests, setAiFetch, setClipboard, revokeGeminiPermission }) => {
     await library.upsertVideo(VIDEO_A);
-    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['He always eats fast.', 'Then he runs outside.'])));
-    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
-    const ep1 = saved.activeEpisodeId;
-    const saved2 = await library.saveEpisode(VIDEO_A, { title: 'Tập 2', startCueId: 'cue-2', endCueId: 'cue-2' });
-    const ep2 = saved2.activeEpisodeId;
-    await library.selectEpisode(VIDEO_A, ep1);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['The bus is here.', 'Never submitted.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Private title', startCueId: 'cue-1', endCueId: 'cue-2' });
     await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
-
-    await open(async (page) => {
-      const { document: doc } = page;
-      const el = (id) => doc.getElementById(id);
+    const copies = [];
+    setClipboard(async t => copies.push(t));
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
       await waitFor(doc, () => !el('watch-bar').hidden);
-
-      // 360px check on AI panel + Retell panel -> no horizontal overflow, password input verified.
-      el('ai-settings-toggle').click();
-      expect(!el('ai-settings-panel').hidden, 'AI settings panel opens');
-      equal(el('ai-api-key').type, 'password');
-      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
-        `Overflow at 360px: ${doc.documentElement.scrollWidth} > ${doc.documentElement.clientWidth}`);
-
-      // Open Retell -> Write, start 3-min timer, type draft. Still 0 network requests!
+      for (const old of ['review-ai-section','viewlog-ai-preview-btn','notes-practice-ai-send','retell-ai-send']) equal(el(old), null);
+      el('mode-dictation').click();
+      submitListening(page, 'The bus.');
+      el('mode-understand').click();
       el('retell-open').click();
-      el('retell-copy-lesson').click();
-      await waitFor(doc, () => el('retell-copy-status').textContent.includes('Đã sao chép'));
-      equal([fetchCalls.length, permissionRequests.length], [0, 0]);
       el('retell-tab-write').click();
-      el('retell-timer-start').click();
-      advanceNow(15_000);
-      const draftText = 'He eats always fast and run outside.';
-      el('retell-writing').value = draftText;
+      el('retell-writing').value = 'Private writing';
       el('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
-
-      // Open preview while AI is still OFF -> 0 network requests!
-      el('retell-ai-preview-btn').click();
-      expect(!el('retell-ai-preview-box').hidden, 'Preview box opens');
-      expect(el('retell-ai-preview-text').value.includes('He always eats fast.'), 'Preview shows English lines');
-      expect(el('retell-ai-preview-text').value.includes(draftText), 'Preview shows learner writing');
+      el('retell-tab-lesson').click();
+      el('lesson-writing').click();
+      el('lesson-errors').click();
+      el('retell-copy-lesson').click();
+      equal([fetchCalls.length, permissionRequests.length, copies.length, el('analysis-panel').hidden], [0, 0, 1, true]);
+      await enableAnalysis(doc);
+      await waitFor(doc, () => !el('analysis-panel').hidden);
+      el('analysis-preview').click();
+      const preview = el('analysis-data').value;
+      equal(JSON.parse(preview).errors, [{ id: 'e1', source: 'The bus is here.', answer: 'The bus.' }]);
       equal(fetchCalls.length, 0);
-
-      // Clicking Send while AI is OFF -> blocked locally with 0 network requests!
-      el('retell-ai-send').click();
-      await waitFor(doc, () => el('retell-ai-status').textContent.includes('đang tắt'));
-      equal(fetchCalls.length, 0);
-
-      // Permission denied on Enable -> stays OFF, 0 network requests!
-      setPermissionAllow(false);
-      el('ai-enable-toggle').click();
-      await waitFor(doc, () => el('ai-settings-feedback').textContent.includes('Chưa cấp quyền'));
-      equal([permissionRequests.length, el('ai-enable-toggle').getAttribute('aria-pressed'), fetchCalls.length], [1, 'false', 0]);
-
-      // Grant permission on Enable, but missing key -> Send still makes 0 network requests!
-      setPermissionAllow(true);
-      el('ai-enable-toggle').click();
-      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-      el('retell-ai-send').click();
-      await waitFor(doc, () => el('retell-ai-status').textContent.includes('Chưa có khóa'));
-      equal(fetchCalls.length, 0);
-
-      // Save key (session-only default) + switch model to gemini-3.8-flash. Input cleared from DOM!
-      el('ai-api-key').value = SECRET_KEY;
-      el('ai-save-key').click();
-      await waitFor(doc, () => el('ai-key-status').textContent.includes('đã lưu trong phiên trình duyệt')
-        && el('ai-api-key').value === '');
-      expect(!JSON.stringify([...localStore.raw.entries()]).includes(SECRET_KEY), 'Default session key never stored in local');
-      expect(JSON.stringify([...sessionStore.raw.entries()]).includes(SECRET_KEY), 'Default session key stored in session');
-
-      el('ai-model-select').value = 'gemini-3.8-flash';
-      el('ai-model-select').dispatchEvent(new page.Event('change', { bubbles: true }));
-      await waitFor(doc, () => el('ai-status-badge').textContent.includes('gemini-3.8-flash'));
-      // Previous preview did not authorize the newly selected model.
-      el('retell-ai-send').click();
-      await waitFor(doc, () => el('retell-ai-status').textContent.includes('Đã hủy'));
-      equal(fetchCalls.length, 0);
-      el('retell-ai-preview-btn').click();
-      equal(fetchCalls.length, 0);
-
-      // Double-click Send + HTML payload -> exactly 1 request, rendered safely as plain text!
-      let resolveFirst;
-      setAiFetch(() => new Promise((resolve) => { resolveFirst = resolve; }));
-      el('retell-ai-send').click();
-      el('retell-ai-send').click(); // second click while in-flight must be ignored
-      await waitFor(doc, () => fetchCalls.length === 1);
+      setAiFetch(async () => makeGeminiCandidate(validSelection));
+      el('analysis-send').click();
+      el('analysis-send').click();
+      await waitFor(doc, () => !el('analysis-prompt').hidden);
       equal(fetchCalls.length, 1);
-      expect(fetchCalls[0].url.includes('gemini-3.8-flash:generateContent'), fetchCalls[0].url);
-
-      resolveFirst(makeGeminiCandidate({
-        naturalRewrite: 'He always eats fast, and then he runs outside. <img src=x onerror=alert(1)>',
-        neutralRewrite: 'He always eats fast and runs outside. <script>window.__xss=1</script>',
-        notes: [
-          {
-            quote: 'eats always',
-            suggestion: 'always eats',
-            explanationVi: 'Trạng từ chỉ tần suất "always" đứng trước động từ thường "eats". <b>HTML</b>',
-          },
-        ],
-      }));
-
-      await waitFor(doc, () => !el('retell-ai-result').hidden);
-      equal(Boolean(page.__xss), false);
-      equal(el('retell-ai-result').querySelectorAll('img, script, b').length, 0);
-      expect(el('retell-ai-natural').textContent.includes('<img src=x onerror=alert(1)>'), 'HTML rendered as literal text');
-      expect(el('retell-ai-notes').textContent.includes('always eats'), 'Word-order feedback displayed');
-      // Original draft, timer, and copy-prompt button remain intact!
-      equal(el('retell-writing').value, draftText);
-
-      const copied = [];
-      setClipboard(async (text) => { copied.push(text); });
-      el('retell-copy-write').click();
-      await waitFor(doc, () => el('retell-copy-status').textContent.includes('Đã sao chép'));
-      expect(copied[0].includes(draftText) && !copied[0].includes(SECRET_KEY), 'Copied prompt intact and never contains API key');
-
-      // Late response #1: learner edits draft while request #2 is in-flight -> late response discarded!
-      let resolveSecond;
-      setAiFetch(() => new Promise((resolve) => { resolveSecond = resolve; }));
-      el('retell-ai-preview-btn').click();
-      el('retell-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 2);
-      el('retell-writing').value = 'Updated draft while waiting.';
-      el('retell-writing').dispatchEvent(new page.Event('input', { bubbles: true }));
-      resolveSecond(makeGeminiCandidate({
-        naturalRewrite: 'STALE REWRITE MUST NOT SHOW',
-        neutralRewrite: 'STALE NEUTRAL',
-        notes: [],
-      }));
-      await nextTask(30);
-      equal(el('retell-ai-result').hidden, true);
-      expect(!el('retell-panel').textContent.includes('STALE REWRITE'), 'Stale response after draft edit discarded');
-
-      // Late response #2: permission revoked while request #3 is in-flight -> aborted & disabled, no stale apply!
-      let resolveThird;
-      setAiFetch((_url, init) => new Promise((resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
-        resolveThird = resolve;
-      }));
-      el('retell-ai-preview-btn').click();
-      el('retell-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 3);
-      revokeGeminiPermission();
-      if (resolveThird) {
-        resolveThird(makeGeminiCandidate({
-          naturalRewrite: 'REVOKED STALE',
-          neutralRewrite: 'REVOKED STALE',
-          notes: [],
-        }));
+      const body = JSON.parse(fetchCalls[0].bodyText);
+      equal(body.contents[0].parts[0].text, preview);
+      for (const part of [SECRET_KEY, VIDEO_A, 'Private title', 'Private writing', 'Never submitted.', 'cue-1']) {
+        expect(!fetchCalls[0].bodyText.includes(part), 'Data outside the authorized exercise');
       }
-      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'false'
-        && !el('ai-enable-toggle').disabled);
-      equal(el('retell-ai-result').hidden, true);
-
-      // Late response #3: re-enable AI, send request #4, switch episode while in-flight -> late response discarded!
-      el('ai-enable-toggle').click();
-      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-      let resolveFourth;
-      setAiFetch(() => new Promise((resolve) => { resolveFourth = resolve; }));
-      el('retell-ai-preview-btn').click();
-      el('retell-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 4);
-      el('learning-episode').value = ep2;
-      el('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
-      await waitFor(doc, () => el('learning-episode').value === ep2 && !el('learning-episode').disabled);
-      resolveFourth(makeGeminiCandidate({
-        naturalRewrite: 'WRONG EPISODE STALE',
-        neutralRewrite: 'WRONG EPISODE STALE',
-        notes: [],
-      }));
-      await nextTask(30);
-      expect(!el('retell-panel').textContent.includes('WRONG EPISODE STALE'), 'Stale response after episode switch discarded');
-
-      // Technical log / episode backup never contain API key.
-      expect(!el('log-output').value.includes(SECRET_KEY), 'Technical log must never contain API key');
-      const latestVideo = await library.getVideo(VIDEO_A);
-      const backupJson = JSON.stringify(buildEpisodeBackup(latestVideo, ep1));
-      expect(!backupJson.includes(SECRET_KEY) && ep2 !== ep1, 'Episode backup must never contain API key');
-    }, { width: 360, height: 780 });
+      el('analysis-copy').click();
+      const payload = JSON.parse(copies[1].split('SOURCE_DATA:\n')[1]);
+      equal([payload.learnerWriting, payload.priorities[0].cueIds, payload.priorities[0].focus],
+        ['Private writing', ['cue-1'], 'is here']);
+      expect(copies[1].includes('Kể lần hai') && !copies[1].includes(SECRET_KEY), 'Keep B1 lesson');
+      setClipboard(async () => { throw new Error('denied'); });
+      el('analysis-copy').click();
+      await waitFor(doc, () => !el('analysis-manual').hidden);
+      equal(el('analysis-manual').value, copies[1]);
+      el('lesson-errors').click();
+      equal([el('analysis-panel').hidden, el('analysis-manual').value, el('analysis-data').value], [true, '', '']);
+      el('lesson-errors').click();
+      el('analysis-preview').click();
+      setAiFetch(async () => makeGeminiHttpResponse(429, {}));
+      el('analysis-send').click();
+      await waitFor(doc, () => el('analysis-message').textContent.includes('429'));
+      equal([el('retell-copy-lesson').disabled, el('analysis-prompt').hidden, fetchCalls.length], [false, true, 2]);
+      setAiFetch(async () => makeGeminiCandidate({ priorities: [{ id: 'e1', focus: 'bus', drill: 'chunk' }] }));
+      el('analysis-send').click();
+      await waitFor(doc, () => el('analysis-message').textContent.includes('không khớp'));
+      revokeGeminiPermission();
+      await waitFor(doc, () => el('analysis-panel').hidden);
+      el('analysis-send').click();
+      equal([fetchCalls.length, el('analysis-data').value, el('retell-copy-lesson').disabled], [3, '', false]);
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1, '360px overflow');
+    }, { width: 360 });
   }));
 
-test('Đợt 2c.2 Sổ Note Luyện đặt câu AI: có/không cụm, chặn phản hồi cũ khi sửa nháp/đổi Note/đóng sổ/tab khác sửa hoặc xóa Note', () =>
+test('V1: review before and after Finish isolates checked mistakes and cancels a late result', () =>
   withAiEnv(async ({ library, open, fetchCalls, setAiFetch, setClipboard }) => {
     await library.upsertVideo(VIDEO_A);
-    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt([
-      'Leave it alone right now.',
-      'Hold on tight everyone.',
-    ])));
-    const saved = await library.saveEpisode(VIDEO_A, { title: 'Tập Note', startCueId: 'cue-1', endCueId: 'cue-2' });
-    const ep = saved.activeEpisodeId;
-    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
-
-    const noteRes1 = await library.saveNote(VIDEO_A, {
-      episodeId: ep,
-      srtVersion: 1,
-      cueId: 'cue-1',
-      phrase: 'leave it alone',
-    });
-    const noteKey1 = `${ep}/1/cue-1`;
-    expect(noteRes1.status === 'created', 'Note 1 created');
-    await nextTask(5);
-    await library.saveNote(VIDEO_A, {
-      episodeId: ep,
-      srtVersion: 1,
-      cueId: 'cue-2',
-    });
-    const noteKey2 = `${ep}/1/cue-2`;
-
-    await open(async (page) => {
-      const { document: doc } = page;
-      const el = (id) => doc.getElementById(id);
-      await waitFor(doc, () => !el('watch-bar').hidden);
-
-      // Enable AI & save key.
-      el('ai-settings-toggle').click();
-      el('ai-enable-toggle').click();
-      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-      el('ai-api-key').value = SECRET_KEY;
-      el('ai-save-key').click();
-      await waitFor(doc, () => el('ai-key-status').textContent.includes('đã lưu trong phiên trình duyệt'));
-
-      // Open Sổ Note ->newest is Note 2 (no phrase!), second is Note 1 (has phrase 'leave it alone').
-      el('notes-open').click();
-      await waitFor(doc, () => !el('notes-panel').hidden && el('notes-list').children.length === 2);
-
-      // 1. Practice Note 2 (NO focusPhrase) -> verify preview omits focusPhrase & system prompt forbids guessing phrase.
-      const items = [...el('notes-list').children];
-      const practiceButtons = items.map(li => [...li.querySelectorAll('button')].find(b => b.textContent === 'Luyện đặt câu'));
-      practiceButtons[0].click(); // Note 2 (cue-2, no phrase)
-      await waitFor(doc, () => !el('notes-practice-view').hidden);
-
-      el('notes-practice-input').value = 'Please hold tight when the bus turns.';
-      el('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
-      el('notes-practice-ai-preview-btn').click();
-      expect(!el('notes-practice-ai-preview-box').hidden, 'Preview opens for Note without phrase');
-      expect(!el('notes-practice-ai-preview-text').value.includes('focusPhrase'), 'No focusPhrase sent when empty');
-      expect(!el('notes-practice-ai-preview-text').value.includes(VIDEO_A), 'No internal videoId sent');
-      equal(fetchCalls.length, 0);
-
-      setAiFetch(async () => makeGeminiCandidate({
-        revisedSentence: 'Please hold on tight when the bus turns. <b>safe</b>',
-        nuanceVi: 'Thêm "on" để thành cụm tự nhiên "hold on tight" (bám chặt).',
-        exampleSentence: 'Hold on tight, the road is bumpy!',
-      }));
-      el('notes-practice-ai-send').click();
-      el('notes-practice-ai-send').click(); // double-click guard
-      await waitFor(doc, () => !el('notes-practice-ai-result').hidden);
-      equal(fetchCalls.length, 1);
-      expect(fetchCalls[0].bodyText.includes('KHÔNG tự đoán cụm đích'), 'System instruction forbids guessing phrase');
-      equal(el('notes-practice-ai-result').querySelectorAll('b').length, 0);
-      expect(el('notes-practice-ai-revised').textContent.includes('<b>safe</b>'), 'HTML rendered as literal text');
-
-      // Copy prompt still works alongside AI feedback!
-      const copied = [];
-      setClipboard(async (t) => { copied.push(t); });
-      el('notes-practice-copy').click();
-      await waitFor(doc, () => el('notes-practice-status').textContent.includes('Đã sao chép'));
-      expect(copied[0].includes('Please hold tight') && !copied[0].includes(SECRET_KEY), 'Copy prompt works cleanly');
-
-      // 2. Switch to Note 1 (WITH phrase 'leave it alone') while a request on Note 2 is in-flight -> stale Note 2 result MUST NOT show on Note 1!
-      let resolveNote2Late;
-      setAiFetch(() => new Promise((resolve) => { resolveNote2Late = resolve; }));
-      el('notes-practice-ai-preview-btn').click();
-      el('notes-practice-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 2);
-
-      el('notes-practice-back').click();
-      await waitFor(doc, () => !el('notes-list-view').hidden);
-      const refreshedBtns = [...el('notes-list').children].map(li => [...li.querySelectorAll('button')].find(b => b.textContent === 'Luyện đặt câu'));
-      refreshedBtns[1].click(); // Note 1 ('leave it alone')
-      await waitFor(doc, () => !el('notes-practice-view').hidden);
-      resolveNote2Late(makeGeminiCandidate({
-        revisedSentence: 'STALE_FROM_NOTE_2',
-        nuanceVi: 'STALE',
-        exampleSentence: 'STALE',
-      }));
-      await nextTask(30);
-      equal(el('notes-practice-ai-result').hidden, true);
-      expect(!el('notes-panel').textContent.includes('STALE_FROM_NOTE_2'), 'Note 2 response blocked from Note 1');
-
-      // 3. Cross-tab phrase edit (changing revision in IndexedDB) during in-flight request -> rejected, draft kept!
-      const draftNote1 = 'You should leave it alone if it is broken.';
-      el('notes-practice-input').value = draftNote1;
-      el('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
-      el('notes-practice-ai-preview-btn').click();
-      expect(el('notes-practice-ai-preview-text').value.includes('"focusPhrase": "leave it alone"'), 'focusPhrase included');
-
-      let resolveCrossTabEdit;
-      setAiFetch(() => new Promise((resolve) => { resolveCrossTabEdit = resolve; }));
-      el('notes-practice-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 3);
-
-      const vBeforeEdit = await library.getVideo(VIDEO_A);
-      const revBeforeEdit = vBeforeEdit.notes[noteKey1].revision;
-      await library.updateNotePhrase(VIDEO_A, {
-        noteKey: noteKey1,
-        phrase: 'leave it alone right now',
-        expectedRevision: revBeforeEdit,
-      });
-      resolveCrossTabEdit(makeGeminiCandidate({
-        revisedSentence: 'STALE_OLD_REVISION',
-        nuanceVi: 'STALE',
-        exampleSentence: 'STALE',
-      }));
-      await waitFor(doc, () => el('notes-practice-ai-status').textContent.includes('tab khác'));
-      equal(el('notes-practice-ai-result').hidden, true);
-      equal(el('notes-practice-input').value, draftNote1);
-
-      // 4. Cross-tab Note deletion during in-flight request -> rejected, typed sentence still preserved!
-      el('notes-practice-ai-preview-btn').click();
-      let resolveCrossTabDelete;
-      setAiFetch(() => new Promise((resolve) => { resolveCrossTabDelete = resolve; }));
-      el('notes-practice-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 4);
-
-      const vBeforeDel = await library.getVideo(VIDEO_A);
-      await library.deleteNote(VIDEO_A, {
-        noteKey: noteKey1,
-        expectedRevision: vBeforeDel.notes[noteKey1].revision,
-      });
-      resolveCrossTabDelete(makeGeminiCandidate({
-        revisedSentence: 'STALE_DELETED_NOTE',
-        nuanceVi: 'STALE',
-        exampleSentence: 'STALE',
-      }));
-      await waitFor(doc, () => el('notes-practice-ai-status').textContent.includes('xóa ở tab khác'));
-      equal(el('notes-practice-ai-result').hidden, true);
-      equal(el('notes-practice-input').value, draftNote1);
-
-      // 5. Closing Sổ Note while a request on Note 2 is in-flight -> aborted & cleared cleanly!
-      el('notes-practice-back').click();
-      el('notes-close').click();
-      el('notes-open').click();
-      await waitFor(doc, () => !el('notes-panel').hidden && el('notes-list').children.length === 1);
-      expect(Boolean(noteKey2), 'Remaining Note 2 intact in library');
-    });
-  }));
-
-test('Đợt 2c.3 Ôn tập Google AI: ID tạm, chặn ID lạ/trùng/đổi nguồn, đối chiếu căn cứ, giữ trần 5 mới / 10 ôn, đánh sao & tách nghi sai', () =>
-  withAiEnv(async ({ library, open, fetchCalls, setAiFetch, getNow }) => {
-    const today = new Date(getNow());
-    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const cuesText = [
-      'Cue one starred due.',
-      'Cue two due.',
-      'Cue three due.',
-      'Cue four new.',
-      'Cue five new.',
-      'Cue six new.',
-      'Cue seven new.',
-      'Cue eight new.',
-      'Cue nine new.',
-      'Cue ten suspect.',
-    ];
-    await library.upsertVideo(VIDEO_A);
-    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(cuesText)));
-    const ep1 = (await library.saveEpisode(VIDEO_A, { title: 'Tập Ôn', startCueId: 'cue-1', endCueId: 'cue-10' })).activeEpisodeId;
-    const ep2 = (await library.saveEpisode(VIDEO_A, { title: 'Tập Phụ', startCueId: 'cue-1', endCueId: 'cue-2' })).activeEpisodeId;
-    await library.selectEpisode(VIDEO_A, ep1);
-
-    // Seed 1 starred due (cue-1), 2 unstarred due (cue-2, cue-3), 6 eligible new (cue-4..cue-9), 1 suspect (cue-10).
-    const yesterdayKey = '2026-12-12';
-    await library.saveStudyProgress(VIDEO_A, {
-      mode: 'review',
-      episodeId: ep1,
-      srtVersion: 1,
-      reviewUpdate: { cueId: 'cue-1', starred: true },
-    });
-    for (const cid of ['cue-1', 'cue-2', 'cue-3']) {
-      await library.saveStudyProgress(VIDEO_A, {
-        episodeId: ep1,
-        srtVersion: 1,
-        reviewUpdate: { cueId: cid, outcome: 'fail', today: yesterdayKey },
-      });
-    }
-    for (const cid of ['cue-4', 'cue-5', 'cue-6', 'cue-7', 'cue-8', 'cue-9']) {
-      await library.saveStudyProgress(VIDEO_A, {
-        episodeId: ep1,
-        srtVersion: 1,
-        dictationAttempt: {
-          cueId: cid,
-          value: 'wrong',
-          checkedValue: 'wrong',
-          incrementAttempt: true,
-          firstResult: { expectedWords: 3, matchedWords: 1, wrongWords: 2, missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: false },
-          lastResult: { expectedWords: 3, matchedWords: 1, wrongWords: 2, missingWords: 0, extraWords: 0, punctuationErrors: 0, complete: false },
-        },
-      });
-    }
-    await library.saveStudyProgress(VIDEO_A, {
-      episodeId: ep1,
-      srtVersion: 1,
-      reviewUpdate: { cueId: 'cue-10', suspect: true },
-    });
-
-    await open(async (page) => {
-      const { document: doc } = page;
-      const el = (id) => doc.getElementById(id);
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['The bus is here.', 'Future.'])));
+    const { activeEpisodeId: episodeId } = await library.saveEpisode(VIDEO_A,
+      { title: 'Test', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'review', episodeId, srtVersion: 1, reviewUpdate: { cueId: 'cue-1', starred: true } });
+    const copies = [];
+    setClipboard(async t => copies.push(t));
+    await open(async page => {
+      const doc = page.document, el = id => doc.getElementById(id);
       await waitFor(doc, () => !el('review-banner').hidden);
-      el('learning-drawer-toggle').click();
-
-      // Enable AI + save key.
-      el('ai-settings-toggle').click();
-      el('ai-enable-toggle').click();
-      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-      el('ai-api-key').value = SECRET_KEY;
-      el('ai-save-key').click();
-      await waitFor(doc, () => el('ai-key-status').textContent.includes('đã lưu trong phiên trình duyệt'));
-
-      // 1. Open preview: temporary IDs c1..c9 only, no suspect cue-10, no videoId, 0 requests!
-      el('review-ai-preview-btn').click();
-      expect(!el('review-ai-preview-box').hidden, 'Review AI preview opens');
-      const previewText = el('review-ai-preview-text').value;
-      expect(previewText.includes('"tempId": "c1"'), 'Uses temporary IDs');
-      expect(!previewText.includes('Cue ten suspect.'), 'Suspect cue excluded from AI batch');
-      expect(!previewText.includes('Cue nine'), 'Candidate outside the local cap is excluded');
-      expect(!previewText.includes(VIDEO_A), 'No videoId leaked to AI batch');
-      equal(fetchCalls.length, 0);
-
-      // 2. Reject unknown tempId ('c999')!
-      setAiFetch(async () => makeGeminiCandidate({
-        orderedItems: [
-          { tempId: 'c999', reasonVi: 'ID lạ không có trong danh sách.' },
-        ],
-      }));
-      el('review-ai-send').click();
-      await waitFor(doc, () => el('review-ai-status').textContent.includes('mã câu lạ'));
-      equal(el('review-ai-result').hidden, true);
-      equal(fetchCalls.length, 1);
-
-      // 3. Reject duplicate tempId ('c1', 'c1')!
-      setAiFetch(async () => makeGeminiCandidate({
-        orderedItems: [
-          { tempId: 'c1', reasonVi: 'Lần 1' },
-          { tempId: 'c1', reasonVi: 'Trùng lặp' },
-        ],
-      }));
-      el('review-ai-send').click();
-      await waitFor(doc, () => el('review-ai-status').textContent.includes('trùng lặp'));
-      equal(el('review-ai-result').hidden, true);
-      equal(fetchCalls.length, 2);
-
-      // 4. Valid AI suggestion that tries to rank new cue c8 before starred due c1 & makes ungrounded audio claim:
-      //    Elis displays side-by-side comparison, flags audio claim + tier violation, and on Apply keeps c1 first,
-      //    promotes c3 ahead of c2 (within unstarred due), reorders existing new slots, and strictly caps total to 3 due + 5 new = 8!
-      setAiFetch(async () => makeGeminiCandidate({
-        orderedItems: [
-          { tempId: 'c8', reasonVi: 'Câu mới có vẻ hay bị nuốt âm khi nghe.' },
-          { tempId: 'c3', reasonVi: 'Câu đến hạn nên ôn trước c2.' },
-          { tempId: 'c1', reasonVi: 'Câu đánh sao đến hạn.' },
-          { tempId: 'c2', reasonVi: 'Câu đến hạn còn lại.' },
-          { tempId: 'c7', reasonVi: 'Cần ôn sớm.' },
-          { tempId: 'c6', reasonVi: 'Cần ôn thêm.' },
-          { tempId: 'c5', reasonVi: 'Cần ôn thêm.' },
-          { tempId: 'c4', reasonVi: 'Câu mới còn lại.' },
-        ],
-      }));
-      el('review-ai-send').click();
-      await waitFor(doc, () => !el('review-ai-result').hidden);
-      equal(el('review-ai-local-list').children.length, 8); // 3 due + 5 new (cap respected!)
-      expect(el('review-ai-ungrounded').textContent.includes('không gửi tệp âm thanh'), 'Flags ungrounded pronunciation claim');
-      expect(el('review-ai-ungrounded').textContent.includes('đánh sao và lịch đến hạn'), 'Flags tier violation');
-
-      el('review-ai-apply').click();
-      // Total session queue remains capped at 8 (3 due + 5 new), NOT 9!
-      expect(el('review-queue-status').textContent.includes('Còn 8 câu'), el('review-queue-status').textContent);
-      // Item #1 is STILL starred due cue-1!
-      expect(el('review-item-meta').textContent.includes('★ Đánh sao'), el('review-item-meta').textContent);
-      // Item #2 (after clicking Next) is c3 ('Cue three due.'), reordered ahead of c2 within unstarred due!
-      el('learning-next').click();
+      await enableAnalysis(doc);
       el('review-ready-input').click();
-      el('learning-draft').value = 'Cue three due.';
-      el('learning-draft').dispatchEvent(new page.Event('input', { bubbles: true }));
-      el('learning-draft').dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      await waitFor(doc, () => el('dictation-status').textContent.includes('Khớp'));
-      expect(Boolean(todayKey && ep2 !== ep1), 'Local SRS grading remains controlled by Elis');
-
-      // 5. Late response discarded when switching episode while in-flight.
-      el('review-ai-preview-btn').click();
-      let resolveLateReview;
-      setAiFetch(() => new Promise((resolve) => { resolveLateReview = resolve; }));
-      el('review-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 4);
-      el('learning-episode').value = ep2;
-      el('learning-episode').dispatchEvent(new page.Event('change', { bubbles: true }));
-      await waitFor(doc, () => el('learning-episode').value === ep2 && !el('learning-episode').disabled);
-      resolveLateReview(makeGeminiCandidate({
-        orderedItems: [{ tempId: 'c1', reasonVi: 'STALE_REVIEW_EP1' }],
-      }));
-      await nextTask(30);
-      expect(!el('review-banner').textContent.includes('STALE_REVIEW_EP1'), 'Stale review suggestion after episode switch discarded');
-    });
-  }));
-
-test('Đợt 2c.3 Nhật ký học Google AI: chỉ gửi ngày đã chọn, không trộn phút tự khai, chặn phản hồi khi đổi ngày hoặc sửa ghi chú, giữ nút sao chép', () =>
-  withAiEnv(async ({ viewlogStorage, open, fetchCalls, setAiFetch, setClipboard, getNow }) => {
-    const now = getNow();
-    const todayDate = new Date(now);
-    const todayKey = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
-    const yestDate = new Date(now - 24 * 60 * 60 * 1000);
-    const yesterdayKey = `${yestDate.getFullYear()}-${String(yestDate.getMonth() + 1).padStart(2, '0')}-${String(yestDate.getDate()).padStart(2, '0')}`;
-
-    await viewlogStorage.writeDayBatches(new Map([
-      [todayKey, {
-        batchId: 'seed-today',
-        segments: [{ tabId: 'seed', activity: 'dictation', startMs: now - 120_000, endMs: now, priorityMs: now - 120_000 }],
-        dictationCueHashes: ['h1', 'h2'],
-        letterHintsDelta: 1,
-      }],
-      [yesterdayKey, {
-        batchId: 'seed-yest',
-        segments: [{ tabId: 'seed', activity: 'understand', startMs: now - 86_400_000, endMs: now - 86_100_000, priorityMs: now - 86_400_000 }],
-      }],
-    ]));
-
-    await open(async (page) => {
-      const { document: doc } = page;
-      const el = (id) => doc.getElementById(id);
-
-      // Enable AI + save key.
-      el('ai-settings-toggle').click();
-      el('ai-enable-toggle').click();
-      await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-      el('ai-api-key').value = SECRET_KEY;
-      el('ai-save-key').click();
-      await waitFor(doc, () => el('ai-key-status').textContent.includes('đã lưu trong phiên trình duyệt'));
-
-      // Open Viewlog on today -> 2 minutes measured in Elis.
-      el('viewlog-toggle').click();
-      await waitFor(doc, () => !el('viewlog-metrics').hidden);
-      equal(el('viewlog-total-time').textContent, '2 phút');
-
-      // Add self-reported external time note -> MUST NOT change measured 2 phút!
-      const externalNote = 'Chiều tự luyện nói 30 phút bên ngoài Elis.';
-      el('viewlog-note').value = externalNote;
-      el('viewlog-note').dispatchEvent(new page.Event('input', { bubbles: true }));
-      equal(el('viewlog-total-time').textContent, '2 phút');
-
-      // Preview sends ONLY selected day (todayKey) + note, zero yesterdayKey, 0 requests!
-      el('viewlog-reflection').querySelector('summary').click();
-      expect(el('viewlog-ai-preview-btn').getBoundingClientRect().width > 0, 'Show preview action');
-      el('viewlog-ai-preview-btn').click();
-      await waitFor(doc, () => !el('viewlog-ai-preview-box').hidden);
-      const previewVal = el('viewlog-ai-preview-text').value;
-      expect(previewVal.includes(`"date": "${todayKey}"`), 'Includes selected day');
-      expect(previewVal.includes(externalNote), 'Includes learner note');
-      expect(!previewVal.includes(yesterdayKey), 'Never includes another day');
-      equal(fetchCalls.length, 0);
-
-      // Send (double-click guard) -> 1 request, 3 Vietnamese items rendered safely as plain text.
-      setAiFetch(async () => makeGeminiCandidate({
-        dataObservationVi: 'Hôm nay bạn luyện 2 phút Nghe chép với 2 câu kiểm tra và 1 gợi ý chữ. <i>text</i>',
-        insufficientEvidenceVi: 'Chưa đủ bằng chứng kết luận trình độ; 30 phút tự khai ngoài Elis không cộng vào số đo 2 phút.',
-        nextDrillVi: 'Buổi sau thử nghe chép thêm 3 câu ở tốc độ gốc trước khi mở gợi ý.',
-      }));
-      el('viewlog-ai-send').click();
-      el('viewlog-ai-send').click();
-      await waitFor(doc, () => !el('viewlog-ai-result').hidden);
+      submitListening(page, 'The bus.');
+      await waitFor(doc, () => !el('review-outcome-status').hidden);
+      equal(el('analysis-panel').hidden, true);
+      el('dictation-show-answer').click();
+      el('review-lesson').click();
+      let release;
+      setAiFetch(() => new Promise(resolve => { release = resolve; }));
+      el('analysis-preview').click();
+      el('analysis-send').click();
+      for (let i = 0; !release && i < 50; i++) await nextTask(10);
       equal(fetchCalls.length, 1);
-      equal(el('viewlog-ai-result').querySelectorAll('i').length, 0);
-      expect(el('viewlog-ai-observation').textContent.includes('<i>text</i>'), 'HTML escaped as plain text');
-      equal(el('viewlog-total-time').textContent, '2 phút');
-
-      // Copy prompt still works!
-      const copied = [];
-      setClipboard(async (t) => { copied.push(t); });
-      el('viewlog-copy').click();
-      await waitFor(doc, () => el('viewlog-copy-status').textContent.includes(todayKey));
-      expect(copied[0].includes(todayKey) && !copied[0].includes(SECRET_KEY), 'Copy prompt works cleanly');
-
-      // Late response #1: switching day while in-flight discards stale today response!
-      el('viewlog-ai-preview-btn').click();
-      let resolveDaySwitch;
-      setAiFetch(() => new Promise((resolve) => { resolveDaySwitch = resolve; }));
-      el('viewlog-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 2);
-      el('viewlog-prev-day').click();
-      await waitFor(doc, () => !el('viewlog-metrics').hidden && el('viewlog-date').value === yesterdayKey);
-      resolveDaySwitch(makeGeminiCandidate({
-        dataObservationVi: 'STALE_TODAY_ON_YESTERDAY',
-        insufficientEvidenceVi: 'STALE',
-        nextDrillVi: 'STALE',
-      }));
-      await nextTask(30);
-      equal(el('viewlog-ai-result').hidden, true);
-      expect(!el('viewlog-panel').textContent.includes('STALE_TODAY_ON_YESTERDAY'), 'Stale response discarded on day switch');
-
-      // Late response #2: editing note while in-flight discards stale response!
-      el('viewlog-ai-preview-btn').click();
-      let resolveNoteEdit;
-      setAiFetch(() => new Promise((resolve) => { resolveNoteEdit = resolve; }));
-      el('viewlog-ai-send').click();
-      await waitFor(doc, () => fetchCalls.length === 3);
-      el('viewlog-note').value = 'Ghi chú mới sửa trong lúc đang gửi.';
-      el('viewlog-note').dispatchEvent(new page.Event('input', { bubbles: true }));
-      resolveNoteEdit(makeGeminiCandidate({
-        dataObservationVi: 'STALE_BEFORE_NOTE_EDIT',
-        insufficientEvidenceVi: 'STALE',
-        nextDrillVi: 'STALE',
-      }));
-      await nextTask(30);
-      equal(el('viewlog-ai-result').hidden, true);
-      expect(!el('viewlog-panel').textContent.includes('STALE_BEFORE_NOTE_EDIT'), 'Stale response discarded on note edit');
+      el('learning-next').click();
+      release(makeGeminiCandidate(validSelection));
+      await nextTask(20);
+      equal([el('analysis-prompt').hidden, el('analysis-data').value], [true, '']);
+      expect(el('summary-prompt').contains(el('analysis-panel')), 'Offer analysis at end of review');
+      el('analysis-preview').click();
+      setAiFetch(async () => makeGeminiCandidate(validSelection));
+      el('analysis-send').click();
+      await waitFor(doc, () => !el('analysis-prompt').hidden);
+      el('analysis-copy').click();
+      expect(copies[0].includes('is here') && !copies[0].includes('Future.'), 'Only errors from this round');
+      page.__elisToday = '2026-12-14';
+      el('analysis-copy').click();
+      equal([copies.length, fetchCalls.length], [1, 2]);
     });
-  }));
+  }, { timeoutMs: 1000 }));
 
-test('Đợt 2c.vá: xóa, tắt hoặc đổi khóa chặn yêu cầu cũ ở hai tab', () =>
+test('V1: clearing, disabling or rotating the key in another tab invalidates preview and pending analysis', () =>
   withAiEnv(async ({ library, open, fetchCalls, setAiFetch }) => {
     await library.upsertVideo(VIDEO_A);
-    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello world.'])));
-    await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-1' });
+    await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['The bus is here.'])));
+    await library.saveEpisode(VIDEO_A, { title: 'Test', startCueId: 'cue-1', endCueId: 'cue-1' });
     await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
-
-    await open(async (first) => {
+    await open(async first => {
       const a = id => first.document.getElementById(id);
+      await enableAnalysis(first.document);
       a('ai-settings-toggle').click();
-      a('ai-enable-toggle').click();
-      await waitFor(first.document, () => a('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-      const save = async (key) => {
+      const save = async key => {
+        await waitFor(first.document, () => !a('ai-save-key').disabled);
         a('ai-api-key').value = key;
         a('ai-save-key').click();
-        await waitFor(first.document, () => !a('ai-save-key').disabled && a('ai-api-key').value === '');
+        await waitFor(first.document, () => !a('ai-save-key').disabled && !a('ai-api-key').value);
       };
-      await save(SECRET_KEY);
-
-      await open(async (second) => {
-        const doc = second.document;
-        const b = id => doc.getElementById(id);
+      await open(async second => {
+        const doc = second.document, b = id => doc.getElementById(id);
         await waitFor(doc, () => !b('watch-bar').hidden && b('ai-key-status').textContent.includes('đã lưu'));
+        b('mode-dictation').click();
+        submitListening(second, 'The bus.');
+        b('mode-understand').click();
         b('retell-open').click();
-        b('retell-tab-write').click();
-        b('retell-writing').value = 'I wrote a draft.';
-        b('retell-writing').dispatchEvent(new second.Event('input', { bubbles: true }));
-        b('retell-ai-preview-btn').click();
-
+        b('lesson-errors').click();
+        const preview = async () => {
+          await waitFor(doc, () => !b('analysis-panel').hidden);
+          b('analysis-preview').click();
+          expect(b('analysis-data').value.includes('The bus.'), 'Preview expected');
+        };
+        const blocked = async () => {
+          await waitFor(doc, () => b('analysis-panel').hidden);
+          b('analysis-send').click();
+          equal([fetchCalls.length, b('analysis-data').value, b('retell-copy-lesson').disabled], [0, '', false]);
+        };
+        await preview();
         a('ai-clear-key').click();
         await waitFor(first.document, () => a('ai-settings-feedback').textContent.includes('Đã xóa khóa'));
-        await waitFor(doc, () => b('ai-key-status').textContent.includes('chưa nhập'));
-        b('retell-ai-send').click();
-        await waitFor(doc, () => b('retell-ai-status').textContent.includes('Chưa có khóa'));
-        equal(fetchCalls.length, 0);
-
+        await blocked();
         await save(SECRET_KEY);
-        await waitFor(doc, () => b('ai-key-status').textContent.includes('đã lưu'));
-        b('retell-ai-preview-btn').click();
+        await preview();
         a('ai-enable-toggle').click();
-        await waitFor(doc, () => b('ai-enable-toggle').getAttribute('aria-pressed') === 'false');
-        b('retell-ai-send').click();
-        await waitFor(doc, () => b('retell-ai-status').textContent.includes('đang tắt'));
-        equal(fetchCalls.length, 0);
-
+        await blocked();
         await waitFor(first.document, () => !a('ai-enable-toggle').disabled);
         a('ai-enable-toggle').click();
-        await waitFor(doc, () => b('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
-        b('retell-ai-preview-btn').click();
-        let finishBody;
-        setAiFetch(async () => makeGeminiHttpResponse(200, () => new Promise(resolve => { finishBody = resolve; })));
-        b('retell-ai-send').click();
-        await waitFor(doc, () => Boolean(finishBody));
+        await preview();
+        let finish;
+        setAiFetch(() => new Promise(resolve => { finish = resolve; }));
+        b('analysis-send').click();
+        await waitFor(doc, () => Boolean(finish));
         await save('fake-rotated-key');
-        finishBody(makeGeminiCandidate({
-          naturalRewrite: 'Old result',
-          neutralRewrite: 'Old result',
-          notes: [],
-        }).json());
-        await waitFor(doc, () => b('retell-ai-status').textContent.includes('Đã hủy'));
-        equal(b('retell-writing').value, 'I wrote a draft.');
-        expect(b('retell-ai-result').hidden, 'Old response must not appear');
-
-        b('retell-ai-send').click();
-        await waitFor(doc, () => !b('retell-ai-send').disabled);
-        equal(fetchCalls.length, 1);
+        await waitFor(doc, () => b('analysis-confirmation').hidden);
+        finish(makeGeminiCandidate(validSelection));
+        await nextTask(20);
+        b('analysis-send').click();
+        equal([fetchCalls.length, b('analysis-prompt').hidden, b('analysis-data').value], [1, true, '']);
       });
     });
-  }));
+  }, { timeoutMs: 2000 }));
 
 test('Đợt 2c.vá: lỗi ghi và xóa khóa được báo đúng, khóa cũ không phục hồi', async () => {
   const local = createMemoryStorageArea();
@@ -1097,26 +601,8 @@ test('Đợt 2c.vá: lỗi ghi và xóa khóa được báo đúng, khóa cũ kh
   equal((await create().init()).hasKey, false);
 });
 
-test('Đợt 2c.vá: xếp thứ tự vẫn giữ cùng các câu ôn sau khi áp trần', async () => {
-  const { collectReviewCandidateBatch, applyAiReviewSuggestion } = await import('../src/study/review.js');
-  for (const [due, fresh] of [[20, 5], [0, 6]]) {
-    const cues = parseSrt(makeSrt(Array.from({ length: due + fresh }, (_, i) => 'Line ' + i))).cues;
-    const cards = {};
-    const dictation = {};
-    for (const [index, cue] of cues.entries()) {
-      if (index < due) cards[cue.id] = { nextDueDay: '2026-12-12', intervalDays: 1, stage: 0 };
-      else dictation[cue.id] = { skipped: true };
-    }
-    const batch = collectReviewCandidateBatch({ cues, dictation, review: { cards }, today: '2026-12-13' });
-    const orderedItems = [...batch.validTempIds].reverse().map(tempId => ({ tempId, reasonVi: 'Ôn trước.' }));
-    const sortedIds = (items) => items.map(item => item.cue.id).sort();
-    equal(batch.localQueue.length, due ? 15 : 5);
-    equal(sortedIds(applyAiReviewSuggestion({ batch, orderedItems })), sortedIds(batch.localQueue));
-  }
-});
-
-test('Đợt 2c.vá: AI trả thiếu hoặc không xếp câu vẫn giữ nhóm ưu tiên và ngân sách còn lại', async () => {
-  const { buildReviewQueue, collectReviewCandidateBatch, applyAiReviewSuggestion } = await import('../src/study/review.js');
+test('V1: local priority and daily limits remain unchanged', async () => {
+  const { buildReviewQueue } = await import('../src/study/review.js');
   const today = '2026-12-13';
   const cues = parseSrt(makeSrt(Array.from({ length: 12 }, (_, i) => 'Line ' + i))).cues;
   const dueCard = { nextDueDay: '2026-12-12', intervalDays: 1, stage: 0 };
@@ -1144,25 +630,6 @@ test('Đợt 2c.vá: AI trả thiếu hoặc không xếp câu vẫn giữ nhóm
   const local = buildReviewQueue(input);
   equal([local.dueDoneToday, local.newDoneToday], [5, 1]);
   equal(cueIds(local.queue), expectedLocal);
-
-  const batch = collectReviewCandidateBatch(input);
-  equal([batch.dueBudget, batch.newBudget], [5, 4]);
-  equal(cueIds(batch.candidates.map(candidate => candidate.item)), expectedLocal);
-  const unchanged = applyAiReviewSuggestion({ batch, orderedItems: [] });
-  expect(unchanged.every((item, index) => item === batch.localQueue[index]), 'Empty ranking preserves local order and items');
-  equal(cueIds(unchanged), expectedLocal);
-
-  const rank = (selectedBatch, ids) => cueIds(applyAiReviewSuggestion({
-    batch: selectedBatch,
-    orderedItems: ids.map(tempId => ({ tempId, reasonVi: 'Ôn trước.' })),
-  }));
-  equal(rank(batch, ['c9', 'c7', 'c4', 'c2']),
-    ['cue-6', 'cue-2', 'cue-7', 'cue-3', 'cue-9', 'cue-1', 'cue-5', 'cue-8', 'cue-4']);
-
-  const shortBatch = collectReviewCandidateBatch({ ...input, maxBatchSize: 4 });
-  equal(shortBatch.validTempIds, ['c1', 'c2', 'c3', 'c4']);
-  equal(rank(shortBatch, ['c4', 'c2']),
-    ['cue-6', 'cue-2', 'cue-7', 'cue-3', 'cue-1', 'cue-5', 'cue-9', 'cue-4', 'cue-8']);
 });
 
 test('Đợt 2c.review: đồng bộ sau lỗi ghi và nhận sự kiện cùng trạng thái đến trễ', async () => {
@@ -1209,7 +676,7 @@ test('Đợt 2c.review: đồng bộ sau lỗi ghi và nhận sự kiện cùng 
     systemInstruction: 'Rule',
     userText: '{}',
     responseSchema: { type: 'OBJECT' },
-    validate: validateWriteRetellResponse,
+    validate: validateSelection,
     expectedEpoch: epoch,
   });
   await started;
@@ -1223,7 +690,7 @@ test('Đợt 2c.review: đồng bộ sau lỗi ghi và nhận sự kiện cùng 
   await b.enable();
   const result = await a.sendStructured({
     systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-    validate: validateWriteRetellResponse, expectedEpoch: epoch,
+    validate: validateSelection, expectedEpoch: epoch,
   });
   equal(result.code, 'cancelled');
 });
@@ -1257,7 +724,7 @@ test('Đợt 2c.review: khóa tồn dư có thể xóa, tiền điều kiện l�
 
   const send = () => b.sendStructured({
     systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-    validate: validateWriteRetellResponse,
+    validate: validateSelection,
   });
   equal((await send()).code, 'key-cleanup');
   const remove = local.remove;
@@ -1365,7 +832,7 @@ test('Đợt 2c.review: hai tab cùng Web Lock không đọc dở hoặc xóa nh
   await pauseWrite('mock-new-key', async () => {
     send = b.sendStructured({
       systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-      validate: validateWriteRetellResponse,
+      validate: validateSelection,
     }).then(result => { sendSettled = true; return result; });
     await nextTask(30);
     equal([sendSettled, b.getStatus().keyCleanupPending, b.getStatus().storageUnavailable, fetches],
@@ -1423,7 +890,7 @@ test('Đợt 2c.review: quyền được cấp lại vẫn tắt khi lần ghi l
   equal(a.getStatus().ready, false);
   const send = (connector) => connector.sendStructured({
     systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-    validate: validateWriteRetellResponse,
+    validate: validateSelection,
   });
   equal((await send(a)).code, 'disabled');
 
@@ -1574,7 +1041,7 @@ test('Đợt 2c.review: dấu thu hồi bền qua khởi động lại khi local
     equal(local.raw.get(settingsKey).enabled, true);
     const send = connector => connector.sendStructured({
       systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-      validate: validateWriteRetellResponse,
+      validate: validateSelection,
     });
     equal([(await send(b)).code, fetches], ['disabled', 0]);
 
@@ -1633,7 +1100,7 @@ test('Đợt 2c.review: lỗi đọc IndexedDB vẫn tắt được AI và xóa 
     equal([status.storageUnavailable, status.ready], [true, false]);
     const sent = await b.sendStructured({
       systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-      validate: validateWriteRetellResponse,
+      validate: validateSelection,
     });
     equal(sent.code, 'storage-unavailable');
     equal((await b[action]()).ok, true);
@@ -1785,7 +1252,7 @@ test('Đợt 2c.review: tab lỗi đọc không nhầm cấu hình bật cũ v�
   equal(b.getStatus().ready, false);
   equal((await b.sendStructured({
     systemInstruction: 'Rule', userText: '{}', responseSchema: { type: 'OBJECT' },
-    validate: validateWriteRetellResponse,
+    validate: validateSelection,
   })).code, 'disabled');
 
   await nextTask(10);
@@ -1816,7 +1283,7 @@ test('V5c: offline review copies stay inside the active episode and video with i
       const doc = page.document, el = id => doc.getElementById(id);
       await waitFor(doc, () => !el('review-banner').hidden);
       for (const title of ['First', 'Second', 'Other']) {
-        equal(el('review-ai-preview-btn').hidden, true);
+        equal(el('review-ai-preview-btn'), null);
         equal([el('summary-prompt').hidden, el('checked-prompt').hidden], [true, true]);
         el('review-ready-input').click();
         const input = el('learning-draft');
