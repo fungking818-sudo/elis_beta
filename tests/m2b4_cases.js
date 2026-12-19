@@ -3,6 +3,9 @@ import { createLibrary } from '../src/storage/library.js';
 import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
 } from '../src/study/notes.js';
+import {
+  createNoteSelectionState, toggleGoalInState, toggleWordInState,
+} from '../src/study/note-selection.js';
 import { parseSrt } from '../src/subtitles/srt.js';
 import { formatTime } from '../src/video/time.js';
 import { withFixturePage } from './m0_cases.js';
@@ -665,7 +668,7 @@ test('V7a phần 1: lưu Note đủ đoạn ghép không ghi đè câu đầu, K
 
       // Replay Note via playback.begin -> stops cleanly at endMs (6.5s).
       const beforePlay = commands.length;
-      byId('session-notes-list').querySelector('button').click();
+      byId('session-notes-list').querySelector('.notes-item-actions button').click();
       await waitFor(doc, () => commands.slice(beforePlay).some(c => c.func === 'seekTo'));
       const pausesBefore = commands.filter(c => c.func === 'pauseVideo').length;
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 6.5, duration: 20, playerState: 1, videoData: { video_id: VIDEO_A } } });
@@ -684,4 +687,111 @@ test('V7a phần 1: lưu Note đủ đoạn ghép không ghi đè câu đầu, K
     // Confirm single-cue Note on cue-1 survived alongside grouped Note!
     const finalVideo = await library.getVideo(VIDEO_A);
     equal(Object.keys(finalVideo.notes).length, 2);
+  }));
+
+test('V7a phần 2: chọn từ/cụm, chốt biên khi tick, tách/khôi phục từ giữa, từ lặp và vùng bấm 44px ở 360px', () =>
+  withStudy(async ({ library, open, emitPlayer }) => {
+    // 1. Pure state machine tests for "I was supposed to pick him up."
+    let st = createNoteSelectionState('I was supposed to pick him up.');
+    st = toggleWordInState(st, 2); // supposed
+    st = toggleWordInState(st, 3); // to -> "supposed to"
+    equal(st.items.map(i => [i.text, i.startIndex, i.endIndex]), [['supposed to', 2, 3]]);
+    const firstId = st.items[0].id;
+    st = toggleGoalInState(st, firstId, 'pronunciation');
+    st = toggleGoalInState(st, firstId, 'usage');
+    equal([st.items[0].pronunciation, st.items[0].usage, st.items[0].locked], [true, true, true]);
+
+    // Adjacent word "pick" (index 4) starts a SEPARATE item because "supposed to" is locked!
+    st = toggleWordInState(st, 4); // pick
+    st = toggleWordInState(st, 5); // him
+    st = toggleWordInState(st, 6); // up -> "pick him up"
+    equal(st.items.map(i => i.text), ['supposed to', 'pick him up']);
+    const secondId = st.items[1].id;
+    st = toggleGoalInState(st, secondId, 'usage');
+    equal([st.items[0].pronunciation, st.items[0].usage, st.items[1].pronunciation, st.items[1].usage],
+      [true, true, false, true]);
+
+    // Remove last word "to" (3) -> shrinks to "supposed", preserves both ticks!
+    st = toggleWordInState(st, 3);
+    equal([st.items[0].text, st.items[0].pronunciation, st.items[0].usage], ['supposed', true, true]);
+
+    // Remove middle word "him" (5) -> splits "pick him up" into unticked "pick" and "up".
+    st = toggleWordInState(st, 5);
+    equal(st.items.map(i => [i.text, i.pronunciation, i.usage]), [
+      ['supposed', true, true],
+      ['pick', false, false],
+      ['up', false, false],
+    ]);
+
+    // Re-click "him" (5) immediately before any other action -> restores "pick him up" + usage tick!
+    st = toggleWordInState(st, 5);
+    equal(st.items.map(i => [i.text, i.pronunciation, i.usage, i.locked]), [
+      ['supposed', true, true, true],
+      ['pick him up', false, true, true],
+    ]);
+
+    // Untick BOTH goals on "supposed" -> boundary stays LOCKED; clicking "to" (3) starts a NEW item!
+    st = toggleGoalInState(st, firstId, 'pronunciation');
+    st = toggleGoalInState(st, firstId, 'usage');
+    equal([st.items[0].pronunciation, st.items[0].usage, st.items[0].locked], [false, false, true]);
+    st = toggleWordInState(st, 3); // "to" next to locked "supposed" -> separate item!
+    equal(st.items.map(i => i.text), ['supposed', 'to', 'pick him up']);
+    // Removing single-word item "to" deletes only that item.
+    st = toggleWordInState(st, 3);
+    equal(st.items.map(i => i.text), ['supposed', 'pick him up']);
+
+    // Duplicate words preserve exact positions.
+    let dup = createNoteSelectionState('I want to go to school.');
+    dup = toggleWordInState(dup, 4); // second "to"
+    equal(dup.items.map(i => [i.text, i.startIndex, i.endIndex]), [['to', 4, 4]]);
+
+    // 2. Live UI at 360x768: word click, goal boxes >= 44x44, persistence & zero review star mutation.
+    const srt = parseSrt(
+      '1\n00:00:02,000 --> 00:00:04,000\nI was supposed to\n\n'
+      + '2\n00:00:04,000 --> 00:00:06,500\npick him up.\n',
+    );
+    await library.upsertVideo(VIDEO_A, { title: 'V7 UI 360' });
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const ep = await library.saveEpisode(VIDEO_A, { title: 'Tập 1', startCueId: 'cue-1', endCueId: 'cue-2' });
+    const epId = ep.activeEpisodeId;
+    await library.saveNote(VIDEO_A, {
+      episodeId: epId, srtVersion: 1, cueId: 'grp:v1:cue-1:cue-2', cueIds: ['cue-1', 'cue-2'],
+    });
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.5, duration: 15, playerState: 2, videoData: { video_id: VIDEO_A } } });
+
+      byId('watch-more-toggle').click();
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').querySelector('.v7-word-btn'));
+
+      // Select "supposed to" -> tick both boxes -> verify >= 44x44 and no star toggle inside selector.
+      byId('notes-list').querySelector('.v7-word-btn[data-word-index="2"]').click();
+      byId('notes-list').querySelector('.v7-word-btn[data-word-index="3"]').click();
+      const boxes = [...byId('notes-list').querySelectorAll('.v7-goal-box')];
+      equal(boxes.length, 2);
+      for (const box of boxes) {
+        const r = box.getBoundingClientRect();
+        expect(r.width >= 44 && r.height >= 44, `Goal box too small at 360px: ${r.width}x${r.height}`);
+      }
+      boxes[0].click(); // Luyện phát âm
+      byId('notes-list').querySelector('.v7-goal-box[data-goal="usage"]').click(); // Luyện sử dụng
+      expect(!byId('notes-list').querySelector('.v7-selector [id*="star"]'), 'No star switch inside word selector');
+      expect(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1, 'No horizontal overflow at 360px');
+
+      await new Promise(resolve => setTimeout(resolve, 120));
+    }, { width: 360, height: 768 });
+
+    // Confirm selections persisted in IndexedDB and review stars untouched!
+    const after = await library.getVideo(VIDEO_A);
+    const savedNote = Object.values(after.notes)[0];
+    equal(savedNote.selections.map(s => [s.text, s.pronunciation, s.usage, s.locked]), [
+      ['supposed to', true, true, true],
+    ]);
+    equal(after.studyProgress?.episodes?.[epId]?.review, undefined);
   }));

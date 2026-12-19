@@ -20,6 +20,10 @@ import {
 import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
 } from './notes.js';
+import {
+  buildNoteSelectionFragment, createNoteSelectionState, serializeSelections,
+  toggleGoalInState, toggleWordInState,
+} from './note-selection.js';
 import { resolveViewlogActivity } from './viewlog.js';
 import {
   isPracticeHereAvailable, isSeekConfirmed, SEEK_CONFIRM_TIMEOUT_MS, setupSubtitleDisplay,
@@ -328,6 +332,11 @@ export function createLearningView({
   let pendingDeleteNote = null;
   /** @type {Map<string, {value: string, baseRevision: string | null, conflict?: {latestPhrase: string, latestRevision: string | null, deleted?: boolean}}>} */
   const notePhraseDrafts = new Map();
+  /** @type {Map<string, {state: import('./note-selection.js').NoteSelectionState, baseRevision: string | null, conflict?: string}>} */
+  const noteSelectionDrafts = new Map();
+  /** @type {Map<string, Promise<void>>} */
+  const noteSelectionQueues = new Map();
+  let onNoteSelectionsChanged = () => {};
   let noteSaveToken = 0;
   let noteCopyToken = 0;
   let noteOpenToken = 0;
@@ -714,6 +723,87 @@ export function createLearningView({
     notesPracticeCopyButton.disabled = !hasSentence;
   }
 
+  function getSelectionStateForNote(note) {
+    const existing = noteSelectionDrafts.get(note.id);
+    if (existing && existing.state.text === note.en) {
+      return existing.state;
+    }
+    const fresh = createNoteSelectionState(note.en, note.selections);
+    noteSelectionDrafts.set(note.id, { state: fresh, baseRevision: note.revision ?? null });
+    return fresh;
+  }
+
+  function queueNoteSelectionPersist(note, nextState, statusTarget) {
+    if (!noteStore?.updateNoteSelections) return;
+    const prevEntry = noteSelectionDrafts.get(note.id);
+    const expectedRevision = prevEntry?.baseRevision ?? (note.revision ?? null);
+    noteSelectionDrafts.set(note.id, { state: nextState, baseRevision: expectedRevision });
+    const selections = serializeSelections(nextState);
+    const prevQueue = noteSelectionQueues.get(note.id) ?? Promise.resolve();
+    const task = prevQueue.catch(() => {}).then(async () => {
+      const currentEntry = noteSelectionDrafts.get(note.id);
+      const revToUse = currentEntry?.baseRevision ?? expectedRevision;
+      try {
+        const savedVideo = await noteStore.updateNoteSelections(note.videoId, {
+          noteKey: note.noteKey,
+          selections,
+          expectedRevision: revToUse,
+        });
+        const updatedNote = savedVideo?.notes?.[note.noteKey];
+        if (updatedNote) {
+          note.revision = updatedNote.revision;
+          note.selections = updatedNote.selections;
+          const latestEntry = noteSelectionDrafts.get(note.id);
+          if (latestEntry) {
+            latestEntry.baseRevision = updatedNote.revision ?? null;
+            delete latestEntry.conflict;
+          }
+          notesItems = notesItems.map((n) => (n.id === note.id ? { ...n, revision: updatedNote.revision, selections: updatedNote.selections } : n));
+          sessionNotesItems = sessionNotesItems.map((n) => (n.id === note.id ? { ...n, revision: updatedNote.revision, selections: updatedNote.selections } : n));
+        }
+        onNoteSelectionsChanged();
+      } catch (error) {
+        const latestEntry = noteSelectionDrafts.get(note.id);
+        if (error?.code === 'NOTE_CONFLICT' && latestEntry) {
+          latestEntry.conflict = error.message;
+        }
+        if (statusTarget) {
+          statusTarget.textContent = error?.code === 'NOTE_CONFLICT'
+            ? `${error.message} Lựa chọn hiện tại vẫn được giữ.`
+            : 'Chưa lưu được lựa chọn từ. Hãy thử lại.';
+          statusTarget.hidden = false;
+        }
+        onNoteSelectionsChanged();
+      }
+    });
+    noteSelectionQueues.set(note.id, task);
+  }
+
+  function buildInteractiveNoteSelector(note, { statusTarget, rerender }) {
+    const state = getSelectionStateForNote(note);
+    return buildNoteSelectionFragment({
+      document,
+      note,
+      state,
+      onWordClick: (wordIndex) => {
+        const current = getSelectionStateForNote(note);
+        const next = toggleWordInState(current, wordIndex);
+        note.selections = serializeSelections(next);
+        queueNoteSelectionPersist(note, next, statusTarget);
+        onNoteSelectionsChanged();
+        rerender();
+      },
+      onGoalClick: (itemId, goal) => {
+        const current = getSelectionStateForNote(note);
+        const next = toggleGoalInState(current, itemId, goal);
+        note.selections = serializeSelections(next);
+        queueNoteSelectionPersist(note, next, statusTarget);
+        onNoteSelectionsChanged();
+        rerender();
+      },
+    });
+  }
+
   function renderNotesPanel() {
     if (!notesPanel) return;
     if (mode !== 'understand') {
@@ -737,9 +827,13 @@ export function createLearningView({
       meta.className = 'notes-item-meta';
       meta.textContent = formatNoteMeta(note);
       const en = document.createElement('p');
-      en.className = 'notes-item-en';
+      en.className = 'notes-item-en visually-hidden';
       en.textContent = note.en;
-      li.append(meta, en);
+      const selector = buildInteractiveNoteSelector(note, {
+        statusTarget: notesStatus,
+        rerender: () => renderNotesPanel(),
+      });
+      li.append(meta, en, selector);
       if (note.vi?.trim()) {
         const vi = document.createElement('p');
         vi.className = 'notes-item-vi';
@@ -851,6 +945,10 @@ export function createLearningView({
 
       const actions = document.createElement('div');
       actions.className = 'notes-item-actions';
+      const replayBtn = document.createElement('button');
+      replayBtn.type = 'button';
+      replayBtn.textContent = 'Nghe lại';
+      replayBtn.addEventListener('click', () => { void playNoteAudio(note, notesStatus); });
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.textContent = 'Mở đoạn';
@@ -874,7 +972,7 @@ export function createLearningView({
         pendingDeleteNote = { id: note.id, revision: note.revision ?? null };
         renderNotesPanel();
       });
-      actions.append(openBtn, practiceBtn, delBtn);
+      actions.append(replayBtn, openBtn, practiceBtn, delBtn);
       li.append(actions);
 
       if (pendingDeleteNote && pendingDeleteNote.id === note.id) {
@@ -1476,8 +1574,12 @@ export function createLearningView({
         meta.className = 'notes-item-meta';
         meta.textContent = formatNoteMeta(note);
         const en = document.createElement('p');
-        en.className = 'notes-item-en';
+        en.className = 'notes-item-en visually-hidden';
         en.textContent = note.en;
+        const selector = buildInteractiveNoteSelector(note, {
+          statusTarget: sessionNotesStatus,
+          rerender: () => renderSessionSummary(),
+        });
         const row = document.createElement('div');
         row.className = 'notes-item-actions';
         const playBtn = document.createElement('button');
@@ -1485,7 +1587,7 @@ export function createLearningView({
         playBtn.textContent = 'Nghe lại';
         playBtn.addEventListener('click', () => { void playNoteAudio(note, sessionNotesStatus); });
         row.append(playBtn);
-        li.append(meta, en, row);
+        li.append(meta, en, selector, row);
         return li;
       }));
     }
