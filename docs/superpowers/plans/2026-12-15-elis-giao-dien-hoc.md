@@ -122,7 +122,7 @@ Rà tĩnh tại `8a0249e`, chưa chạy lại hoặc tái hiện trên video th�
 ### Giới hạn và các lỗi phải bắt
 
 - Không đổi prompt dịch v1.2.1, schema, cách ghép câu, đệm phát, ngưỡng ôn, điểm, hồ sơ nhân vật hoặc định dạng sao lưu. Không thêm framework, dịch vụ, tài khoản hay quyền mới.
-- **R1** giữ cấu hình và khóa Gemini hiện có theo V1 đã duyệt. Chỉ gửi dữ liệu lỗi đã xem trước và xác nhận.
+- **R1** giữ cấu hình và khóa Gemini hiện có. V1 chỉ gửi lỗi nghe đã chọn. V7b có lượt xem trước và xác nhận riêng cho từ, cụm, mục đích và ngữ cảnh đã chọn trong Sổ Note. Chỉ gửi đúng dữ liệu người học vừa duyệt cho từng tác vụ.
 - **R2** khi chuyển tiêu điểm vào iframe, menu không giữ chuột, thanh học trả lại chiều cao và vùng bấm.
 - **R3** đổi tập/video hoặc thao tác hai tab trong khi ghi chậm. Không báo thành công nhầm, không trộn mốc, nháp, sao và Note.
 - **R4** sau khi sửa bài đã nộp, không chép prompt của lượt cũ. Chặn lộ đáp án trước khi nộp và trong pha nghe Ôn tập.
@@ -477,6 +477,18 @@ Lượt ghi kế hoạch chỉ cập nhật mục V7 trong tài liệu này. Đ�
 - [ ] Thử ghép “I was supposed to” và “pick him up.”, đã có Note riêng dòng đầu. Lưu nhóm, mở lại, chọn hai cụm liền nhau với mục đích khác nhau. Kiểm thêm cụm vắt qua ranh giới hai dòng, nghe trọn đoạn và không ghi đè Note cũ.
 - [ ] Hai lượt trong cùng tập có ghi chú khác nhau. Kiểm Enter, Kết thúc, Về phim, câu chỉ gõ nháp và câu bỏ qua. Danh sách sau bài và bản xem trước phải đúng lượt.
 - [ ] Tab B sửa hoặc xóa Note khi tab A xem trước, đang chờ API hoặc sắp chép. Tab A phải nhận diện kết quả đã cũ và giữ lựa chọn đang sửa.
+
+#### V7 · Đối chiếu bổ sung sau phản biện của Claude
+
+Mã sản phẩm tại `397fec3` và `6fb7182` giống nhau. Đã đọc trực tiếp phần lưu, sao lưu, phát lại và tạo prompt. Đây là kế hoạch triển khai, các ca bên dưới còn chờ chạy.
+
+1. **Hai ô độc lập ngay từ V7a.** Mỗi mục hỗ trợ phát âm, cách dùng hoặc cả hai. Làm V7b theo thứ tự chép prompt tại máy trước, sau đó nối phân tích tùy chọn. Dùng lại kết nối và cách hủy yêu cầu của V1. V7b kiểm kết quả theo từng mục đã chọn, giữ đúng từ gốc, vị trí và mục đích. Nếu API gợi ý cụm rộng hơn, ghi riêng gợi ý. Loại phản hồi thiếu, trùng hoặc thừa mục. Khi chỉ có văn bản, gia sư hướng dẫn cách đọc thường gặp và mời nghe lại đúng mốc trong Elis.
+2. **Lưu và phát lại.** Gắn vị trí đầu/cuối với câu nguồn tương ứng và bản lời đã lưu. Khi nguồn lệch, giữ Note cũ để đọc, chặn ghép ngữ cảnh từ bản mới. `src/storage/episode-backup.js` ghi `videoNotes` từ `video.translationNotes`. Sổ cá nhân `video.notes` nằm ngoài tệp sao lưu tập v1. V7a chỉ cần mở rộng dữ liệu Note cục bộ. `player.playSegment(startSeconds)` chỉ tua và phát. Dùng cơ chế theo dõi điểm cuối của `playback.begin` để nghe lại một lần, dừng ở cuối đoạn và hủy lượt nghe cũ khi đổi câu.
+3. **Phạm vi thao tác.** Không thêm công tắc ★ vào bảng chọn từ. Giữ tính năng tra từ sau Xem đáp án độc lập với chọn cụm trong Sổ Note. Cho từ xuống dòng tự nhiên, hai ô mục đích có vùng bấm tối thiểu 44×44 px. Kiểm bấm từ ngắn và từ sát mép ở 360 px.
+
+- [ ] Thử đủ bốn tổ hợp có/không Note và có/không ★. So thứ tự, ngày hẹn, số lượt và giới hạn ôn trước và sau thao tác Note. Thử đồng thời tab A sửa cụm và tab B đổi sao, đối chiếu với kết quả khi chỉ đổi sao.
+- [ ] Nghe lại dừng đúng cuối đoạn. Đổi câu lúc đang phát không dừng nhầm đoạn mới. Sao lưu và khôi phục tập v1 vẫn đọc được, giữ Note cá nhân đã có trên máy.
+- [ ] Kiểm API gợi ý cụm rộng hơn, thiếu mục, trùng mục và sai mục đích. Prompt tại máy dùng được độc lập. Xác nhận gửi ở V1 không cấp phép gửi dữ liệu V7b.
 
 ## 4. Kiểm từng phiên bản và chốt
 
