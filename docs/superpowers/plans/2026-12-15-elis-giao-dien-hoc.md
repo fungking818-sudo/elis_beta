@@ -465,6 +465,19 @@ Ví dụ trong “I was supposed to pick him up”, người học chọn **supp
 
 Lượt ghi kế hoạch chỉ cập nhật mục V7 trong tài liệu này. Đã đối chiếu với V3b, V6 và V1. Chưa sửa mã, build hay thử giao diện mới.
 
+#### V7 · Rà đề xuất của Anti trên nền `6fb7182`
+
+Đối chiếu mã nguồn và ca kiểm thử hiện có. Các thao tác dưới đây là đề xuất cho V7a–b, chưa kiểm thử trên giao diện. Lượt này chỉ sửa tài liệu.
+
+- **Ưu tiên 1 · Đủ lời của đoạn ghép.** `quickSaveCurrentNote` trong `src/study/learning.js` gửi `anchorCueId`, còn `saveNote` trong `src/storage/library.js` lưu lời và mốc của một câu. Với bài ghép, phải giữ đủ các câu nguồn theo thứ tự và mốc của cả đoạn. Phân biệt Note của nhóm với Note riêng của câu đầu. Đối chiếu toàn bộ nguồn khi nghe lại. Tích hợp thao tác lưu qua `noteStore` trong `src/study.js`. Giữ `phrase` của Note cũ, cho đọc và sửa ngay cả khi chưa gắn được vào một vị trí duy nhất.
+- **Ưu tiên 2 · Ranh giới giữa hai cụm.** Đề xuất tận dụng lần tick mục đích đầu tiên để chốt ranh giới cụm. Chạm các từ liền nhau để tạo cụm đang chọn. Sau khi tick, chạm một từ mới sẽ bắt đầu mục khác dù ở sát cụm trước. Chạm từ cách quãng cũng tạo mục riêng. Đổi ô tick chỉ tác động đến mục tương ứng. Bỏ cả hai tick thì mục đó chưa đủ điều kiện đưa vào prompt. Tách từ theo vị trí trong lời gốc, giữ dấu và khoảng trắng. Không dùng biến chọn một từ để tra từ điển làm trạng thái của Sổ Note.
+- **Ưu tiên 3 · Đúng lúc, đúng bài.** Enter kiểm từng đoạn. Khi đang luyện chỉ ghi chú nhanh, giữ bước Xem đáp án. Sau Kết thúc, hiện danh sách Note thuộc lượt vừa làm, có cả câu đúng đã ghi chú. Nghe chép hiện gọi `returnToWatch` và phát tiếp, Ôn tập có `reviewFinished`. Chốt danh sách trước khi đổi chế độ. Tách thao tác Kết thúc khỏi Về phim. Nếu chưa có bài nộp, giữ phần đang gõ. Lọc theo video, tập, phiên bản phụ đề và các đoạn đã nộp của lượt này, kể cả phần ngữ cảnh gửi API. Giữ đường xem toàn sổ ở Xem hiểu. Kiểm `openNotesPanel`, `renderNotesPanel`, `renderMode` và kết quả đọc bất đồng bộ.
+- **Ưu tiên 4 · Đúng dữ liệu khi nhiều tab.** Dùng `expectedRevision` khi lưu. Đối chiếu lại phiên bản và nguồn của từng Note trước khi gửi, khi nhận kết quả và trước khi chép. Hủy bản xem trước cũ nếu đổi lựa chọn, mục đích, bài hoặc phiên API. Đọc lại kho để bắt thay đổi ở tab khác. Tái dùng quy trình gửi của V1. Giới hạn hai trọng tâm của V1 chỉ dành cho lỗi nghe. V7 phải giữ đủ các mục hợp lệ, báo vượt trần 24.000 ký tự để người học giảm lựa chọn.
+
+- [ ] Thử ghép “I was supposed to” và “pick him up.”, đã có Note riêng dòng đầu. Lưu nhóm, mở lại, chọn hai cụm liền nhau với mục đích khác nhau. Kiểm thêm cụm vắt qua ranh giới hai dòng, nghe trọn đoạn và không ghi đè Note cũ.
+- [ ] Hai lượt trong cùng tập có ghi chú khác nhau. Kiểm Enter, Kết thúc, Về phim, câu chỉ gõ nháp và câu bỏ qua. Danh sách sau bài và bản xem trước phải đúng lượt.
+- [ ] Tab B sửa hoặc xóa Note khi tab A xem trước, đang chờ API hoặc sắp chép. Tab A phải nhận diện kết quả đã cũ và giữ lựa chọn đang sửa.
+
 ## 4. Kiểm từng phiên bản và chốt
 
 **Brave trước, Chrome và Edge kiểm tương thích.** Người học dùng Brave khoảng 90% thời gian. Không dùng kết quả Chrome thay Brave. Đặt `M0_CHROME` trong phiên PowerShell riêng, giữ nguyên cấu hình Brave của người học. Chạy nhóm cần sửa trước với nguồn hiện tại, sau đó build và chạy cả bộ trên bản cuối. Ví dụ khi vượt 30 giây, dùng bộ chạy cục bộ bên dưới. Nếu không có `python` trên PATH, thay lệnh `python` bằng `& "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"` trên máy này.
