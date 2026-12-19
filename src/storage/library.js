@@ -965,10 +965,13 @@ export function createLibrary({ indexedDB = globalThis.indexedDB, dbName = 'elis
       if (!Number.isInteger(startIndex) || startIndex < 0 || !Number.isInteger(endIndex) || endIndex < startIndex || !text) {
         throw new Error('Vị trí từ chọn không hợp lệ.');
       }
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
+      const cleanId = item.id.trim();
+      if (seen.has(cleanId)) {
+        throw new Error('Mã mục từ chọn bị trùng.');
+      }
+      seen.add(cleanId);
       clean.push({
-        id: item.id,
+        id: cleanId,
         startIndex,
         endIndex,
         text,

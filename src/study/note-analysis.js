@@ -2,6 +2,7 @@
 
 import { MAX_GEMINI_INPUT_CHARS } from '../ai/gemini.js';
 import { buildV7NotePrompt, verifyNotesSnapshot } from './note-prompt.js';
+import { tokenizeNoteSentence } from './note-selection.js';
 
 const V7_ANALYSIS_SCHEMA = {
   type: 'OBJECT',
@@ -63,10 +64,51 @@ export function buildV7NoteApiPayload(entries) {
 }
 
 /**
+ * Verify that `candidate` is a genuine wider contiguous phrase in `sentence`
+ * that strictly encloses the learner's exact selected token span `[startIndex, endIndex]`
+ * and adds at least one extra word. Returns the clean string if valid, or `undefined`.
+ *
+ * @param {string} sentence
+ * @param {number} startIndex
+ * @param {number} endIndex
+ * @param {string} candidate
+ */
+function resolveValidWiderPhrase(sentence, startIndex, endIndex, candidate) {
+  if (typeof candidate !== 'string') return undefined;
+  const trimmed = candidate.trim();
+  if (!trimmed || trimmed.length > 140) return undefined;
+  if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex) || startIndex < 0 || endIndex < startIndex) {
+    return undefined;
+  }
+  const { wordTokens: sentWords } = tokenizeNoteSentence(sentence);
+  const { wordTokens: candWords } = tokenizeNoteSentence(trimmed);
+  const selectedCount = endIndex - startIndex + 1;
+  if (endIndex >= sentWords.length || candWords.length <= selectedCount) return undefined;
+
+  const spanLen = candWords.length;
+  const minStart = Math.max(0, endIndex - spanLen + 1);
+  const maxStart = Math.min(startIndex, sentWords.length - spanLen);
+  for (let s = minStart; s <= maxStart; s++) {
+    const e = s + spanLen - 1;
+    if (s > startIndex || e < endIndex) continue;
+    if (s === startIndex && e === endIndex) continue;
+    let matches = true;
+    for (let k = 0; k < spanLen; k++) {
+      if (sentWords[s + k].word.toLowerCase() !== candWords[k].word.toLowerCase()) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return trimmed;
+  }
+  return undefined;
+}
+
+/**
  * Strictly validate Gemini structured output against the exact ticked V7 items.
  * Rejects missing, duplicate, extra, or goal-mismatched entries.
  * Keeps any valid wider phrase suggestion strictly in `suggestedWiderPhrase`
- * without altering the learner's original phrase, positions, or goals.
+ * (and drops invalid wider suggestions without discarding the rest of the analysis).
  *
  * @param {any} raw
  * @param {import('./note-prompt.js').V7PromptNoteEntry[]} entries
@@ -117,16 +159,12 @@ export function validateV7NoteAnalysis(raw, entries) {
       return fail;
     }
 
-    let suggestedWiderPhrase;
-    if (typeof row.suggestedWiderPhrase === 'string' && row.suggestedWiderPhrase.trim()) {
-      const candidate = row.suggestedWiderPhrase.trim();
-      if (candidate.length > 140) return fail;
-      // Wider phrase must actually appear inside the source sentence (never fabricated!).
-      if (!match.sentence.toLowerCase().includes(candidate.toLowerCase())) return fail;
-      if (candidate.toLowerCase() !== match.item.text.toLowerCase()) {
-        suggestedWiderPhrase = candidate;
-      }
-    }
+    const suggestedWiderPhrase = resolveValidWiderPhrase(
+      match.sentence,
+      match.item.startIndex,
+      match.item.endIndex,
+      row.suggestedWiderPhrase,
+    );
 
     byItemId.set(row.id, {
       partOfSpeech,
@@ -349,6 +387,11 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     sendBtn.disabled = true;
     reloadBtn.hidden = true;
     setMsg('Đang kiểm tra ghi chú mới nhất…');
+
+    if (promptPanel.waitForPending) {
+      await promptPanel.waitForPending(snapshot.entries);
+      if (active !== controller || ticket !== generation || !isCurrent(snapshot)) return;
+    }
 
     const preCheck = await verifyNotesSnapshot(snapshot.entries, noteStore);
     if (active !== controller || ticket !== generation || !isCurrent(snapshot)) return;

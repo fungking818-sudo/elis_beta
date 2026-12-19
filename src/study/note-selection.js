@@ -81,6 +81,26 @@ export function slicePhraseText(wordTokens, text, startIndex, endIndex) {
 }
 
 /**
+ * Allocate a guaranteed-unique selection ID that never collides with existing items
+ * even after removing ranges and reloading from storage.
+ *
+ * @param {Iterable<string>} usedIds
+ * @param {number} startSeq
+ */
+function allocateSelectionId(usedIds, startSeq = 1) {
+  const used = usedIds instanceof Set ? usedIds : new Set(usedIds);
+  let seq = Math.max(1, Number.isInteger(startSeq) ? startSeq : 1);
+  for (const id of used) {
+    const match = /^sel-(\d+)$/.exec(id);
+    if (match) seq = Math.max(seq, Number(match[1]) + 1);
+  }
+  while (used.has(`sel-${seq}`)) seq++;
+  const id = `sel-${seq}`;
+  used.add(id);
+  return { id, nextSeq: seq + 1 };
+}
+
+/**
  * @param {string} text
  * @param {NoteSelectionItem[] | undefined} initialSelections
  * @returns {NoteSelectionState}
@@ -90,14 +110,25 @@ export function createNoteSelectionState(text, initialSelections = []) {
   const maxWord = wordTokens.length - 1;
   /** @type {NoteSelectionItem[]} */
   const items = [];
+  const usedIds = new Set();
   let seq = 1;
   for (const raw of initialSelections ?? []) {
     if (!raw || !Number.isInteger(raw.startIndex) || !Number.isInteger(raw.endIndex)) continue;
     if (raw.startIndex < 0 || raw.endIndex < raw.startIndex || raw.endIndex > maxWord) continue;
     const sliced = slicePhraseText(wordTokens, text, raw.startIndex, raw.endIndex);
     if (!sliced) continue;
+    let id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : '';
+    if (!id || usedIds.has(id)) {
+      const allocated = allocateSelectionId(usedIds, seq);
+      id = allocated.id;
+      seq = allocated.nextSeq;
+    } else {
+      usedIds.add(id);
+      const match = /^sel-(\d+)$/.exec(id);
+      if (match) seq = Math.max(seq, Number(match[1]) + 1);
+    }
     items.push({
-      id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : `sel-${seq++}`,
+      id,
       startIndex: raw.startIndex,
       endIndex: raw.endIndex,
       text: sliced,
@@ -105,16 +136,16 @@ export function createNoteSelectionState(text, initialSelections = []) {
       usage: Boolean(raw.usage),
       locked: Boolean(raw.locked || raw.pronunciation || raw.usage),
     });
-    seq++;
   }
   items.sort((a, b) => a.startIndex - b.startIndex || a.endIndex - b.endIndex);
+  const { nextSeq } = allocateSelectionId(usedIds, seq);
   return {
     text,
     tokens,
     wordTokens,
     items,
     activeId: null,
-    nextSeq: seq + items.length + 1,
+    nextSeq: Math.max(seq, nextSeq - 1),
     lastMiddleSplit: null,
   };
 }
@@ -185,9 +216,12 @@ export function toggleWordInState(state, wordIndex) {
       };
     }
     // A3: Middle word -> split into two unticked unlocked items; remember original for immediate undo.
-    let seq = state.nextSeq;
-    const leftId = `sel-${seq++}`;
-    const rightId = `sel-${seq++}`;
+    const usedIds = new Set(state.items.map((item) => item.id));
+    const leftAlloc = allocateSelectionId(usedIds, state.nextSeq);
+    const rightAlloc = allocateSelectionId(usedIds, leftAlloc.nextSeq);
+    const leftId = leftAlloc.id;
+    const rightId = rightAlloc.id;
+    const seq = rightAlloc.nextSeq;
     const leftItem = {
       id: leftId,
       startIndex: sel.startIndex,
@@ -270,8 +304,8 @@ export function toggleWordInState(state, wordIndex) {
   }
 
   // B3: Start a new phrase item.
-  let seq = state.nextSeq;
-  const newId = `sel-${seq++}`;
+  const usedIds = new Set(state.items.map((item) => item.id));
+  const { id: newId, nextSeq: seq } = allocateSelectionId(usedIds, state.nextSeq);
   const created = {
     id: newId,
     startIndex: wordIndex,

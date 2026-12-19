@@ -336,7 +336,7 @@ export function createLearningView({
   let pendingDeleteNote = null;
   /** @type {Map<string, {value: string, baseRevision: string | null, conflict?: {latestPhrase: string, latestRevision: string | null, deleted?: boolean}}>} */
   const notePhraseDrafts = new Map();
-  /** @type {Map<string, {state: import('./note-selection.js').NoteSelectionState, baseRevision: string | null, conflict?: string}>} */
+  /** @type {Map<string, {state: import('./note-selection.js').NoteSelectionState, baseRevision: string | null, dirty: boolean, pendingCount: number, conflict?: string}>} */
   const noteSelectionDrafts = new Map();
   /** @type {Map<string, Promise<void>>} */
   const noteSelectionQueues = new Map();
@@ -733,26 +733,141 @@ export function createLearningView({
     notesPracticeCopyButton.disabled = !hasSentence;
   }
 
+  function captureNoteListFocus(container) {
+    const active = document.activeElement;
+    if (!container || !(active instanceof HTMLElement) || !container.contains(active)) {
+      return null;
+    }
+    const li = active.closest('[data-note-id]');
+    const noteId = li?.dataset?.noteId ?? null;
+    if (!noteId) return null;
+    const scrollEl = container.closest('.notes-panel, .session-summary, #learning-sidebar') || container;
+    const scrollTop = scrollEl?.scrollTop ?? 0;
+    if (active.dataset.wordIndex !== undefined) {
+      return { kind: 'word', noteId, wordIndex: active.dataset.wordIndex, scrollEl, scrollTop };
+    }
+    if (active.dataset.goal && active.dataset.selectionId) {
+      return {
+        kind: 'goal',
+        noteId,
+        selectionId: active.dataset.selectionId,
+        goal: active.dataset.goal,
+        scrollEl,
+        scrollTop,
+      };
+    }
+    if (active.dataset.removeSelectionId) {
+      return { kind: 'remove', noteId, selectionId: active.dataset.removeSelectionId, scrollEl, scrollTop };
+    }
+    if (active.dataset.noteAction) {
+      return { kind: 'action', noteId, action: active.dataset.noteAction, scrollEl, scrollTop };
+    }
+    return null;
+  }
+
+  function restoreNoteListFocus(container, saved) {
+    if (!container || !saved) return;
+    if (saved.scrollEl && typeof saved.scrollTop === 'number') {
+      saved.scrollEl.scrollTop = saved.scrollTop;
+    }
+    const safeNoteId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(saved.noteId) : saved.noteId.replace(/"/g, '\\"');
+    const card = container.querySelector(`[data-note-id="${safeNoteId}"]`);
+    if (!card) return;
+    /** @type {HTMLElement | null} */
+    let target = null;
+    if (saved.kind === 'word') {
+      target = card.querySelector(`.v7-word-btn[data-word-index="${saved.wordIndex}"]`);
+    } else if (saved.kind === 'goal') {
+      target = card.querySelector(`.v7-goal-box[data-selection-id="${saved.selectionId}"][data-goal="${saved.goal}"]`);
+    } else if (saved.kind === 'remove') {
+      target = card.querySelector(`[data-remove-selection-id="${saved.selectionId}"]`)
+        || card.querySelector('.v7-word-btn');
+    } else if (saved.kind === 'action') {
+      target = card.querySelector(`[data-note-action="${saved.action}"]`);
+    }
+    if (target instanceof HTMLElement && !target.disabled && !target.hidden) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
   function getSelectionStateForNote(note) {
     const existing = noteSelectionDrafts.get(note.id);
     if (existing && existing.state.text === note.en) {
-      return existing.state;
+      const sameRev = (existing.baseRevision ?? null) === (note.revision ?? null);
+      if (existing.conflict || existing.dirty || existing.pendingCount > 0 || sameRev) {
+        return existing.state;
+      }
     }
     const fresh = createNoteSelectionState(note.en, note.selections);
-    noteSelectionDrafts.set(note.id, { state: fresh, baseRevision: note.revision ?? null });
+    noteSelectionDrafts.set(note.id, {
+      state: fresh,
+      baseRevision: note.revision ?? null,
+      dirty: false,
+      pendingCount: 0,
+    });
     return fresh;
+  }
+
+  function resolveNotesForV7Prompt(items) {
+    let conflictMessage = '';
+    const resolved = items.map((note) => {
+      const entry = noteSelectionDrafts.get(note.id);
+      if (entry?.conflict && !conflictMessage) {
+        conflictMessage = `${entry.conflict} Hãy tải lại ghi chú trước khi sao chép hoặc phân tích.`;
+      }
+      if (entry && entry.state.text === note.en && (entry.dirty || entry.pendingCount > 0 || entry.conflict)) {
+        return {
+          ...note,
+          revision: entry.baseRevision ?? note.revision,
+          selections: serializeSelections(entry.state),
+        };
+      }
+      return note;
+    });
+    return { notes: resolved, conflictMessage };
+  }
+
+  async function waitForPendingNoteSelections(entries) {
+    const ids = [...new Set((entries ?? []).map((e) => e?.note?.id).filter(Boolean))];
+    if (!ids.length) return;
+    // Loop because rapid clicks may append new tasks to the per-note queue while waiting.
+    for (let pass = 0; pass < 8; pass++) {
+      const active = ids.map((id) => noteSelectionQueues.get(id)).filter(Boolean);
+      if (!active.length) break;
+      await Promise.allSettled(active);
+      const stillPending = ids.some((id) => (noteSelectionDrafts.get(id)?.pendingCount ?? 0) > 0);
+      if (!stillPending) break;
+    }
   }
 
   function queueNoteSelectionPersist(note, nextState, statusTarget) {
     if (!noteStore?.updateNoteSelections) return;
     const prevEntry = noteSelectionDrafts.get(note.id);
     const expectedRevision = prevEntry?.baseRevision ?? (note.revision ?? null);
-    noteSelectionDrafts.set(note.id, { state: nextState, baseRevision: expectedRevision });
+    const prevPending = prevEntry?.pendingCount ?? 0;
+    const nextEntry = {
+      state: nextState,
+      baseRevision: expectedRevision,
+      dirty: true,
+      pendingCount: prevPending + 1,
+      ...(prevEntry?.conflict ? { conflict: prevEntry.conflict } : {}),
+    };
+    noteSelectionDrafts.set(note.id, nextEntry);
     const selections = serializeSelections(nextState);
+    note.selections = selections;
+    notesItems = notesItems.map((n) => (n.id === note.id ? { ...n, selections } : n));
+    sessionNotesItems = sessionNotesItems.map((n) => (n.id === note.id ? { ...n, selections } : n));
+
     const prevQueue = noteSelectionQueues.get(note.id) ?? Promise.resolve();
     const task = prevQueue.catch(() => {}).then(async () => {
       const currentEntry = noteSelectionDrafts.get(note.id);
-      const revToUse = currentEntry?.baseRevision ?? expectedRevision;
+      if (!currentEntry) return;
+      if (currentEntry.conflict) {
+        currentEntry.pendingCount = Math.max(0, currentEntry.pendingCount - 1);
+        onNoteSelectionsChanged();
+        return;
+      }
+      const revToUse = currentEntry.baseRevision ?? expectedRevision;
       try {
         const savedVideo = await noteStore.updateNoteSelections(note.videoId, {
           noteKey: note.noteKey,
@@ -760,22 +875,41 @@ export function createLearningView({
           expectedRevision: revToUse,
         });
         const updatedNote = savedVideo?.notes?.[note.noteKey];
+        const latestEntry = noteSelectionDrafts.get(note.id);
+        if (latestEntry) {
+          latestEntry.pendingCount = Math.max(0, latestEntry.pendingCount - 1);
+        }
         if (updatedNote) {
           note.revision = updatedNote.revision;
-          note.selections = updatedNote.selections;
-          const latestEntry = noteSelectionDrafts.get(note.id);
-          if (latestEntry) {
-            latestEntry.baseRevision = updatedNote.revision ?? null;
-            delete latestEntry.conflict;
+          const nextRev = updatedNote.revision ?? null;
+          // Sync same-tab phrase draft baseRevision so saving phrase afterwards doesn't fake-conflict.
+          const phraseDraft = notePhraseDrafts.get(note.id);
+          if (phraseDraft && !phraseDraft.conflict && (phraseDraft.baseRevision ?? null) === (revToUse ?? null)) {
+            phraseDraft.baseRevision = nextRev;
           }
-          notesItems = notesItems.map((n) => (n.id === note.id ? { ...n, revision: updatedNote.revision, selections: updatedNote.selections } : n));
-          sessionNotesItems = sessionNotesItems.map((n) => (n.id === note.id ? { ...n, revision: updatedNote.revision, selections: updatedNote.selections } : n));
+          if (latestEntry) {
+            latestEntry.baseRevision = nextRev;
+            delete latestEntry.conflict;
+            if (latestEntry.pendingCount === 0) {
+              latestEntry.dirty = false;
+            }
+          }
+          const latestSelections = latestEntry && latestEntry.pendingCount > 0
+            ? serializeSelections(latestEntry.state)
+            : updatedNote.selections;
+          note.selections = latestSelections;
+          notesItems = notesItems.map((n) => (n.id === note.id ? { ...n, revision: updatedNote.revision, selections: latestSelections } : n));
+          sessionNotesItems = sessionNotesItems.map((n) => (n.id === note.id ? { ...n, revision: updatedNote.revision, selections: latestSelections } : n));
         }
         onNoteSelectionsChanged();
       } catch (error) {
         const latestEntry = noteSelectionDrafts.get(note.id);
-        if (error?.code === 'NOTE_CONFLICT' && latestEntry) {
-          latestEntry.conflict = error.message;
+        if (latestEntry) {
+          latestEntry.pendingCount = Math.max(0, latestEntry.pendingCount - 1);
+          latestEntry.dirty = true;
+          if (error?.code === 'NOTE_CONFLICT') {
+            latestEntry.conflict = error.message;
+          }
         }
         if (statusTarget) {
           statusTarget.textContent = error?.code === 'NOTE_CONFLICT'
@@ -817,29 +951,36 @@ export function createLearningView({
   const v7PromptPanel = createV7NotePromptPanel({
     document,
     noteStore,
+    waitForPending: waitForPendingNoteSelections,
     getState: () => {
       if (mode === 'dictation' && dictationFinished && v7SessionPromptHost) {
+        const { notes, conflictMessage } = resolveNotesForV7Prompt(sessionNotesItems);
         return {
           host: v7SessionPromptHost,
           key: `dictation-finish:${scope}:${sessionFinishToken}`,
-          notes: sessionNotesItems,
+          notes,
           videosById: noteVideosCache,
+          conflictMessage,
         };
       }
       if (mode === 'review' && reviewFinished && v7SessionPromptHost) {
+        const { notes, conflictMessage } = resolveNotesForV7Prompt(sessionNotesItems);
         return {
           host: v7SessionPromptHost,
           key: `review-finish:${scope}:${sessionFinishToken}`,
-          notes: sessionNotesItems,
+          notes,
           videosById: noteVideosCache,
+          conflictMessage,
         };
       }
       if (mode === 'understand' && notesOpen && !activePracticeNoteId && v7NotesPromptHost) {
+        const { notes, conflictMessage } = resolveNotesForV7Prompt(notesItems);
         return {
           host: v7NotesPromptHost,
-          key: `notes-panel:${scope}:${notesItems.map((n) => `${n.id}@${n.revision ?? ''}`).join(',')}`,
-          notes: notesItems,
+          key: `notes-panel:${scope}:${notes.map((n) => `${n.id}@${n.revision ?? ''}`).join(',')}`,
+          notes,
           videosById: noteVideosCache,
+          conflictMessage,
         };
       }
       return null;
@@ -902,9 +1043,11 @@ export function createLearningView({
     notesPracticeView.hidden = true;
     notesListView.hidden = false;
     notesEmpty.hidden = notesItems.length > 0;
+    const savedFocus = captureNoteListFocus(notesList);
     notesList.replaceChildren(...notesItems.map((note) => {
       const li = document.createElement('li');
       li.className = 'notes-item';
+      li.dataset.noteId = note.id;
       const meta = document.createElement('p');
       meta.className = 'notes-item-meta';
       meta.textContent = formatNoteMeta(note);
@@ -941,54 +1084,75 @@ export function createLearningView({
           });
         }
       });
-      const savePhraseWithRevision = async (expectedRevision, triggerButton) => {
+      const savePhraseWithRevision = async (expectedRevision, triggerButton, { isOverwrite = false } = {}) => {
         if (!noteStore) return;
         const draftValue = phraseInput.value;
         if (triggerButton) triggerButton.disabled = true;
-        try {
-          const savedVideo = await noteStore.updateNotePhrase(note.videoId, {
-            noteKey: note.noteKey,
-            phrase: draftValue,
-            expectedRevision,
-          });
-          const latestDraft = notePhraseDrafts.get(note.id);
-          const nextRevision = savedVideo?.notes?.[note.noteKey]?.revision ?? null;
-          if (!latestDraft || latestDraft.value === draftValue) {
-            notePhraseDrafts.delete(note.id);
-          } else {
-            notePhraseDrafts.set(note.id, { value: latestDraft.value, baseRevision: nextRevision });
-          }
-          await refreshNotesList();
-          setNotesBanner('Đã lưu cụm quan tâm.');
-          renderNotesPanel();
-        } catch (error) {
-          if (error?.code === 'NOTE_CONFLICT') {
-            await refreshNotesList();
-            const latestNote = notesItems.find(item => item.id === note.id);
-            const currentDraft = notePhraseDrafts.get(note.id);
-            const preservedValue = currentDraft ? currentDraft.value : draftValue;
-            const preservedBase = currentDraft ? currentDraft.baseRevision : expectedRevision;
-            if (latestNote) {
-              notePhraseDrafts.set(note.id, {
-                value: preservedValue,
-                baseRevision: preservedBase,
-                conflict: {
-                  latestPhrase: latestNote.phrase ?? '',
-                  latestRevision: latestNote.revision ?? null,
-                },
-              });
-            } else {
-              notePhraseDrafts.delete(note.id);
+        const prevQueue = noteSelectionQueues.get(note.id) ?? Promise.resolve();
+        const task = prevQueue.catch(() => {}).then(async () => {
+          const latestPhraseDraft = notePhraseDrafts.get(note.id);
+          const selEntryBefore = noteSelectionDrafts.get(note.id);
+          let revToUse = expectedRevision;
+          if (!isOverwrite) {
+            if (latestPhraseDraft && !latestPhraseDraft.conflict) {
+              revToUse = latestPhraseDraft.baseRevision;
+            } else if (!latestPhraseDraft && selEntryBefore && !selEntryBefore.conflict) {
+              revToUse = selEntryBefore.baseRevision ?? expectedRevision;
             }
-            setNotesBanner(latestNote
-              ? `${error.message} Bản đang lưu: "${latestNote.phrase || '(trống)'}". Cụm bạn đang gõ vẫn được giữ.`
-              : error.message);
-            renderNotesPanel();
-          } else {
-            setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
-            if (triggerButton) triggerButton.disabled = false;
           }
-        }
+          try {
+            const savedVideo = await noteStore.updateNotePhrase(note.videoId, {
+              noteKey: note.noteKey,
+              phrase: draftValue,
+              expectedRevision: revToUse,
+            });
+            const latestDraft = notePhraseDrafts.get(note.id);
+            const nextRevision = savedVideo?.notes?.[note.noteKey]?.revision ?? null;
+            // Keep same-tab selection draft revision in sync so selecting words afterwards does not fake-conflict.
+            const selEntryAfter = noteSelectionDrafts.get(note.id);
+            if (selEntryAfter && !selEntryAfter.conflict && (selEntryAfter.baseRevision ?? null) === (revToUse ?? null)) {
+              selEntryAfter.baseRevision = nextRevision;
+            }
+            note.revision = nextRevision;
+            if (!latestDraft || latestDraft.value === draftValue) {
+              notePhraseDrafts.delete(note.id);
+            } else {
+              notePhraseDrafts.set(note.id, { value: latestDraft.value, baseRevision: nextRevision });
+            }
+            await refreshNotesList();
+            setNotesBanner('Đã lưu cụm quan tâm.');
+            renderNotesPanel();
+          } catch (error) {
+            if (error?.code === 'NOTE_CONFLICT') {
+              await refreshNotesList();
+              const latestNote = notesItems.find(item => item.id === note.id);
+              const currentDraft = notePhraseDrafts.get(note.id);
+              const preservedValue = currentDraft ? currentDraft.value : draftValue;
+              const preservedBase = currentDraft ? currentDraft.baseRevision : revToUse;
+              if (latestNote) {
+                notePhraseDrafts.set(note.id, {
+                  value: preservedValue,
+                  baseRevision: preservedBase,
+                  conflict: {
+                    latestPhrase: latestNote.phrase ?? '',
+                    latestRevision: latestNote.revision ?? null,
+                  },
+                });
+              } else {
+                notePhraseDrafts.delete(note.id);
+              }
+              setNotesBanner(latestNote
+                ? `${error.message} Bản đang lưu: "${latestNote.phrase || '(trống)'}". Cụm bạn đang gõ vẫn được giữ.`
+                : error.message);
+              renderNotesPanel();
+            } else {
+              setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
+              if (triggerButton) triggerButton.disabled = false;
+            }
+          }
+        });
+        noteSelectionQueues.set(note.id, task);
+        await task;
       };
       const savePhraseButton = document.createElement('button');
       savePhraseButton.type = 'button';
@@ -1019,7 +1183,7 @@ export function createLearningView({
         overwrite.type = 'button';
         overwrite.textContent = 'Ghi đè bằng bản nháp';
         overwrite.addEventListener('click', () => {
-          void savePhraseWithRevision(note.revision ?? null, overwrite);
+          void savePhraseWithRevision(note.revision ?? null, overwrite, { isOverwrite: true });
         });
         conflictBox.append(info, useLatest, overwrite);
         li.append(conflictBox);
@@ -1104,6 +1268,7 @@ export function createLearningView({
       }
       return li;
     }));
+    restoreNoteListFocus(notesList, savedFocus);
     syncV7Panels();
   }
 
@@ -1653,9 +1818,11 @@ export function createLearningView({
     }
     if (sessionNotesEmpty) sessionNotesEmpty.hidden = sessionNotesItems.length > 0;
     if (sessionNotesList) {
+      const savedFocus = captureNoteListFocus(sessionNotesList);
       sessionNotesList.replaceChildren(...sessionNotesItems.map((note) => {
         const li = document.createElement('li');
         li.className = 'notes-item';
+        li.dataset.noteId = note.id;
         const meta = document.createElement('p');
         meta.className = 'notes-item-meta';
         meta.textContent = formatNoteMeta(note);
@@ -1676,6 +1843,7 @@ export function createLearningView({
         li.append(meta, en, selector, row);
         return li;
       }));
+      restoreNoteListFocus(sessionNotesList, savedFocus);
     }
     syncV7Panels();
   }

@@ -4,7 +4,7 @@ import {
   buildNotePracticePrompt, flattenLibraryNotes, formatNoteMeta, validateNoteSourceMatch,
 } from '../src/study/notes.js';
 import {
-  createNoteSelectionState, toggleGoalInState, toggleWordInState,
+  createNoteSelectionState, serializeSelections as serializeNoteSelections, toggleGoalInState, toggleWordInState,
 } from '../src/study/note-selection.js';
 import {
   buildV7NotePrompt, collectV7NoteEntries, createV7NotePromptPanel, V7_PROMPT_LIMIT,
@@ -990,10 +990,13 @@ test('V7b phần 4: phân tích ngữ cảnh API tùy chọn (xem trước, xác
   equal(validateV7NoteAnalysis({
     items: [validRaw.items[0], { ...validRaw.items[1], goals: ['pronunciation', 'usage'] }],
   }, entries).ok, false);
-  // Fabricated wider phrase not in sourceSentence
-  equal(validateV7NoteAnalysis({
+  // Fabricated wider phrase not in sourceSentence -> dropped while keeping rest of valid analysis
+  const fabricatedCheck = validateV7NoteAnalysis({
     items: [{ ...validRaw.items[0], suggestedWiderPhrase: 'totally made up phrase' }, validRaw.items[1]],
-  }, entries).ok, false);
+  }, entries);
+  equal(fabricatedCheck.ok, true);
+  equal(fabricatedCheck.data.get('n1-1').suggestedWiderPhrase ?? null, null);
+  equal(fabricatedCheck.data.get('n1-1').partOfSpeech, validRaw.items[0].partOfSpeech);
 
   // 3. Live controller flow: preview/cancel 0 requests, stale selection aborts, cross-tab edit blocks send & copy, valid flow copies!
   const frame = document.createElement('iframe');
@@ -1105,4 +1108,164 @@ test('V7b phần 4: phân tích ngữ cảnh API tùy chọn (xem trước, xác
   } finally {
     frame.remove();
   }
+});
+
+test('Đợt 2b.4 V7.0.1: sửa 5 lỗi đồng bộ hai tab, trùng ID, lưu cùng tab, focus bàn phím và gợi ý mở rộng', async () => {
+  // 1. Unique IDs after removing ranges, reloading and middle-splitting.
+  let state = createNoteSelectionState('one two three four five six seven');
+  for (const idx of [0, 2, 4, 0, 2]) state = toggleWordInState(state, idx);
+  state = createNoteSelectionState(state.text, serializeNoteSelections(state));
+  state = toggleWordInState(state, 6);
+  state = toggleGoalInState(state, state.items[1].id, 'usage');
+  equal(state.items.map((i) => [i.text, i.usage]), [['five', false], ['seven', true]]);
+  equal(new Set(state.items.map((i) => i.id)).size, state.items.length);
+
+  // Middle split must also allocate unique IDs with zero collisions.
+  let splitState = createNoteSelectionState('a b c d e');
+  for (const idx of [0, 1, 2, 3, 4]) splitState = toggleWordInState(splitState, idx);
+  splitState = toggleWordInState(splitState, 2);
+  equal(new Set(splitState.items.map((i) => i.id)).size, 2);
+
+  // 2. suggestedWiderPhrase must strictly enclose the exact selected span and add >= 1 word.
+  const baseLong = { itemId: 'n1-1', goals: ['usage'], text: 'struggling to pay for', startIndex: 3, endIndex: 6 };
+  const gumballLine = 'Are your parents struggling to pay for your Techno toys?';
+  const shorter = validateV7NoteAnalysis({
+    items: [{
+      id: 'n1-1', goals: ['usage'], partOfSpeech: 'cụm động từ', commonality: 'thông dụng',
+      contextNote: 'khó trả tiền', practiceFocus: 'đặt câu', suggestedWiderPhrase: 'struggling to pay',
+    }],
+  }, [{ note: { en: gumballLine }, items: [baseLong] }]);
+  equal(shorter.ok, true);
+  equal(shorter.data.get('n1-1').suggestedWiderPhrase ?? null, null);
+  equal(shorter.data.get('n1-1').partOfSpeech, 'cụm động từ');
+
+  // Repeated word: wider phrase at a different occurrence must be dropped; enclosing wider phrase kept.
+  const repeatedSentence = 'Run fast, then run away quickly.';
+  const firstRun = { itemId: 'n1-1', goals: ['pronunciation'], text: 'Run', startIndex: 0, endIndex: 0 };
+  const wrongOcc = validateV7NoteAnalysis({
+    items: [{
+      id: 'n1-1', goals: ['pronunciation'], partOfSpeech: 'động từ', commonality: 'thông dụng',
+      contextNote: 'chạy nhanh', practiceFocus: 'nghe lại', suggestedWiderPhrase: 'run away quickly',
+    }],
+  }, [{ note: { en: repeatedSentence }, items: [firstRun] }]);
+  equal(wrongOcc.ok, true);
+  equal(wrongOcc.data.get('n1-1').suggestedWiderPhrase ?? null, null);
+
+  const rightOcc = validateV7NoteAnalysis({
+    items: [{
+      id: 'n1-1', goals: ['pronunciation'], partOfSpeech: 'động từ', commonality: 'thông dụng',
+      contextNote: 'chạy nhanh', practiceFocus: 'nghe lại', suggestedWiderPhrase: 'Run fast',
+    }],
+  }, [{ note: { en: repeatedSentence }, items: [firstRun] }]);
+  equal(rightOcc.ok, true);
+  equal(rightOcc.data.get('n1-1').suggestedWiderPhrase, 'Run fast');
+
+  // 3. Storage rejects duplicate selection IDs instead of silently dropping them,
+  //    plus live UI checks: same-tab both orders, cross-tab reopen & conflict block, keyboard focus.
+  await withStudy(async ({ library, open, emitPlayer, setClipboard }) => {
+    const srt = parseSrt('1\n00:00:01,000 --> 00:00:04,000\nI was supposed to pick him up.\n');
+    await library.upsertVideo(VIDEO_A, { title: 'V701 Video' });
+    await library.saveVideoSrt(VIDEO_A, srt);
+    const ep = await library.saveEpisode(VIDEO_A, { title: 'Ep 1', startCueId: 'cue-1', endCueId: 'cue-1' });
+    const saved = await library.saveNote(VIDEO_A, {
+      episodeId: ep.activeEpisodeId, srtVersion: 1, cueId: 'cue-1',
+    });
+    const noteKey = saved.note.noteKey;
+    await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
+
+    let dupFailed = false;
+    try {
+      await library.updateNoteSelections(VIDEO_A, {
+        noteKey,
+        expectedRevision: saved.note.revision,
+        selections: [
+          { id: 'sel-1', startIndex: 0, endIndex: 0, text: 'I', pronunciation: true, usage: false, locked: true },
+          { id: 'sel-1', startIndex: 2, endIndex: 2, text: 'supposed', pronunciation: false, usage: true, locked: true },
+        ],
+      });
+    } catch {
+      dupFailed = true;
+    }
+    equal(dupFailed, true);
+
+    await open(async (page) => {
+      const { document: doc } = page;
+      const byId = id => doc.getElementById(id);
+      await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
+      emitPlayer(page, { event: 'onReady' });
+      emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 1.5, duration: 20, playerState: 2, videoData: { video_id: VIDEO_A } } });
+      byId('watch-more-toggle').click();
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && Boolean(byId('notes-list').querySelector('.v7-word-btn')));
+
+      const panel = byId('notes-list');
+      // 3a. Keyboard focus stays on word button after click/activation.
+      const word2 = panel.querySelector('.v7-word-btn[data-word-index="2"]');
+      word2.focus();
+      word2.click();
+      equal(doc.activeElement?.dataset?.wordIndex, '2');
+
+      // 3b. Same tab Order A (selection first, then phrase draft -> save phrase).
+      const phraseInput = panel.querySelector('.notes-phrase-row input');
+      phraseInput.value = 'reverse order';
+      phraseInput.dispatchEvent(new Event('input', { bubbles: true }));
+      panel.querySelector('.v7-goal-box[data-goal="usage"]').click();
+      let live = null;
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 15));
+        live = (await library.getVideo(VIDEO_A)).notes[noteKey];
+        if (live.selections?.[0]?.usage) break;
+      }
+      equal(live.selections?.[0]?.usage, true);
+      panel.querySelector('.notes-phrase-row button').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Đã lưu cụm'));
+      live = (await library.getVideo(VIDEO_A)).notes[noteKey];
+      equal([live.phrase, live.selections?.[0]?.usage], ['reverse order', true]);
+
+      // 3c. Same tab Order B (save phrase first, then edit selection).
+      const phraseInput2 = panel.querySelector('.notes-phrase-row input');
+      phraseInput2.value = 'forward order';
+      phraseInput2.dispatchEvent(new Event('input', { bubbles: true }));
+      panel.querySelector('.notes-phrase-row button').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Đã lưu cụm'));
+      panel.querySelector('.v7-goal-box[data-goal="pronunciation"]').click();
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 15));
+        live = (await library.getVideo(VIDEO_A)).notes[noteKey];
+        if (live.selections?.[0]?.pronunciation) break;
+      }
+      equal([live.phrase, live.selections?.[0]?.pronunciation, live.selections?.[0]?.usage], ['forward order', true, true]);
+
+      // 3d. Close -> Tab B edits to "pick" -> reopen shows "pick" AND copies "pick".
+      let copied = '';
+      setClipboard(async (text) => { copied = text; });
+      byId('notes-close').click();
+      await library.updateNoteSelections(VIDEO_A, {
+        noteKey,
+        expectedRevision: live.revision,
+        selections: [{ id: 'sel-99', startIndex: 4, endIndex: 4, text: 'pick', pronunciation: false, usage: true, locked: true }],
+      });
+      byId('watch-more-toggle').click();
+      byId('notes-open').click();
+      await waitFor(doc, () => !byId('notes-panel').hidden && Boolean(byId('v7-note-prompt-copy')));
+      const shown = [...panel.querySelectorAll('.v7-word-btn[data-selected="true"]')].map((el) => el.textContent).join(' ');
+      byId('v7-note-prompt-copy').click();
+      for (let i = 0; !copied && i < 40; i++) await new Promise((r) => setTimeout(r, 15));
+      equal({ shown, copied: copied.match(/"text"\s*:\s*"([^"]+)"/)?.[1] }, { shown: 'pick', copied: 'pick' });
+
+      // 3e. Conflicting draft blocks copy until reloaded (0 clipboard writes).
+      const latestAfter = (await library.getVideo(VIDEO_A)).notes[noteKey];
+      await library.updateNoteSelections(VIDEO_A, {
+        noteKey,
+        expectedRevision: latestAfter.revision,
+        selections: [{ id: 'sel-100', startIndex: 5, endIndex: 5, text: 'him', pronunciation: true, usage: false, locked: true }],
+      });
+      copied = '';
+      panel.querySelector('.v7-word-btn[data-word-index="2"]').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('tab khác'));
+      equal(byId('v7-note-prompt-copy').disabled, true);
+      equal(byId('v7-note-prompt-reload').hidden, false);
+      equal(copied, '');
+    }, { width: 360, height: 768 });
+  });
 });

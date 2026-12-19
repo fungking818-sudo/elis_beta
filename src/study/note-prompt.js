@@ -268,6 +268,36 @@ export async function verifyNotesSnapshot(entries, noteStore) {
         message: 'Lời thoại hoặc mốc thời gian ghi chú đã đổi. Hãy tải lại trước khi sao chép.',
       };
     }
+    // Verify live selections still match the exact ticked items being copied/sent.
+    const liveTicked = (Array.isArray(liveNote.selections) ? liveNote.selections : [])
+      .map((sel) => {
+        const goals = [];
+        if (sel?.pronunciation) goals.push('pronunciation');
+        if (sel?.usage) goals.push('usage');
+        return goals.length ? {
+          text: typeof sel.text === 'string' ? sel.text.trim() : '',
+          startIndex: sel.startIndex,
+          endIndex: sel.endIndex,
+          goals,
+        } : null;
+      })
+      .filter(Boolean);
+    const sameItems = liveTicked.length === entry.items.length
+      && liveTicked.every((live, idx) => {
+        const snapItem = entry.items[idx];
+        return live.text === snapItem.text
+          && live.startIndex === snapItem.startIndex
+          && live.endIndex === snapItem.endIndex
+          && live.goals.length === snapItem.goals.length
+          && live.goals.every((g, gIdx) => g === snapItem.goals[gIdx]);
+      });
+    if (!sameItems) {
+      return {
+        ok: false,
+        reason: 'selections-changed',
+        message: 'Lựa chọn từ trong ghi chú đã thay đổi. Hãy tải lại danh sách trước khi sao chép.',
+      };
+    }
     // If entry included verified surrounding context, confirm source still matches!
     if (entry.sourceMatched && !validateNoteSourceMatch(liveNote, latestVideo).ok) {
       return {
@@ -298,7 +328,7 @@ export async function verifyNotesSnapshot(entries, noteStore) {
  *   onReload?: () => Promise<void> | void,
  * }} opts
  */
-export function createV7NotePromptPanel({ document, noteStore, getState, onReload }) {
+export function createV7NotePromptPanel({ document, noteStore, getState, onReload, waitForPending }) {
   const panel = document.createElement('section');
   panel.id = 'v7-note-prompt-panel';
   panel.className = 'v7-prompt-panel feedback-copy';
@@ -375,6 +405,25 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
       if (current || !panel.hidden) clear();
       return;
     }
+    if (state.conflictMessage) {
+      const sig = JSON.stringify(['conflict', state.key, state.conflictMessage]);
+      if (panel.parentElement !== state.host) state.host.append(panel);
+      panel.hidden = false;
+      if (sig === lastRenderSignature && !current) return;
+      generation++;
+      copying = false;
+      current = null;
+      lastRenderSignature = sig;
+      meta.textContent = 'Cần đồng bộ ghi chú trước khi sao chép';
+      copyBtn.textContent = 'Sao chép prompt';
+      copyBtn.disabled = true;
+      status.textContent = state.conflictMessage;
+      status.hidden = false;
+      manual.hidden = true;
+      manual.value = '';
+      reloadBtn.hidden = false;
+      return;
+    }
     const entries = collectV7NoteEntries(state.notes, state.videosById);
     if (!entries.length) {
       if (current || !panel.hidden) clear();
@@ -408,9 +457,30 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
   }
 
   async function runVerifiedCopy({ prompt, entries, expectedKey, statusEl, manualEl, reloadEl, ticket, getCurrentTicket }) {
+    if (waitForPending) {
+      await waitForPending(entries);
+      const afterWaitState = getState();
+      if (ticket !== getCurrentTicket() || !afterWaitState || afterWaitState.key !== expectedKey) return false;
+      if (afterWaitState.conflictMessage) {
+        statusEl.textContent = afterWaitState.conflictMessage;
+        statusEl.hidden = false;
+        manualEl.hidden = true;
+        manualEl.value = '';
+        if (reloadEl) reloadEl.hidden = false;
+        return false;
+      }
+    }
     const verify = await verifyNotesSnapshot(entries, noteStore);
     const activeState = getState();
     if (ticket !== getCurrentTicket() || !activeState || activeState.key !== expectedKey) return false;
+    if (activeState.conflictMessage) {
+      statusEl.textContent = activeState.conflictMessage;
+      statusEl.hidden = false;
+      manualEl.hidden = true;
+      manualEl.value = '';
+      if (reloadEl) reloadEl.hidden = false;
+      return false;
+    }
     if (!verify.ok) {
       statusEl.textContent = verify.message;
       statusEl.hidden = false;
@@ -434,8 +504,8 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
       const recheck = await verifyNotesSnapshot(entries, noteStore);
       const finalState = getState();
       if (ticket !== getCurrentTicket() || !finalState || finalState.key !== expectedKey) return false;
-      if (!recheck.ok) {
-        statusEl.textContent = recheck.message;
+      if (!recheck.ok || finalState.conflictMessage) {
+        statusEl.textContent = finalState.conflictMessage || recheck.message;
         statusEl.hidden = false;
         manualEl.hidden = true;
         manualEl.value = '';
@@ -454,12 +524,31 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
 
   copyBtn.addEventListener('click', async () => {
     if (copying || copyBtn.disabled || !current?.evaluated.ok) return;
-    const snap = current;
+    let snap = current;
     const ticket = ++generation;
     copying = true;
     copyBtn.disabled = true;
     clearFeedback();
     try {
+      if (waitForPending) {
+        await waitForPending(snap.entries);
+        if (ticket !== generation) return;
+        const freshState = getState();
+        if (!freshState) return;
+        if (freshState.conflictMessage) {
+          sync();
+          return;
+        }
+        // Rebuild entries with freshly persisted revisions if same-tab writes just finished.
+        const freshEntries = collectV7NoteEntries(freshState.notes, freshState.videosById);
+        const freshEval = buildV7NotePrompt({ entries: freshEntries });
+        if (!freshEntries.length || !freshEval.ok) {
+          sync();
+          return;
+        }
+        snap = { key: freshState.key, entries: freshEntries, evaluated: freshEval };
+        current = snap;
+      }
       await runVerifiedCopy({
         prompt: snap.evaluated.prompt,
         entries: snap.entries,
@@ -490,5 +579,6 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
     analysisSlot,
     getSnapshot: () => current,
     runVerifiedCopy,
+    waitForPending,
   };
 }
