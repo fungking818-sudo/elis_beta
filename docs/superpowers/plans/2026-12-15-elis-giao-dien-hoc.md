@@ -470,7 +470,7 @@ Lượt ghi kế hoạch chỉ cập nhật mục V7 trong tài liệu này. Đ�
 Đối chiếu mã nguồn và ca kiểm thử hiện có. Các thao tác dưới đây là đề xuất cho V7a–b, chưa kiểm thử trên giao diện. Lượt này chỉ sửa tài liệu.
 
 - **Ưu tiên 1 · Đủ lời của đoạn ghép.** `quickSaveCurrentNote` trong `src/study/learning.js` gửi `anchorCueId`, còn `saveNote` trong `src/storage/library.js` lưu lời và mốc của một câu. Với bài ghép, phải giữ đủ các câu nguồn theo thứ tự và mốc của cả đoạn. Phân biệt Note của nhóm với Note riêng của câu đầu. Đối chiếu toàn bộ nguồn khi nghe lại. Tích hợp thao tác lưu qua `noteStore` trong `src/study.js`. Giữ `phrase` của Note cũ, cho đọc và sửa ngay cả khi chưa gắn được vào một vị trí duy nhất.
-- **Ưu tiên 2 · Ranh giới giữa hai cụm.** Đề xuất tận dụng lần tick mục đích đầu tiên để chốt ranh giới cụm. Chạm các từ liền nhau để tạo cụm đang chọn. Sau khi tick, chạm một từ mới sẽ bắt đầu mục khác dù ở sát cụm trước. Chạm từ cách quãng cũng tạo mục riêng. Đổi ô tick chỉ tác động đến mục tương ứng. Bỏ cả hai tick thì mục đó chưa đủ điều kiện đưa vào prompt. Tách từ theo vị trí trong lời gốc, giữ dấu và khoảng trắng. Không dùng biến chọn một từ để tra từ điển làm trạng thái của Sổ Note.
+- **Ưu tiên 2 · Ranh giới giữa hai cụm.** Lần tick đầu chốt ranh giới. Áp dụng quy tắc sửa cụm ở mục chốt triển khai bên dưới. Tách từ theo vị trí trong lời gốc, giữ dấu và khoảng trắng. Không dùng biến chọn một từ để tra từ điển làm trạng thái của Sổ Note.
 - **Ưu tiên 3 · Đúng lúc, đúng bài.** Enter kiểm từng đoạn. Khi đang luyện chỉ ghi chú nhanh, giữ bước Xem đáp án. Sau Kết thúc, hiện danh sách Note thuộc lượt vừa làm, có cả câu đúng đã ghi chú. Nghe chép hiện gọi `returnToWatch` và phát tiếp, Ôn tập có `reviewFinished`. Chốt danh sách trước khi đổi chế độ. Tách thao tác Kết thúc khỏi Về phim. Nếu chưa có bài nộp, giữ phần đang gõ. Lọc theo video, tập, phiên bản phụ đề và các đoạn đã nộp của lượt này, kể cả phần ngữ cảnh gửi API. Giữ đường xem toàn sổ ở Xem hiểu. Kiểm `openNotesPanel`, `renderNotesPanel`, `renderMode` và kết quả đọc bất đồng bộ.
 - **Ưu tiên 4 · Đúng dữ liệu khi nhiều tab.** Dùng `expectedRevision` khi lưu. Đối chiếu lại phiên bản và nguồn của từng Note trước khi gửi, khi nhận kết quả và trước khi chép. Hủy bản xem trước cũ nếu đổi lựa chọn, mục đích, bài hoặc phiên API. Đọc lại kho để bắt thay đổi ở tab khác. Tái dùng quy trình gửi của V1. Giới hạn hai trọng tâm của V1 chỉ dành cho lỗi nghe. V7 phải giữ đủ các mục hợp lệ, báo vượt trần 24.000 ký tự để người học giảm lựa chọn.
 
@@ -489,6 +489,34 @@ Mã sản phẩm tại `397fec3` và `6fb7182` giống nhau. Đã đọc trực 
 - [ ] Thử đủ bốn tổ hợp có/không Note và có/không ★. So thứ tự, ngày hẹn, số lượt và giới hạn ôn trước và sau thao tác Note. Thử đồng thời tab A sửa cụm và tab B đổi sao, đối chiếu với kết quả khi chỉ đổi sao.
 - [ ] Nghe lại dừng đúng cuối đoạn. Đổi câu lúc đang phát không dừng nhầm đoạn mới. Sao lưu và khôi phục tập v1 vẫn đọc được, giữ Note cá nhân đã có trên máy.
 - [ ] Kiểm API gợi ý cụm rộng hơn, thiếu mục, trùng mục và sai mục đích. Prompt tại máy dùng được độc lập. Xác nhận gửi ở V1 không cấp phép gửi dữ liệu V7b.
+
+#### V7 · Chốt triển khai sau khi rà nền `a9f7304`
+
+Codex chốt các thao tác sau để Anti triển khai V7a rồi V7b. Mục này ưu tiên khi các đề xuất trước còn nhiều phương án.
+
+**Kết thúc lượt**
+
+- Câu cuối dùng nút **Kết thúc** hiện có. Giữa bài 42/98 hoặc khi luyện lẻ, dùng **⋯ → Kết thúc lượt**. Cả hai đi chung một đường xử lý. **Về phim** và **Về bài** vẫn là đường quay về trực tiếp.
+- Tính một đoạn khi Enter thực sự tạo kết quả kiểm, đúng hoặc sai. Chỉ tính một lần cho mỗi đoạn trong lượt, dùng lần nộp gần nhất. Ctrl+Enter, nháp, câu chỉ bỏ qua và bài cũ khi mở lại không được tính. Khi sửa sau Enter, giữ nháp riêng, chỉ dùng phần đã nộp. Xóa bài làm thì loại khỏi lượt. Lọc Note theo đúng video, tập, phiên bản phụ đề và ID đoạn đơn hoặc nhóm. Tách lượt Nghe chép với lượt Ôn tập, giữ lượt Nghe chép khi tạm sang Ôn rồi Về bài.
+- Chưa nộp câu nào thì giữ nguyên câu, nháp, pha nghe và đồng hồ. Báo ngắn “Hãy kiểm tra một câu bằng Enter để xem tổng kết”. Không dựng lại hàng ôn hoặc tua video.
+- Đã nộp ít nhất một câu thì dừng phát, mở tổng kết trong khung học, hiện Note của các đoạn đã nộp và giữ tổng kết Ôn tập hiện có. Nếu thiếu Note thì vẫn xem được số đoạn đã nộp và đường quay lại. Đợi thao tác ghi Note đang chờ của lượt đó, báo lỗi nếu lưu thất bại. Giữ nháp câu đang gõ trong phiên. **Làm tiếp** hoặc **Ôn tiếp** mở lượt mới, quay lại đúng câu dở và khôi phục chữ, kể cả khi đang ở câu cuối. Trước khi rời hẳn một nháp Ôn tập sẽ mất, cho phép quay lại sửa. Không tự đánh dấu bỏ qua, chấm lại hay phát tiếp phim khi mở tổng kết.
+
+**Chọn và sửa cụm**
+
+- Mỗi lần chỉ có một cụm đang ghép. Chạm từ trống liền kề để mở rộng. Chạm từ cách quãng bắt đầu cụm khác. Lần tick đầu tiên chốt biên cụm, kể cả khi sau đó bỏ cả hai tick. Từ mới bên cạnh cụm đã chốt bắt đầu mục riêng. Dùng chữ xanh lá và viền nhẹ riêng cho từng cụm, đặt hai ô mục đích cạnh nhãn cụm tương ứng. Chỉ các mục có tick được gửi hoặc chép.
+- Chạm lại từ đã chọn để bỏ đúng vị trí đó. Bỏ từ đầu hoặc cuối thì rút ngắn cụm, giữ mục đích của phần còn lại. Bỏ từ duy nhất thì xóa mục chọn khỏi câu, giữ Note. Bỏ từ giữa thì tách thành hai mục chưa tick để người học chọn lại mục đích. Chạm lại ngay từ giữa vừa bỏ trước thao tác khác thì khôi phục cụm và các tick trước đó. Sửa một cụm không đổi cụm bên cạnh.
+
+**Kiểm tra trước khi chép V7b**
+
+- `createFeedbackCopy` trong `src/study/dictation-prompt.js` đang gọi `valid()` đồng bộ. Với V7b phải chờ `noteStore.getVideo` và kiểm phiên bản, lời cùng mốc của từng mục trước khi ghi clipboard. Kiểm lại đúng lượt và lựa chọn sau mỗi lần chờ, kể cả trước khi hiện ô chép tay. Tránh truyền thẳng hàm bất đồng bộ vào điều kiện đồng bộ. Nếu dữ liệu đã đổi hoặc đọc lỗi, chặn bản cũ và cho tải lại. Áp dụng cho cả prompt thường lẫn bản có phân tích.
+
+**Ca nghiệm thu bổ sung**
+
+- [ ] Thử 1/1 chưa Enter, 42/98 có nháp và vài câu đã kiểm, câu cuối có nháp, luyện lẻ và Note vừa bấm lưu. Kiểm tổng kết, quay lại đúng câu và nháp, mở lượt mới không lẫn lượt cũ. Cập nhật ca cũ trong `tests/m2a_cases.js` từng yêu cầu Kết thúc tự bỏ qua và về phim. Giữ ca kiểm nút Sau và Về phim riêng.
+- [ ] Chọn “supposed to” và “pick him up”. Thử bỏ “to”, bỏ “him”, chạm lại “him”, bỏ cả hai tick rồi chọn từ sát bên. Kiểm từng ranh giới, màu, mục đích và nội dung prompt ở 360 px.
+- [ ] Mô phỏng kho đọc chậm. Tab B sửa Note trước khi tab A chép hoặc tab A chuyển lượt khi đang đọc. Xác minh số lần ghi clipboard bằng 0 và ô chép tay không hiện bản cũ.
+
+Lượt rà này đã đối chiếu `src/study/learning.js`, `src/study.js`, `src/study/lesson-analysis.js`, `src/study/dictation-prompt.js` và các ca liên quan trong `tests/m2a_cases.js`, `tests/m2b2_cases.js`. Chỉ cập nhật tài liệu. Các ca nghiệm thu chờ bản triển khai.
 
 ## 4. Kiểm từng phiên bản và chốt
 
