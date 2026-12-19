@@ -494,6 +494,8 @@ Mã sản phẩm tại `397fec3` và `6fb7182` giống nhau. Đã đọc trực 
 
 Codex chốt các thao tác sau để Anti triển khai V7a rồi V7b. Mục này ưu tiên khi các đề xuất trước còn nhiều phương án.
 
+Khi bàn giao, ghi commit, kết quả kiểm thử và phần còn chờ xác minh. Dẫn tới gói review và prompt mẫu. Khi tiếp tục cùng phiên, dùng lại kết quả rà và chỉ đọc phần thay đổi. Đưa kết quả kiểm thử ở dạng tóm tắt, mở log chi tiết khi cần xử lý lỗi.
+
 **Kết thúc lượt**
 
 - Câu cuối dùng nút **Kết thúc** hiện có. Giữa bài 42/98 hoặc khi luyện lẻ, dùng **⋯ → Kết thúc lượt**. Cả hai đi chung một đường xử lý. **Về phim** và **Về bài** vẫn là đường quay về trực tiếp.
