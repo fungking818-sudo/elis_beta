@@ -124,6 +124,7 @@ export function createLearningView({
   const watchSeekMessage = byId('watch-seek-message');
   const watchSeekRetry = byId('watch-seek-retry');
   const bilingualButton = byId('toggle-bilingual');
+  const subtitleModeButtons = [byId('subtitle-mode-vi'), byId('subtitle-mode-en'), bilingualButton].filter(Boolean);
   const captionVisibilityButton = byId('toggle-caption-visibility');
   const captionVisibilityLabel = byId('toggle-caption-visibility-label');
   const watchMoreToggle = byId('watch-more-toggle');
@@ -437,6 +438,7 @@ export function createLearningView({
   } });
   const subtitleDisplay = setupSubtitleDisplay({
     button: bilingualButton,
+    buttons: subtitleModeButtons,
     isHidden: () => captionTemporarilyHidden,
     onChange: () => {
       captionTemporarilyHidden = false;
@@ -2530,11 +2532,11 @@ export function createLearningView({
         : resolveWatchCaptionCue(cues, currentMs, video?.srt?.fileName, { floorMs: watchOffsetFloorMs });
     }
     const translation = episode && video?.translations?.[episode.id];
-    const bilingual = subtitleDisplay.isBilingual();
+    const subtitleMode = subtitleDisplay.mode;
     const showing = mode === 'understand' && canShowVideo && !player.isAd && Boolean(playing) && !captionTemporarilyHidden;
     const vi = showing ? translation?.lines?.[playing.id]?.vi : undefined;
-    const language = bilingual ? 'bilingual' : 'en';
-    const text = showing ? playing.text ?? '' : '';
+    const language = subtitleMode;
+    const text = showing ? (language === 'vi' ? (vi ?? '') : (playing.text ?? '')) : '';
     const registry = translation?.characterRegistry;
     const colorNames = captionSettings.colorNames;
     if (renderedCaption?.text !== text || renderedCaption.language !== language || renderedCaption.vi !== vi
@@ -2545,7 +2547,7 @@ export function createLearningView({
       caption.scrollTop = 0;
       updateCaptionOverflow();
     }
-    captionStatus.hidden = !(showing && bilingual && !vi?.trim());
+    captionStatus.hidden = !(showing && (language === 'bilingual' || language === 'vi') && !vi?.trim());
     renderWatchBar();
   }
 

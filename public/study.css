@@ -431,6 +431,42 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   font-weight: 650;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--action-primary) 26%, transparent);
 }
+.watch-subtitle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 3px;
+  border: 1px solid var(--card-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--background-primary) 72%, var(--surface-elevated));
+  max-width: 100%;
+}
+.watch-subtitle-label {
+  padding-inline: 7px 4px;
+  font-size: .78rem;
+  font-weight: 650;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.watch-subtitle-option {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: .84rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.watch-subtitle-option:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--focus) 45%, transparent);
+}
+@media (max-width: 620px) {
+  .watch-subtitle-label { display: none; }
+  .watch-subtitle-option { padding-inline: 8px; font-size: .8rem; }
+}
 .watch-seek-status {
   justify-content: space-between;
   margin-top: 6px;

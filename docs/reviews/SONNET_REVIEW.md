@@ -1,565 +1,323 @@
-# SONNET REVIEW — Nâng cấp giao diện tổng thể phong cách anime / painterly
+# SONNET REVIEW — Nhóm Subtitle (Vietsub / Engsub / Song ngữ) trên watch-bar
 
 - **Trạng thái:** Chờ review
-- **Commit nền:** `b6f7aae` (nhánh `codex/elis-study-ui-draft`)
-- **Mục kế hoạch:** Mục 13 trong `docs/superpowers/plans/2026-12-15-elis-giao-dien-hoc.md`
-- **Phạm vi sửa:** Thuần CSS giao diện chung (`public/theme.css`, `public/popup.css`, `public/study.css`) và cập nhật bảng màu kỳ vọng trong `tests/m0_cases.js`. Không đổi logic JS, DOM ID, IndexedDB, manifest, CSP hay quyền extension.
+- **Commit nền:** `2a635a5` (nhánh `codex/elis-study-ui-draft`)
+- **Mục kế hoạch:** Mục 14 trong `docs/superpowers/plans/2026-12-15-elis-giao-dien-hoc.md`
+- **Phạm vi sửa:** `public/study.html`, `public/study.css`, `src/study/view-controls.js`, `src/study/learning.js`, `tests/m1_dot2_cases.js`, `tests/m2a_cases.js`.
 
 ## Tiêu chí nghiệm thu
 
-1. Thẩm mỹ anime/painterly (*Shinkai Twilight Dusk* cho tối/toàn màn hình, *Ghibli Morning Sky & Washi Paper* cho sáng) đồng bộ trên cả Popup và Trang học, thuần CSS cục bộ (không font/CDN ngoài, giữ CSP `style-src 'self'`).
-2. Toàn màn hình luôn giữ nền/điều khiển tối (bảo toàn `:root:not(:has(#study-workspace:fullscreen))`) và video edge-to-edge không viền thừa.
-3. Đạt tương phản WCAG AA (`>= 4.5:1`) ở cả chế độ sáng và tối; nút chính `>= 44px`; không tràn ngang ở `1366×768`, `844×390`, `360×768` (thường + toàn màn hình thật); giữ toàn bộ video + `#watch-bar` trong màn hình `1366×768`.
-4. Tôn trọng `prefers-reduced-motion: reduce`; không làm hỏng V7.1 sticky bar, cuộn Sổ Note hay bất kỳ ca hồi quy nào.
+1. Thay nút `Song ngữ` đơn bằng nhóm `Subtitle` gồm 3 nút `Vietsub` / `Engsub` / `Song ngữ` chọn trực tiếp 1 chạm.
+2. Lưu bền lựa chọn `vi | en | bilingual` trong `localStorage` (`elis:subtitle-display:1`); chế độ `Vietsub` hiển thị riêng tiếng Việt và báo `#learning-caption-status` nếu tập chưa có bản dịch.
+3. Không tràn ngang ở `360×768`, `844×390`, `1366×768` (thường + toàn màn hình thật), mọi nút chính `>= 44px`.
 
 ## Tóm tắt kiểm thử (trên `dist/` cuối)
 
 - `python scripts/build.py`: **55/55 file hợp lệ**.
-- `verify_v71_layout.mjs` (Brave): **6/6 PASS** (`1366×768`, `844×390`, `360×768`, thường + toàn màn hình thật).
-- Bộ kiểm chứng V7 của Codex (`review_v71_summary.py`, `review_v71_codex.py`, `review_v7_codex.py`): **15/15 PASS**.
+- `verify_v71_layout.mjs` (Brave): **6/6 PASS**.
 - `ui_checks_local.py all --dist`: **299/299 PASS** trên **Brave**, **Chrome** và **Edge**.
-- **Chưa xác minh:** Cảm nhận thị giác trực tiếp trên video YouTube đang phát (cần người học mở bản `dist/` trên Brave kiểm tay).
+- **Chưa xác minh:** Thao tác bấm tay trực tiếp trên YouTube thật ở bản cài `dist/`.
 
 ## Câu hỏi cần review
 
-1. Bảng màu *Shinkai Twilight* (tối) và *Ghibli Morning Sky* (sáng) cùng lớp nền `--canvas-atmosphere` có gây rối mắt hoặc làm giảm độ nổi bật của video/phụ đề khi học lâu không?
-2. Việc dùng `backdrop-filter: blur(...)` trên `.page-header`, `#learning-caption` và `.popover-menu` có rủi ro hiệu năng hoặc độ đọc ở cảnh phim sáng/chuyển động nhanh không?
-3. Có chi tiết CSS nào còn xung đột đặc hiệu (specificity) hoặc có thể gây giật bố cục khi chuyển chế độ Xem hiểu / Nghe chép / Ôn tập / Toàn màn hình không?
+1. Khi người học tạm ẩn phụ đề qua `Ẩn chữ phụ đề Elis` rồi bấm lại đúng nút chế độ đang chọn (`Vietsub` / `Engsub` / `Song ngữ`), hành vi tự hiện lại phụ đề có tự nhiên không?
+2. Ở `360px`, việc ẩn nhãn chữ `Subtitle` và giữ nguyên chữ `Vietsub / Engsub / Song ngữ` có đủ gọn và rõ không?
 
-## Diff thực tế (so với `b6f7aae`)
+## Diff thực tế (so với `2a635a5`)
 
 ```diff
-diff --git a/public/popup.css b/public/popup.css
-index 51bafcb..8b7697a 100644
---- a/public/popup.css
-+++ b/public/popup.css
-@@ -1,19 +1,41 @@
- html, body {
-   width: 360px;
-   min-width: 360px;
-+  min-height: 0;
-   overflow-x: hidden;
- }
-
- body {
--  padding: 12px;
-+  padding: 14px;
-+  background-attachment: scroll;
- }
-
- #popup-form {
-   display: grid;
-   grid-template-columns: minmax(0, 1fr);
--  gap: 10px;
-+  gap: 11px;
-+  padding: 16px;
-+  border-radius: var(--radius-lg);
-+  border: 1px solid color-mix(in srgb, var(--action-primary) 24%, var(--card-border));
-+}
-+
-+#popup-form label {
-+  font-size: .95rem;
-+  letter-spacing: -.01em;
-+}
-+
-+#video-input {
-+  width: 100%;
-+  min-width: 0;
-+  min-height: 44px;
-+  border-radius: 10px;
- }
-
--#video-input { width: 100%; min-width: 0; }
- #link-error { font-size: .875rem; }
--#open-study { margin-top: 2px; width: 100%; }
-+
-+#open-study {
-+  margin-top: 2px;
-+  width: 100%;
-+  min-height: 44px;
-+  border-radius: 10px;
-+}
 diff --git a/public/study.css b/public/study.css
-index 232b723..4cec149 100644
+index 4cec149..626881d 100644
 --- a/public/study.css
 +++ b/public/study.css
-@@ -1,15 +1,42 @@
- main {
-   width: min(100% - 32px, 1280px);
--  margin: 16px auto;
-+  margin: 8px auto 16px;
+@@ -431,6 +431,42 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+   font-weight: 650;
+   box-shadow: 0 2px 10px color-mix(in srgb, var(--action-primary) 26%, transparent);
  }
-
--.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
--h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); line-height: 1.2; }
--h2 { font-size: 1.2rem; }
--h3 { font-size: .9rem; }
-+.page-header {
-+  display: flex;
-+  flex-wrap: wrap;
++.watch-subtitle-group {
++  display: inline-flex;
 +  align-items: center;
-+  justify-content: space-between;
-+  gap: 8px 16px;
-+  padding: 4px 12px;
++  gap: 3px;
++  padding: 2px 3px;
 +  border: 1px solid var(--card-border);
-+  border-radius: var(--radius-md);
-+  background: var(--surface-glass);
-+  backdrop-filter: blur(12px);
-+  box-shadow: var(--card-highlight), var(--shadow-card);
++  border-radius: 11px;
++  background: color-mix(in srgb, var(--background-primary) 72%, var(--surface-elevated));
++  max-width: 100%;
 +}
-+h1 {
-+  font-size: clamp(1.3rem, 2.2vw, 1.65rem);
-+  line-height: 1.2;
-+  letter-spacing: -.02em;
-+  background: linear-gradient(115deg, var(--text-primary) 28%, var(--action-primary) 100%);
-+  -webkit-background-clip: text;
-+  background-clip: text;
-+  color: transparent;
-+}
-+@supports not (background-clip: text) {
-+  h1 { color: var(--text-primary); }
-+}
-+h2 { font-size: 1.15rem; letter-spacing: -.015em; }
-+h3 { font-size: .92rem; letter-spacing: -.005em; }
-
--#library-panel, #viewlog-panel, .workspace, .log { margin-top: 12px; }
-+#library-panel, #viewlog-panel, .workspace, .log { margin-top: 8px; }
- .header-actions { gap: 8px; }
-+.header-actions > button, .header-actions > .button {
-+  border-radius: 999px;
-+  padding-inline: 14px;
-+}
- .viewlog-header {
-   display: flex;
-   flex-wrap: wrap;
-@@ -42,8 +69,11 @@ h3 { font-size: .9rem; }
-   grid-template-columns: 1.4fr 1fr 1fr;
-   margin: 0;
-   padding-block: 16px;
--  border-radius: 10px;
--  background: color-mix(in srgb, var(--action-primary) 8%, var(--background-secondary));
-+  border: 1px solid color-mix(in srgb, var(--action-primary) 22%, var(--card-border));
-+  border-radius: var(--radius-md);
-+  background:
-+    radial-gradient(90% 120% at 8% 0%, color-mix(in srgb, var(--action-primary) 16%, transparent) 0%, transparent 65%),
-+    color-mix(in srgb, var(--action-primary) 6%, var(--surface-elevated));
-   font-variant-numeric: tabular-nums;
- }
- .viewlog-totals > div { padding-inline: clamp(12px, 2vw, 24px); }
-@@ -159,10 +189,12 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   width: 100%;
-   min-width: 0;
-   min-height: 180px;
--  border-radius: 8px;
-+  border: 1px solid color-mix(in srgb, var(--action-primary) 24%, var(--card-border));
-+  border-radius: 12px;
-   overflow: hidden;
--  background: var(--background-primary);
-+  background: #070B16;
-   color: var(--text-primary);
-+  box-shadow: 0 10px 28px rgb(4 9 24 / 32%);
- }
-
- .player > p { padding: 12px; text-align: center; }
-@@ -297,10 +329,25 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
- .video-card { position: relative; display: flex; flex-direction: column; }
- #video-controls { display: grid; gap: 8px; margin-top: 8px; }
-
--.learning-modes { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-+.learning-modes {
-+  display: flex;
-+  justify-content: space-between;
-+  flex-wrap: wrap;
-+  gap: 8px;
-+  margin-bottom: 12px;
-+}
- .learning-modes label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
- .learning-modes select { max-width: min(100%, 220px); }
--.learning-modes [aria-pressed="true"] { border-color: var(--focus); box-shadow: inset 0 -2px var(--focus); font-weight: 600; }
-+.learning-modes button {
-+  border-radius: 10px;
-+}
-+.learning-modes [aria-pressed="true"] {
-+  border-color: var(--focus);
-+  background: var(--accent-soft);
-+  color: var(--text-primary);
-+  box-shadow: inset 0 -2px 0 var(--focus);
++.watch-subtitle-label {
++  padding-inline: 7px 4px;
++  font-size: .78rem;
 +  font-weight: 650;
++  color: var(--text-secondary);
++  white-space: nowrap;
 +}
- .workspace[data-learning-mode="prepare"] .learning-modes label { display: none; }
- .workspace[data-learning-mode]:not([data-learning-mode="prepare"]) >
-   :is(.study-tools, #cue-card, #character-card, #episode-quality, #episode-export) { display: none; }
-@@ -314,12 +361,15 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   margin-inline: auto;
-   max-height: min(68%, calc(100% - 64px));
-   overflow-y: auto;
--  padding: .25em .55em;
--  border-radius: 4px;
--  background: rgb(0 0 0 / var(--caption-opacity, .78));
--  color: #F5F5F5;
-+  padding: .3em .65em;
-+  border: 1px solid rgb(255 255 255 / 14%);
++.watch-subtitle-option {
++  min-width: 44px;
++  min-height: 44px;
++  padding: 4px 10px;
++  border-color: transparent;
 +  border-radius: 8px;
-+  background: rgb(8 13 28 / var(--caption-opacity, .8));
-+  backdrop-filter: blur(4px);
-+  color: #F8FAFC;
-+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
-   font-size: calc(clamp(15px, 2.2vw, 20px) * var(--caption-scale, 1));
--  line-height: 1.35;
-+  line-height: 1.38;
-   white-space: pre-line;
-   pointer-events: none;
- }
-@@ -353,8 +403,9 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   margin-top: 8px;
-   padding: 6px 8px;
-   border: 1px solid var(--card-border);
--  border-radius: 8px;
--  background: var(--background-primary);
-+  border-radius: 12px;
-+  background: color-mix(in srgb, var(--surface-elevated) 88%, var(--background-secondary));
-+  box-shadow: var(--card-highlight);
- }
- .watch-button {
-   display: inline-flex;
-@@ -363,15 +414,22 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   gap: 6px;
-   min-width: 44px;
-   min-height: 44px;
--  padding: 6px 10px;
-+  padding: 6px 11px;
-+  border-radius: 10px;
-   font-size: .9rem;
-   font-variant-numeric: tabular-nums;
- }
- .watch-icon-button[aria-pressed="true"] {
--  background: var(--action-primary);
-+  background-color: var(--action-primary);
-+  background-image: linear-gradient(
-+    180deg,
-+    rgb(255 255 255 / 14%) 0%,
-+    rgb(255 255 255 / 0%) 100%
-+  );
-   color: var(--action-text);
-   border-color: var(--action-primary);
--  font-weight: 600;
-+  font-weight: 650;
-+  box-shadow: 0 2px 10px color-mix(in srgb, var(--action-primary) 26%, transparent);
- }
++  background: transparent;
++  font-size: .84rem;
++  font-weight: 600;
++  white-space: nowrap;
++}
++.watch-subtitle-option:hover:not(:disabled):not([aria-pressed="true"]) {
++  background: var(--accent-soft);
++  border-color: color-mix(in srgb, var(--focus) 45%, transparent);
++}
++@media (max-width: 620px) {
++  .watch-subtitle-label { display: none; }
++  .watch-subtitle-option { padding-inline: 8px; font-size: .8rem; }
++}
  .watch-seek-status {
    justify-content: space-between;
-@@ -618,9 +676,15 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   field-sizing: content;
-   min-height: 5.5rem;
-   max-height: 9rem;
--  padding: 11px;
--  line-height: 1.45;
--  border-radius: 10px;
-+  padding: 11px 12px;
-+  line-height: 1.48;
-+  border-radius: 12px;
-+  border-color: color-mix(in srgb, var(--action-primary) 26%, var(--control-border));
-+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 12%);
-+}
-+#learning-draft:focus-visible {
-+  border-color: var(--focus);
-+  box-shadow: 0 0 0 3px var(--accent-soft);
- }
- .dictation-hint-output {
-   padding: 4px 8px;
-@@ -1120,10 +1184,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   display: grid;
-   gap: 4px;
-   padding: 6px;
--  border: 1px solid var(--card-border);
--  border-radius: 10px;
--  background: var(--background-secondary);
--  box-shadow: 0 8px 20px rgb(0 0 0 / 22%);
-+  border: 1px solid color-mix(in srgb, var(--action-primary) 22%, var(--card-border));
-+  border-radius: 12px;
-+  background: var(--surface-glass);
-+  backdrop-filter: blur(14px);
-+  box-shadow: var(--card-highlight), var(--shadow-popover);
-   transform: translateX(var(--popover-shift-x, 0px));
- }
- .popover-menu[hidden] { display: none; }
-@@ -1189,10 +1254,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
- .retell-nudge span { font-weight: 600; font-size: .9rem; }
- .retell-panel {
-   margin-top: 10px;
--  padding: 12px;
--  border: 1px solid var(--card-border);
--  border-radius: 10px;
--  background: var(--background-primary);
-+  padding: 14px;
-+  border: 1px solid color-mix(in srgb, var(--action-primary) 20%, var(--card-border));
-+  border-radius: 14px;
-+  background: var(--surface-elevated);
-+  box-shadow: var(--card-highlight);
-   display: grid;
-   gap: 10px;
-   max-height: min(62vh, 520px);
-@@ -1251,10 +1317,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
- #note-quick-status { margin-top: 4px; font-size: .88rem; }
- .notes-panel {
-   margin-top: 10px;
--  padding: 12px 12px 0;
--  border: 1px solid var(--card-border);
--  border-radius: 10px;
--  background: var(--background-primary);
-+  padding: 14px 14px 0;
-+  border: 1px solid color-mix(in srgb, var(--action-primary) 20%, var(--card-border));
-+  border-radius: 14px;
-+  background: var(--surface-elevated);
-+  box-shadow: var(--card-highlight);
-   display: grid;
-   gap: 10px;
-   max-height: min(72vh, 620px);
-@@ -1274,10 +1341,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
- .notes-item {
-   display: grid;
-   gap: 6px;
--  padding: 8px 10px;
-+  padding: 10px 12px;
-   border: 1px solid var(--card-border);
--  border-radius: 8px;
-+  border-radius: 11px;
-   background: var(--background-secondary);
-+  box-shadow: var(--card-highlight);
-   min-width: 0;
- }
- .notes-item p { margin: 0; overflow-wrap: anywhere; }
-@@ -1348,8 +1416,10 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-   grid-area: 1 / 1 / 2 / 2;
-   min-height: 0;
-   aspect-ratio: auto;
-+  border: 0;
-   border-radius: 0;
-   background: #000;
-+  box-shadow: none;
- }
- /* Single watch row. Its empty bounds never intercept the embedded player. */
- .watch-bar {
-diff --git a/public/theme.css b/public/theme.css
-index 4106798..3be1db8 100644
---- a/public/theme.css
-+++ b/public/theme.css
-@@ -1,63 +1,112 @@
- :root {
-   color-scheme: dark;
--  --background-primary: #11151C;
--  --background-secondary: #1B222D;
--  --text-primary: #F1F5F9;
--  --text-secondary: #B6C2D3;
--  --action-primary: #93B9FF;
--  --action-text: #101827;
-+  --background-primary: #0D1224;
-+  --background-secondary: #151C34;
-+  --surface-elevated: #1C2645;
-+  --surface-glass: rgb(15 22 43 / 84%);
-+  --canvas-atmosphere:
-+    radial-gradient(120% 78% at 14% -8%, rgb(96 165 250 / 20%) 0%, transparent 56%),
-+    radial-gradient(88% 64% at 92% 4%, rgb(244 143 177 / 14%) 0%, transparent 52%),
-+    radial-gradient(96% 70% at 50% 108%, rgb(56 189 248 / 12%) 0%, transparent 58%),
-+    linear-gradient(180deg, #0C1226 0%, #101730 52%, #0D1325 100%);
-+  --text-primary: #F4F7FC;
-+  --text-secondary: #B5C4E0;
-+  --action-primary: #7CC4FF;
-+  --action-primary-hover: #9AD4FF;
-+  --action-text: #0A1426;
-+  --accent-soft: rgb(124 196 255 / 15%);
-+  --accent-sakura: #F9A8D4;
-   --focus: var(--action-primary);
--  --status-success: #86EFAC;
--  --status-warning: #FCD34D;
--  --status-error: #FDA4AF;
--  --control-border: #78818C;
--  --card-border: color-mix(in srgb, var(--text-secondary) 27%, transparent);
-+  --status-success: #7AE8B4;
-+  --status-warning: #FBD36B;
-+  --status-error: #FF94A8;
-+  --control-border: #4B5D86;
-+  --card-border: color-mix(in srgb, #9CC0F5 22%, transparent);
-+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 7%);
-+  --shadow-card: 0 10px 28px rgb(4 8 20 / 34%);
-+  --shadow-popover: 0 14px 32px rgb(3 7 18 / 48%);
-+  --radius-sm: 8px;
-+  --radius-md: 12px;
-+  --radius-lg: 16px;
-+  --motion-fast: 150ms cubic-bezier(.22, 1, .36, 1);
-   color: var(--text-primary);
-   background: var(--background-primary);
--  font: 16px/1.5 system-ui, "Segoe UI", sans-serif;
-+  font: 16px/1.52 system-ui, "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif;
-+  -webkit-font-smoothing: antialiased;
- }
-
- /* Keep controls dark against the movie, including on light desktops. */
- @media (prefers-color-scheme: light) {
-   :root:not(:has(#study-workspace:fullscreen)) {
-     color-scheme: light;
--    --background-primary: #F6F8FB;
--    --background-secondary: #FFFFFF;
--    --text-primary: #172033;
--    --text-secondary: #475569;
--    --action-primary: #1D4ED8;
-+    --background-primary: #EFF5FC;
-+    --background-secondary: #FCFDFE;
-+    --surface-elevated: #F4F8FE;
-+    --surface-glass: rgb(252 253 254 / 88%);
-+    --canvas-atmosphere:
-+      radial-gradient(110% 72% at 12% -6%, rgb(125 211 252 / 34%) 0%, transparent 56%),
-+      radial-gradient(84% 60% at 92% 0%, rgb(251 207 232 / 26%) 0%, transparent 50%),
-+      radial-gradient(90% 66% at 50% 108%, rgb(191 219 254 / 28%) 0%, transparent 58%),
-+      linear-gradient(180deg, #EAF3FD 0%, #F4F8FD 48%, #EEF4FC 100%);
-+    --text-primary: #17213A;
-+    --text-secondary: #485776;
-+    --action-primary: #1D5BD6;
-+    --action-primary-hover: #174CB8;
-     --action-text: #FFFFFF;
--    --status-success: #166534;
--    --status-warning: #92400E;
--    --status-error: #B91C1C;
--    --control-border: #7E8893;
-+    --accent-soft: rgb(29 91 214 / 10%);
-+    --accent-sakura: #DB2777;
-+    --status-success: #146C43;
-+    --status-warning: #9A5508;
-+    --status-error: #C01E38;
-+    --control-border: #8A9BB8;
-+    --card-border: color-mix(in srgb, #2B4A84 16%, transparent);
-+    --card-highlight: inset 0 1px 0 rgb(255 255 255 / 92%);
-+    --shadow-card: 0 8px 24px rgb(22 44 92 / 8%), 0 1px 2px rgb(22 44 92 / 5%);
-+    --shadow-popover: 0 14px 32px rgb(20 40 84 / 16%);
+   margin-top: 6px;
+diff --git a/public/study.html b/public/study.html
+index dcc5b19..3c94413 100644
+--- a/public/study.html
++++ b/public/study.html
+@@ -315,14 +315,12 @@
+         </div>
+         <div id="watch-bar" class="watch-bar" role="toolbar" aria-label="Điều khiển khi xem" hidden>
+           <button id="practice-here" class="watch-button watch-action primary" type="button" aria-label="Luyện đoạn này" title="Luyện đoạn này" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Luyện đoạn này</span></button>
+-          <button id="toggle-bilingual" class="watch-button watch-action watch-icon-button" type="button" aria-pressed="false" aria-label="Song ngữ" title="Song ngữ">
+-            <svg class="ui-icon" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-              <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
+-              <path d="M5.5 8.5h9"/>
+-              <path d="M5.5 12h6.5"/>
+-            </svg>
+-            <span>Song ngữ</span>
+-          </button>
++          <div id="subtitle-mode-group" class="watch-subtitle-group" role="group" aria-label="Subtitle">
++            <span class="watch-subtitle-label" aria-hidden="true">Subtitle</span>
++            <button id="subtitle-mode-vi" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="vi" aria-pressed="false" aria-label="Vietsub" title="Vietsub">Vietsub</button>
++            <button id="subtitle-mode-en" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="en" aria-pressed="true" aria-label="Engsub" title="Engsub">Engsub</button>
++            <button id="toggle-bilingual" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="bilingual" aria-pressed="false" aria-label="Song ngữ" title="Song ngữ">Song ngữ</button>
++          </div>
+           <button id="save-position" class="watch-button watch-action" type="button" aria-label="Lưu vị trí" title="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Lưu vị trí</span></button>
+           <div class="popover-wrap watch-more-wrap">
+             <button id="watch-more-toggle" class="watch-button watch-action" type="button" aria-label="Thêm" title="Thêm" aria-haspopup="true" aria-expanded="false" aria-controls="watch-more-menu"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Thêm</span></button>
+diff --git a/src/study/learning.js b/src/study/learning.js
+index 8a17f72..e4f4fd3 100644
+--- a/src/study/learning.js
++++ b/src/study/learning.js
+@@ -124,6 +124,7 @@ export function createLearningView({
+   const watchSeekMessage = byId('watch-seek-message');
+   const watchSeekRetry = byId('watch-seek-retry');
+   const bilingualButton = byId('toggle-bilingual');
++  const subtitleModeButtons = [byId('subtitle-mode-vi'), byId('subtitle-mode-en'), bilingualButton].filter(Boolean);
+   const captionVisibilityButton = byId('toggle-caption-visibility');
+   const captionVisibilityLabel = byId('toggle-caption-visibility-label');
+   const watchMoreToggle = byId('watch-more-toggle');
+@@ -437,6 +438,7 @@ export function createLearningView({
+   } });
+   const subtitleDisplay = setupSubtitleDisplay({
+     button: bilingualButton,
++    buttons: subtitleModeButtons,
+     isHidden: () => captionTemporarilyHidden,
+     onChange: () => {
+       captionTemporarilyHidden = false;
+@@ -2530,11 +2532,11 @@ export function createLearningView({
+         : resolveWatchCaptionCue(cues, currentMs, video?.srt?.fileName, { floorMs: watchOffsetFloorMs });
+     }
+     const translation = episode && video?.translations?.[episode.id];
+-    const bilingual = subtitleDisplay.isBilingual();
++    const subtitleMode = subtitleDisplay.mode;
+     const showing = mode === 'understand' && canShowVideo && !player.isAd && Boolean(playing) && !captionTemporarilyHidden;
+     const vi = showing ? translation?.lines?.[playing.id]?.vi : undefined;
+-    const language = bilingual ? 'bilingual' : 'en';
+-    const text = showing ? playing.text ?? '' : '';
++    const language = subtitleMode;
++    const text = showing ? (language === 'vi' ? (vi ?? '') : (playing.text ?? '')) : '';
+     const registry = translation?.characterRegistry;
+     const colorNames = captionSettings.colorNames;
+     if (renderedCaption?.text !== text || renderedCaption.language !== language || renderedCaption.vi !== vi
+@@ -2545,7 +2547,7 @@ export function createLearningView({
+       caption.scrollTop = 0;
+       updateCaptionOverflow();
+     }
+-    captionStatus.hidden = !(showing && bilingual && !vi?.trim());
++    captionStatus.hidden = !(showing && (language === 'bilingual' || language === 'vi') && !vi?.trim());
+     renderWatchBar();
    }
+
+diff --git a/src/study/view-controls.js b/src/study/view-controls.js
+index 667e09c..0e9840f 100644
+--- a/src/study/view-controls.js
++++ b/src/study/view-controls.js
+@@ -5,7 +5,7 @@ export const SEEK_STEP_MS = 5000;
+ export const SEEK_CONFIRM_TIMEOUT_MS = 3000;
+ export const BBC_IPA_URL = 'https://www.bbc.co.uk/learningenglish/english/features/pronunciation';
+
+-/** @typedef {'en' | 'bilingual'} SubtitleDisplayMode */
++/** @typedef {'vi' | 'en' | 'bilingual'} SubtitleDisplayMode */
+
+ /**
+  * Check whether a telemetry timestamp confirms a pending seek (or an explicit manual scrub
+@@ -68,26 +68,36 @@ export function isPracticeHereAvailable({ mode, cues, playing, canShowVideo, isA
+
+ /** @param {unknown} value @returns {SubtitleDisplayMode} */
+ function normalizeSubtitleDisplay(value) {
+-  return value === 'bilingual' ? 'bilingual' : 'en';
++  if (value === 'vi' || value === 'bilingual') return value;
++  return 'en';
  }
 
- * { box-sizing: border-box; }
- [hidden] { display: none !important; }
- body, h1, h2, h3, p { margin: 0; }
-+body {
-+  min-height: 100dvh;
-+  background: var(--canvas-atmosphere);
-+  background-color: var(--background-primary);
-+  background-attachment: fixed;
-+}
- label, legend { font-weight: 600; }
+ /**
+- * Persist and toggle the watching subtitle display preference (Engsub default vs Song ngữ)
++ * Persist and switch the watching subtitle display preference (Vietsub / Engsub / Song ngữ)
+  * separately from per-video study progress.
+- * @param {{button: HTMLButtonElement, storage?: Pick<Storage, 'getItem' | 'setItem'> | null,
++ * @param {{button?: HTMLButtonElement | null, buttons?: HTMLButtonElement[],
++ *   storage?: Pick<Storage, 'getItem' | 'setItem'> | null,
+  *   isHidden?: () => boolean, onChange?: (mode: SubtitleDisplayMode) => void}} options
+  */
+-export function setupSubtitleDisplay({ button, storage, isHidden, onChange }) {
++export function setupSubtitleDisplay({ button = null, buttons, storage, isHidden, onChange }) {
++  const modeButtons = Array.isArray(buttons) && buttons.length
++    ? buttons.filter(Boolean)
++    : (button ? [button] : []);
++  const multiMode = modeButtons.length > 1;
+   let store = storage;
+   let mode = /** @type {SubtitleDisplayMode} */ ('en');
+   try {
+-    if (store === undefined) store = button.ownerDocument.defaultView?.localStorage;
++    if (store === undefined) store = modeButtons[0]?.ownerDocument.defaultView?.localStorage;
+     mode = normalizeSubtitleDisplay(store?.getItem(SUBTITLE_DISPLAY_KEY));
+   } catch { /* A blocked or corrupt preference store falls back to Engsub. */ }
 
- .card {
-   padding: 18px;
-   min-width: 0;
-   border: 1px solid var(--card-border);
--  border-radius: 12px;
-+  border-radius: var(--radius-lg);
-   background: var(--background-secondary);
-+  box-shadow: var(--card-highlight), var(--shadow-card);
- }
+   function render() {
+-    button.setAttribute('aria-pressed', String(mode === 'bilingual' && !isHidden?.()));
+-    button.dataset.subtitleDisplay = mode;
++    const hidden = Boolean(isHidden?.());
++    for (const item of modeButtons) {
++      const targetMode = normalizeSubtitleDisplay(item.dataset.subtitleMode || 'bilingual');
++      item.setAttribute('aria-pressed', String(mode === targetMode && !hidden));
++      item.dataset.subtitleDisplay = mode;
++    }
+   }
 
- input, textarea, select, button, .button {
-   min-width: 0;
-   border: 1px solid var(--control-border);
--  border-radius: 6px;
-+  border-radius: var(--radius-sm);
-   font: inherit;
-   color: inherit;
-+  transition:
-+    background-color var(--motion-fast),
-+    border-color var(--motion-fast),
-+    color var(--motion-fast),
-+    box-shadow var(--motion-fast),
-+    transform var(--motion-fast);
- }
+   /** @param {SubtitleDisplayMode} next */
+@@ -101,10 +111,19 @@ export function setupSubtitleDisplay({ button, storage, isHidden, onChange }) {
+   }
 
- input, textarea, select {
--  padding: 8px 10px;
--  background: var(--background-primary);
-+  padding: 8px 11px;
-+  background: var(--surface-elevated);
-+}
-+
-+input:hover:not(:disabled), textarea:hover:not(:disabled), select:hover:not(:disabled) {
-+  border-color: color-mix(in srgb, var(--focus) 65%, var(--control-border));
- }
+   render();
+-  button.addEventListener('click', () => {
+-    if (isHidden?.() && mode === 'bilingual') onChange?.(mode);
+-    else setMode(mode === 'bilingual' ? 'en' : 'bilingual');
+-  });
++  for (const item of modeButtons) {
++    item.addEventListener('click', () => {
++      const targetMode = normalizeSubtitleDisplay(item.dataset.subtitleMode || 'bilingual');
++      if (multiMode) {
++        if (isHidden?.() && mode === targetMode) onChange?.(mode);
++        else setMode(targetMode);
++      } else if (isHidden?.() && mode === 'bilingual') {
++        onChange?.(mode);
++      } else {
++        setMode(mode === 'bilingual' ? 'en' : 'bilingual');
++      }
++    });
++  }
 
- input::placeholder, textarea::placeholder { color: var(--text-secondary); }
-@@ -65,21 +114,44 @@ input[type="checkbox"] { accent-color: var(--action-primary); }
+   return {
+     get mode() { return mode; },
+diff --git a/tests/m1_dot2_cases.js b/tests/m1_dot2_cases.js
+index 5dc7b85..b0533dd 100644
+--- a/tests/m1_dot2_cases.js
++++ b/tests/m1_dot2_cases.js
+@@ -235,8 +235,11 @@ test('M01 Đợt 3A: Engsub default and bilingual toggle follow content time, ga
+       equal(overlay.hidden, true);
+       time(6.2, { isAd: false });
+       equal([overlay.hidden, overlay.querySelector('.caption-vi')?.textContent], [false, 'Câu đầu tập B.']);
+-      bilingual.click();
+-      equal([bilingual.getAttribute('aria-pressed'), overlay.textContent], ['false', ENGLISH[2]]);
++      byId('subtitle-mode-vi').click();
++      equal([byId('subtitle-mode-vi').getAttribute('aria-pressed'), overlay.textContent], ['true', 'Câu đầu tập B.']);
++      byId('subtitle-mode-en').click();
++      equal([bilingual.getAttribute('aria-pressed'), byId('subtitle-mode-en').getAttribute('aria-pressed'), overlay.textContent],
++        ['false', 'true', ENGLISH[2]]);
+       time(6.3, { videoData: { video_id: OTHER_VIDEO } });
+       equal(overlay.hidden, true);
+     });
+@@ -285,7 +288,9 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
+       byId('toggle-bilingual').click();
+       equal([caption.querySelector('.caption-en')?.textContent, caption.querySelector('.caption-vi')?.textContent],
+         [`Anais · Darwin\n${english}`, vietnamese]);
+-      byId('toggle-bilingual').click();
++      byId('subtitle-mode-vi').click();
++      equal([caption.textContent, byId('subtitle-mode-vi').getAttribute('aria-pressed')], [vietnamese, 'true']);
++      byId('subtitle-mode-en').click();
+       byId('practice-here').click();
+       equal([byId('learning-sidebar').hidden, caption.hidden, byId('learning-position').textContent], [false, true, '2 / 3']);
+       equal(byId('learning-clock').textContent, '0:00 / 0:02');
+@@ -405,7 +410,7 @@ test('Study corrections: The Downer shows both named turns without truncating th
+         expect(overlay.scrollHeight > overlay.clientHeight && overlay.tabIndex === 0, 'A long caption at 150% must be keyboard-scrollable');
+       } finally {
+         setText(page, 'caption-size', savedSize);
+-        byId('toggle-bilingual').click();
++        byId('subtitle-mode-en').click();
+       }
+       byId('mode-dictation').click();
+       equal([overlay.hidden, byId('learning-source').textContent], [true, '']);
+diff --git a/tests/m2a_cases.js b/tests/m2a_cases.js
+index 6faca4a..232fd22 100644
+--- a/tests/m2a_cases.js
++++ b/tests/m2a_cases.js
+@@ -174,7 +174,12 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
+         emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 4.5, duration: 6, playerState: 1, videoData: { video_id: VIDEO_A } } });
+         equal([byId('practice-here').disabled, byId('learning-caption').textContent], [false, 'Second line.']);
 
- button, .button {
-   display: inline-block;
--  padding: 8px 12px;
--  background: var(--background-primary);
-+  padding: 8px 13px;
-+  background: var(--surface-elevated);
-   cursor: pointer;
-   text-decoration: none;
-+  font-weight: 500;
- }
+-        // Toggle bilingual -> persists in localStorage independently of IndexedDB.
++        // Switch Vietsub / Engsub / Song ngữ -> persists in localStorage independently of IndexedDB.
++        byId('subtitle-mode-vi').click();
++        equal([byId('subtitle-mode-vi').getAttribute('aria-pressed'), byId('subtitle-mode-en').getAttribute('aria-pressed'),
++          byId('toggle-bilingual').getAttribute('aria-pressed'), page.localStorage.getItem(SUBTITLE_DISPLAY_KEY),
++          byId('learning-caption').hidden, byId('learning-caption-status').hidden],
++          ['true', 'false', 'false', 'vi', true, false]);
+         byId('toggle-bilingual').click();
+         equal(byId('toggle-bilingual').getAttribute('aria-pressed'), 'true');
+         equal(page.localStorage.getItem(SUBTITLE_DISPLAY_KEY), 'bilingual');
+@@ -224,8 +229,9 @@ test('V2.2: direct bilingual restores hidden captions in either language without
+             el('learning-caption').textContent, el('learning-caption-status').hidden,
+             el('watch-more-menu').hidden], ['true', false, 'Hello.', false, true]);
+         }
+-        button.click();
+-        equal([button.getAttribute('aria-pressed'), el('learning-caption-status').hidden], ['false', true]);
++        el('subtitle-mode-en').click();
++        equal([button.getAttribute('aria-pressed'), el('subtitle-mode-en').getAttribute('aria-pressed'),
++          el('learning-caption-status').hidden], ['false', 'true', true]);
+         equal(commands.length, count);
+       });
+     } finally {
+@@ -267,7 +273,9 @@ test('V2.2: fullscreen keeps one centered handle in dictation, review and withou
+           equal(el('player-embed').firstElementChild === frame, true);
+         };
+         if (videoId === VIDEO_A) {
+-          equal(el('practice-here').nextElementSibling === el('toggle-bilingual'), true);
++          equal(el('practice-here').nextElementSibling === el('subtitle-mode-group'), true);
++          equal([el('subtitle-mode-vi'), el('subtitle-mode-en'), el('toggle-bilingual')]
++            .every(btn => el('subtitle-mode-group').contains(btn)), true);
+           for (const mode of ['dictation', 'review']) {
+             el('mode-' + mode).click();
+             checkPanel();
+@@ -1632,7 +1640,7 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch
+         byId('caption-opacity').dispatchEvent(new page.Event('input', { bubbles: true }));
+         byId('caption-placement').value = savedPlacement;
+         byId('caption-placement').dispatchEvent(new page.Event('change', { bubbles: true }));
+-        if (byId('toggle-bilingual').getAttribute('aria-pressed') === 'true') byId('toggle-bilingual').click();
++        if (byId('toggle-bilingual').getAttribute('aria-pressed') === 'true') byId('subtitle-mode-en').click();
+       }
 
- .primary {
--  background: var(--action-primary);
-+  background-color: var(--action-primary);
-+  background-image: linear-gradient(
-+    180deg,
-+    rgb(255 255 255 / 14%) 0%,
-+    rgb(255 255 255 / 0%) 100%
-+  );
-   color: var(--action-text);
--  border-color: var(--action-primary);
--  font-weight: 600;
-+  border-color: color-mix(in srgb, var(--action-primary) 82%, transparent);
-+  font-weight: 650;
-+  box-shadow: 0 2px 10px color-mix(in srgb, var(--action-primary) 28%, transparent);
- }
+       // Fullscreen enter, Study Options pinned open, Escape closes menu then exits fullscreen cleanly.
+@@ -2127,7 +2135,7 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
 
--button:hover:not(:disabled), .button:hover { border-color: var(--focus); }
--.primary:hover:not(:disabled) { text-decoration: underline; }
-+button:hover:not(:disabled), .button:hover {
-+  border-color: var(--focus);
-+  background: color-mix(in srgb, var(--focus) 10%, var(--surface-elevated));
-+}
-+button:active:not(:disabled), .button:active {
-+  transform: translateY(1px);
-+}
-+.primary:hover:not(:disabled) {
-+  background-color: var(--action-primary-hover);
-+  background-image: linear-gradient(
-+    180deg,
-+    rgb(255 255 255 / 18%) 0%,
-+    rgb(255 255 255 / 0%) 100%
-+  );
-+  border-color: var(--action-primary-hover);
-+  box-shadow: 0 4px 14px color-mix(in srgb, var(--action-primary) 36%, transparent);
-+  text-decoration: none;
-+}
- button:disabled { cursor: default; opacity: .54; }
- :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
- [aria-invalid="true"] { border-color: var(--status-error); }
-@@ -93,3 +165,8 @@ button:disabled { cursor: default; opacity: .54; }
- .success { --status-accent: var(--status-success); color: var(--text-primary); }
- .warning { --status-accent: var(--status-warning); color: var(--text-primary); }
- .error { --status-accent: var(--status-error); color: var(--status-error); }
-+
-+@media (prefers-reduced-motion: reduce) {
-+  input, textarea, select, button, .button { transition: none; }
-+  button:active:not(:disabled), .button:active { transform: none; }
-+}
-diff --git a/tests/m0_cases.js b/tests/m0_cases.js
-index dffa703..211081f 100644
---- a/tests/m0_cases.js
-+++ b/tests/m0_cases.js
-@@ -1089,10 +1089,10 @@ test('Theme: popup fits a 360px viewport with a YouTube link over 200 characters
- });
-
- const PALETTES = {
--  light: ['#F6F8FB', '#FFFFFF', '#172033', '#475569', '#1D4ED8', '#FFFFFF',
--    '#1D4ED8', '#166534', '#92400E', '#B91C1C'],
--  dark: ['#11151C', '#1B222D', '#F1F5F9', '#B6C2D3', '#93B9FF', '#101827',
--    '#93B9FF', '#86EFAC', '#FCD34D', '#FDA4AF'],
-+  light: ['#EFF5FC', '#FCFDFE', '#17213A', '#485776', '#1D5BD6', '#FFFFFF',
-+    '#1D5BD6', '#146C43', '#9A5508', '#C01E38'],
-+  dark: ['#0D1224', '#151C34', '#F4F7FC', '#B5C4E0', '#7CC4FF', '#0A1426',
-+    '#7CC4FF', '#7AE8B4', '#FBD36B', '#FF94A8'],
- };
- const THEME_TOKENS = ['background-primary', 'background-secondary', 'text-primary', 'text-secondary',
-   'action-primary', 'action-text', 'focus', 'status-success', 'status-warning', 'status-error'];
+       // Core actions are one click away. Secondary commands stay in More.
+       equal(byId('watch-speed'), null);
+-      for (const id of ['toggle-bilingual', 'save-position', 'watch-more-toggle', 'practice-here']) {
++      for (const id of ['subtitle-mode-vi', 'subtitle-mode-en', 'toggle-bilingual', 'save-position', 'watch-more-toggle', 'practice-here']) {
+         expect(byId('watch-bar').contains(byId(id)) && !byId('watch-more-menu').contains(byId(id)), `${id} must be directly on watch-bar`);
+       }
+       for (const id of ['toggle-caption-visibility', 'note-quick-save', 'notes-open', 'restore-position', 'retell-open', 'watch-continue', 'watch-review']) {
 ```

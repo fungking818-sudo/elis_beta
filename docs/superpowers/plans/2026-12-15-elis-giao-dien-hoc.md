@@ -774,3 +774,15 @@ Dùng chung mẫu này ở đầu gói review duy nhất khi có diff. Mỗi lư
   - Bộ kiểm chứng V7 của Codex (`review_v71_summary.py`, `review_v71_codex.py`, `review_v7_codex.py`): **15/15 PASS**.
   - Hồi quy đầy đủ `ui_checks_local.py all --dist`: **299/299 PASS** trên **Brave**, **Chrome** và **Edge** (bao gồm kiểm tra tương phản Light/Dark của `m0_cases.js`).
 - **Phần chưa xác minh:** cảm nhận thị giác thực tế trên video YouTube đang phát do người học tự mở bản `dist/` trên Brave để nghiệm thu trực tiếp.
+
+---
+
+## 14. Tách nút phụ đề thành nhóm Subtitle (`Vietsub` / `Engsub` / `Song ngữ`)
+
+- **Nền triển khai:** `2a635a5` (nhánh `codex/elis-study-ui-draft`).
+- **Thay đổi:**
+  - `public/study.html` & `public/study.css`: thay nút bật/tắt đơn `#toggle-bilingual` trên `#watch-bar` bằng nhóm `#subtitle-mode-group` (`role="group"`, nhãn `Subtitle`) gồm 3 nút trực tiếp: `Vietsub` (`#subtitle-mode-vi`), `Engsub` (`#subtitle-mode-en`, mặc định) và `Song ngữ` (`#toggle-bilingual`). Nút `≥ 44px`, tự ẩn nhãn chữ `Subtitle` dưới `620px` để không tràn ngang ở `360px`.
+  - `src/study/view-controls.js` & `src/study/learning.js`: mở rộng `SubtitleDisplayMode` sang `'vi' | 'en' | 'bilingual'`, lưu bền trong `localStorage` (`elis:subtitle-display:1`), hiển thị riêng tiếng Việt ở chế độ `Vietsub` và hiện thông báo `#learning-caption-status` khi tập chưa có bản dịch tiếng Việt.
+  - `tests/m1_dot2_cases.js` & `tests/m2a_cases.js`: cập nhật tương tác chuyển chế độ phụ đề và bổ sung kiểm chứng `Vietsub` (có dịch, chưa có dịch, lưu bền).
+- **Kiểm thử trên `dist/` cuối:** `build.py` (**55/55**), `verify_v71_layout.mjs` (**6/6 PASS** trên Brave), `ui_checks_local.py all --dist` (**299/299 PASS** trên **Brave**, **Chrome**, **Edge**).
+- **Sao lưu Git:** đã push lên `origin/codex/elis-study-ui-draft` làm mốc sao lưu trước khi chuyển sang **Elis 0.2** (đổi tên + chuyển toàn bộ giao diện sang tiếng Anh).

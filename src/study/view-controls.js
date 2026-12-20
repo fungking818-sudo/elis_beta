@@ -5,7 +5,7 @@ export const SEEK_STEP_MS = 5000;
 export const SEEK_CONFIRM_TIMEOUT_MS = 3000;
 export const BBC_IPA_URL = 'https://www.bbc.co.uk/learningenglish/english/features/pronunciation';
 
-/** @typedef {'en' | 'bilingual'} SubtitleDisplayMode */
+/** @typedef {'vi' | 'en' | 'bilingual'} SubtitleDisplayMode */
 
 /**
  * Check whether a telemetry timestamp confirms a pending seek (or an explicit manual scrub
@@ -68,26 +68,36 @@ export function isPracticeHereAvailable({ mode, cues, playing, canShowVideo, isA
 
 /** @param {unknown} value @returns {SubtitleDisplayMode} */
 function normalizeSubtitleDisplay(value) {
-  return value === 'bilingual' ? 'bilingual' : 'en';
+  if (value === 'vi' || value === 'bilingual') return value;
+  return 'en';
 }
 
 /**
- * Persist and toggle the watching subtitle display preference (Engsub default vs Song ngữ)
+ * Persist and switch the watching subtitle display preference (Vietsub / Engsub / Song ngữ)
  * separately from per-video study progress.
- * @param {{button: HTMLButtonElement, storage?: Pick<Storage, 'getItem' | 'setItem'> | null,
+ * @param {{button?: HTMLButtonElement | null, buttons?: HTMLButtonElement[],
+ *   storage?: Pick<Storage, 'getItem' | 'setItem'> | null,
  *   isHidden?: () => boolean, onChange?: (mode: SubtitleDisplayMode) => void}} options
  */
-export function setupSubtitleDisplay({ button, storage, isHidden, onChange }) {
+export function setupSubtitleDisplay({ button = null, buttons, storage, isHidden, onChange }) {
+  const modeButtons = Array.isArray(buttons) && buttons.length
+    ? buttons.filter(Boolean)
+    : (button ? [button] : []);
+  const multiMode = modeButtons.length > 1;
   let store = storage;
   let mode = /** @type {SubtitleDisplayMode} */ ('en');
   try {
-    if (store === undefined) store = button.ownerDocument.defaultView?.localStorage;
+    if (store === undefined) store = modeButtons[0]?.ownerDocument.defaultView?.localStorage;
     mode = normalizeSubtitleDisplay(store?.getItem(SUBTITLE_DISPLAY_KEY));
   } catch { /* A blocked or corrupt preference store falls back to Engsub. */ }
 
   function render() {
-    button.setAttribute('aria-pressed', String(mode === 'bilingual' && !isHidden?.()));
-    button.dataset.subtitleDisplay = mode;
+    const hidden = Boolean(isHidden?.());
+    for (const item of modeButtons) {
+      const targetMode = normalizeSubtitleDisplay(item.dataset.subtitleMode || 'bilingual');
+      item.setAttribute('aria-pressed', String(mode === targetMode && !hidden));
+      item.dataset.subtitleDisplay = mode;
+    }
   }
 
   /** @param {SubtitleDisplayMode} next */
@@ -101,10 +111,19 @@ export function setupSubtitleDisplay({ button, storage, isHidden, onChange }) {
   }
 
   render();
-  button.addEventListener('click', () => {
-    if (isHidden?.() && mode === 'bilingual') onChange?.(mode);
-    else setMode(mode === 'bilingual' ? 'en' : 'bilingual');
-  });
+  for (const item of modeButtons) {
+    item.addEventListener('click', () => {
+      const targetMode = normalizeSubtitleDisplay(item.dataset.subtitleMode || 'bilingual');
+      if (multiMode) {
+        if (isHidden?.() && mode === targetMode) onChange?.(mode);
+        else setMode(targetMode);
+      } else if (isHidden?.() && mode === 'bilingual') {
+        onChange?.(mode);
+      } else {
+        setMode(mode === 'bilingual' ? 'en' : 'bilingual');
+      }
+    });
+  }
 
   return {
     get mode() { return mode; },

@@ -235,8 +235,11 @@ test('M01 Đợt 3A: Engsub default and bilingual toggle follow content time, ga
       equal(overlay.hidden, true);
       time(6.2, { isAd: false });
       equal([overlay.hidden, overlay.querySelector('.caption-vi')?.textContent], [false, 'Câu đầu tập B.']);
-      bilingual.click();
-      equal([bilingual.getAttribute('aria-pressed'), overlay.textContent], ['false', ENGLISH[2]]);
+      byId('subtitle-mode-vi').click();
+      equal([byId('subtitle-mode-vi').getAttribute('aria-pressed'), overlay.textContent], ['true', 'Câu đầu tập B.']);
+      byId('subtitle-mode-en').click();
+      equal([bilingual.getAttribute('aria-pressed'), byId('subtitle-mode-en').getAttribute('aria-pressed'), overlay.textContent],
+        ['false', 'true', ENGLISH[2]]);
       time(6.3, { videoData: { video_id: OTHER_VIDEO } });
       equal(overlay.hidden, true);
     });
@@ -285,7 +288,9 @@ test('Study corrections: switching watch and dictation in fullscreen keeps capti
       byId('toggle-bilingual').click();
       equal([caption.querySelector('.caption-en')?.textContent, caption.querySelector('.caption-vi')?.textContent],
         [`Anais · Darwin\n${english}`, vietnamese]);
-      byId('toggle-bilingual').click();
+      byId('subtitle-mode-vi').click();
+      equal([caption.textContent, byId('subtitle-mode-vi').getAttribute('aria-pressed')], [vietnamese, 'true']);
+      byId('subtitle-mode-en').click();
       byId('practice-here').click();
       equal([byId('learning-sidebar').hidden, caption.hidden, byId('learning-position').textContent], [false, true, '2 / 3']);
       equal(byId('learning-clock').textContent, '0:00 / 0:02');
@@ -405,7 +410,7 @@ test('Study corrections: The Downer shows both named turns without truncating th
         expect(overlay.scrollHeight > overlay.clientHeight && overlay.tabIndex === 0, 'A long caption at 150% must be keyboard-scrollable');
       } finally {
         setText(page, 'caption-size', savedSize);
-        byId('toggle-bilingual').click();
+        byId('subtitle-mode-en').click();
       }
       byId('mode-dictation').click();
       equal([overlay.hidden, byId('learning-source').textContent], [true, '']);

@@ -174,7 +174,12 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
         emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 4.5, duration: 6, playerState: 1, videoData: { video_id: VIDEO_A } } });
         equal([byId('practice-here').disabled, byId('learning-caption').textContent], [false, 'Second line.']);
 
-        // Toggle bilingual -> persists in localStorage independently of IndexedDB.
+        // Switch Vietsub / Engsub / Song ngữ -> persists in localStorage independently of IndexedDB.
+        byId('subtitle-mode-vi').click();
+        equal([byId('subtitle-mode-vi').getAttribute('aria-pressed'), byId('subtitle-mode-en').getAttribute('aria-pressed'),
+          byId('toggle-bilingual').getAttribute('aria-pressed'), page.localStorage.getItem(SUBTITLE_DISPLAY_KEY),
+          byId('learning-caption').hidden, byId('learning-caption-status').hidden],
+          ['true', 'false', 'false', 'vi', true, false]);
         byId('toggle-bilingual').click();
         equal(byId('toggle-bilingual').getAttribute('aria-pressed'), 'true');
         equal(page.localStorage.getItem(SUBTITLE_DISPLAY_KEY), 'bilingual');
@@ -224,8 +229,9 @@ test('V2.2: direct bilingual restores hidden captions in either language without
             el('learning-caption').textContent, el('learning-caption-status').hidden,
             el('watch-more-menu').hidden], ['true', false, 'Hello.', false, true]);
         }
-        button.click();
-        equal([button.getAttribute('aria-pressed'), el('learning-caption-status').hidden], ['false', true]);
+        el('subtitle-mode-en').click();
+        equal([button.getAttribute('aria-pressed'), el('subtitle-mode-en').getAttribute('aria-pressed'),
+          el('learning-caption-status').hidden], ['false', 'true', true]);
         equal(commands.length, count);
       });
     } finally {
@@ -267,7 +273,9 @@ test('V2.2: fullscreen keeps one centered handle in dictation, review and withou
           equal(el('player-embed').firstElementChild === frame, true);
         };
         if (videoId === VIDEO_A) {
-          equal(el('practice-here').nextElementSibling === el('toggle-bilingual'), true);
+          equal(el('practice-here').nextElementSibling === el('subtitle-mode-group'), true);
+          equal([el('subtitle-mode-vi'), el('subtitle-mode-en'), el('toggle-bilingual')]
+            .every(btn => el('subtitle-mode-group').contains(btn)), true);
           for (const mode of ['dictation', 'review']) {
             el('mode-' + mode).click();
             checkPanel();
@@ -1632,7 +1640,7 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
         byId('caption-opacity').dispatchEvent(new page.Event('input', { bubbles: true }));
         byId('caption-placement').value = savedPlacement;
         byId('caption-placement').dispatchEvent(new page.Event('change', { bubbles: true }));
-        if (byId('toggle-bilingual').getAttribute('aria-pressed') === 'true') byId('toggle-bilingual').click();
+        if (byId('toggle-bilingual').getAttribute('aria-pressed') === 'true') byId('subtitle-mode-en').click();
       }
 
       // Fullscreen enter, Study Options pinned open, Escape closes menu then exits fullscreen cleanly.
@@ -2127,7 +2135,7 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
 
       // Core actions are one click away. Secondary commands stay in More.
       equal(byId('watch-speed'), null);
-      for (const id of ['toggle-bilingual', 'save-position', 'watch-more-toggle', 'practice-here']) {
+      for (const id of ['subtitle-mode-vi', 'subtitle-mode-en', 'toggle-bilingual', 'save-position', 'watch-more-toggle', 'practice-here']) {
         expect(byId('watch-bar').contains(byId(id)) && !byId('watch-more-menu').contains(byId(id)), `${id} must be directly on watch-bar`);
       }
       for (const id of ['toggle-caption-visibility', 'note-quick-save', 'notes-open', 'restore-position', 'retell-open', 'watch-continue', 'watch-review']) {
