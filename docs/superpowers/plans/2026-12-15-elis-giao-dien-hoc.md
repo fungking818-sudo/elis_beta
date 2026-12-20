@@ -756,3 +756,21 @@ python -X utf8 artifacts/local/verification/ui_checks_local.py all --dist
 Dùng chung mẫu này ở đầu gói review duy nhất khi có diff. Mỗi lượt điền một khung. Khi chỉ có tài liệu, yêu cầu phản biện thiết kế và nêu rõ thiếu bằng chứng chạy thật.
 
 > Rà Elis bản [SHA] so với [SHA nền], chỉ xét [V2.2 gờ và Song ngữ / V3a lưu và điểm về / V3b ghi chú và ưu tiên ôn / V4 ô nhập / V5a Kể lại / V5b Nghe chép / V5c Ôn tập]. Người học B1 đang [thao tác] tại [kích thước, chế độ, thường hay toàn màn hình]. Đọc tiêu chí của đúng khung, diff và kết quả đính kèm. Chỉ ra tối đa ba vấn đề ảnh hưởng việc học, xếp theo nguy cơ mất bài, lộ đáp án, sai đoạn rồi mới đến số lần bấm. Với mỗi vấn đề, ghi thao tác tái hiện, điều mong đợi, điều quan sát được, file hoặc phần tử liên quan, bản sửa nhỏ nhất và ca kiểm lại. Phân biệt điều đã đo với giả thuyết. Nếu không có bằng chứng lỗi, nói rõ. Không thiết kế lại phần khác.
+
+---
+
+## 13. Nâng cấp giao diện tổng thể phong cách anime / painterly (`frontend-design` + `ui-ux-pro-max`)
+
+- **Nền triển khai:** `b6f7aae` (nhánh `codex/elis-study-ui-draft`), áp dụng kết hợp skill `frontend-design` (đã cài từ `anthropics/skills`) và `ui-ux-pro-max`.
+- **Hướng thẩm mỹ:** *Shinkai Twilight Dusk* (chế độ tối mặc định & toàn màn hình) + *Ghibli Morning Sky & Washi Paper* (chế độ sáng qua `:root:not(:has(#study-workspace:fullscreen))`). Thuần CSS cục bộ, không dùng font/CDN ngoài, giữ nguyên CSP `style-src 'self'`.
+- **Phạm vi file đã sửa:**
+  - `public/theme.css`: bảng màu bầu trời hoàng hôn/sáng sớm đạt tương phản WCAG AA, lớp nền bầu trời radial-gradient nhẹ trên `body`, bề mặt phân tầng (`--surface-elevated`, `--surface-glass`, `--card-highlight`), nút `.primary` có sheen sáng nhẹ mà vẫn giữ `background-color: var(--action-primary)`, tôn trọng `prefers-reduced-motion`.
+  - `public/popup.css`: khung popup `360px` đồng bộ nền bầu trời, ô nhập và nút mở trang học `min-height: 44px`.
+  - `public/study.css`: thanh tiêu đề `.page-header` kính mờ gọn theo chiều dọc (bảo toàn toàn bộ khung video 16:9 + `#watch-bar` nằm trên nếp gấp ở `1366×768`), tiêu đề `h1` ánh xanh bầu trời, khung `.player` viền sáng tinh tế (và edge-to-edge đen tuyền trong toàn màn hình), phụ đề `#learning-caption` nền tối kính mờ kèm `text-shadow`, `.watch-bar`, `.learning-modes`, `#learning-draft`, `.popover-menu`, `.retell-panel`, `.notes-panel`, `.notes-item` và `.viewlog-totals` đồng bộ bề mặt phân tầng.
+  - `tests/m0_cases.js`: cập nhật `PALETTES` khớp bộ token mới để `checkTheme` tiếp tục kiểm tra tự động tương phản WCAG AA ở cả sáng và tối.
+- **Kết quả kiểm thử trên bản build `dist/` cuối:**
+  - `python scripts/build.py`: **55/55 file hợp lệ**.
+  - `verify_v71_layout.mjs` (Brave): **6/6 PASS** ở `1366×768`, `844×390`, `360×768` (thường + toàn màn hình thật, `overflowX: false`, mọi nút chính `≥ 44px`, thanh bám đáy không che Note cuối).
+  - Bộ kiểm chứng V7 của Codex (`review_v71_summary.py`, `review_v71_codex.py`, `review_v7_codex.py`): **15/15 PASS**.
+  - Hồi quy đầy đủ `ui_checks_local.py all --dist`: **299/299 PASS** trên **Brave**, **Chrome** và **Edge** (bao gồm kiểm tra tương phản Light/Dark của `m0_cases.js`).
+- **Phần chưa xác minh:** cảm nhận thị giác thực tế trên video YouTube đang phát do người học tự mở bản `dist/` trên Brave để nghiệm thu trực tiếp.

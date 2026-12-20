@@ -1089,10 +1089,10 @@ test('Theme: popup fits a 360px viewport with a YouTube link over 200 characters
 });
 
 const PALETTES = {
-  light: ['#F6F8FB', '#FFFFFF', '#172033', '#475569', '#1D4ED8', '#FFFFFF',
-    '#1D4ED8', '#166534', '#92400E', '#B91C1C'],
-  dark: ['#11151C', '#1B222D', '#F1F5F9', '#B6C2D3', '#93B9FF', '#101827',
-    '#93B9FF', '#86EFAC', '#FCD34D', '#FDA4AF'],
+  light: ['#EFF5FC', '#FCFDFE', '#17213A', '#485776', '#1D5BD6', '#FFFFFF',
+    '#1D5BD6', '#146C43', '#9A5508', '#C01E38'],
+  dark: ['#0D1224', '#151C34', '#F4F7FC', '#B5C4E0', '#7CC4FF', '#0A1426',
+    '#7CC4FF', '#7AE8B4', '#FBD36B', '#FF94A8'],
 };
 const THEME_TOKENS = ['background-primary', 'background-secondary', 'text-primary', 'text-secondary',
   'action-primary', 'action-text', 'focus', 'status-success', 'status-warning', 'status-error'];

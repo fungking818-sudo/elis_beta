@@ -1,19 +1,41 @@
 html, body {
   width: 360px;
   min-width: 360px;
+  min-height: 0;
   overflow-x: hidden;
 }
 
 body {
-  padding: 12px;
+  padding: 14px;
+  background-attachment: scroll;
 }
 
 #popup-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 11px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--action-primary) 24%, var(--card-border));
 }
 
-#video-input { width: 100%; min-width: 0; }
+#popup-form label {
+  font-size: .95rem;
+  letter-spacing: -.01em;
+}
+
+#video-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 10px;
+}
+
 #link-error { font-size: .875rem; }
-#open-study { margin-top: 2px; width: 100%; }
+
+#open-study {
+  margin-top: 2px;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+}
