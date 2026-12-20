@@ -296,7 +296,7 @@ export function evaluateRetellPrompt({
     return {
       ok: false,
       reason: 'empty-writing',
-      message: 'Hãy viết ít nhất một câu bằng tiếng Anh trước khi sao chép prompt nhận xét.',
+      message: 'Write at least one English sentence before copying the feedback prompt.',
       length: 0,
       maxChars,
       range,
@@ -313,7 +313,7 @@ export function evaluateRetellPrompt({
     return {
       ok: false,
       reason: 'too-long',
-      message: `Prompt dài ${length.toLocaleString('vi-VN')} / ${maxChars.toLocaleString('vi-VN')} ký tự. Hãy thu hẹp đoạn nguồn${kind === 'write' ? ' hoặc rút gọn bài viết' : ''}.`,
+      message: `Prompt is ${length.toLocaleString('en-US')} / ${maxChars.toLocaleString('en-US')} chars. Narrow the line range${kind === 'write' ? ' or shorten your writing' : ''}.`,
       length,
       maxChars,
       overBy: length - maxChars,

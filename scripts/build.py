@@ -99,7 +99,7 @@ def check_package(package):
     package = package.resolve()
     manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
     require(manifest.get("manifest_version") == 3, "Expected a Manifest V3 extension")
-    require(manifest.get("name") == "Elis", "Manifest name must be Elis")
+    require(manifest.get("name") == "Elis 0.2", "Manifest name must be Elis 0.2")
     require(manifest.get("permissions") == ["activeTab", "declarativeNetRequestWithHostAccess", "storage"],
             "Manifest permissions must be exactly activeTab, declarativeNetRequestWithHostAccess and storage")
     require(manifest.get("host_permissions") == [
@@ -111,8 +111,8 @@ def check_package(package):
     require(manifest.get("optional_host_permissions") == ["https://generativelanguage.googleapis.com/*"],
             "Manifest optional_host_permissions must be exactly https://generativelanguage.googleapis.com/*")
     action = manifest.get("action")
-    require(action == {"default_title": "Mở trang học Elis", "default_popup": "popup.html"},
-            "Manifest action must open popup.html with the Elis title")
+    require(action == {"default_title": "Open Elis 0.2", "default_popup": "popup.html"},
+            "Manifest action must open popup.html with the Elis 0.2 title")
     background = manifest.get("background", {})
     require(background.get("type") == "module" and background.get("service_worker") == WORKER,
             f"Expected the MV3 module service worker at {WORKER}")

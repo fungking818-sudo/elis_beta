@@ -115,13 +115,13 @@ export class YouTubePlayer {
 
   /** @param {string} videoId @param {{privacyEnhanced?: boolean}} [options] */
   open(videoId, { privacyEnhanced = false } = {}) {
-    if (!isVideoId(videoId)) throw new TypeError('ID video YouTube không hợp lệ.');
+    if (!isVideoId(videoId)) throw new TypeError('Invalid YouTube video ID.');
     this.destroy();
     this.#origin = privacyEnhanced ? PRIVACY_ORIGIN : YOUTUBE_ORIGIN;
     this.#widgetId = ++nextWidgetId;
 
     const frame = document.createElement('iframe');
-    frame.title = 'Trình phát video YouTube';
+    frame.title = 'YouTube video player';
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
     frame.allow = 'autoplay; encrypted-media; picture-in-picture';
     frame.src = `${this.#origin}/embed/${videoId}?${EMBED_OPTIONS}`;

@@ -27,7 +27,7 @@ async function openStudy(rawInput) {
   isSubmitting = true;
   submit.disabled = true;
   showError('');
-  let message = 'Chưa thể mở trang học Elis. Hãy thử lại.';
+  let message = 'Could not open Elis 0.2. Please try again.';
   try {
     const response = await chrome.runtime.sendMessage({ type: 'elis:open-study', rawInput });
     if (response?.ok) {

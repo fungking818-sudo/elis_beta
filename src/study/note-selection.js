@@ -453,7 +453,7 @@ export function applyRangeInState(state, rawStart, rawEnd, brush) {
       state,
       status: 'overlap',
       changed: false,
-      message: 'Đoạn vừa chọn giao với cụm đã có. Hãy chọn vùng trống hoặc bấm × bỏ cụm cũ trước.',
+      message: 'Selection overlaps an existing phrase. Pick an open span or click × to remove the old phrase first.',
     };
   }
 
@@ -506,7 +506,7 @@ export function selectWholeNoteInState(state, brush) {
     if (res.status === 'overlap') {
       return {
         ...res,
-        message: 'Đoạn đã có cụm riêng. Hãy bấm × bỏ cụm cũ trước khi chọn Cả đoạn.',
+        message: 'This clip already has custom phrases. Click × to remove them before selecting Whole clip.',
       };
     }
     return res;
@@ -519,7 +519,7 @@ export function selectWholeNoteInState(state, brush) {
       state,
       status: 'overlap',
       changed: false,
-      message: 'Đoạn đã có cụm riêng. Hãy bấm × bỏ cụm cũ trước khi chọn Cả đoạn.',
+      message: 'This clip already has custom phrases. Click × to remove them before selecting Whole clip.',
     };
   }
   const text = slicePhraseText(state.wordTokens, state.text, 0, maxWord);
@@ -563,16 +563,16 @@ export function createV7BrushBar({ document, brush, pendingAnchor, onToggleBrush
   const bar = document.createElement('div');
   bar.className = 'v7-brush-bar';
   bar.setAttribute('role', 'region');
-  bar.setAttribute('aria-label', 'Chọn nhanh mục đích luyện');
+  bar.setAttribute('aria-label', 'Quick practice goal selector');
 
   const controls = document.createElement('div');
   controls.className = 'v7-brush-controls';
   controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Bút tô mục đích');
+  controls.setAttribute('aria-label', 'Practice goal brush');
 
   for (const [goal, label] of /** @type {const} */ ([
-    ['pronunciation', 'Luyện phát âm'],
-    ['usage', 'Luyện sử dụng'],
+    ['pronunciation', 'Pronunciation'],
+    ['usage', 'Usage'],
   ])) {
     const active = Boolean(brush?.[goal]);
     const btn = document.createElement('button');
@@ -593,18 +593,18 @@ export function createV7BrushBar({ document, brush, pendingAnchor, onToggleBrush
   hint.setAttribute('role', 'status');
   const brushOn = Boolean(brush?.pronunciation || brush?.usage);
   if (pendingAnchor) {
-    hint.textContent = `Điểm đầu “${pendingAnchor.wordText}” — chạm từ cuối để chốt, chạm lại lấy 1 từ.`;
+    hint.textContent = `Start “${pendingAnchor.wordText}” — tap the end word to confirm, or tap again for 1 word.`;
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'v7-anchor-cancel';
-    cancelBtn.textContent = 'Hủy chọn tạm';
+    cancelBtn.textContent = 'Cancel selection';
     cancelBtn.addEventListener('click', () => onCancelAnchor());
     hintRow.append(hint, cancelBtn);
   } else if (brushOn) {
-    hint.textContent = 'Kéo chuột qua cụm để tô 1 nét, hoặc chạm từ đầu rồi từ cuối.';
+    hint.textContent = 'Drag across words to highlight a phrase, or tap start and end words.';
     hintRow.append(hint);
   } else {
-    hint.textContent = 'Bật mục đích ở trên để kéo chọn nhanh, hoặc bấm từng từ.';
+    hint.textContent = 'Toggle a goal above to drag-select phrases, or click individual words.';
     hintRow.append(hint);
   }
   bar.append(hintRow);
@@ -651,7 +651,7 @@ export function buildNoteSelectionFragment({
   const sentence = document.createElement('div');
   sentence.className = 'v7-sentence';
   sentence.setAttribute('role', 'group');
-  sentence.setAttribute('aria-label', 'Chọn từ hoặc cụm cần luyện');
+  sentence.setAttribute('aria-label', 'Select words or phrases to practice');
 
   /** @type {Map<number, HTMLButtonElement>} */
   const wordButtons = new Map();
@@ -854,7 +854,7 @@ export function buildNoteSelectionFragment({
         removeBtn.type = 'button';
         removeBtn.className = 'v7-phrase-remove';
         removeBtn.dataset.removeSelectionId = item.id;
-        removeBtn.setAttribute('aria-label', `Bỏ cụm ${item.text}`);
+        removeBtn.setAttribute('aria-label', `Remove phrase ${item.text}`);
         removeBtn.textContent = '×';
         removeBtn.addEventListener('click', () => onRemoveSelection(item.id));
         head.append(removeBtn);
@@ -863,11 +863,11 @@ export function buildNoteSelectionFragment({
       const goals = document.createElement('div');
       goals.className = 'v7-goal-boxes';
       goals.setAttribute('role', 'group');
-      goals.setAttribute('aria-label', `Mục đích luyện cho “${item.text}”`);
+      goals.setAttribute('aria-label', `Practice goals for “${item.text}”`);
 
       for (const [key, title] of /** @type {const} */ ([
-        ['pronunciation', 'Luyện phát âm'],
-        ['usage', 'Luyện sử dụng'],
+        ['pronunciation', 'Pronunciation'],
+        ['usage', 'Usage'],
       ])) {
         const active = Boolean(item[key]);
         const box = document.createElement('button');

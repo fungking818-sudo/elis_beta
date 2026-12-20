@@ -44,7 +44,7 @@ export function isValidDateKey(value) {
 /** @param {string} dateKey @param {number} days */
 export function addDays(dateKey, days) {
   if (!isValidDateKey(dateKey) || !Number.isSafeInteger(days)) {
-    throw new Error('Ngày ôn tập không hợp lệ.');
+    throw new Error('Invalid review date.');
   }
   const [year, month, day] = dateKey.split('-').map(Number);
   const next = new Date(Date.UTC(year, month - 1, day + days));
@@ -67,7 +67,7 @@ export function classifyReviewOutcome({ complete, usedLetterHint = false, usedWo
  * @returns {import('../storage/library.js').StoredReviewCard}
  */
 export function scheduleReviewCard(card, { outcome, today }) {
-  if (!isValidDateKey(today)) throw new Error('Ngày ôn tập không hợp lệ.');
+  if (!isValidDateKey(today)) throw new Error('Invalid review date.');
   const isNew = typeof card?.stage !== 'number' || !card?.nextDueDay;
   const currentStage = isNew ? -1 : Math.max(0, Math.min(card.stage, REVIEW_INTERVAL_DAYS.length - 1));
   let nextStage;

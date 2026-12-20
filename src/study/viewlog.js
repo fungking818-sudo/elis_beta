@@ -17,12 +17,12 @@ export const VIEWLOG_ACTIVITIES = Object.freeze([
 ]);
 
 export const VIEWLOG_ACTIVITY_LABELS = Object.freeze({
-  understand: 'Xem hiểu',
-  dictation: 'Nghe chép',
-  review: 'Ôn tập',
-  retell_speak: 'Kể lại – Nói (chuẩn bị)',
-  retell_write: 'Kể lại – Viết',
-  notes: 'Sổ Note',
+  understand: 'Watch',
+  dictation: 'Dictation',
+  review: 'Review',
+  retell_speak: 'Retell – Speak (prep)',
+  retell_write: 'Retell – Write',
+  notes: 'Notebook',
 });
 
 export const IDLE_GRACE_MS = 60_000;
@@ -330,17 +330,17 @@ export function aggregateViewlogDay(record, day) {
 export function formatDurationVi(ms) {
   const safeMs = Math.max(0, Math.round(ms));
   const totalSec = Math.floor(safeMs / 1000);
-  if (totalSec === 0) return '0 giây';
+  if (totalSec === 0) return '0s';
   const hours = Math.floor(totalSec / 3600);
   const minutes = Math.floor((totalSec % 3600) / 60);
   const seconds = totalSec % 60;
   if (hours > 0) {
-    return minutes > 0 ? `${hours} giờ ${minutes} phút` : `${hours} giờ`;
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
   }
   if (minutes > 0) {
-    return seconds > 0 ? `${minutes} phút ${seconds} giây` : `${minutes} phút`;
+    return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
   }
-  return `${seconds} giây`;
+  return `${seconds}s`;
 }
 
 /**

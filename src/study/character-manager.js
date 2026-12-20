@@ -14,7 +14,7 @@ import { CHARACTER_MIN_CONTRAST, inspectCharacterColor } from '../translation/ch
 /** @typedef {{episodeId?: string, name: string, busy: boolean, notice: string, failed: boolean}} ManagerState */
 
 const FIELD_LABELS = {
-  name: 'tên', color: 'màu', role: 'vai trò và quan hệ', pronouns: 'cách xưng hô',
+  name: 'name', color: 'color', role: 'role & relationship', pronouns: 'pronouns',
 };
 const FIELDS = /** @type {const} */ (['name', 'color', 'role', 'pronouns']);
 const DISALLOWED_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
@@ -95,7 +95,7 @@ export function renderCharacterManager(container, options) {
   async function run(action, success) {
     if (current.busy) return;
     current.busy = true;
-    current.notice = 'Đang lưu thay đổi…';
+    current.notice = 'Saving changes…';
     current.failed = false;
     showNotice(container, current);
     try {
@@ -103,7 +103,7 @@ export function renderCharacterManager(container, options) {
       current.notice = success;
     } catch (error) {
       current.failed = true;
-      current.notice = error instanceof Error ? error.message : 'Thao tác chưa được lưu. Hãy thử lại.';
+      current.notice = error instanceof Error ? error.message : 'Changes were not saved. Please try again.';
     } finally {
       current.busy = false;
       if (states.get(container) === current) showNotice(container, current);
@@ -112,17 +112,17 @@ export function renderCharacterManager(container, options) {
 
   const panel = doc.createElement('div');
   panel.className = 'tool-form';
-  const undo = actionButton(doc, 'Hoàn tác lần sửa gần nhất của tập', 'character-undo');
+  const undo = actionButton(doc, 'Undo last episode edit', 'character-undo');
   undo.disabled = !canUndo;
-  undo.addEventListener('click', () => { void run(onUndo, 'Đã hoàn tác lần sửa gần nhất của tập.'); });
+  undo.addEventListener('click', () => { void run(onUndo, 'Undid last episode edit.'); });
   panel.append(undo, status);
 
   const form = doc.createElement('form');
   form.className = 'tool-form';
-  const selected = characterSelect(doc, 'character-select', 'Thêm nhân vật', names);
-  form.append(inputLabel(doc, 'Hồ sơ nhân vật', selected), selected);
+  const selected = characterSelect(doc, 'character-select', 'Add character', names);
+  form.append(inputLabel(doc, 'Character profile', selected), selected);
   const fields = [
-    ['name', 'Tên nhân vật'], ['role', 'Vai trò và quan hệ'], ['pronouns', 'Cách xưng hô'], ['color', 'Màu tên'],
+    ['name', 'Character name'], ['role', 'Role & relationship'], ['pronouns', 'Pronouns / address'], ['color', 'Name color'],
   ];
   /** @type {Record<string, HTMLInputElement>} */
   const inputs = {};
@@ -147,20 +147,20 @@ export function renderCharacterManager(container, options) {
   const aliases = doc.createElement('textarea');
   aliases.id = 'character-aliases';
   aliases.rows = 2;
-  const confirmed = checkbox(doc, 'character-confirmed', 'Đã xác nhận hồ sơ và bí danh');
-  form.append(inputLabel(doc, 'Bí danh (mỗi dòng một tên)', aliases), aliases, confirmed.label);
+  const confirmed = checkbox(doc, 'character-confirmed', 'Profile and aliases confirmed');
+  form.append(inputLabel(doc, 'Aliases (one per line)', aliases), aliases, confirmed.label);
   const locks = doc.createElement('fieldset');
   const legend = doc.createElement('legend');
-  legend.textContent = 'Khóa trường khi nhập từ AI';
+  legend.textContent = 'Lock fields on AI import';
   locks.append(legend);
   const lockInputs = /** @type {Record<CharacterField, HTMLInputElement>} */ ({});
   for (const field of FIELDS) {
-    const lock = checkbox(doc, 'character-lock-' + field, 'Khóa ' + FIELD_LABELS[field]);
+    const lock = checkbox(doc, 'character-lock-' + field, 'Lock ' + FIELD_LABELS[field]);
     lockInputs[field] = lock.input;
     locks.append(lock.label, doc.createElement('br'));
   }
   form.append(locks);
-  const save = actionButton(doc, 'Lưu hồ sơ', 'character-save');
+  const save = actionButton(doc, 'Save profile', 'character-save');
   save.type = 'submit';
   form.append(save);
 
@@ -168,13 +168,13 @@ export function renderCharacterManager(container, options) {
     || doc.defaultView?.getComputedStyle(container).getPropertyValue('--background-primary').trim();
   const updateColor = () => {
     const result = inspectCharacterColor(inputs.color.value, registry, { except: selected.value, background: themeBackground });
-    inputs.color.setCustomValidity(result.valid ? '' : 'Nhập mã Hex gồm dấu # và 6 ký tự.');
+    inputs.color.setCustomValidity(result.valid ? '' : 'Enter a 6-digit Hex color starting with #.');
     colorFeedback.textContent = result.valid ? [
-      result.duplicates.length ? 'Trùng màu với ' + result.duplicates.join(', ') + '.' : '',
-      result.nearby.length ? 'Màu gần với ' + result.nearby.join(', ') + ' (OKLab).' : '',
+      result.duplicates.length ? 'Same color as ' + result.duplicates.join(', ') + '.' : '',
+      result.nearby.length ? 'Similar color to ' + result.nearby.join(', ') + ' (OKLab).' : '',
       result.contrast !== undefined && result.contrast < CHARACTER_MIN_CONTRAST
-        ? 'Độ tương phản trên nền hiện tại thấp hơn 4,5:1 (WCAG).' : '',
-    ].filter(Boolean).join(' ') : 'Nhập mã Hex gồm dấu # và 6 ký tự.';
+        ? 'Contrast on the current background is below 4.5:1 (WCAG).' : '',
+    ].filter(Boolean).join(' ') : 'Enter a 6-digit Hex color starting with #.';
     return result;
   };
   const loadProfile = () => {
@@ -209,7 +209,7 @@ export function renderCharacterManager(container, options) {
       .flatMap(([key, profile]) => [key, ...(profile.aliases ?? [])]));
     if (!isUsableName(name) || aliasNames.some((alias) => !isUsableName(alias))
       || occupied.has(name) || aliasNames.includes(name) || aliasNames.some((alias) => occupied.has(alias))) {
-      current.notice = 'Kiểm tra lại tên và bí danh. Mỗi tên hoặc bí danh phải riêng biệt và không chứa dấu hai chấm.';
+      current.notice = 'Check name and aliases. Each name or alias must be unique and cannot contain colons.';
       current.failed = true;
       showNotice(container, current);
       return;
@@ -229,7 +229,7 @@ export function renderCharacterManager(container, options) {
         current.name = previousName ?? '';
         throw error;
       }
-    }, 'Đã lưu hồ sơ nhân vật.');
+    }, 'Saved character profile.');
   });
   panel.append(form);
 
@@ -237,13 +237,13 @@ export function renderCharacterManager(container, options) {
     const merge = doc.createElement('details');
     merge.className = 'prompt-details';
     const heading = doc.createElement('summary');
-    heading.textContent = 'Hợp nhất nhân vật';
+    heading.textContent = 'Merge characters';
     const mergeForm = doc.createElement('form');
     mergeForm.className = 'tool-form';
-    const from = characterSelect(doc, 'character-merge-from', 'Chọn hồ sơ nguồn', names);
-    const to = characterSelect(doc, 'character-merge-to', 'Chọn hồ sơ đích', names);
-    const confirmation = checkbox(doc, 'character-merge-confirm', 'Xác nhận hợp nhất vào hồ sơ đích');
-    const mergeButton = actionButton(doc, 'Hợp nhất', 'character-merge-submit');
+    const from = characterSelect(doc, 'character-merge-from', 'Choose source profile', names);
+    const to = characterSelect(doc, 'character-merge-to', 'Choose target profile', names);
+    const confirmation = checkbox(doc, 'character-merge-confirm', 'Confirm merging into target profile');
+    const mergeButton = actionButton(doc, 'Merge', 'character-merge-submit');
     mergeButton.type = 'submit';
     const updateMerge = () => { mergeButton.disabled = !confirmation.input.checked || !from.value
       || !to.value || from.value === to.value; };
@@ -257,9 +257,9 @@ export function renderCharacterManager(container, options) {
       event.preventDefault();
       updateMerge();
       if (mergeButton.disabled) return;
-      void run(() => onMerge({ from: from.value, to: to.value }), 'Đã hợp nhất hồ sơ nhân vật.');
+      void run(() => onMerge({ from: from.value, to: to.value }), 'Merged character profiles.');
     });
-    mergeForm.append(inputLabel(doc, 'Hồ sơ nguồn', from), from, inputLabel(doc, 'Hồ sơ giữ lại', to), to,
+    mergeForm.append(inputLabel(doc, 'Source profile', from), from, inputLabel(doc, 'Keep profile', to), to,
       confirmation.label, mergeButton);
     merge.append(heading, mergeForm);
     panel.append(merge);
@@ -269,23 +269,23 @@ export function renderCharacterManager(container, options) {
     const proposals = doc.createElement('ul');
     proposals.id = 'character-proposals';
     proposals.className = 'translation-lines';
-    proposals.setAttribute('aria-label', 'Đề xuất thay đổi hồ sơ');
+    proposals.setAttribute('aria-label', 'Suggested profile updates');
     for (const conflict of conflicts) {
       const item = doc.createElement('li');
       const text = doc.createElement('p');
       const field = FIELD_LABELS[conflict.field];
       const locked = conflict.code === 'locked-field' || registry[conflict.name]?.locks?.[conflict.field] === true;
-      text.textContent = conflict.name + ' · ' + field + ' · ' + (locked ? 'Đã khóa. ' : '')
-        + 'Đang lưu “' + conflict.current + '”. Đề xuất “' + conflict.proposed + '”.';
+      text.textContent = conflict.name + ' · ' + field + ' · ' + (locked ? 'Locked. ' : '')
+        + 'Current: “' + conflict.current + '”. Proposed: “' + conflict.proposed + '”.';
       const actions = doc.createElement('div');
       actions.className = 'row';
       for (const accept of [true, false]) {
-        const action = actionButton(doc, accept ? 'Chấp nhận' : 'Từ chối');
+        const action = actionButton(doc, accept ? 'Accept' : 'Reject');
         action.disabled = accept && locked;
         action.dataset.characterDecision = accept ? 'accept' : 'reject';
-        action.setAttribute('aria-label', action.textContent + ' đề xuất ' + field + ' của ' + conflict.name);
+        action.setAttribute('aria-label', action.textContent + ' ' + field + ' proposal for ' + conflict.name);
         action.addEventListener('click', () => {
-          void run(() => onDecide(conflict, accept), accept ? 'Đã chấp nhận đề xuất.' : 'Đã từ chối đề xuất.');
+          void run(() => onDecide(conflict, accept), accept ? 'Accepted proposal.' : 'Rejected proposal.');
         });
         actions.append(action);
       }

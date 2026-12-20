@@ -786,3 +786,16 @@ Dùng chung mẫu này ở đầu gói review duy nhất khi có diff. Mỗi lư
   - `tests/m1_dot2_cases.js` & `tests/m2a_cases.js`: cập nhật tương tác chuyển chế độ phụ đề và bổ sung kiểm chứng `Vietsub` (có dịch, chưa có dịch, lưu bền).
 - **Kiểm thử trên `dist/` cuối:** `build.py` (**55/55**), `verify_v71_layout.mjs` (**6/6 PASS** trên Brave), `ui_checks_local.py all --dist` (**299/299 PASS** trên **Brave**, **Chrome**, **Edge**).
 - **Sao lưu Git:** đã push lên `origin/codex/elis-study-ui-draft` làm mốc sao lưu trước khi chuyển sang **Elis 0.2** (đổi tên + chuyển toàn bộ giao diện sang tiếng Anh).
+
+---
+
+## 15. Elis 0.2 — Tách thư mục `Elis_0.2_Anti` (nhánh `elis-0.2`), giao diện tiếng Anh đầy đủ & tối ưu thao tác
+
+- **Thư mục / Worktree:** `C:\Elis_Beta\Elis_0.2_Anti` (tách nhánh `elis-0.2` từ mốc `f0fbe3f`, giữ nguyên nhánh `codex/elis-study-ui-draft` ở `C:\Elis_Beta` làm bản sao lưu tiếng Việt).
+- **Thay đổi chính:**
+  - `public/manifest.json` & `scripts/build.py`: đổi tên extension thành **`Elis 0.2`** (`version: 0.2.0`, action title `Open Elis 0.2`).
+  - `public/popup.html` & `public/study.html`: chuyển toàn bộ giao diện sang tiếng Anh tự nhiên, ngắn gọn, dễ quét (`Library`, `Progress`, `Settings`, `Watch`, `Dictation`, `Review`, `Practice clip`, `Subtitles: Vietsub | Engsub | Bilingual`, `Save spot`, `Notebook`, `Retell in English`, `Session Summary`), kèm gợi ý phím tắt ngay trong ô nhập (`Enter to check, Ctrl+Enter to replay`).
+  - `src/` (28 file UI & core): chuyển toàn bộ nhãn, thông báo trạng thái, lỗi, hộp xác nhận, thanh tốc độ, bảng nhân vật, nhật ký tiến độ, Sổ ghi chú, Kể lại và cài đặt Google AI sang tiếng Anh; vẫn giữ nguyên khả năng dịch Vietsub/Bilingual và bộ nhận diện phụ đề YouTube đa ngôn ngữ.
+  - `tests/`: cập nhật đầy đủ các chuỗi kỳ vọng giao diện tiếng Anh (giữ nguyên toàn bộ kiểm chứng hành vi, không xóa hay làm yếu ca nào).
+- **Kiểm thử trên `Elis_0.2_Anti\dist` cuối:** `python scripts/build.py` (**55/55 file hợp lệ**), hồi quy đầy đủ **299/299 PASS** trên **Brave**, **Chrome** và **Edge**.
+- **Sao lưu Git:** đã push nhánh `elis-0.2` lên `origin/elis-0.2`.

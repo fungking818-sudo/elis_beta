@@ -208,13 +208,13 @@ test('Đợt 2b.4 ghi dấu một chạm & chống lộ đáp án: Xem hiểu (p
       // One-tap save on cue-1: does not pause video, steal focus, or open notes panel.
       const pausesBefore = commands.filter(c => c.func === 'pauseVideo').length;
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã thêm vào Sổ ghi chú');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Added to Notebook');
       equal([byId('notes-panel').hidden, commands.filter(c => c.func === 'pauseVideo').length], [true, pausesBefore]);
 
       // Update phrase, then click 📌 Note again -> reports "Đã có trong Sổ ghi chú" and preserves phrase!
       await library.updateNotePhrase(VIDEO_A, { noteKey: `${epId}/1/cue-1`, phrase: 'slipped my mind' });
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã có trong Sổ ghi chú');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Already in Notebook');
       const afterDup = await library.getVideo(VIDEO_A);
       equal(Object.keys(afterDup.notes).length, 1);
       equal([afterDup.notes[`${epId}/1/cue-1`].phrase, afterDup.notes[`${epId}/1/cue-1`].vi], ['slipped my mind', 'Tôi quên khuấy đi mất.']);
@@ -230,7 +230,7 @@ test('Đợt 2b.4 ghi dấu một chạm & chống lộ đáp án: Xem hiểu (p
       byId('mode-review').click();
       equal([byId('sidebar-note-save').disabled, byId('notes-panel').hidden], [false, true]);
       byId('sidebar-note-save').click();
-      await waitFor(doc, () => byId('sidebar-note-status').textContent === 'Đã thêm vào Sổ ghi chú');
+      await waitFor(doc, () => byId('sidebar-note-status').textContent === 'Added to Notebook');
       expect(!byId('sidebar-note-status').textContent.includes('Hold')
         && !byId('sidebar-note-save').getAttribute('aria-label').includes('Hold'),
       'Sidebar note button/status must never leak cue text');
@@ -280,18 +280,18 @@ test('Đợt 2b.4 hai tab, sửa/xóa xác nhận, mở đoạn khác tập/vide
 
       // Delete cancel keeps item; delete confirm removes only that note (Beta one).
       const betaItem = [...byId('notes-list').children].find(li => li.textContent.includes('Beta one.'));
-      [...betaItem.querySelectorAll('button')].find(b => b.textContent === 'Xóa').click();
-      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Hủy').click();
+      [...betaItem.querySelectorAll('button')].find(b => b.textContent === 'Delete').click();
+      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Cancel').click();
       equal(byId('notes-list').children.length, 3);
       const betaItem2 = [...byId('notes-list').children].find(li => li.textContent.includes('Beta one.'));
-      [...betaItem2.querySelectorAll('button')].find(b => b.textContent === 'Xóa').click();
-      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Xác nhận xóa').click();
+      [...betaItem2.querySelectorAll('button')].find(b => b.textContent === 'Delete').click();
+      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Confirm delete').click();
       await waitFor(doc, () => byId('notes-list').children.length === 2);
 
       // Open segment on VIDEO_A epA1 cue-2 (startMs = 4000ms = 4s) from VIDEO_B -> switches video & episode, waits for ready, seeks to 4s!
       const alphaTwoItem = [...byId('notes-list').children].find(li => li.textContent.includes('Alpha two.'));
-      [...alphaTwoItem.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
-      await waitFor(doc, () => byId('notes-status').textContent.includes('chờ trình phát'));
+      [...alphaTwoItem.querySelectorAll('button')].find(b => b.textContent === 'Open clip').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Waiting for player'));
       emitPlayer(page, { event: 'onReady' });
       await waitFor(doc, () => commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4));
       equal([byId('notes-panel').hidden, byId('learning-episode').value], [true, epA1]);
@@ -309,8 +309,8 @@ test('Đợt 2b.4 hai tab, sửa/xóa xác nhận, mở đoạn khác tập/vide
       byId('notes-open').click();
       await waitFor(doc, () => byId('notes-list').children.length === 2);
       const alphaTwoItem = [...byId('notes-list').children].find(li => li.textContent.includes('Alpha two.'));
-      [...alphaTwoItem.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
-      await waitFor(doc, () => /đổi phiên bản/i.test(byId('notes-status').textContent));
+      [...alphaTwoItem.querySelectorAll('button')].find(b => b.textContent === 'Open clip').click();
+      await waitFor(doc, () => /changed version/i.test(byId('notes-status').textContent));
       equal(commands.filter(c => c.func === 'seekTo').length, seeksBefore);
     }, { width: 1100, videoId: VIDEO_A });
   }));
@@ -342,7 +342,7 @@ test('Đợt 2b.4 luyện đặt câu, clipboard thành công/từ chối/trễ,
 
       // Enter practice view for "Break a leg!": shows focusPhrase, hides meaning until Xem nghĩa.
       const targetLi = [...byId('notes-list').children].find(li => li.textContent.includes('Break a leg!'));
-      [...targetLi.querySelectorAll('button')].find(b => b.textContent === 'Luyện đặt câu').click();
+      [...targetLi.querySelectorAll('button')].find(b => b.textContent === 'Practice sentence').click();
       equal([byId('notes-practice-target').textContent, byId('notes-practice-meaning').hidden, byId('notes-practice-copy').disabled],
         ['break a leg', true, true]);
       byId('notes-practice-reveal').click();
@@ -356,7 +356,7 @@ test('Đợt 2b.4 luyện đặt câu, clipboard thành công/từ chối/trễ,
       byId('notes-practice-input').dispatchEvent(new page.Event('input', { bubbles: true }));
       equal(byId('notes-practice-copy').disabled, false);
       byId('notes-practice-copy').click();
-      await waitFor(doc, () => byId('notes-practice-status').textContent.includes('Đã sao chép'));
+      await waitFor(doc, () => byId('notes-practice-status').textContent.includes('Copied'));
       expect(copied[0].includes('Break a leg!') && !copied[0].includes('Another line.'),
         'Prompt must include only the practiced Note');
       expect(copied[0].includes(JSON.stringify(tricky)), 'Prompt must escape sentence verbatim');
@@ -365,7 +365,7 @@ test('Đợt 2b.4 luyện đặt câu, clipboard thành công/từ chối/trễ,
       setClipboard(async () => { throw new Error('denied'); });
       byId('notes-practice-copy').click();
       await waitFor(doc, () => !byId('notes-practice-fallback-box').hidden);
-      expect(!byId('notes-practice-status').textContent.includes('Đã sao chép'), byId('notes-practice-status').textContent);
+      expect(!byId('notes-practice-status').textContent.includes('Copied'), byId('notes-practice-status').textContent);
       expect(byId('notes-practice-fallback-text').value.includes('Break a leg!'), 'Fallback must hold exact prompt');
 
       // Late clipboard promise discarded after editing sentence.
@@ -413,21 +413,21 @@ test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note
       input.value = 'old in tab A';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       await secondTab.updateNotePhrase(VIDEO_A, { noteKey: note.noteKey, phrase: 'new in tab B' });
-      clickNoteAction('Lưu cụm');
+      clickNoteAction('Save phrase');
       await waitFor(doc, () => /thay đổi ở tab khác/i.test(byId('notes-status').textContent));
       equal((await listNotes())[0].phrase, 'new in tab B');
       equal(byId('notes-list').querySelector('input').value, 'old in tab A');
 
       // 2. Stale delete confirmation cannot delete a re-created Note with a new revision.
-      clickNoteAction('Xóa');
+      clickNoteAction('Delete');
       await secondTab.deleteNote(VIDEO_A, { noteKey: note.noteKey });
       await secondTab.saveNote(VIDEO_A, { ...ref, phrase: 'recreated in tab B' });
-      clickNoteAction('Xác nhận xóa');
+      clickNoteAction('Confirm delete');
       await waitFor(doc, () => /tạo lại ở tab khác/i.test(byId('notes-status').textContent));
       expect((await listNotes()).some(n => n.phrase === 'recreated in tab B'), 'Recreated note must survive stale delete');
 
       // 3. Mở đoạn arms seek confirmation -> quick save & practice-here locked until destination confirms!
-      clickNoteAction('Mở đoạn');
+      clickNoteAction('Open clip');
       await waitFor(doc, () => commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4) && byId('notes-panel').hidden);
       equal([byId('note-quick-save').disabled, byId('practice-here').disabled], [true, true]);
       byId('note-quick-save').click();
@@ -439,7 +439,7 @@ test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note
       // 4. Leaving for Dictation cancels in-flight Mở đoạn navigation.
       const seeksBefore = commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length;
       await openBook();
-      clickNoteAction('Mở đoạn');
+      clickNoteAction('Open clip');
       byId('mode-dictation').click();
       await nextTask(100);
       equal([byId('mode-dictation').getAttribute('aria-pressed'), commands.filter(c => c.func === 'seekTo' && c.args?.[0] === 4).length],
@@ -475,8 +475,8 @@ test('Đợt 2b.4 vá: revision chống ghi đè/xóa nhầm hai tab, khóa Note
       await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
       byId('notes-open').click();
       await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').children.length > 0);
-      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
-      await waitFor(doc, () => byId('notes-status').textContent.includes('chờ trình phát'));
+      [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Open clip').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Waiting for player'));
       byId('notes-close').click();
       emitPlayer(page, { event: 'onReady' });
       await nextTask(80);
@@ -520,32 +520,32 @@ test('Đợt 2b.4 vá 2: giữ revision gốc khi mở lại/tải lại sổ, h
       await secondTab.updateNotePhrase(VIDEO_A, { noteKey: note.noteKey, phrase: 'fresh B' });
       await openBook();
       equal(byId('notes-list').querySelector('input').value, 'draft A');
-      clickNoteAction('Lưu cụm');
+      clickNoteAction('Save phrase');
       await waitFor(doc, () => /thay đổi ở tab khác/i.test(byId('notes-status').textContent));
       equal((await listNotes()).find(n => n.cueId === 'cue-2').phrase, 'fresh B');
       // Explicit choice: "Dùng bản mới" loads fresh B without overwriting.
-      clickNoteAction('Dùng bản mới');
+      clickNoteAction('Use latest');
       equal(byId('notes-list').querySelector('input').value, 'fresh B');
 
       // 2. Stale delete confirmation is cancelled when a quick Note refreshes the list after B deleted & recreated cue-2.
-      clickNoteAction('Xóa');
+      clickNoteAction('Delete');
       await secondTab.deleteNote(VIDEO_A, { noteKey: note.noteKey });
       await secondTab.saveNote(VIDEO_A, { ...ref, phrase: 'recreated in B' });
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã thêm vào Sổ ghi chú');
-      const staleYes = [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Xác nhận xóa');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Added to Notebook');
+      const staleYes = [...byId('notes-list').querySelectorAll('button')].find(b => b.textContent === 'Confirm delete');
       equal(Boolean(staleYes), false);
       expect((await listNotes()).some(n => n.phrase === 'recreated in B'), 'Recreated note in B must remain intact');
 
       // 3. Pending "Đang mở đoạn…" ends once arrival at 4.1s is confirmed and does not erase later Note notices.
       const cue2Item = [...byId('notes-list').children].find(li => li.textContent.includes('Second cue.'));
-      [...cue2Item.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
+      [...cue2Item.querySelectorAll('button')].find(b => b.textContent === 'Open clip').click();
       await waitFor(doc, () => commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4) && byId('notes-panel').hidden);
-      expect(byId('note-quick-status').textContent.includes('Đang mở đoạn'), byId('note-quick-status').textContent);
+      expect(byId('note-quick-status').textContent.includes('Opening clip'), byId('note-quick-status').textContent);
       time(4.1);
       time(4.3);
       equal(byId('note-quick-save').disabled, false);
-      expect(!byId('note-quick-status').textContent.includes('Đang mở đoạn'), byId('note-quick-status').textContent);
+      expect(!byId('note-quick-status').textContent.includes('Opening clip'), byId('note-quick-status').textContent);
     });
 
     // 4. Switching to Kể lại cancels a waiting ready-seek from Mở đoạn!
@@ -557,8 +557,8 @@ test('Đợt 2b.4 vá 2: giữ revision gốc khi mở lại/tải lại sổ, h
       byId('notes-open').click();
       await waitFor(doc, () => !byId('notes-panel').hidden && byId('notes-list').children.length > 0);
       const cue2Item = [...byId('notes-list').children].find(li => li.textContent.includes('Second cue.'));
-      [...cue2Item.querySelectorAll('button')].find(b => b.textContent === 'Mở đoạn').click();
-      await waitFor(doc, () => byId('notes-status').textContent.includes('chờ trình phát'));
+      [...cue2Item.querySelectorAll('button')].find(b => b.textContent === 'Open clip').click();
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Waiting for player'));
       byId('retell-open').click();
       equal([byId('retell-panel').hidden, byId('notes-panel').hidden], [false, true]);
       emitPlayer(page, { event: 'onReady' });
@@ -588,7 +588,7 @@ test('V3b: phản hồi ghi chú đến ngược thứ tự hoặc sau đổi vi
     context(VIDEO_A); save(2.2); save(4.2);
     pending[1].resolve({ status: 'exists' }); await Promise.resolve();
     pending[0].reject(new Error('late')); await Promise.resolve();
-    equal(el('note-quick-status').textContent, 'Đã có trong Sổ ghi chú');
+    equal(el('note-quick-status').textContent, 'Already in Notebook');
     save(2.3); context(VIDEO_B); context(VIDEO_A);
     pending[2].resolve({ status: 'created' }); await Promise.resolve();
     equal([el('note-quick-status').hidden, el('restore-position').hidden], [true,true]);
@@ -658,7 +658,7 @@ test('V7a phần 1: lưu Note đủ đoạn ghép không ghi đè câu đầu, K
       byId('sidebar-note-save').click();
 
       byId('learning-next').click();
-      equal([byId('learning-position').textContent, byId('learning-next-label').textContent], ['2 / 2', 'Kết thúc']);
+      equal([byId('learning-position').textContent, byId('learning-next-label').textContent], ['2 / 2', 'Finish']);
       input.value = 'She waited';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
 
@@ -670,7 +670,7 @@ test('V7a phần 1: lưu Note đủ đoạn ghép không ghi đè câu đầu, K
       // Click Kết thúc -> awaits Note save, opens Session Summary showing grouped Note (full sentence) without skipping item 2!
       byId('learning-next').click();
       await waitFor(doc, () => !byId('session-summary').hidden && byId('session-notes-list').querySelector('.notes-item-en'));
-      equal(byId('session-summary-meta').textContent, 'Đã kiểm tra 1 đoạn');
+      equal(byId('session-summary-meta').textContent, 'Checked 1 clip');
       const items = [...byId('session-notes-list').querySelectorAll('.notes-item-en')].map(el => el.textContent);
       equal(items, ['I was supposed to pick him up.']);
 
@@ -1220,7 +1220,7 @@ test('Đợt 2b.4 V7.0.1: sửa 5 lỗi đồng bộ hai tab, trùng ID, lưu c�
       }
       equal(live.selections?.[0]?.usage, true);
       panel.querySelector('.notes-phrase-row button').click();
-      await waitFor(doc, () => byId('notes-status').textContent.includes('Đã lưu cụm'));
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Saved target phrase'));
       live = (await library.getVideo(VIDEO_A)).notes[noteKey];
       equal([live.phrase, live.selections?.[0]?.usage], ['reverse order', true]);
 
@@ -1229,7 +1229,7 @@ test('Đợt 2b.4 V7.0.1: sửa 5 lỗi đồng bộ hai tab, trùng ID, lưu c�
       phraseInput2.value = 'forward order';
       phraseInput2.dispatchEvent(new Event('input', { bubbles: true }));
       panel.querySelector('.notes-phrase-row button').click();
-      await waitFor(doc, () => byId('notes-status').textContent.includes('Đã lưu cụm'));
+      await waitFor(doc, () => byId('notes-status').textContent.includes('Saved target phrase'));
       panel.querySelector('.v7-goal-box[data-goal="pronunciation"]').click();
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 15));
@@ -1290,7 +1290,7 @@ test('Đợt 2b.4 V7.1: bút tô đầu danh sách không dấu ✓, kéo chuộ
   // Crossing an existing phrase preserves boundaries untouched & reports overlap.
   const rOverlap = applyRangeInState(st, 1, 4, { pronunciation: true, usage: false });
   equal([rOverlap.status, rOverlap.changed, rOverlap.state.items.length], ['overlap', false, 1]);
-  expect(rOverlap.message.includes('giao với cụm đã có'), rOverlap.message);
+  expect(rOverlap.message.includes('overlaps an existing phrase'), rOverlap.message);
 
   // Cả đoạn refuses when sub-phrases exist; after × removes sub-phrase, Cả đoạn selects whole segment in 1 step!
   const rWholeBlocked = selectWholeNoteInState(st, { pronunciation: true, usage: true });
@@ -1414,7 +1414,7 @@ test('Đợt 2b.4 V7.1: bút tô đầu danh sách không dấu ✓, kéo chuộ
       byId('sidebar-finish-session').click();
       await waitFor(doc, () => !byId('session-summary').hidden && !byId('session-other-notes-row').hidden);
       equal(byId('session-notes-list').querySelectorAll('.notes-item').length, 1);
-      expect(byId('session-other-notes-text').textContent.includes('1 ghi chú khác'), byId('session-other-notes-text').textContent);
+      expect(byId('session-other-notes-text').textContent.includes('1 more note'), byId('session-other-notes-text').textContent);
 
       // Copy prompt from Session Summary -> contains ONLY cue-2, NEVER cue-1!
       let copied = '';
@@ -1517,7 +1517,7 @@ test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn 
         byId('notes-list').querySelector('[data-note-action="select-whole"]').click();
         await new Promise((r) => setTimeout(r, 60));
         byId('v7-note-prompt-copy').click();
-        await waitFor(doc, () => writes.length === 1 && byId('v7-note-prompt-status').textContent === 'Đã sao chép prompt ghi chú.');
+        await waitFor(doc, () => writes.length === 1 && byId('v7-note-prompt-status').textContent === 'Copied notes prompt.');
         equal(writes.length, 1);
 
         // Clipboard rejection during slow write -> reveals manual copy fallback after verifying DB!
@@ -1561,7 +1561,7 @@ test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn 
       sList.querySelector('.v7-word-btn[data-word-index="2"]').click();
       sList.querySelector('[data-note-action="select-whole"]').click();
       equal(byId('session-notes-status').hidden, false);
-      expect(byId('session-notes-status').textContent.includes('cụm riêng'), byId('session-notes-status').textContent);
+      expect(byId('session-notes-status').textContent.includes('custom phrases'), byId('session-notes-status').textContent);
       // Next valid action (remove phrase) clears the overlap warning!
       sList.querySelector('.v7-phrase-remove').click();
       equal(byId('session-notes-status').hidden, true);
@@ -1575,11 +1575,11 @@ test('Đợt 2b.4 V7.1 vá: chép/xem trước AI khi đang lưu chậm, cuộn 
       await waitFor(doc, () => !byId('dictation-feedback').hidden);
       byId('sidebar-more-toggle').click();
       byId('sidebar-finish-session').click();
-      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-summary-heading').textContent.includes('Ôn tập') && byId('session-notes-list').querySelectorAll('.notes-item').length === 1);
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-summary-heading').textContent.includes('Review') && byId('session-notes-list').querySelectorAll('.notes-item').length === 1);
       byId('session-notes-list').querySelector('.v7-word-btn[data-word-index="2"]').click();
       byId('session-notes-list').querySelector('[data-note-action="select-whole"]').click();
       equal(byId('session-notes-status').hidden, false);
-      expect(byId('session-notes-status').textContent.includes('cụm riêng'), byId('session-notes-status').textContent);
+      expect(byId('session-notes-status').textContent.includes('custom phrases'), byId('session-notes-status').textContent);
       byId('session-notes-list').querySelector('.v7-phrase-remove').click();
       equal(byId('session-notes-status').hidden, true);
     }, { width: 360, height: 768 });
@@ -1763,7 +1763,7 @@ test('Đợt 2b.4 V7.1 mục 12: Tổng kết Nghe chép và Ôn tập dùng đ�
       await waitFor(doc, () => !byId('dictation-feedback').hidden);
       byId('sidebar-more-toggle').click();
       byId('sidebar-finish-session').click();
-      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-summary-heading').textContent.includes('Ôn tập') && sList.querySelectorAll('.notes-item').length === 1);
+      await waitFor(doc, () => !byId('session-summary').hidden && byId('session-summary-heading').textContent.includes('Review') && sList.querySelectorAll('.notes-item').length === 1);
       equal(sList.querySelector('.v7-phrase-label')?.textContent, 'gold card');
 
       sList.querySelector('[data-goal="usage"]').click();

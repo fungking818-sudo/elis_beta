@@ -38,7 +38,7 @@ function translatedCues(cues, lines) {
     if (!text.trim()) continue;
     if (!Number.isSafeInteger(cue.startMs) || !Number.isSafeInteger(cue.endMs)
       || cue.startMs < 0 || cue.endMs <= cue.startMs) {
-      throw new Error('Mốc thời gian không hợp lệ tại ' + cue.id + '.');
+      throw new Error('Invalid timestamp at ' + cue.id + '.');
     }
     entries.push({ cue, text });
   }
@@ -83,7 +83,7 @@ function formatSpeakerLines(text, registry, escape, colorName) {
  */
 export function buildVietnameseSrt(cues, lines, registry = {}, { colored = false } = {}) {
   const blocks = translatedCues(cues, lines).map(({ cue, text }) => {
-    if (!Number.isSafeInteger(cue.index) || cue.index < 1) throw new Error('Số thứ tự không hợp lệ tại ' + cue.id + '.');
+    if (!Number.isSafeInteger(cue.index) || cue.index < 1) throw new Error('Invalid line index at ' + cue.id + '.');
     const subtitle = colored ? formatSpeakerLines(text, registry, escapeSrtText,
       (name, color) => '<font color="' + color + '">' + name + '</font>') : text.split(LINE_BREAK).map(escapeSrtText);
     // An empty physical line would terminate the cue. Preserve it visually.

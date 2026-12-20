@@ -40,28 +40,28 @@ export function createAiSettingsController({ document, gemini }) {
   function render() {
     const st = gemini.getStatus();
     if (statusBadge) {
-      if (st.busy) statusBadge.textContent = 'Đang cập nhật…';
-      else if (st.storageUnavailable) statusBadge.textContent = 'Chưa đọc được cài đặt';
-      else if (st.keyCleanupPending) statusBadge.textContent = 'Khóa cần xử lý';
-      else if (!st.enabled) statusBadge.textContent = 'Đang tắt';
-      else statusBadge.textContent = st.ready ? `Đã bật · ${st.model}` : 'Đã bật · Chưa nhập khóa';
+      if (st.busy) statusBadge.textContent = 'Updating…';
+      else if (st.storageUnavailable) statusBadge.textContent = 'Settings unavailable';
+      else if (st.keyCleanupPending) statusBadge.textContent = 'Key needs attention';
+      else if (!st.enabled) statusBadge.textContent = 'Off';
+      else statusBadge.textContent = st.ready ? `On · ${st.model}` : 'On · No key set';
     }
     if (enableButton) {
       enableButton.setAttribute('aria-pressed', String(st.enabled));
-      enableButton.textContent = st.enabled ? 'Tắt Google AI' : 'Bật Google AI';
+      enableButton.textContent = st.enabled ? 'Disable Google AI' : 'Enable Google AI';
       enableButton.disabled = toggling || st.busy;
     }
     if (permStatusEl) {
       permStatusEl.textContent = st.permissionGranted
-        ? 'Quyền mạng: đã cấp (generativelanguage.googleapis.com)'
-        : 'Quyền mạng: chưa cấp';
+        ? 'Network permission: granted (generativelanguage.googleapis.com)'
+        : 'Network permission: not granted';
     }
     if (keyStatusEl) {
       keyStatusEl.textContent = st.storageMessage || (st.hasKey
         ? (st.rememberKey
-          ? 'Khóa: đã lưu và nhớ trên máy này'
-          : 'Khóa: đã lưu trong phiên trình duyệt hiện tại')
-        : 'Khóa: chưa nhập (mặc định chỉ giữ trong phiên trình duyệt)');
+          ? 'Key: saved and remembered on this device'
+          : 'Key: saved for this browser session')
+        : 'Key: not set (kept in this browser session by default)');
     }
     if (keyInput) keyInput.disabled = st.busy;
     if (saveKeyButton) saveKeyButton.disabled = st.busy;
@@ -123,8 +123,8 @@ export function createAiSettingsController({ document, gemini }) {
     render();
     showFeedback(
       granted
-        ? 'Đã cấp quyền kết nối generativelanguage.googleapis.com.'
-        : 'Chưa có quyền kết nối generativelanguage.googleapis.com.',
+        ? 'Permission granted for generativelanguage.googleapis.com.'
+        : 'Permission not granted for generativelanguage.googleapis.com.',
       !granted,
     );
   });
@@ -153,7 +153,7 @@ export function createAiSettingsController({ document, gemini }) {
   modelSelect?.addEventListener('change', async () => {
     const res = await gemini.setModel(modelSelect.value);
     render();
-    showFeedback(res.ok ? `Đã chọn cấu hình model ${res.model}.` : res.message, !res.ok);
+    showFeedback(res.ok ? `Selected model ${res.model}.` : res.message, !res.ok);
   });
 
   gemini.subscribe(render);

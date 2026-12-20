@@ -116,7 +116,7 @@ test('Đợt 2a.1: reopening a video with saved subtitles and no episodes create
       equal(doc.getElementById('learning-caption').textContent, 'Line one.');
     });
     const afterFirst = await library.getVideo(VIDEO_A);
-    equal([afterFirst.episodes.length, afterFirst.episodes[0].title, afterFirst.studyProgress?.mode], [1, 'Toàn bộ video', 'understand']);
+    equal([afterFirst.episodes.length, afterFirst.episodes[0].title, afterFirst.studyProgress?.mode], [1, 'Full video', 'understand']);
 
     // Reopening does not duplicate the episode, and concurrent onlyIfNoEpisodes writes keep 1 episode.
     await Promise.all([
@@ -152,7 +152,7 @@ test('Đợt 2a.2: ±5s seek clamps to video bounds, bilingual toggle persists i
 
     await library.upsertVideo(VIDEO_A);
     await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Hello world.', 'Second line.'])));
-    await library.saveEpisode(VIDEO_A, { title: 'Toàn bộ video', startCueId: 'cue-1', endCueId: 'cue-2' });
+    await library.saveEpisode(VIDEO_A, { title: 'Full video', startCueId: 'cue-1', endCueId: 'cue-2' });
     await library.saveStudyProgress(VIDEO_A, { mode: 'understand' });
 
     const beforeKey = window.localStorage.getItem(SUBTITLE_DISPLAY_KEY);
@@ -403,7 +403,7 @@ test('V3a: delayed saves report only the latest request and never follow an epis
     press(4.2);
     writes.shift()();
     await tick();
-    expect(!status.textContent.includes('Đã lưu'), 'Old write reported success');
+    expect(!status.textContent.includes('Saved'), 'Old write reported success');
     writes.shift()();
     await tick();
     expect(status.textContent.includes('00:04') && el('restore-position').textContent.includes('00:04'), status.textContent);
@@ -608,7 +608,7 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       byId('learning-next').click();
-      equal([byId('learning-position').textContent, byId('learning-next-label').textContent], ['2 / 2', 'Kết thúc']);
+      equal([byId('learning-position').textContent, byId('learning-next-label').textContent], ['2 / 2', 'Finish']);
 
       // Type wrong answer on cue 2, reveal answer, then confirm Xóa bài làm đoạn này -> clears only cue 2.
       input.value = 'Wrong text';
@@ -621,12 +621,12 @@ test('Đợt 2a.4: Làm lại clears only current cue without affecting translat
       equal(byId('dictation-reset-confirm').hidden, false);
       byId('dictation-reset-confirm-yes').click();
       equal([input.value, byId('dictation-answer').hidden, byId('dictation-summary').textContent],
-        ['', true, '1 làm / 0 bỏ qua / 2']);
+        ['', true, '1 done / 0 skipped / 2']);
 
       // V7: Clicking Kết thúc opens Session Summary without marking cue 2 skipped; Về phim returns to Xem hiểu.
       byId('learning-next').click();
       await waitFor(doc, () => !byId('session-summary').hidden);
-      equal(byId('session-summary-meta').textContent, 'Đã kiểm tra 1 đoạn');
+      equal(byId('session-summary-meta').textContent, 'Checked 1 clip');
       byId('session-return-watch').click();
       equal([byId('mode-understand').getAttribute('aria-pressed'), byId('watch-bar').hidden], ['true', false]);
       // Keep the frame alive until queued writes have committed.
@@ -906,11 +906,11 @@ test('Fix 01: Nghe chép phụ đề YouTube ước tính nới đệm -300ms/+5
     equal([midCue.id, midCue.startMs, midCue.endMs, midCue.text], ['cue-2', 10000, 14000, "Today I'm very happy."]);
     equal(input.value, "Today I'm very");
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(!byId('dictation-status').textContent.includes('Khớp'), 'Incomplete answer must still fail');
+    expect(!byId('dictation-status').textContent.includes('Exact match'), 'Incomplete answer must still fail');
     input.value = "Today I'm very happy.";
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(byId('dictation-status').textContent.includes('Khớp'), 'Exact original answer must pass');
+    expect(byId('dictation-status').textContent.includes('Exact match'), 'Exact original answer must pass');
 
     // Switching cue while previous padded cue is playing cancels old run and seeks to exact next cue start.
     byId('learning-replay').click();
@@ -1590,7 +1590,7 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
           page.getComputedStyle(captionToggle.querySelector('.icon-caption-hidden')).display === 'none',
           page.localStorage.getItem('elis:caption-settings:1'),
           byId('toggle-bilingual').getAttribute('aria-pressed'),
-        ], [true, false, 'Hiện chữ phụ đề Elis', 'none', false, storedBeforeHide, 'false']);
+        ], [true, false, 'Show subtitles (Elis)', 'none', false, storedBeforeHide, 'false']);
         equal(page.localStorage.getItem(SUBTITLE_DISPLAY_KEY), 'bilingual');
 
         // Show again restores exact language, scale, opacity, placement, and character colors.
@@ -1606,7 +1606,7 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
           Boolean(caption.querySelector('.caption-en') && caption.querySelector('.caption-vi')),
           [...caption.querySelectorAll('.subtitle-speaker')].slice(0, 2).map(s => s.style.color),
           page.localStorage.getItem('elis:caption-settings:1'),
-        ], [false, 'Ẩn chữ phụ đề Elis', false, 'none', 'high', '1.25', '0.55', true, ['rgb(238, 167, 203)', 'rgb(253, 162, 103)'], storedBeforeHide]);
+        ], [false, 'Hide subtitles (Elis)', false, 'none', 'high', '1.25', '0.55', true, ['rgb(238, 167, 203)', 'rgb(253, 162, 103)'], storedBeforeHide]);
 
         // Test 360x768 & 844x390 layout: zero horizontal overflow, actions stay clear of right gear, long caption scrolls at 360px.
         for (const [width, height] of [[844, 390], [360, 768]]) {
@@ -1681,13 +1681,13 @@ test('Fix 03 DOM & phụ đề: không che bánh răng YouTube, ẩn không ch�
       // Switching video resets temporary caption hide state and collapses dock.
       byId('mode-understand').click();
       captionToggle.click();
-      equal(captionToggle.getAttribute('aria-label'), 'Hiện chữ phụ đề Elis');
+      equal(captionToggle.getAttribute('aria-label'), 'Show subtitles (Elis)');
       byId('library-toggle').click();
       const videoBBtn = [...byId('video-library').querySelectorAll('button')].find(b => b.textContent.includes(VIDEO_B));
       expect(Boolean(videoBBtn), 'Video B library button must exist');
       videoBBtn.click();
       await waitFor(doc, () => byId('video-id').textContent === VIDEO_B && !byId('watch-bar').hidden);
-      equal([captionToggle.getAttribute('aria-label'), dock.dataset.open], ['Ẩn chữ phụ đề Elis', 'false']);
+      equal([captionToggle.getAttribute('aria-label'), dock.dataset.open], ['Hide subtitles (Elis)', 'false']);
     }, { width: 1366, height: 768 });
   }));
 
@@ -1899,7 +1899,7 @@ test('Fix 02 tích hợp 2a.3 + 2b.1 + 2b.2: phát trọn đoạn, Enter/💡/�
       draft.dispatchEvent(new page.Event('input', { bubbles: true }));
       draft.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       await waitFor(doc, () => !byId('review-outcome-status').hidden);
-      expect(byId('review-outcome-status').textContent.includes('3 ngày') || byId('review-outcome-status').textContent.includes('Đạt'),
+      expect(byId('review-outcome-status').textContent.includes('3d') || byId('review-outcome-status').textContent.includes('Correct'),
         `Legacy single-cue review must still grade against original cue-2 text: got "${byId('review-outcome-status').textContent}"`);
     });
   }));
@@ -2010,7 +2010,7 @@ test('Vá 9.76: siết điều kiện ghép câu, bảo toàn nhóm đã học k
       time(4.0, 2);
       equal(byId('learning-caption').textContent, 'Second.');
       byId('note-quick-save').click();
-      await waitFor(doc, () => byId('note-quick-status').textContent === 'Đã thêm vào Sổ ghi chú');
+      await waitFor(doc, () => byId('note-quick-status').textContent === 'Added to Notebook');
       byId('practice-here').click();
       equal(byId('learning-position').textContent, '2 / 3');
     });
@@ -2066,7 +2066,7 @@ test('Vá 9.78: mở vị trí chờ xác nhận đích (khóa Luyện/Note, đ�
       emit(2.5, 2);
       byId('restore-position').click();
       equal(seeks.at(-1), 4);
-      expect(byId('saved-position-status').textContent.includes('Đang mở'), byId('saved-position-status').textContent);
+      expect(byId('saved-position-status').textContent.includes('Opening'), byId('saved-position-status').textContent);
       equal([byId('practice-here').disabled, byId('note-quick-save').disabled], [true, true]);
       emit(2.6, 2);
       equal([byId('practice-here').disabled, byId('note-quick-save').disabled], [true, true]);
@@ -2078,12 +2078,12 @@ test('Vá 9.78: mở vị trí chờ xác nhận đích (khóa Luyện/Note, đ�
       equal([seeks.at(-1), byId('watch-seek-status').hidden], [4, true]);
       emit(4.0, 2);
       equal([byId('learning-caption').textContent, byId('practice-here').disabled], ['Second.', false]);
-      expect(byId('saved-position-status').textContent.includes('Đã mở'), byId('saved-position-status').textContent);
+      expect(byId('saved-position-status').textContent.includes('Opened'), byId('saved-position-status').textContent);
 
       // Already at destination (4.0s) reports "Đã mở" immediately without locking.
       byId('restore-position').click();
       equal(byId('practice-here').disabled, false);
-      expect(byId('saved-position-status').textContent.includes('Đã mở'), byId('saved-position-status').textContent);
+      expect(byId('saved-position-status').textContent.includes('Opened'), byId('saved-position-status').textContent);
 
       // 2. Short paused seek on YouTube (3.1s -> 4.0s) shows "Second." and playing forward never jumps back to "First.".
       emit(2.5, 2);
@@ -2189,9 +2189,9 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
       // Star + Note on grouped item 1, type + check + hint -> test reset confirmation & cancellation.
       byId('cue-star-toggle').click();
       await waitFor(doc, () => byId('cue-star-toggle').getAttribute('aria-pressed') === 'true');
-      equal(byId('cue-star-toggle').textContent, '★ Đã ưu tiên');
+      equal(byId('cue-star-toggle').textContent, '★ Prioritized');
       byId('sidebar-note-save').click();
-      await waitFor(doc, () => (byId('sidebar-note-status').textContent || '').includes('Đã thêm vào Sổ ghi chú'));
+      await waitFor(doc, () => (byId('sidebar-note-status').textContent || '').includes('Added to Notebook'));
       equal(byId('dictation-answer').hidden, true); // Note never reveals answer!
 
       input.focus();
@@ -2209,7 +2209,7 @@ test('Mục 9.81: tinh gọn Xem hiểu (Thêm), bố cục Nghe chép + xác nh
         byId('dictation-confirm').hidden,
         doc.activeElement === byId('dictation-reset-confirm-no'),
       ], [false, true, true]);
-      expect(byId('dictation-reset-confirm-text').textContent.includes('chữ đã gõ'), byId('dictation-reset-confirm-text').textContent);
+      expect(byId('dictation-reset-confirm-text').textContent.includes('typed text'), byId('dictation-reset-confirm-text').textContent);
 
       // Cancel via Hủy -> keeps draft & result.
       byId('dictation-reset-confirm-no').click();
@@ -2462,9 +2462,9 @@ test('Mục 9.85 phần 2: đầu trang Thư viện / Tiến độ / Cài đặt
       await waitFor(doc, () => !byId('watch-bar').hidden && byId('player-embed').firstElementChild);
 
       // Header structure: Thư viện, Tiến độ, Cài đặt.
-      expect(byId('library-toggle').textContent.trim().startsWith('Thư viện'), byId('library-toggle').textContent);
-      equal(byId('viewlog-toggle').textContent.trim(), 'Tiến độ');
-      equal(byId('ai-settings-toggle').textContent.trim(), 'Cài đặt');
+      expect(byId('library-toggle').textContent.trim().startsWith('Library'), byId('library-toggle').textContent);
+      equal(byId('viewlog-toggle').textContent.trim(), 'Progress');
+      equal(byId('ai-settings-toggle').textContent.trim(), 'Settings');
 
       // BBC IPA lives inside Cài đặt -> Tài liệu tham khảo, NOT in #video-controls.
       expect(byId('ai-settings-panel').contains(byId('link-bbc-ipa')), 'BBC IPA must be inside ai-settings-panel');
@@ -2642,16 +2642,16 @@ test('V4: luyện lẻ gọn, thu/mở đúng một nút, không mất nháp và
         const before = [...panel.querySelectorAll('button,select,textarea')].filter(node =>
           node.getClientRects().length && node.getBoundingClientRect().top < input.getBoundingClientRect().bottom);
         equal(before.map(n => n.id), ['sidebar-save-position', 'learning-drawer-toggle', 'learning-replay', 'learning-speed', 'learning-draft']);
-        equal([el('learning-enter-hint'), toggle.getAttribute('aria-label'), el('learning-heading').textContent], [null, 'Thu gọn', 'Đoạn 1']);
+        equal([el('learning-enter-hint'), toggle.getAttribute('aria-label'), el('learning-heading').textContent], [null, 'Collapse panel', 'Clip 1']);
         equal([doc.querySelector('.learning-navigate').hidden, el('dictation-details').hidden], [true, true]);
         expect(input.clientWidth >= panel.clientWidth - 42 && panel.scrollWidth <= panel.clientWidth, 'Use full typing width');
         const top = input.getBoundingClientRect().top;
         input.value = 'Hello';
         input.dispatchEvent(new page.Event('input', { bubbles: true }));
-        await waitFor(doc, () => el('learning-save-status').textContent === 'Đã lưu nháp');
+        await waitFor(doc, () => el('learning-save-status').textContent === 'Draft saved');
         equal(input.getBoundingClientRect().top, top);
         toggle.click();
-        equal([panel.hidden, toggle.getAttribute('aria-label'), toggle.getClientRects().length], [true, 'Mở bài', 1]);
+        equal([panel.hidden, toggle.getAttribute('aria-label'), toggle.getClientRects().length], [true, 'Open practice panel', 1]);
         toggle.click();
         equal([panel.hidden, input.value, doc.querySelectorAll('#learning-drawer-toggle').length], [false, 'Hello', 1]);
         el('learning-next').click();

@@ -234,7 +234,7 @@ test('Đợt 2b.5 logic đo thời gian: phát 120s + nghỉ 90s + gõ, ẩn 5 p
     const lateStart = new Date(2026, 11, 9, 23, 59, 50, 0).getTime();
     const parts = splitIntervalByLocalDay(lateStart, lateStart + 30_000);
     equal(parts.map(p => [p.day, p.endMs - p.startMs]), [['2026-12-09', 10_000], ['2026-12-10', 20_000]]);
-    equal([formatDurationVi(0), formatDurationVi(45_000), formatDurationVi(90_000)], ['0 giây', '45 giây', '1 phút 30 giây']);
+    equal([formatDurationVi(0), formatDurationVi(45_000), formatDurationVi(90_000)], ['0s', '45s', '1m 30s']);
   } finally {
     await deleteDb(dbName);
   }
@@ -477,7 +477,7 @@ test('Đợt 2b.5 giao diện 360px, đổi ngày giữ nháp riêng, clipboard 
       setClipboard(async () => { throw new Error('denied'); });
       byId('viewlog-copy').click();
       await waitFor(doc, () => !byId('viewlog-fallback-box').hidden);
-      expect(!byId('viewlog-copy-status').textContent.includes('Đã sao chép'), byId('viewlog-copy-status').textContent);
+      expect(!byId('viewlog-copy-status').textContent.includes('Copied'), byId('viewlog-copy-status').textContent);
       expect(byId('viewlog-fallback-text').value.includes(`"date": "${today}"`), 'Fallback must hold exact prompt');
     }, { width: 360, height: 768 });
 
@@ -499,7 +499,7 @@ test('Đợt 2b.5 giao diện 360px, đổi ngày giữ nháp riêng, clipboard 
       input.value = 'Secret answer line.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      await waitFor(doc, () => byId('dictation-status').textContent.includes('Khớp'));
+      await waitFor(doc, () => byId('dictation-status').textContent.includes('Exact match'));
       for (let i = 0; i < 40; i++) {
         const s = await library.getVideo(VIDEO_A);
         if (s?.studyProgress?.episodes?.[ep]?.dictation?.['cue-1']?.lastResult?.complete === true) break;

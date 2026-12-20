@@ -32,7 +32,7 @@ export function createPracticeDrawer(document) {
     const host = open ? header : drawer;
     if (toggle.parentElement !== host) host.append(toggle);
     panel.hidden = !open;
-    const label = open ? 'Thu gọn' : 'Mở bài';
+    const label = open ? 'Collapse panel' : 'Open practice panel';
     toggle.setAttribute('aria-label', label);
     toggle.setAttribute('aria-expanded', String(open));
     toggle.title = label;

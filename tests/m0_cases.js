@@ -104,8 +104,8 @@ test('Popup: leaves an empty field on non-video, unreadable and unrelated tabs',
       equal(input.readOnly, false);
       equal(input.form, form);
       equal(button.type, 'submit');
-      equal(button.textContent.trim(), 'Mở trang học');
-      equal(popup.document.querySelector('label[for="video-input"]').textContent.trim(), 'Link hoặc ID video YouTube');
+      equal(button.textContent.trim(), 'Open Study Room');
+      equal(popup.document.querySelector('label[for="video-input"]').textContent.trim(), 'YouTube video link or ID');
       equal(messages.length, 0);
       equal(closed(), 0);
     });
@@ -1645,20 +1645,20 @@ test('Study: has no video-form and shows "Mở popup Elis để nạp video" whe
     equal(doc.querySelector('.timing'), null);
     equal(doc.getElementById('mark-hardsubs'), null);
     equal(doc.getElementById('hardsubs-warning'), null);
-    equal(doc.querySelector('#player p')?.textContent.trim(), 'Mở popup Elis để nạp video');
-    equal(doc.getElementById('player-status')?.textContent.trim(), 'Mở popup Elis để nạp video');
+    equal(doc.querySelector('#player p')?.textContent.trim(), 'Open the Elis 0.2 popup to load a video');
+    equal(doc.getElementById('player-status')?.textContent.trim(), 'Open the Elis 0.2 popup to load a video');
     equal(doc.getElementById('player-status')?.classList.contains('warning'), false);
     equal(doc.getElementById('hide-captions'), null);
   }, { width: 1100 });
 
   await withFixturePage('/study.html?v=%20%20', (study) => {
-    equal(study.document.getElementById('player-status')?.textContent.trim(), 'Mở popup Elis để nạp video');
+    equal(study.document.getElementById('player-status')?.textContent.trim(), 'Open the Elis 0.2 popup to load a video');
     equal(study.document.getElementById('player-status')?.classList.contains('warning'), false);
   }, { width: 1100 });
 
   await withFixturePage('/study.html?v=bad-id', (study) => {
     const status = study.document.getElementById('player-status');
-    equal(status?.textContent.startsWith('Mở popup Elis để nạp video ('), true);
+    equal(status?.textContent.startsWith('Open the Elis 0.2 popup to load a video ('), true);
     equal(status?.classList.contains('warning'), true);
     const entries = JSON.parse(study.document.getElementById('log-output').value);
     equal(entries.at(-1)?.type, 'invalid-link');
@@ -1955,7 +1955,7 @@ test('Study: uses YouTube CC without a second button when playback is ready', ()
     receive({ event: 'infoDelivery', info: { currentTime: 72, playerState: 1 } });
     equal(outbound.slice(sent).some(({ func }) => ['pauseVideo', 'seekTo'].includes(func)), false);
     equal(document.getElementById('position').textContent, formatTime(72000));
-    equal(document.getElementById('transport-state').textContent, 'Đang phát');
+    equal(document.getElementById('transport-state').textContent, 'Playing');
   });
 });
 
@@ -1987,7 +1987,7 @@ test('Study: handshake timeout preserves the manual 153 hint and stays separate 
       equal(timeout.code, null);
       equal(timeout.kind, 'unknown');
       const message = document.getElementById('player-error').textContent;
-      for (const hint of ['153', 'Referer', 'Điểm dừng A', 'T05', 'Thiếu bằng chứng']) {
+      for (const hint of ['153', 'Referer', 'Referer integration error', 'error 153']) {
         equal(message.includes(hint), true);
       }
       receive({ event: 'onError', info: 101 });

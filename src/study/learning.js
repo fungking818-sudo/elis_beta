@@ -450,11 +450,11 @@ export function createLearningView({
     if (!captionVisibilityButton) return;
     const hidden = captionTemporarilyHidden;
     subtitleDisplay.render();
-    const action = hidden ? 'Hiện chữ' : 'Ẩn chữ';
-    captionVisibilityButton.setAttribute('aria-label', `${action} phụ đề Elis`);
+    const action = hidden ? 'Show subtitles' : 'Hide subtitles';
+    captionVisibilityButton.setAttribute('aria-label', `${action} (Elis)`);
     captionVisibilityButton.title = hidden
-      ? 'Hiện lại phụ đề Elis theo cài đặt đã lưu'
-      : 'Tạm ẩn phụ đề Elis (giữ nguyên cài đặt đã lưu)';
+      ? 'Show Elis subtitles with your saved preferences'
+      : 'Temporarily hide Elis subtitles (keeps saved preferences)';
     const visibleIcon = captionVisibilityButton.querySelector('.icon-caption-visible');
     const hiddenIcon = captionVisibilityButton.querySelector('.icon-caption-hidden');
     if (visibleIcon instanceof SVGElement) visibleIcon.toggleAttribute('hidden', hidden);
@@ -556,7 +556,7 @@ export function createLearningView({
   function syncRetellRangeOptions() {
     if (!retellStartSelect || !retellEndSelect) return;
     const makeOptions = () => cues.map((cue, index) =>
-      new Option(`Câu ${index + 1} (${formatRetellClock(cue.startMs)})`, cue.id));
+      new Option(`Line ${index + 1} (${formatRetellClock(cue.startMs)})`, cue.id));
     retellStartSelect.replaceChildren(...makeOptions());
     retellEndSelect.replaceChildren(...makeOptions());
   }
@@ -619,7 +619,7 @@ export function createLearningView({
       return;
     }
     const label = activeNoteSeekLabel;
-    const pendingText = `Đang mở đoạn: ${label}…`;
+    const pendingText = `Opening clip: ${label}…`;
     activeNoteSeekLabel = null;
     if (kind === 'timeout') {
       retryNoteSeekLabel = label;
@@ -628,7 +628,7 @@ export function createLearningView({
     }
     if (!noteQuickStatus || noteQuickStatus.textContent !== pendingText) return;
     if (kind === 'arrived') {
-      noteQuickStatus.textContent = `Đã mở đoạn: ${label}.`;
+      noteQuickStatus.textContent = `Opened clip: ${label}.`;
       noteQuickStatus.hidden = false;
     } else {
       noteQuickStatus.textContent = '';
@@ -642,7 +642,7 @@ export function createLearningView({
       return;
     }
     const pending = activeSavedPositionSeek;
-    const pendingText = `Đang mở vị trí đã lưu: ${pending.label}…`;
+    const pendingText = `Opening saved spot: ${pending.label}…`;
     activeSavedPositionSeek = null;
     if (kind === 'timeout') {
       retrySavedPositionSeek = pending;
@@ -655,7 +655,7 @@ export function createLearningView({
       const targetItem = findDictationItem(dictationItems, pending.targetCueId) ?? cues.find(c => c.id === pending.targetCueId);
       if (targetItem && mode !== 'understand') renderSelected(targetItem);
       if (savedPositionStatus && savedPositionStatus.textContent === pendingText) {
-        savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${pending.label}.`;
+        savedPositionStatus.textContent = `Opened saved spot: ${pending.label}.`;
         savedPositionStatus.hidden = false;
       }
       return;
@@ -745,8 +745,8 @@ export function createLearningView({
         pendingDeleteNote = null;
         if (notesOpen) {
           setNotesBanner(current
-            ? 'Ghi chú đã thay đổi hoặc được tạo lại ở tab khác — đã hủy xác nhận xóa cũ.'
-            : 'Ghi chú này đã bị xóa ở tab khác.');
+            ? 'Note changed or was recreated in another tab — cancelled delete confirmation.'
+            : 'This note was deleted in another tab.');
         }
       }
     }
@@ -768,17 +768,17 @@ export function createLearningView({
     const hasPhrase = Boolean(active.phrase?.trim());
     notesPracticeTarget.textContent = hasPhrase ? active.phrase.trim() : active.en;
     notesPracticeRevealButton.setAttribute('aria-expanded', String(practiceMeaningRevealed));
-    notesPracticeRevealButton.textContent = practiceMeaningRevealed ? 'Ẩn nghĩa' : 'Xem nghĩa';
+    notesPracticeRevealButton.textContent = practiceMeaningRevealed ? 'Hide meaning' : 'Show meaning';
     notesPracticeMeaning.hidden = !practiceMeaningRevealed;
     notesPracticeMeaning.replaceChildren();
     if (practiceMeaningRevealed) {
       if (hasPhrase) {
         const ctx = document.createElement('p');
-        ctx.textContent = `Câu gốc: ${active.en}`;
+        ctx.textContent = `Source line: ${active.en}`;
         notesPracticeMeaning.append(ctx);
       }
       const meaning = document.createElement('p');
-      meaning.textContent = active.vi?.trim() ? active.vi.trim() : 'Ghi chú này chưa có bản dịch Việt.';
+      meaning.textContent = active.vi?.trim() ? active.vi.trim() : 'No Vietnamese translation for this note yet.';
       notesPracticeMeaning.append(meaning);
     }
     const hasSentence = Boolean(notesPracticeInput.value.trim());
@@ -865,7 +865,7 @@ export function createLearningView({
     const resolved = items.map((note) => {
       const entry = noteSelectionDrafts.get(note.id);
       if (entry?.conflict && !conflictMessage) {
-        conflictMessage = `${entry.conflict} Hãy tải lại ghi chú trước khi sao chép hoặc phân tích.`;
+        conflictMessage = `${entry.conflict} Reload notes before copying or analyzing.`;
       }
       if (entry && entry.state.text === note.en && (entry.dirty || entry.pendingCount > 0 || entry.conflict)) {
         return {
@@ -966,8 +966,8 @@ export function createLearningView({
         setV7NoteStatus(
           statusTarget,
           error?.code === 'NOTE_CONFLICT'
-            ? `${error.message} Lựa chọn hiện tại vẫn được giữ.`
-            : 'Chưa lưu được lựa chọn từ. Hãy thử lại.',
+            ? `${error.message} Your current selection was kept.`
+            : 'Could not save word selection. Please try again.',
         );
         onNoteSelectionsChanged();
       }
@@ -1229,7 +1229,7 @@ export function createLearningView({
       wholeBtn.type = 'button';
       wholeBtn.className = 'v7-whole-btn';
       wholeBtn.dataset.noteAction = 'select-whole';
-      wholeBtn.textContent = 'Cả đoạn';
+      wholeBtn.textContent = 'Whole clip';
       wholeBtn.addEventListener('click', () => {
         applyWholeNoteSelection(note, {
           statusTarget: notesStatus,
@@ -1240,12 +1240,12 @@ export function createLearningView({
       const replayBtn = document.createElement('button');
       replayBtn.type = 'button';
       replayBtn.dataset.noteAction = 'replay';
-      replayBtn.textContent = 'Nghe lại';
+      replayBtn.textContent = 'Replay';
       replayBtn.addEventListener('click', () => { void playNoteAudio(note, notesStatus); });
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.dataset.noteAction = 'open';
-      openBtn.textContent = 'Mở đoạn';
+      openBtn.textContent = 'Open clip';
       openBtn.addEventListener('click', () => { void openNoteSegment(note); });
       actions.append(replayBtn, wholeBtn, openBtn);
       li.append(actions);
@@ -1263,7 +1263,7 @@ export function createLearningView({
       });
       const moreSummary = document.createElement('summary');
       moreSummary.className = 'notes-more-summary';
-      moreSummary.setAttribute('aria-label', 'Thao tác thêm');
+      moreSummary.setAttribute('aria-label', 'More actions');
       moreSummary.textContent = '⋯';
       const moreBody = document.createElement('div');
       moreBody.className = 'notes-more-body';
@@ -1275,8 +1275,8 @@ export function createLearningView({
       phraseInput.id = `note-phrase-input-${noteIndex}`;
       phraseInput.name = `note_phrase_${noteIndex}`;
       phraseInput.value = draftEntry ? draftEntry.value : (note.phrase ?? '');
-      phraseInput.placeholder = 'Cụm quan tâm (tùy chọn)…';
-      phraseInput.setAttribute('aria-label', 'Cụm quan tâm');
+      phraseInput.placeholder = 'Target phrase (optional)…';
+      phraseInput.setAttribute('aria-label', 'Target phrase');
       phraseInput.addEventListener('input', () => {
         const existingDraft = notePhraseDrafts.get(note.id);
         if (existingDraft) {
@@ -1324,7 +1324,7 @@ export function createLearningView({
               notePhraseDrafts.set(note.id, { value: latestDraft.value, baseRevision: nextRevision });
             }
             await refreshNotesList();
-            setNotesBanner('Đã lưu cụm quan tâm.');
+            setNotesBanner('Saved target phrase.');
             renderNotesPanel();
           } catch (error) {
             if (error?.code === 'NOTE_CONFLICT') {
@@ -1346,11 +1346,11 @@ export function createLearningView({
                 notePhraseDrafts.delete(note.id);
               }
               setNotesBanner(latestNote
-                ? `${error.message} Bản đang lưu: "${latestNote.phrase || '(trống)'}". Cụm bạn đang gõ vẫn được giữ.`
+                ? `${error.message} Saved value: "${latestNote.phrase || '(empty)'}". Your draft was kept.`
                 : error.message);
               renderNotesPanel();
             } else {
-              setNotesBanner('Chưa lưu được cụm quan tâm. Hãy thử lại.');
+              setNotesBanner('Could not save phrase. Please try again.');
               if (triggerButton) triggerButton.disabled = false;
             }
           }
@@ -1360,7 +1360,7 @@ export function createLearningView({
       };
       const savePhraseButton = document.createElement('button');
       savePhraseButton.type = 'button';
-      savePhraseButton.textContent = 'Lưu cụm';
+      savePhraseButton.textContent = 'Save phrase';
       savePhraseButton.addEventListener('click', () => {
         const currentDraft = notePhraseDrafts.get(note.id);
         const expectedRevision = currentDraft ? currentDraft.baseRevision : (note.revision ?? null);
@@ -1374,18 +1374,18 @@ export function createLearningView({
         conflictBox.className = 'notes-delete-confirm';
         conflictBox.setAttribute('role', 'status');
         const info = document.createElement('span');
-        info.textContent = `Bản mới nhất: ${note.phrase ? `"${note.phrase}"` : '(trống)'}`;
+        info.textContent = `Latest saved: ${note.phrase ? `"${note.phrase}"` : '(empty)'}`;
         const useLatest = document.createElement('button');
         useLatest.type = 'button';
-        useLatest.textContent = 'Dùng bản mới';
+        useLatest.textContent = 'Use latest';
         useLatest.addEventListener('click', () => {
           notePhraseDrafts.delete(note.id);
-          setNotesBanner('Đã nạp bản cụm mới nhất.');
+          setNotesBanner('Loaded latest phrase.');
           renderNotesPanel();
         });
         const overwrite = document.createElement('button');
         overwrite.type = 'button';
-        overwrite.textContent = 'Ghi đè bằng bản nháp';
+        overwrite.textContent = 'Overwrite with draft';
         overwrite.addEventListener('click', () => {
           void savePhraseWithRevision(note.revision ?? null, overwrite, { isOverwrite: true });
         });
@@ -1397,7 +1397,7 @@ export function createLearningView({
       secondaryActions.className = 'notes-more-actions';
       const practiceBtn = document.createElement('button');
       practiceBtn.type = 'button';
-      practiceBtn.textContent = 'Luyện đặt câu';
+      practiceBtn.textContent = 'Practice sentence';
       practiceBtn.addEventListener('click', () => {
         cancelPendingNoteOpen();
         activePracticeNoteId = note.id;
@@ -1409,7 +1409,7 @@ export function createLearningView({
       });
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.textContent = 'Xóa';
+      delBtn.textContent = 'Delete';
       delBtn.addEventListener('click', () => {
         pendingDeleteNote = { id: note.id, revision: note.revision ?? null };
         renderNotesPanel();
@@ -1423,10 +1423,10 @@ export function createLearningView({
         confirmRow.className = 'notes-delete-confirm';
         confirmRow.setAttribute('role', 'alertdialog');
         const label = document.createElement('span');
-        label.textContent = 'Xóa ghi chú này?';
+        label.textContent = 'Delete this note?';
         const yes = document.createElement('button');
         yes.type = 'button';
-        yes.textContent = 'Xác nhận xóa';
+        yes.textContent = 'Confirm delete';
         yes.addEventListener('click', async () => {
           if (!noteStore) return;
           yes.disabled = true;
@@ -1439,7 +1439,7 @@ export function createLearningView({
             notePhraseDrafts.delete(note.id);
             expandedNoteMoreIds.delete(note.id);
             await refreshNotesList();
-            setNotesBanner('Đã xóa ghi chú.');
+            setNotesBanner('Deleted note.');
             renderNotesPanel();
           } catch (error) {
             pendingDeleteNote = null;
@@ -1448,14 +1448,14 @@ export function createLearningView({
               setNotesBanner(error.message);
               renderNotesPanel();
             } else {
-              setNotesBanner('Chưa xóa được ghi chú. Hãy thử lại.');
+              setNotesBanner('Could not delete note. Please try again.');
               yes.disabled = false;
             }
           }
         });
         const cancel = document.createElement('button');
         cancel.type = 'button';
-        cancel.textContent = 'Hủy';
+        cancel.textContent = 'Cancel';
         cancel.addEventListener('click', () => {
           pendingDeleteNote = null;
           renderNotesPanel();
@@ -1487,7 +1487,7 @@ export function createLearningView({
     try {
       await refreshNotesList();
     } catch {
-      setNotesBanner('Không đọc được Sổ ghi chú. Hãy thử lại.');
+      setNotesBanner('Could not load Notebook. Please try again.');
     }
     if (!notesOpen || mode !== 'understand') return;
     renderNotesPanel();
@@ -1530,14 +1530,14 @@ export function createLearningView({
           renderNotesPanel();
         }
         if (statusEl && stillHere()) {
-          statusEl.textContent = res.status === 'exists' ? 'Đã có trong Sổ ghi chú' : 'Đã thêm vào Sổ ghi chú';
+          statusEl.textContent = res.status === 'exists' ? 'Already in Notebook' : 'Added to Notebook';
           statusEl.hidden = false;
         }
       } catch {
-        lastSessionNoteError = 'Chưa lưu được ghi chú vừa chọn. Hãy thử lại.';
+        lastSessionNoteError = 'Could not save the selected note. Please try again.';
         if (token !== noteSaveToken) return;
         if (statusEl && stillHere()) {
-          statusEl.textContent = 'Chưa lưu được ghi chú. Hãy thử lại.';
+          statusEl.textContent = 'Could not save note. Please try again.';
           statusEl.hidden = false;
         }
       }
@@ -1564,7 +1564,7 @@ export function createLearningView({
       }
       if (!video || video.videoId !== note.videoId) {
         if (statusTarget) {
-          statusTarget.textContent = 'Hãy mở đúng video gốc để nghe lại đoạn này.';
+          statusTarget.textContent = 'Open the original video to replay this clip.';
           statusTarget.hidden = false;
         }
         return false;
@@ -1587,7 +1587,7 @@ export function createLearningView({
       return true;
     } catch {
       if (statusTarget) {
-        statusTarget.textContent = 'Chưa phát lại được đoạn ghi chú. Hãy thử lại.';
+        statusTarget.textContent = 'Could not replay this note clip. Please try again.';
         statusTarget.hidden = false;
       }
       return false;
@@ -1605,7 +1605,7 @@ export function createLearningView({
       activeNoteSeekLabel = null;
       retryNoteSeekLabel = null;
       if (noteQuickStatus) {
-        noteQuickStatus.textContent = `Đã mở đoạn: ${label}.`;
+        noteQuickStatus.textContent = `Opened clip: ${label}.`;
         noteQuickStatus.hidden = false;
       }
       return true;
@@ -1614,7 +1614,7 @@ export function createLearningView({
     activeNoteSeekLabel = label;
     retryNoteSeekLabel = null;
     if (noteQuickStatus) {
-      noteQuickStatus.textContent = `Đang mở đoạn: ${label}…`;
+      noteQuickStatus.textContent = `Opening clip: ${label}…`;
       noteQuickStatus.hidden = false;
     }
     return true;
@@ -1637,7 +1637,7 @@ export function createLearningView({
       }
       dispatchConfirmedNoteSeek(pending.note);
     } catch {
-      if (pending.token === noteOpenToken) setNotesBanner('Không đọc được dữ liệu để mở đoạn. Hãy thử lại.');
+      if (pending.token === noteOpenToken) setNotesBanner('Could not load data to open clip. Please try again.');
     }
   }
 
@@ -1684,10 +1684,10 @@ export function createLearningView({
       }
       if (dispatchConfirmedNoteSeek(note)) return;
       pendingNoteSeek = { token, note };
-      setNotesBanner('Đang chờ trình phát sẵn sàng để mở đoạn…');
+      setNotesBanner('Waiting for player to open clip…');
     } catch {
       if (token === noteOpenToken && mode === 'understand') {
-        setNotesBanner('Không đọc được dữ liệu để mở đoạn. Hãy thử lại.');
+        setNotesBanner('Could not load data to open clip. Please try again.');
       }
     } finally {
       if (activeNoteNavToken === token) activeNoteNavToken = null;
@@ -1714,11 +1714,11 @@ export function createLearningView({
       }
       await clipboard.writeText(prompt);
       if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
-      notesPracticeStatus.textContent = 'Đã sao chép prompt nhận xét ghi chú.';
+      notesPracticeStatus.textContent = 'Copied sentence feedback prompt.';
       notesPracticeStatus.hidden = false;
     } catch {
       if (token !== noteCopyToken || !notesOpen || mode !== 'understand' || activePracticeNoteId !== targetNoteId) return;
-      notesPracticeStatus.textContent = 'Không thể tự sao chép vào clipboard. Hãy chọn và sao chép thủ công bên dưới.';
+      notesPracticeStatus.textContent = 'Clipboard unavailable. Select and copy manually below.';
       notesPracticeStatus.hidden = false;
       notesPracticeFallbackText.value = prompt;
       notesPracticeFallbackBox.hidden = false;
@@ -1794,7 +1794,7 @@ export function createLearningView({
     retellTimerStartButton.disabled = isRunning;
     retellTimerClock.textContent = formatTimerClock(timerRead.remainingMs);
     retellTimerStatus.hidden = !isExpired;
-    retellTimerStatus.textContent = isExpired ? 'Hết giờ, bài vẫn còn.' : '';
+    retellTimerStatus.textContent = isExpired ? 'Time is up — your draft is still saved.' : '';
 
     const range = resolveRetellRange(cues, state.startCueId, state.endCueId);
     const activeStartId = state.startCueId ?? cues[0]?.id ?? '';
@@ -1809,11 +1809,11 @@ export function createLearningView({
     }
     const showRangeBox = state.rangeOpen;
     retellRangeToggle.setAttribute('aria-expanded', String(showRangeBox));
-    retellRangeToggle.textContent = showRangeBox ? 'Thu gọn đoạn' : 'Chọn đoạn';
+    retellRangeToggle.textContent = showRangeBox ? 'Hide range' : 'Select range';
     retellRangeBox.hidden = !showRangeBox;
     retellRangeFullButton.disabled = range.ok && range.isFullEpisode;
 
-    const metaRangeText = range.ok ? `${range.timeLabel} · ${range.cueCount} câu` : 'Phạm vi không hợp lệ';
+    const metaRangeText = range.ok ? `${range.timeLabel} · ${range.cueCount} lines` : 'Invalid range';
     retellMeta.textContent = [request.videoTitle, episode.title, metaRangeText].filter(Boolean).join(' · ');
 
     if (showRangeBox) {
@@ -1822,9 +1822,9 @@ export function createLearningView({
       retellRangeWarning.textContent = hasRangeWarning ? evalResult.message : '';
       if (range.ok) {
         const lengthInfo = evalResult.length > 0
-          ? ` · ${evalResult.length.toLocaleString('vi-VN')} / ${evalResult.maxChars.toLocaleString('vi-VN')} ký tự`
+          ? ` · ${evalResult.length.toLocaleString('en-US')} / ${evalResult.maxChars.toLocaleString('en-US')} chars`
           : '';
-        retellRangePreview.textContent = `${range.timeLabel} · ${range.cueCount} câu${lengthInfo}`;
+        retellRangePreview.textContent = `${range.timeLabel} · ${range.cueCount} lines${lengthInfo}`;
       } else {
         retellRangePreview.textContent = '';
       }
@@ -1833,7 +1833,7 @@ export function createLearningView({
     if (isLesson) {
       byId('lesson-writing-option').hidden = !request.hasWriting;
       byId('lesson-errors-option').hidden = !request.mistakeCount;
-      byId('lesson-errors-label').textContent = `Kèm ${request.mistakeCount} đoạn Nghe chép còn sai`;
+      byId('lesson-errors-label').textContent = `Include ${request.mistakeCount} dictation clips with mistakes`;
     }
     retellCopyLessonButton.disabled = !isLesson || !evalResult.ok;
     retellCopySpeakButton.disabled = state.tab !== 'speak' || !evalResult.ok;
@@ -1865,14 +1865,14 @@ export function createLearningView({
       await clipboard.writeText(prompt);
       if (token !== retellCopyToken || targetScope !== scope || !retellOpen || mode !== 'understand') return;
       retellCopyStatus.textContent = {
-        lesson: 'Đã sao chép buổi học.',
-        speak: 'Đã sao chép prompt luyện nói.',
-        write: 'Đã sao chép prompt nhận xét.',
+        lesson: 'Copied lesson prompt.',
+        speak: 'Copied speaking prompt.',
+        write: 'Copied writing feedback prompt.',
       }[kind];
       retellCopyStatus.hidden = false;
     } catch {
       if (token !== retellCopyToken || targetScope !== scope || !retellOpen || mode !== 'understand') return;
-      retellCopyStatus.textContent = 'Không thể tự sao chép vào clipboard. Hãy chọn và sao chép thủ công bên dưới.';
+      retellCopyStatus.textContent = 'Clipboard unavailable. Select and copy manually below.';
       retellCopyStatus.hidden = false;
       retellFallbackText.value = prompt;
       retellFallbackBox.hidden = false;
@@ -1962,13 +1962,13 @@ export function createLearningView({
     summaryRange.hidden = groups.length < 2;
     if (summaryRange.options.length !== groups.length) {
       summaryRange.replaceChildren(...groups.map(({ start, count }, i) =>
-        new Option(count === 1 ? 'Câu ' + start : 'Câu ' + start + '–' + (start + count - 1), String(i))));
+        new Option(count === 1 ? 'Line ' + start : 'Lines ' + start + '–' + (start + count - 1), String(i))));
     }
     const { count, prompt } = groups[summaryRange.selectedIndex];
     summaryCopy.render({
       key: JSON.stringify([scope, day, summaryRange.selectedIndex]),
-      label: groups.length > 1 ? 'Vượt 24.000 ký tự · Chọn nhóm câu' : 'Lượt ôn vừa xong',
-      action: 'Sao chép tổng kết ' + count + ' câu',
+      label: groups.length > 1 ? 'Over 24,000 chars · Choose line group' : 'Completed review session',
+      action: 'Copy summary (' + count + ' lines)',
       prompt, valid: () => day === getTodayKey(),
     });
   }
@@ -2000,10 +2000,10 @@ export function createLearningView({
     }
     const submittedCount = showDictation ? dictationSessionSubmitted.size : reviewAnswers.size;
     if (sessionSummaryHeading) {
-      sessionSummaryHeading.textContent = showDictation ? 'Tổng kết lượt Nghe chép' : 'Tổng kết lượt Ôn tập';
+      sessionSummaryHeading.textContent = showDictation ? 'Dictation Summary' : 'Review Summary';
     }
     if (sessionSummaryMeta) {
-      sessionSummaryMeta.textContent = `Đã kiểm tra ${submittedCount} đoạn`;
+      sessionSummaryMeta.textContent = `Checked ${submittedCount} clip${submittedCount === 1 ? '' : 's'}`;
     }
     const hasReviewDraft = showReview && Boolean(
       reviewResumeState?.turn?.value?.trim()
@@ -2013,7 +2013,7 @@ export function createLearningView({
     if (sessionUnfinishedDraftBox) {
       sessionUnfinishedDraftBox.hidden = !hasReviewDraft;
       if (hasReviewDraft && sessionUnfinishedText) {
-        sessionUnfinishedText.textContent = 'Bạn còn bản nháp chưa kiểm tra ở câu vừa dừng. Có thể quay lại sửa trước khi mở lượt ôn mới.';
+        sessionUnfinishedText.textContent = 'You have an unchecked draft on the clip where you stopped. You can resume it before starting a new session.';
       }
     }
     if (dictationContinueButton) dictationContinueButton.hidden = !showDictation;
@@ -2048,7 +2048,7 @@ export function createLearningView({
         wholeBtn.type = 'button';
         wholeBtn.className = 'v7-whole-btn';
         wholeBtn.dataset.noteAction = 'select-whole';
-        wholeBtn.textContent = 'Cả đoạn';
+        wholeBtn.textContent = 'Whole clip';
         wholeBtn.addEventListener('click', () => {
           applyWholeNoteSelection(note, {
             statusTarget: sessionNotesStatus,
@@ -2059,7 +2059,7 @@ export function createLearningView({
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
         playBtn.dataset.noteAction = 'replay';
-        playBtn.textContent = 'Nghe lại';
+        playBtn.textContent = 'Replay';
         playBtn.addEventListener('click', () => { void playNoteAudio(note, sessionNotesStatus); });
         row.append(playBtn, wholeBtn);
         li.append(meta, en, selector, row);
@@ -2071,7 +2071,7 @@ export function createLearningView({
       const showOther = otherEpisodeNotesCount > 0;
       sessionOtherNotesRow.hidden = !showOther;
       if (showOther && sessionOtherNotesText) {
-        sessionOtherNotesText.textContent = `Còn ${otherEpisodeNotesCount} ghi chú khác trong tập (không tự thêm vào prompt lượt này).`;
+        sessionOtherNotesText.textContent = `${otherEpisodeNotesCount} more note${otherEpisodeNotesCount === 1 ? '' : 's'} in this episode (not included in this session prompt).`;
       }
     }
     syncV7Panels();
@@ -2103,7 +2103,7 @@ export function createLearningView({
       if (token !== sessionFinishToken) return;
       sessionNotesItems = [];
       otherEpisodeNotesCount = 0;
-      lastSessionNoteError = 'Không đọc được danh sách ghi chú của lượt này.';
+      lastSessionNoteError = 'Could not load notes for this session.';
     }
   }
 
@@ -2118,7 +2118,7 @@ export function createLearningView({
     if (targetMode === 'dictation') {
       if (dictationSessionSubmitted.size === 0) {
         if (sessionFinishStatus) {
-          sessionFinishStatus.textContent = 'Hãy kiểm tra một câu bằng Enter để xem tổng kết';
+          sessionFinishStatus.textContent = 'Check at least one line with Enter to view the summary';
           sessionFinishStatus.hidden = false;
         }
         return;
@@ -2143,7 +2143,7 @@ export function createLearningView({
     if (targetMode === 'review') {
       if (reviewAnswers.size === 0) {
         if (sessionFinishStatus) {
-          sessionFinishStatus.textContent = 'Hãy kiểm tra một câu bằng Enter để xem tổng kết';
+          sessionFinishStatus.textContent = 'Check at least one line with Enter to view the summary';
           sessionFinishStatus.hidden = false;
         }
         return;
@@ -2293,7 +2293,7 @@ export function createLearningView({
     const hasPos = Boolean(savedPosition);
     if (restorePositionButton) {
       restorePositionButton.hidden = !hasPos;
-      const label = hasPos ? `Mở lại vị trí · ${formatRetellClock(savedPosition.timeMs)}` : 'Mở lại vị trí';
+      const label = hasPos ? `Resume spot · ${formatRetellClock(savedPosition.timeMs)}` : 'Resume saved spot';
       if (restorePositionButton.textContent !== label) restorePositionButton.textContent = label;
       const stale = hasPos && (!video?.srt || savedPosition.srtVersion !== video.srt.version);
       restorePositionButton.disabled = !hasPos || (!stale && (!player.ready || player.isAd === true));
@@ -2337,7 +2337,7 @@ export function createLearningView({
     };
     const posLabel = cuePosition?.textContent?.trim() || selected.id;
     if (resetConfirmText) {
-      resetConfirmText.textContent = `Xóa bài làm đoạn ${posLabel}? Sẽ xóa chữ đã gõ, kết quả chấm, gợi ý và lịch sử thử của riêng đoạn này. Không xóa thẻ ôn hay Sổ ghi chú.`;
+      resetConfirmText.textContent = `Reset clip ${posLabel}? This clears your typed text, check results, hints, and attempt history for this clip only. Review cards and Notebook notes stay intact.`;
     }
     if (resetConfirmBox) {
       resetConfirmBox.hidden = false;
@@ -2408,17 +2408,17 @@ export function createLearningView({
     const isPending = canChange && pendingRate !== null;
     const valueText = confirmedRate !== null ? String(confirmedRate) : '1';
     const title = isAd
-      ? 'Không đổi tốc độ trong lúc phát quảng cáo'
+      ? 'Cannot change playback speed during an ad'
       : (!player.ready || confirmedRate === null)
-        ? 'Chờ trình phát xác nhận tốc độ'
+        ? 'Waiting for player to confirm speed'
         : rates.length <= 1
-          ? `Video này chỉ hỗ trợ tốc độ ${formatPlaybackRate(rates[0])}`
+          ? `This video only supports ${formatPlaybackRate(rates[0])} speed`
           : isPending
-            ? `Đang chờ trình phát đổi sang ${formatPlaybackRate(pendingRate)}…`
-            : `Tốc độ phát: ${formatPlaybackRate(confirmedRate)}`;
+            ? `Switching playback speed to ${formatPlaybackRate(pendingRate)}…`
+            : `Playback speed: ${formatPlaybackRate(confirmedRate)}`;
     const ariaLabel = confirmedRate !== null
-      ? `Tốc độ phát video (${formatPlaybackRate(confirmedRate)})`
-      : 'Tốc độ phát video';
+      ? `Playback speed (${formatPlaybackRate(confirmedRate)})`
+      : 'Playback speed';
 
     for (const select of speedSelects) {
       if (select.dataset.ratesKey !== optionsKey) {
@@ -2567,7 +2567,7 @@ export function createLearningView({
     if (watchSeekStatus) {
       watchSeekStatus.hidden = !showTimeout;
       if (showTimeout && watchSeekMessage) {
-        watchSeekMessage.textContent = 'Chưa nhận được vị trí mới sau khi tua. Hãy thử lại.';
+        watchSeekMessage.textContent = 'Could not confirm the new position after seeking. Please retry.';
       }
     }
     practiceHereButton.disabled = !isPracticeHereAvailable({
@@ -2590,18 +2590,18 @@ export function createLearningView({
       const button = modeButtons.get(name);
       const state = finished[name] ? 'done' : mode === name ? 'active' : 'missing';
       button.dataset.taskState = state;
-      button.querySelector('.task-state').textContent = { done: 'Đã xong', active: 'Đang làm', missing: 'Còn thiếu' }[state];
+      button.querySelector('.task-state').textContent = { done: 'Done', active: 'In progress', missing: 'Pending' }[state];
     }
     const reviewButton = modeButtons.get('review');
     if (reviewButton) {
       const snap = refreshReviewSnapshot();
       const count = snap.queue.length;
       watchReview.hidden = !count && !snap.suspectCues.length;
-      watchReview.textContent = count ? `Ôn hôm nay · ${count} câu` : 'Xem câu nghi sai';
-      watchContinue.textContent = dictationPositions.has(scope) ? 'Tiếp tục bài dở' : 'Nghe chép theo thứ tự';
+      watchReview.textContent = count ? `Today's review · ${count}` : 'View suspect lines';
+      watchContinue.textContent = dictationPositions.has(scope) ? 'Resume dictation' : 'Sequential dictation';
       const state = count === 0 ? 'done' : mode === 'review' ? 'active' : 'missing';
       reviewButton.dataset.taskState = state;
-      reviewButton.querySelector('.task-state').textContent = count > 0 ? `${count} câu` : 'Đã xong';
+      reviewButton.querySelector('.task-state').textContent = count > 0 ? `${count} due` : 'Done';
     }
   }
 
@@ -2618,13 +2618,13 @@ export function createLearningView({
     const reviewing = mode === 'review';
     const practicing = dictating || reviewing;
     workspace.dataset.learningMode = cues.length ? mode : 'prepare';
-    practiceReturn.textContent = reviewing && reviewOrigin?.cueId ? 'Về bài' : 'Về phim';
+    practiceReturn.textContent = reviewing && reviewOrigin?.cueId ? 'Back to lesson' : 'Back to video';
     modes.hidden = !cues.length;
     drawer.setAvailable(practicing && cues.length > 0);
     source.hidden = true;
     source.textContent = '';
-    inputLabel.textContent = 'Lời thoại tiếng Anh';
-    input.placeholder = 'Gõ những gì bạn nghe được…';
+    inputLabel.textContent = 'English dialogue';
+    input.placeholder = 'Type what you hear… (Enter to check, Ctrl+Enter to replay)';
     hintMenu.close();
     input.enterKeyHint = 'done';
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === mode));
@@ -2678,14 +2678,14 @@ export function createLearningView({
   function renderSuspectList(suspectCues) {
     if (!reviewSuspectBox || !reviewSuspectSummary || !reviewSuspectList) return;
     reviewSuspectBox.hidden = mode !== 'review' || !suspectCues.length;
-    reviewSuspectSummary.textContent = `Câu nghi sai phụ đề (${suspectCues.length})`;
+    reviewSuspectSummary.textContent = `Suspect subtitles (${suspectCues.length})`;
     reviewSuspectList.replaceChildren(...suspectCues.map((cue) => {
       const item = document.createElement('li');
       const text = document.createElement('span');
       text.textContent = `${cue.id}: ${cue.text}`;
       const restore = document.createElement('button');
       restore.type = 'button';
-      restore.textContent = 'Đưa lại hàng ôn';
+      restore.textContent = 'Restore to review queue';
       restore.addEventListener('click', () => setCueReviewFlag(cue.id, { suspect: false }));
       item.append(text, restore);
       return item;
@@ -2706,10 +2706,10 @@ export function createLearningView({
     const suspect = Boolean(card?.suspect);
     cueStarToggle.setAttribute('aria-pressed', String(starred));
     cueStarToggle.disabled = pendingStars.has(selected.id);
-    cueStarToggle.textContent = starred ? '★ Đã ưu tiên' : '☆ Ưu tiên ôn';
-    cueStarToggle.title = starred ? 'Bỏ ưu tiên ôn' : 'Ưu tiên khi đến lượt ôn';
+    cueStarToggle.textContent = starred ? '★ Prioritized' : '☆ Prioritize review';
+    cueStarToggle.title = starred ? 'Remove review priority' : 'Prioritize in review queue';
     cueSuspectToggle.setAttribute('aria-pressed', String(suspect));
-    cueSuspectToggle.textContent = suspect ? 'Bỏ đánh dấu nghi sai phụ đề' : 'Tạm bỏ khỏi ôn vì nghi sai phụ đề';
+    cueSuspectToggle.textContent = suspect ? 'Remove suspect subtitle flag' : 'Exclude (suspect subtitle)';
     if (sidebarMoreToggle) sidebarMoreToggle.disabled = !selected;
     renderSavedPositionControls();
     renderNoteButtons();
@@ -2721,8 +2721,8 @@ export function createLearningView({
     const showDictSummary = dictating && dictationFinished;
     const showReviewSummary = reviewing && reviewFinished;
     const single = dictating && quickPractice;
-    sidebarHeading.textContent = reviewing ? 'Ôn tập'
-      : single && selected ? 'Đoạn ' + (dictationItems.indexOf(selected) + 1) : 'Nghe chép';
+    sidebarHeading.textContent = reviewing ? 'Review'
+      : single && selected ? 'Clip ' + (dictationItems.indexOf(selected) + 1) : 'Dictation';
     navigation.hidden = showDictSummary || single || !selected;
     sequentialButton.hidden = showDictSummary || !single || !selected;
     transport.hidden = showDictSummary || !selected;
@@ -2731,16 +2731,16 @@ export function createLearningView({
     if (reviewBanner) {
       reviewBanner.hidden = !reviewing;
       if (reviewing && snap) {
-        reviewQueueStatus.textContent = `Ôn hôm nay: ${snap.dueDoneToday}/${snap.maxReview} ôn · ${snap.newDoneToday}/${snap.maxNew} mới · Còn ${reviewQueue.length} câu`;
+        reviewQueueStatus.textContent = `Today: ${snap.dueDoneToday}/${snap.maxReview} due · ${snap.newDoneToday}/${snap.maxNew} new · ${reviewQueue.length} left`;
         const hasItem = Boolean(selected && reviewTurn);
         reviewEmpty.hidden = hasItem || reviewFinished;
         renderReviewSummary();
         reviewItemMeta.hidden = !hasItem;
         if (hasItem) {
           reviewItemMeta.textContent = [
-            reviewTurn.starred ? '★ Đánh sao' : null,
-            reviewTurn.kind === 'due' ? 'Đến hạn' : 'Câu mới',
-            'Nghe chép cả câu',
+            reviewTurn.starred ? '★ Starred' : null,
+            reviewTurn.kind === 'due' ? 'Due' : 'New',
+            'Full-line dictation',
           ].filter(Boolean).join(' · ');
         }
       }
@@ -2780,9 +2780,9 @@ export function createLearningView({
       redoButton.disabled = true;
       nextButton.disabled = !hasItem;
       nextButton.dataset.action = isLast ? 'finish' : 'next';
-      nextLabel.textContent = isLast ? 'Kết thúc' : 'Sau';
-      nextButton.setAttribute('aria-label', isLast ? 'Kết thúc' : 'Câu sau');
-      nextButton.title = isLast ? 'Kết thúc' : 'Câu sau';
+      nextLabel.textContent = isLast ? 'Finish' : 'Next';
+      nextButton.setAttribute('aria-label', isLast ? 'Finish' : 'Next clip');
+      nextButton.title = isLast ? 'Finish' : 'Next clip';
       replayButton.disabled = !player.ready || player.isAd === true || !hasItem;
       return;
     }
@@ -2793,9 +2793,9 @@ export function createLearningView({
     redoButton.disabled = !selected || !dictating;
     nextButton.disabled = index < 0;
     nextButton.dataset.action = isLast ? 'finish' : 'next';
-    nextLabel.textContent = isLast ? 'Kết thúc' : 'Sau';
-    nextButton.setAttribute('aria-label', isLast ? 'Kết thúc' : 'Câu sau');
-    nextButton.title = isLast ? 'Kết thúc' : 'Câu sau';
+    nextLabel.textContent = isLast ? 'Finish' : 'Next';
+    nextButton.setAttribute('aria-label', isLast ? 'Finish' : 'Next clip');
+    nextButton.title = isLast ? 'Finish' : 'Next clip';
     replayButton.disabled = !player.ready || player.isAd === true || !selected;
   }
 
@@ -2804,16 +2804,16 @@ export function createLearningView({
     if (mode === 'dictation') {
       const attempt = currentAttempt();
       status = draftWrites.get(`dictation:${selected?.id}`)?.status
-        ?? (attempt?.value || attempt?.checkedValue !== undefined || attempt?.skipped ? 'Đã lưu' : '');
+        ?? (attempt?.value || attempt?.checkedValue !== undefined || attempt?.skipped ? 'Saved' : '');
     } else if (mode === 'review') {
       status = draftWrites.get(`review:${selected?.id}`)?.status ?? '';
     }
     if (mode === 'dictation' && status) {
-      if (status === 'Đang lưu…') status = 'Đang lưu nháp…';
-      else if (status === 'Đã lưu') status = 'Đã lưu nháp';
+      if (status === 'Saving…') status = 'Saving draft…';
+      else if (status === 'Saved') status = 'Draft saved';
     }
     saveStatus.hidden = !status;
-    saveStatus.dataset.error = String(status.startsWith('Chưa lưu'));
+    saveStatus.dataset.error = String(status.startsWith('Could not save'));
     saveStatus.textContent = status;
   }
 
@@ -2848,11 +2848,11 @@ export function createLearningView({
       if (!urls) {
         lookupContextLabel.textContent = '';
       } else if (selectedAnswerWord || term !== (selected?.text ?? '')) {
-        lookupContextLabel.textContent = `Tra từ điển cho “${term}” (khác nối/nuốt âm trong phim — bấm Nghe lời nhân vật để đối chiếu):`;
+        lookupContextLabel.textContent = `Dictionary lookup for “${term}” (compare with connected speech using Replay line):`;
       } else if (active?.revealed) {
-        lookupContextLabel.textContent = 'Bấm một từ trong đáp án để tra phát âm từ điển, hoặc nghe lại lời nhân vật:';
+        lookupContextLabel.textContent = 'Click any word in the answer to look up pronunciation, or replay the line:';
       } else {
-        lookupContextLabel.textContent = 'Tra từ điển / nghe mẫu ngoài, hoặc nghe lại lời nhân vật:';
+        lookupContextLabel.textContent = 'Look up pronunciation externally, or replay the line:';
       }
     }
     if (lookupReplayButton) {
@@ -2889,7 +2889,7 @@ export function createLearningView({
       btn.className = 'answer-word-btn';
       btn.dataset.word = cleanWord;
       btn.setAttribute('aria-pressed', String(selectedAnswerWord === cleanWord));
-      btn.title = `Chọn “${cleanWord}” để tra Oxford, Cambridge hoặc YouGlish`;
+      btn.title = `Select “${cleanWord}” for Oxford, Cambridge, or YouGlish`;
       btn.textContent = part;
       btn.addEventListener('click', () => {
         selectedAnswerWord = selectedAnswerWord === cleanWord ? '' : cleanWord;
@@ -2927,7 +2927,7 @@ export function createLearningView({
       if (item?.skipped) skipCount++;
       else if (item?.result?.complete && item.value === item.checkedValue) doneCount++;
     }
-    dictationSummary.textContent = `${doneCount} làm / ${skipCount} bỏ qua / ${spokenCues.length}`;
+    dictationSummary.textContent = `${doneCount} done / ${skipCount} skipped / ${spokenCues.length}`;
     renderLookupLinks();
   }
 
@@ -2977,7 +2977,7 @@ export function createLearningView({
   function reviewLessonPrompt() {
     const mistakes = reviewMistakes();
     byId('review-lesson-option').hidden = !mistakes.length;
-    byId('review-lesson-label').textContent = `Buổi học với ${mistakes.length} đoạn ôn còn sai`;
+    byId('review-lesson-label').textContent = `Lesson with ${mistakes.length} review clips needing work`;
     if (!mistakes.length) reviewLesson.checked = false;
     if (!reviewLesson.checked) return null;
 
@@ -3010,17 +3010,17 @@ export function createLearningView({
       if (lesson) {
         return checkedCopy.render({
           key: JSON.stringify([scope, mode, item.id, day, 'lesson']),
-          action: 'Sao chép buổi học',
-          label: 'Chỉ kèm lời Anh và bài đã kiểm của các đoạn còn sai',
+          action: 'Copy lesson prompt',
+          label: 'Includes only English lines and checked answers for clips with mistakes',
           prompt: lesson.prompt,
-          overflow: 'Buổi học vượt 24.000 ký tự. Bỏ chọn để chép riêng câu này.',
+          overflow: 'Lesson exceeds 24,000 chars. Uncheck to copy this clip only.',
           valid: () => day === getTodayKey(),
         });
       }
       return checkedCopy.render({
         key: JSON.stringify([scope, mode, item.id, day]),
-        action: 'Hỏi AI về câu này',
-        label: 'Sao chép prompt · ' + formatRetellClock(item.startMs) + '–' + formatRetellClock(item.endMs),
+        action: 'Ask AI about this clip',
+        label: 'Copy prompt · ' + formatRetellClock(item.startMs) + '–' + formatRetellClock(item.endMs),
         prompt: buildReviewFeedbackPrompt(reviewPromptData([row])),
         valid: () => day === getTodayKey(),
       });
@@ -3029,8 +3029,8 @@ export function createLearningView({
     const suspect = currentReviewState().cards[item.id]?.suspect;
     checkedCopy.render({
       key: JSON.stringify([scope, mode, item.id]),
-      action: 'Sao chép prompt hỏi AI',
-      label: `Nghe chép · ${item.cueIds?.length ?? 1} câu · ${formatRetellClock(item.startMs)}–${formatRetellClock(item.endMs)}`,
+      action: 'Copy AI question prompt',
+      label: `Dictation · ${item.cueIds?.length ?? 1} line${(item.cueIds?.length ?? 1) === 1 ? '' : 's'} · ${formatRetellClock(item.startMs)}–${formatRetellClock(item.endMs)}`,
       prompt: buildDictationFeedbackPrompt({ item, attempt, analysis, suspect }),
     });
   }
@@ -3052,12 +3052,12 @@ export function createLearningView({
       const token = document.createElement('li');
       token.textContent = text;
       token.classList.toggle('dictation-match', matched);
-      token.setAttribute('aria-label', matched ? `Đúng: ${text}` : onlyPeriods ? 'Sai dấu chấm' : 'Từ sai, thiếu hoặc thừa');
+      token.setAttribute('aria-label', matched ? `Correct: ${text}` : onlyPeriods ? 'Period mismatch' : 'Wrong, missing, or extra word');
       return token;
     }));
-    feedbackStatus.textContent = !result ? '' : !result.expectedCount ? 'Đoạn này chưa có lời thoại để đối chiếu.'
-      : result.complete ? 'Khớp câu tiếng Anh.'
-      : onlyPeriods ? 'Đúng từ. Kiểm tra lại dấu chấm.' : 'Nghe lại và sửa các chỗ có dấu **.';
+    feedbackStatus.textContent = !result ? '' : !result.expectedCount ? 'No dialogue in this clip to check.'
+      : result.complete ? 'Exact match!'
+      : onlyPeriods ? 'Words match. Check the periods.' : 'Listen again and fix the ** spots.';
     if (reviewOutcomeStatus) {
       const outcomeText = mode === 'review' ? (reviewTurn?.outcomeText ?? '') : '';
       reviewOutcomeStatus.textContent = outcomeText;
@@ -3066,7 +3066,7 @@ export function createLearningView({
     showAnswer.hidden = !result?.expectedCount;
     const revealed = !showAnswer.hidden && active?.revealed;
     showAnswer.setAttribute('aria-expanded', String(Boolean(revealed)));
-    showAnswer.textContent = revealed ? 'Ẩn đáp án' : 'Xem đáp án';
+    showAnswer.textContent = revealed ? 'Hide answer' : 'Show answer';
     renderAnswerWords(Boolean(revealed));
     renderCheckedPrompt();
     renderDictationControls();
@@ -3256,7 +3256,7 @@ export function createLearningView({
     const needsEpisode = Boolean(change.cueId || change.watched || change.dictationCueId || change.dictationAttempt || change.reviewUpdate);
     if (needsEpisode && !episode) return;
     const payload = needsEpisode ? { episodeId: episode.id, srtVersion: episode.srtVersion, ...change } : { ...change };
-    const attempt = trackKey ? { status: 'Đang lưu…' } : null;
+    const attempt = trackKey ? { status: 'Saving…' } : null;
     if (attempt) {
       draftWrites.set(trackKey, attempt);
       renderSaveStatus();
@@ -3265,13 +3265,13 @@ export function createLearningView({
       const write = writeQueue.then(() => saveProgress(targetVideoId, payload, { isCurrent }));
       writeQueue = write.catch(() => {});
       const saved = await write;
-      if (attempt) attempt.status = 'Đã lưu';
+      if (attempt) attempt.status = 'Saved';
       if (attempt && targetScope === scope && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
         renderSaveStatus();
       }
       return saved;
     } catch {
-      if (attempt) attempt.status = 'Chưa lưu được. Hãy thử lại.';
+      if (attempt) attempt.status = 'Could not save. Please try again.';
     }
     if (attempt && targetScope === scope && draftWrites.get(trackKey) === attempt && selected && trackKey === `${mode}:${selected.id}`) {
       renderSaveStatus();
@@ -3304,7 +3304,7 @@ export function createLearningView({
       if (!saved || saved.videoId !== video.videoId || record?.srtVersion !== episode.srtVersion
           || Boolean(card?.starred) !== patch.starred) {
         if (selected?.id === cueId) {
-          priorityStatus.textContent = 'Chưa lưu được ưu tiên ôn. Hãy thử lại.';
+          priorityStatus.textContent = 'Could not save review priority. Please try again.';
           priorityStatus.hidden = false;
           renderCueFlags();
         }
@@ -3360,7 +3360,7 @@ export function createLearningView({
       timeMs,
     };
     if (savedPositionStatus) {
-      savedPositionStatus.textContent = 'Đang lưu vị trí…';
+      savedPositionStatus.textContent = 'Saving spot…';
       savedPositionStatus.hidden = false;
     }
     const saved = await persist({ savedPosition: position }, null, isCurrent);
@@ -3368,13 +3368,13 @@ export function createLearningView({
     const confirmed = saved?.studyProgress?.savedPosition;
     if (!confirmed || saved.videoId !== video.videoId ||
         !Object.entries(position).every(([key, value]) => confirmed[key] === value)) {
-      if (savedPositionStatus) savedPositionStatus.textContent = 'Chưa lưu được vị trí. Hãy thử lại.';
+      if (savedPositionStatus) savedPositionStatus.textContent = 'Could not save spot. Please try again.';
       return;
     }
     savedPosition = confirmed;
     renderSavedPositionControls();
     if (savedPositionStatus) {
-      savedPositionStatus.textContent = `Đã lưu vị trí · ${formatRetellClock(confirmed.timeMs)}`;
+      savedPositionStatus.textContent = `Saved spot · ${formatRetellClock(confirmed.timeMs)}`;
       savedPositionStatus.hidden = false;
     }
   }
@@ -3383,7 +3383,7 @@ export function createLearningView({
     if (!savedPosition || !video) return;
     if (!video.srt || savedPosition.srtVersion !== video.srt.version) {
       if (savedPositionStatus) {
-        savedPositionStatus.textContent = 'Phụ đề đã đổi sang phiên bản mới. Vị trí đã lưu không còn khớp.';
+        savedPositionStatus.textContent = 'Subtitles updated to a new version. Saved spot no longer matches.';
         savedPositionStatus.hidden = false;
       }
       return;
@@ -3395,14 +3395,14 @@ export function createLearningView({
     const targetCue = cues.find(c => c.id === savedPosition.cueId);
     if (!targetCue) {
       if (savedPositionStatus) {
-        savedPositionStatus.textContent = 'Câu đã lưu không còn nằm trong phạm vi tập hiện tại.';
+        savedPositionStatus.textContent = 'Saved line is outside the current episode range.';
         savedPositionStatus.hidden = false;
       }
       return;
     }
     const seekMs = savedPosition.timeMs ?? targetCue.startMs;
     if (!player.ready || player.isAd === true || !player.seekTo(seekMs / 1000)) return;
-    const label = `${episode?.title ?? ''} · Câu ${cues.indexOf(targetCue) + 1}`;
+    const label = `${episode?.title ?? ''} · Line ${cues.indexOf(targetCue) + 1}`;
     if (currentMs !== null && seekMs === currentMs) {
       activeSavedPositionSeek = null;
       retrySavedPositionSeek = null;
@@ -3410,7 +3410,7 @@ export function createLearningView({
       renderedTime = undefined;
       renderSelected(findDictationItem(dictationItems, targetCue.id) ?? targetCue);
       if (savedPositionStatus) {
-        savedPositionStatus.textContent = `Đã mở vị trí đã lưu: ${label}.`;
+        savedPositionStatus.textContent = `Opened saved spot: ${label}.`;
         savedPositionStatus.hidden = false;
       }
       return;
@@ -3422,7 +3422,7 @@ export function createLearningView({
       renderSelected(findDictationItem(dictationItems, targetCue.id) ?? targetCue);
     }
     if (savedPositionStatus) {
-      savedPositionStatus.textContent = `Đang mở vị trí đã lưu: ${label}…`;
+      savedPositionStatus.textContent = `Opening saved spot: ${label}…`;
       savedPositionStatus.hidden = false;
     }
   }
@@ -3616,13 +3616,13 @@ export function createLearningView({
       if (retryNoteLabel) {
         activeNoteSeekLabel = retryNoteLabel;
         if (noteQuickStatus) {
-          noteQuickStatus.textContent = `Đang mở đoạn: ${retryNoteLabel}…`;
+          noteQuickStatus.textContent = `Opening clip: ${retryNoteLabel}…`;
           noteQuickStatus.hidden = false;
         }
       } else if (retrySaved) {
         activeSavedPositionSeek = retrySaved;
         if (savedPositionStatus) {
-          savedPositionStatus.textContent = `Đang mở vị trí đã lưu: ${retrySaved.label}…`;
+          savedPositionStatus.textContent = `Opening saved spot: ${retrySaved.label}…`;
           savedPositionStatus.hidden = false;
         }
       }
@@ -3890,10 +3890,10 @@ export function createLearningView({
     if (!hint.ok) {
       if (hintOutput) {
         const messages = {
-          complete: 'Câu đã khớp hoàn toàn.',
-          'extra-only': 'Có từ thừa — không có từ nghe sai để gợi ý.',
-          'punctuation-only': 'Chỉ thiếu dấu chấm câu — không có từ nghe sai để gợi ý.',
-          'no-spoken-words': 'Đoạn này chưa có lời thoại để gợi ý.',
+          complete: 'Exact match already.',
+          'extra-only': 'Extra words only — no missed word to hint.',
+          'punctuation-only': 'Punctuation only — no missed word to hint.',
+          'no-spoken-words': 'No dialogue in this clip to hint.',
         };
         hintOutput.textContent = messages[hint.reason] ?? '';
         hintOutput.hidden = !hintOutput.textContent;
@@ -3905,7 +3905,7 @@ export function createLearningView({
     const nextLetters = Number.isInteger(hint.entry?.letters) && hint.entry.letters > 0 ? hint.entry.letters : 0;
     const revealedNewInfo = !prevEntry?.revealed && nextLetters > prevLetters;
     if (hintOutput) {
-      hintOutput.textContent = `Từ #${hint.wordNumber}: ${hint.hintText}`;
+      hintOutput.textContent = `Word #${hint.wordNumber}: ${hint.hintText}`;
       hintOutput.hidden = false;
     }
     viewlog?.recordInteraction();
@@ -4094,7 +4094,7 @@ export function createLearningView({
       if (targetTurn.result.expectedCount) rememberReviewAnswer(targetCue, targetTurn, analysis, today);
       if (existingCard?.lastReviewedDay === today) {
         targetTurn.submitted = true;
-        targetTurn.outcomeText = `Đã chốt lịch ôn lần đầu hôm nay (${existingCard.intervalDays} ngày · ${existingCard.nextDueDay}). Lần kiểm tra lại không đổi lịch.`;
+        targetTurn.outcomeText = `Schedule locked from first check today (${existingCard.intervalDays}d · ${existingCard.nextDueDay}). Re-checking keeps the schedule.`;
         renderEditor();
         renderTasks();
         return;
@@ -4125,14 +4125,14 @@ export function createLearningView({
         if (storedCard?.lastReviewedDay === today) {
           targetTurn.submitted = true;
           if (storedCard.lastOutcome === 'pass') {
-            targetTurn.outcomeText = `Đúng độc lập · Hẹn ôn lại sau ${storedCard.intervalDays} ngày (${storedCard.nextDueDay}).`;
+            targetTurn.outcomeText = `Correct without hints · Next review in ${storedCard.intervalDays}d (${storedCard.nextDueDay}).`;
           } else if (storedCard.lastOutcome === 'hint') {
-            targetTurn.outcomeText = `Đúng có gợi ý chữ cái · Giữ mốc ôn sau ${storedCard.intervalDays} ngày (${storedCard.nextDueDay}).`;
+            targetTurn.outcomeText = `Correct with letter hint · Next review in ${storedCard.intervalDays}d (${storedCard.nextDueDay}).`;
           } else {
-            targetTurn.outcomeText = `Chưa khớp hoặc đã xem cả từ · Ôn sớm lại sau ${storedCard.intervalDays} ngày (${storedCard.nextDueDay}).`;
+            targetTurn.outcomeText = `Needs practice · Review again in ${storedCard.intervalDays}d (${storedCard.nextDueDay}).`;
           }
         } else {
-          targetTurn.outcomeText = `Đã đạt trần ôn hôm nay (${storedToday.reviewCount}/${MAX_REVIEW_PER_DAY} ôn · ${storedToday.newCount}/${MAX_NEW_PER_DAY} mới). Lượt này chưa ghi vào lịch.`;
+          targetTurn.outcomeText = `Daily limit reached (${storedToday.reviewCount}/${MAX_REVIEW_PER_DAY} due · ${storedToday.newCount}/${MAX_NEW_PER_DAY} new). Not added to schedule.`;
         }
         renderEditor();
         renderTasks();

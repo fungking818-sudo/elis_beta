@@ -203,7 +203,7 @@ test('Đợt 2b.3 điểm vào & gợi ý cuối tập: chỉ nhắc 1 lần khi
       equal(byId('retell-panel').hidden, false);
       byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
-      await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Đã sao chép'));
+      await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Copied'));
       expect(copied[0].includes('We solved the puzzle.'), 'Speak prompt should contain English source');
       byId('retell-close').click();
       equal([byId('retell-panel').hidden, doc.activeElement === byId('watch-more-toggle')], [true, true]);
@@ -293,14 +293,14 @@ test('Đợt 2b.3 Viết, đồng hồ, phạm vi A→B→A & thu hẹp khi vư�
       advanceNow(4 * 60 * 1000);
       doc.dispatchEvent(new page.Event('visibilitychange'));
       equal([byId('retell-timer-clock').textContent, byId('retell-writing').value], ['00:00', draftA]);
-      expect(byId('retell-timer-status').textContent.includes('Hết giờ, bài vẫn còn'), byId('retell-timer-status').textContent);
+      expect(byId('retell-timer-status').textContent.includes('Time is up'), byId('retell-timer-status').textContent);
 
       // Narrow range to cue-1..cue-1 -> fits under 24,000 chars -> copy works!
       byId('retell-end').value = 'cue-1';
       byId('retell-end').dispatchEvent(new page.Event('change', { bubbles: true }));
       equal(byId('retell-copy-write').disabled, false);
       byId('retell-copy-write').click();
-      await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Đã sao chép'));
+      await waitFor(doc, () => byId('retell-copy-status').textContent.includes('Copied'));
       expect(copied[0].includes('Short intro line.') && !copied[0].includes(longLine.slice(0, 40)),
         'Narrowed prompt must include only cue-1');
       expect(copied[0].includes(JSON.stringify(draftA)), 'Prompt must include exact escaped writing');
@@ -335,7 +335,7 @@ test('Đợt 2b.3 clipboard từ chối/phản hồi trễ, ẩn khi Nghe chép/
       byId('retell-tab-speak').click();
       byId('retell-copy-speak').click();
       await waitFor(doc, () => !byId('retell-fallback-box').hidden);
-      expect(!byId('retell-copy-status').textContent.includes('Đã sao chép'), byId('retell-copy-status').textContent);
+      expect(!byId('retell-copy-status').textContent.includes('Copied'), byId('retell-copy-status').textContent);
       expect(byId('retell-fallback-text').value.includes('Keep calm.'), 'Fallback must hold exact prompt');
 
       // Switching to Dictation hides panel and fallback (anti-spoiler!).

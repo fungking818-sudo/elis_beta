@@ -182,8 +182,8 @@ test('V3a: a rejected bookmark write keeps the confirmed position after another 
       await library.saveVideoSrt(VIDEO_A, parseSrt(makeSrt(['Changed.'])));
       const status = el('saved-position-status');
       el('save-position').click();
-      expect(!status.textContent.includes('Đã lưu'), 'Premature success before commit');
-      await waitFor(page.document, () => status.textContent.includes('Chưa lưu'));
+      expect(!status.textContent.includes('Saved'), 'Premature success before commit');
+      await waitFor(page.document, () => status.textContent.includes('Could not save'));
       el('restore-position').click();
       equal(commands.filter(c => c.func === 'seekTo').at(-1)?.args, [2.1, true]);
     });
@@ -286,7 +286,7 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       byId('mode-review').click();
       // Listen-first: input wrap is hidden while listen box is shown.
       equal([byId('review-listen-box').hidden, byId('dictation-input-wrap').hidden], [false, true]);
-      expect(byId('review-item-meta').textContent.includes('Nghe chép cả câu'), byId('review-item-meta').textContent);
+      expect(byId('review-item-meta').textContent.includes('Full-line dictation'), byId('review-item-meta').textContent);
 
       // Playback reaches end of cue-1 (startMs=2000, endMs=3500) -> stop-requested reveals input!
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 2.1, duration: 10, playerState: 1, videoData: { video_id: VIDEO_A } } });
@@ -303,7 +303,7 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       input.value = 'Leave it alone.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      await waitFor(doc, () => byId('review-outcome-status').textContent.includes('3 ngày'));
+      await waitFor(doc, () => byId('review-outcome-status').textContent.includes('3d'));
 
       // Next -> cue-2: reveal input manually, use 👁 word reveal then Enter -> shortens to 1 day (2026-12-14).
       byId('learning-next').click();
@@ -312,7 +312,7 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       input.value = 'Hold on tight.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       input.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      await waitFor(doc, () => byId('review-outcome-status').textContent.includes('1 ngày'));
+      await waitFor(doc, () => byId('review-outcome-status').textContent.includes('1d'));
 
       // Next -> cue-3: mark as nghi sai phụ đề -> separated out of normal queue into suspect list!
       byId('learning-next').click();
@@ -335,7 +335,7 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       const byId = id => doc.getElementById(id);
       await waitFor(doc, () => byId('mode-review').getAttribute('aria-pressed') === 'true');
       equal(byId('review-empty').hidden, false);
-      expect(byId('review-queue-status').textContent.includes('0/10 ôn · 2/5 mới'), byId('review-queue-status').textContent);
+      expect(byId('review-queue-status').textContent.includes('0/10 due · 2/5 new'), byId('review-queue-status').textContent);
       // Suspect cue-3 is still separated and can be restored to queue.
       equal(byId('review-suspect-box').hidden, false);
     }, { width: 1100, today: '2026-12-13' });
@@ -346,8 +346,8 @@ test('Đợt 2b.2 UI & lưu trữ: nghe trước rồi điền, giãn/rút ngày
       const byId = id => doc.getElementById(id);
       await waitFor(doc, () => byId('mode-review').getAttribute('aria-pressed') === 'true');
       equal(byId('review-empty').hidden, true);
-      expect(byId('review-queue-status').textContent.includes('0/10 ôn · 0/5 mới · Còn 1 câu'), byId('review-queue-status').textContent);
-      expect(byId('review-item-meta').textContent.includes('Đến hạn'), byId('review-item-meta').textContent);
+      expect(byId('review-queue-status').textContent.includes('0/10 due · 0/5 new · 1 left'), byId('review-queue-status').textContent);
+      expect(byId('review-item-meta').textContent.includes('Due'), byId('review-item-meta').textContent);
       // Restore suspect cue-3 back to normal queue.
       byId('review-suspect-list').querySelector('button').click();
       await waitForSaved(library, VIDEO_A, v => !v?.studyProgress?.episodes?.[episodeId]?.review?.cards?.['cue-3']?.suspect);
@@ -412,7 +412,7 @@ test('Đợt 2b.2 lưu vị trí & đổi phiên bản phụ đề: mở lại �
       byId('mode-review').click();
       equal(byId('review-empty').hidden, false);
       byId('restore-position').click();
-      expect(/phiên bản mới/i.test(byId('saved-position-status').textContent), byId('saved-position-status').textContent);
+      expect(/new version/i.test(byId('saved-position-status').textContent), byId('saved-position-status').textContent);
     }, { width: 1100, today: '2026-12-13' });
   }));
 
@@ -459,8 +459,8 @@ test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần
       await waitForSaved(library, VIDEO_A, v => cardOf(v)?.lastOutcome === 'fail');
       // Second Enter corrected -> feedback says matched, but schedule stays locked to first submission!
       enter('Leave it alone.');
-      expect(byId('dictation-status').textContent.includes('Khớp'), byId('dictation-status').textContent);
-      expect(byId('review-outcome-status').textContent.includes('không đổi lịch'), byId('review-outcome-status').textContent);
+      expect(byId('dictation-status').textContent.includes('Exact match'), byId('dictation-status').textContent);
+      expect(byId('review-outcome-status').textContent.includes('keeps the schedule'), byId('review-outcome-status').textContent);
       const current = cardOf(await library.getVideo(VIDEO_A));
       equal([current.lastOutcome, current.intervalDays, current.reviewCount], ['fail', 1, 1]);
     }, { width: 1100, today: TODAY });
@@ -502,15 +502,15 @@ test('Đợt 2b.2 vá: giữ lịch lần nộp đầu trong ngày, khóa trần
       await waitFor(page.document, () => !byId('restore-position').hidden);
       const restore = byId('restore-position');
       equal(restore.disabled, true);
-      expect(!byId('saved-position-status').textContent.includes('Đã mở'), 'Must not report opened before ready');
+      expect(!byId('saved-position-status').textContent.includes('Opened'), 'Must not report opened before ready');
       emitPlayer(page, { event: 'onReady' });
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 0, duration: 40, playerState: 5, videoData: { video_id: VIDEO_A } } });
       equal(restore.disabled, false);
       restore.click();
       expect(commands.some(c => c.func === 'seekTo' && c.args?.[0] === 4.4), 'Expected seekTo(4.4) on restore');
-      expect(!byId('saved-position-status').textContent.includes('Đã mở'), 'Must wait for seek confirmation before reporting opened');
+      expect(!byId('saved-position-status').textContent.includes('Opened'), 'Must wait for seek confirmation before reporting opened');
       emitPlayer(page, { event: 'infoDelivery', info: { currentTime: 4.4, duration: 40, playerState: 2, videoData: { video_id: VIDEO_A } } });
-      await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Đã mở'));
+      await waitFor(page.document, () => byId('saved-position-status').textContent.includes('Opened'));
     }, { width: 1100, today: TODAY });
   }));
 
@@ -540,12 +540,12 @@ test('V3b: ưu tiên cần ghi thành công, lỗi hoặc đổi tập không đ
     const confirmed = { videoId: VIDEO_A, studyProgress: { episodes: { 'ep-1': { srtVersion: 1,
       review: { cards: { 'cue-1': { starred: true, intervalDays: 7 } } } } } } };
     pending.shift().resolve(confirmed); await tick();
-    equal([star.disabled, star.getAttribute('aria-pressed'), star.textContent], [false, 'true', '★ Đã ưu tiên']);
+    equal([star.disabled, star.getAttribute('aria-pressed'), star.textContent], [false, 'true', '★ Prioritized']);
     star.click(); await tick();
     equal(pending[0].change.reviewUpdate, { cueId: 'cue-1', starred: false });
     pending.shift().resolve(undefined); await tick();
     equal([star.getAttribute('aria-pressed'), el('learning-draft').value, el('restore-position').hidden], ['true','draft',true]);
-    expect(el('priority-status').textContent.includes('Chưa lưu'), 'Missing priority error');
+    expect(el('priority-status').textContent.includes('Could not save'), 'Missing priority error');
     star.click(); await tick(); context('ep-2');
     pending.shift().resolve(confirmed); await tick();
     equal([star.disabled, star.getAttribute('aria-pressed'), el('priority-status').hidden], [false, 'false', true]);
@@ -638,7 +638,7 @@ test('V5c: copy only checked review items, retain corrections, hints and no unsu
       el('review-ready-input').click();
       type('Unsubmitted', false);
       el('learning-next').click();
-      equal(el('summary-copy').textContent, 'Sao chép tổng kết 2 câu');
+      equal(el('summary-copy').textContent, 'Copy summary (2 lines)');
       denied = true;
       el('summary-copy').click();
       await waitFor(doc, () => !el('summary-manual').hidden);

@@ -78,7 +78,7 @@ export function createViewlogController({ document, storage }) {
     if (!syncWarning) return;
     syncWarning.hidden = !hasWriteError;
     syncWarning.textContent = hasWriteError
-      ? 'Dữ liệu Nhật ký học chưa lưu đủ vào máy; hệ thống sẽ thử lại khi có thể. Việc học và lưu bài không bị ảnh hưởng.'
+      ? 'Progress log could not finish saving locally; Elis will retry automatically. Studying and saved work are unaffected.'
       : '';
   }
 
@@ -156,10 +156,10 @@ export function createViewlogController({ document, storage }) {
     }
     if (statsList) {
       const items = [
-        ['Lượt hé chữ', String(summary.letterHints)],
-        ['Lượt hiện từ', String(summary.wordHints)],
-        ['Lần rời tab khi đang học', String(summary.tabLeaves)],
-        ['Lần nghỉ quá 60 giây', String(summary.idleTimeouts)],
+        ['Letter hints used', String(summary.letterHints)],
+        ['Word hints used', String(summary.wordHints)],
+        ['Tab switches while studying', String(summary.tabLeaves)],
+        ['Idle pauses (> 60s)', String(summary.idleTimeouts)],
       ];
       statsList.replaceChildren(...items.map(([label, value]) => {
         const li = document.createElement('li');
@@ -205,7 +205,7 @@ export function createViewlogController({ document, storage }) {
       if (emptyBox) emptyBox.hidden = true;
       if (metricsBox) metricsBox.hidden = true;
       if (errorBox) {
-        errorBox.textContent = 'Không đọc được Nhật ký học. Dữ liệu thư viện và bài học vẫn an toàn.';
+        errorBox.textContent = 'Could not load Progress log. Your video library and saved lessons are still safe.';
         errorBox.hidden = false;
       }
       if (copyButton) copyButton.disabled = true;
@@ -254,13 +254,13 @@ export function createViewlogController({ document, storage }) {
       await clipboard.writeText(prompt);
       if (token !== copyToken || targetDay !== selectedDay || panel.hidden) return;
       if (copyStatus) {
-        copyStatus.textContent = `Đã sao chép prompt tổng kết ngày ${targetDay}.`;
+        copyStatus.textContent = `Copied daily summary prompt for ${targetDay}.`;
         copyStatus.hidden = false;
       }
     } catch {
       if (token !== copyToken || targetDay !== selectedDay || panel.hidden) return;
       if (copyStatus) {
-        copyStatus.textContent = 'Không thể tự sao chép vào clipboard. Hãy chọn và sao chép thủ công bên dưới.';
+        copyStatus.textContent = 'Clipboard unavailable. Select and copy the prompt manually below.';
         copyStatus.hidden = false;
       }
       if (fallbackText) fallbackText.value = prompt;

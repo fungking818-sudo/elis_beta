@@ -22,8 +22,8 @@ export const GEMINI_PERMISSIONS = Object.freeze({
 });
 
 export const GEMINI_MODELS = Object.freeze([
-  { id: 'gemini-3.5-flash-lite', tier: 'light', thinkingLevel: 'MINIMAL', label: 'Nhanh · gemini-3.5-flash-lite' },
-  { id: 'gemini-3.8-flash', tier: 'strong', thinkingLevel: 'LOW', label: 'Sâu · gemini-3.8-flash' },
+  { id: 'gemini-3.5-flash-lite', tier: 'light', thinkingLevel: 'MINIMAL', label: 'Fast · gemini-3.5-flash-lite' },
+  { id: 'gemini-3.8-flash', tier: 'strong', thinkingLevel: 'LOW', label: 'Deep · gemini-3.8-flash' },
 ]);
 
 export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0].id;
@@ -55,8 +55,8 @@ const LOCAL_KEY_STORAGE_KEY = 'elis_google_ai_remembered_key_v1';
 const GEMINI_SETTINGS_LOCK = 'elis-gemini-settings';
 const PERMISSION_REENABLE_KEY = 'elis_google_ai_permission_reenable_v1';
 
-const GEMINI_KEY_CLEANUP_MESSAGE = 'Khóa cần xử lý. Hãy mở mục Google AI để xóa hoặc lưu lại khóa.';
-const GEMINI_STORAGE_UNAVAILABLE_MESSAGE = 'Chưa đọc được cài đặt Google AI. Hãy thử lại hoặc dùng Sao chép prompt.';
+const GEMINI_KEY_CLEANUP_MESSAGE = 'API key needs attention. Open Settings to clear or re-save your key.';
+const GEMINI_STORAGE_UNAVAILABLE_MESSAGE = 'Could not read Google AI settings. Try again or use Copy prompt.';
 
 function withSettingsLock(locks, callback, mode = 'exclusive') {
   return locks ? locks.request(GEMINI_SETTINGS_LOCK, { mode }, callback) : callback();
@@ -181,13 +181,13 @@ function isPlainObject(value) {
  */
 function extractCandidateJsonText(payload) {
   if (!isPlainObject(payload)) {
-    return { ok: false, code: 'invalid-schema', message: 'Phản hồi Google AI không hợp lệ.' };
+    return { ok: false, code: 'invalid-schema', message: 'Invalid Google AI response.' };
   }
   if (payload.promptFeedback?.blockReason) {
     return {
       ok: false,
       code: 'empty-or-blocked',
-      message: 'Yêu cầu bị bộ lọc an toàn của Google AI từ chối. Bạn có thể sửa lại nội dung hoặc dùng Sao chép prompt.',
+      message: 'Request blocked by Google AI safety filters. Edit the input or use Copy prompt.',
     };
   }
   const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
@@ -195,7 +195,7 @@ function extractCandidateJsonText(payload) {
     return {
       ok: false,
       code: 'empty-or-blocked',
-      message: 'Google AI không trả về nội dung phản hồi (trống hoặc bị chặn).',
+      message: 'Google AI returned no content (empty or blocked).',
     };
   }
   const first = candidates[0];
@@ -203,7 +203,7 @@ function extractCandidateJsonText(payload) {
     return {
       ok: false,
       code: 'empty-or-blocked',
-      message: 'Phản hồi Google AI bị chặn theo chính sách an toàn.',
+      message: 'Google AI response was blocked by safety policies.',
     };
   }
   const parts = Array.isArray(first?.content?.parts) ? first.content.parts : [];
@@ -212,14 +212,14 @@ function extractCandidateJsonText(payload) {
     return {
       ok: false,
       code: 'empty-or-blocked',
-      message: 'Google AI trả về phản hồi trống.',
+      message: 'Google AI returned an empty response.',
     };
   }
   if (text.length > MAX_GEMINI_OUTPUT_CHARS) {
     return {
       ok: false,
       code: 'invalid-schema',
-      message: 'Phản hồi Google AI vượt quá giới hạn độ dài an toàn.',
+      message: 'Google AI response exceeded the safe length limit.',
     };
   }
   return { ok: true, text };
@@ -487,7 +487,7 @@ export function createGeminiConnector({
       const recordedDurably = await recordPermissionRevocation(chromeApi, revocationStore);
       if (recordedDurably && unrecordedLossAt === lostAt) unrecordedLossAt = null;
       return { ok: recordedDurably };
-    }, 'Google AI cần được bật lại sau khi quyền bị thu hồi.');
+    }, 'Google AI must be re-enabled after permission was revoked.');
   }
 
   async function writeSettings(next) {
@@ -534,7 +534,7 @@ export function createGeminiConnector({
       enabling = false;
     }
     if (epoch !== sessionEpoch || pendingChanges) {
-      return { ok: false, message: 'Cài đặt Google AI đã thay đổi. Hãy thử bật lại.' };
+      return { ok: false, message: 'Google AI settings changed. Please try enabling again.' };
     }
     permissionGranted = granted;
     if (granted) handledMissingPermission = false;
@@ -543,7 +543,7 @@ export function createGeminiConnector({
       return {
         ok: false,
         code: 'permission-denied',
-        message: 'Chưa cấp quyền kết nối generativelanguage.googleapis.com. Bạn vẫn có thể học tại máy hoặc sao chép prompt.',
+        message: 'Permission for generativelanguage.googleapis.com was not granted. You can still study offline or copy prompts.',
       };
     }
     return changeSettings(async ({ settings: current, reenable, permissionStoreUnavailable }) => {
@@ -551,22 +551,22 @@ export function createGeminiConnector({
         return { ok: false, message: GEMINI_STORAGE_UNAVAILABLE_MESSAGE };
       }
       if (lossVersion !== permissionLossVersion) {
-        return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
+        return { ok: false, message: 'Google AI permission changed. Click Enable again.' };
       }
       // Keep the durable mark until all other writes succeed.
       await revocationStore.markRevoked();
       await writeSettings({ ...current, enabled: true, settingsRevision: globalThis.crypto.randomUUID(), activatedAt });
       if (reenable) await session.remove(PERMISSION_REENABLE_KEY);
       if (lossVersion !== permissionLossVersion) {
-        return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
+        return { ok: false, message: 'Google AI permission changed. Click Enable again.' };
       }
       await revocationStore.clear();
       if (lossVersion !== permissionLossVersion) {
-        return { ok: false, message: 'Quyền Google AI đã thay đổi. Hãy bấm Bật lại.' };
+        return { ok: false, message: 'Google AI permission changed. Click Enable again.' };
       }
       unrecordedLossAt = null;
-      return { ok: true, message: 'Đã bật Google AI. Trong Buổi học hoặc Ôn tập, xem trước lỗi nghe rồi xác nhận gửi khi cần.' };
-    }, 'Chưa lưu được trạng thái bật Google AI. Hãy thử lại.');
+      return { ok: true, message: 'Google AI enabled. In Lesson or Review, preview listening errors and confirm before sending.' };
+    }, 'Could not save Google AI enabled state. Please try again.');
   }
 
   function disable() {
@@ -575,20 +575,20 @@ export function createGeminiConnector({
       if (current.enabled === true) {
         await writeSettings({ ...current, enabled: false, settingsRevision: globalThis.crypto.randomUUID() });
       }
-      return { ok: true, message: 'Đã tắt Google AI. Các yêu cầu đang chờ đã được hủy.' };
-    }, 'Chưa lưu được trạng thái tắt Google AI trên các tab. Hãy thử lại.');
+      return { ok: true, message: 'Google AI disabled. Pending requests were cancelled.' };
+    }, 'Could not save Google AI disabled state across tabs. Please try again.');
   }
 
   async function setModel(nextModel) {
     if (!isValidGeminiModel(nextModel)) {
-      return { ok: false, message: 'Tên model Google AI không nằm trong danh mục hỗ trợ.' };
+      return { ok: false, message: 'Selected Google AI model is not supported.' };
     }
     return changeSettings(async ({ settings: current }) => {
       if (current.model !== nextModel) {
         await writeSettings({ ...current, model: nextModel, settingsRevision: globalThis.crypto.randomUUID() });
       }
       return { ok: true, model: nextModel };
-    }, 'Chưa lưu được model Google AI. Hãy thử lại.');
+    }, 'Could not save Google AI model. Please try again.');
   }
 
   async function storeKey(current, key, remember) {
@@ -611,7 +611,7 @@ export function createGeminiConnector({
   async function setApiKey(rawKey, opts = {}) {
     const key = typeof rawKey === 'string' ? rawKey.trim() : '';
     if (!key || key.length > 256 || /\s/u.test(key)) {
-      return { ok: false, message: 'Hãy nhập khóa Gemini API hợp lệ, tối đa 256 ký tự và không có khoảng trắng.' };
+      return { ok: false, message: 'Enter a valid Gemini API key (max 256 characters, no spaces).' };
     }
     return changeSettings(async ({ settings: current }) => {
       const wantRemember = opts.remember ?? current.rememberKey;
@@ -621,17 +621,17 @@ export function createGeminiConnector({
         ok: true,
         remembered,
         message: remembered
-          ? 'Đã lưu khóa và nhớ trên máy này.'
+          ? 'Key saved and remembered on this device.'
           : wantRemember
-            ? 'Đã lưu khóa cho phiên hiện tại. Trình duyệt chưa cho phép giới hạn vùng lưu trên máy.'
-            : 'Đã lưu khóa cho phiên trình duyệt hiện tại.',
+            ? 'Key saved for this session. This browser does not allow restricted local storage.'
+            : 'Key saved for this browser session.',
       };
-    }, 'Chưa lưu được khóa Google AI. Hãy thử lưu lại hoặc xóa bản lưu còn sót.');
+    }, 'Could not save Google AI key. Try saving again or clear any leftover key.');
   }
 
   async function setRememberKey(nextRemember) {
     if (nextRemember && !trustedPersistenceAvailable) {
-      return { ok: false, message: 'Trình duyệt chưa cho phép giới hạn vùng lưu trên máy. Khóa chỉ giữ theo phiên.' };
+      return { ok: false, message: 'This browser only supports session storage for API keys.' };
     }
     const remember = Boolean(nextRemember);
     return changeSettings(async ({ settings: current, key }) => {
@@ -640,10 +640,10 @@ export function createGeminiConnector({
         ok: true,
         remembered: remember,
         message: remember
-          ? 'Đã bật tùy chọn nhớ khóa trên máy này.'
-          : 'Đã tắt nhớ khóa trên máy. Khóa chỉ giữ theo phiên.',
+          ? 'Remember key on this device enabled.'
+          : 'Remember key disabled. Key is kept for this session only.',
       };
-    }, 'Chưa thay đổi được cách lưu khóa. Hãy thử lại.');
+    }, 'Could not update key storage preference. Please try again.');
   }
 
   function clearKey() {
@@ -651,11 +651,11 @@ export function createGeminiConnector({
     return runSettingsMutation(async () => {
       const current = await readGeminiSettings(chromeApi);
       if (current.keyRevision !== observedRevision) {
-        return { ok: false, message: 'Khóa đã đổi ở tab khác. Hãy kiểm tra và bấm Xóa khóa lần nữa nếu cần.' };
+        return { ok: false, message: 'Key changed in another tab. Check and click Clear key again if needed.' };
       }
       await storeKey(current, '', false);
-      return { ok: true, message: 'Đã xóa khóa Google AI khỏi phiên và máy này.' };
-    }, 'Chưa xóa hết khóa Google AI. Hãy bấm Xóa khóa để thử lại.');
+      return { ok: true, message: 'Cleared Google AI key from this session and device.' };
+    }, 'Could not clear Google AI key completely. Click Clear key to retry.');
   }
 
   /**
@@ -691,7 +691,7 @@ export function createGeminiConnector({
       ok: false,
       code: 'cancelled',
       stale: true,
-      message: 'Phiên Google AI đã thay đổi. Hãy xem trước nội dung rồi xác nhận lại.',
+      message: 'Google AI session changed. Preview the content and confirm again.',
     };
     const synced = await syncState();
     if (!synced && (syncingFailed || permissionStoreUnavailable)) {
@@ -706,14 +706,14 @@ export function createGeminiConnector({
       return {
         ok: false,
         code: 'disabled',
-        message: 'Google AI đang tắt. Hãy bật ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt.',
+        message: 'Google AI is off. Enable it in Settings or use Copy prompt.',
       };
     }
     if (!memoryKey) {
       return {
         ok: false,
         code: 'missing-key',
-        message: 'Chưa có khóa Gemini API. Hãy nhập khóa ở mục Google AI (tùy chọn) hoặc dùng Sao chép prompt.',
+        message: 'No Gemini API key set. Add your key in Settings or use Copy prompt.',
       };
     }
     if (requestEpoch !== expectedEpoch) return staleResult;
@@ -724,7 +724,7 @@ export function createGeminiConnector({
       return {
         ok: false,
         code: 'permission-revoked',
-        message: 'Quyền kết nối generativelanguage.googleapis.com đã bị thu hồi hoặc chưa cấp. Hãy bật lại Google AI hoặc dùng Sao chép prompt.',
+        message: 'Permission for generativelanguage.googleapis.com was revoked or not granted. Re-enable Google AI or use Copy prompt.',
       };
     }
     permissionGranted = true;
@@ -733,14 +733,14 @@ export function createGeminiConnector({
       return {
         ok: false,
         code: 'invalid-model',
-        message: 'Cấu hình model Google AI không hợp lệ.',
+        message: 'Invalid Google AI model configuration.',
       };
     }
     if (typeof userText !== 'string' || !userText.trim() || userText.length > MAX_GEMINI_INPUT_CHARS) {
       return {
         ok: false,
         code: 'input-limit',
-        message: `Dữ liệu gửi vượt giới hạn ${MAX_GEMINI_INPUT_CHARS.toLocaleString('vi-VN')} ký tự hoặc đang trống.`,
+        message: `Input is empty or exceeds the ${MAX_GEMINI_INPUT_CHARS.toLocaleString('en-US')}-character limit.`,
       };
     }
 
@@ -751,7 +751,7 @@ export function createGeminiConnector({
       return {
         ok: false,
         code: 'invalid-endpoint',
-        message: 'Địa chỉ kết nối Google AI không hợp lệ.',
+        message: 'Invalid Google AI endpoint URL.',
       };
     }
 
@@ -767,7 +767,7 @@ export function createGeminiConnector({
     if (signal) {
       if (signal.aborted) {
         activeControllers.delete(controller);
-        return { ok: false, code: 'cancelled', stale: true, message: 'Yêu cầu đã được hủy.' };
+        return { ok: false, code: 'cancelled', stale: true, message: 'Request cancelled.' };
       }
       signal.addEventListener('abort', onCallerAbort, { once: true });
     }
@@ -810,22 +810,22 @@ export function createGeminiConnector({
       if (!response.ok) {
         const status = response.status;
         if (status === 400) {
-          return { ok: false, code: 'http-400', status, message: 'Google AI từ chối yêu cầu (400). Hãy kiểm tra cấu hình model hoặc dữ liệu gửi.' };
+          return { ok: false, code: 'http-400', status, message: 'Google AI rejected the request (400). Check the model or input.' };
         }
         if (status === 401) {
-          return { ok: false, code: 'http-401', status, message: 'Khóa Gemini API không hợp lệ hoặc đã hết hiệu lực (401).' };
+          return { ok: false, code: 'http-401', status, message: 'Gemini API key is invalid or expired (401).' };
         }
         if (status === 403) {
-          return { ok: false, code: 'http-403', status, message: 'Khóa Gemini API bị từ chối quyền truy cập (403).' };
+          return { ok: false, code: 'http-403', status, message: 'Gemini API key was denied access (403).' };
         }
         if (status === 429) {
-          return { ok: false, code: 'http-429', status, message: 'Đã chạm giới hạn lượt gọi Google AI (429). Hãy chờ một lát rồi bấm gửi lại hoặc sao chép prompt.' };
+          return { ok: false, code: 'http-429', status, message: 'Google AI rate limit reached (429). Wait a moment and retry, or copy the prompt.' };
         }
         return {
           ok: false,
           code: 'http-error',
           status,
-          message: `Google AI trả về mã lỗi ${status}. Hãy thử lại hoặc dùng Sao chép prompt.`,
+          message: `Google AI returned error ${status}. Try again or use Copy prompt.`,
         };
       }
 
@@ -834,14 +834,14 @@ export function createGeminiConnector({
         rawBody = await response.json();
       } catch {
         if (timedOut || requestEpoch !== sessionEpoch || callerAborted) throw new Error('Gemini request ended');
-        return { ok: false, code: 'invalid-schema', message: 'Phản hồi từ Google AI không phải JSON hợp lệ.' };
+        return { ok: false, code: 'invalid-schema', message: 'Google AI response was not valid JSON.' };
       }
 
       if (timedOut) throw new Error('Gemini request timed out');
       if (!await syncState() || requestEpoch !== sessionEpoch || callerAborted) return staleResult;
 
       if (rawBody?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
-        return { ok: false, code: 'output-limit', message: 'Phản hồi Google AI vượt giới hạn. Hãy chọn đoạn ngắn hơn hoặc dùng Sao chép prompt.' };
+        return { ok: false, code: 'output-limit', message: 'Google AI response exceeded the limit. Select a shorter range or use Copy prompt.' };
       }
       const extracted = extractCandidateJsonText(rawBody);
       if (!extracted.ok) {
@@ -852,7 +852,7 @@ export function createGeminiConnector({
       try {
         parsedCandidate = JSON.parse(extracted.text);
       } catch {
-        return { ok: false, code: 'invalid-schema', message: 'Nội dung trả về từ Google AI không đúng cú pháp JSON.' };
+        return { ok: false, code: 'invalid-schema', message: 'Google AI returned malformed JSON.' };
       }
 
       const checked = validate(parsedCandidate);
@@ -871,7 +871,7 @@ export function createGeminiConnector({
         return {
           ok: false,
           code: 'timeout',
-          message: 'Quá thời gian chờ phản hồi từ Google AI. Bạn có thể bấm gửi lại hoặc sao chép prompt.',
+          message: 'Google AI request timed out. Retry or use Copy prompt.',
         };
       }
       if (callerAborted || requestEpoch !== sessionEpoch || controller.signal.aborted) {
@@ -879,13 +879,13 @@ export function createGeminiConnector({
           ok: false,
           code: 'cancelled',
           stale: true,
-          message: 'Đã hủy yêu cầu Google AI đang chờ.',
+          message: 'Cancelled pending Google AI request.',
         };
       }
       return {
         ok: false,
         code: 'network',
-        message: 'Không kết nối được Google AI (mất mạng hoặc chuyển hướng bị chặn). Bạn có thể thử lại hoặc sao chép prompt.',
+        message: 'Could not connect to Google AI (offline or blocked redirect). Try again or use Copy prompt.',
       };
     } finally {
       clearTimeout(timer);

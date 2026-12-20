@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Trang học Elis</title>
+  <title>Elis 0.2 — Study Room</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="study.css">
   <script type="module" src="src/study.js"></script>
@@ -11,64 +11,64 @@
 <body>
   <main>
     <header class="page-header">
-      <h1>Trang học Elis</h1>
+      <h1>Elis 0.2</h1>
       <div class="row header-actions">
-        <button id="library-toggle" type="button" aria-expanded="true" aria-controls="library-panel">Thư viện</button>
-        <button id="viewlog-toggle" type="button" aria-expanded="false" aria-controls="viewlog-panel">Tiến độ</button>
-        <button id="ai-settings-toggle" type="button" aria-expanded="false" aria-controls="ai-settings-panel">Cài đặt</button>
+        <button id="library-toggle" type="button" aria-expanded="true" aria-controls="library-panel">Library</button>
+        <button id="viewlog-toggle" type="button" aria-expanded="false" aria-controls="viewlog-panel">Progress</button>
+        <button id="ai-settings-toggle" type="button" aria-expanded="false" aria-controls="ai-settings-panel">Settings</button>
       </div>
     </header>
     <section id="library-panel" class="card tool-card" aria-labelledby="library-heading">
-      <h2 id="library-heading">Thư viện video</h2>
-      <p id="library-empty" class="secondary">Video nạp từ popup Elis sẽ xuất hiện ở đây.</p>
-      <ul id="video-library" class="choice-list" aria-label="Video đã lưu"></ul>
+      <h2 id="library-heading">Video Library</h2>
+      <p id="library-empty" class="secondary">Videos opened from the Elis 0.2 popup will appear here.</p>
+      <ul id="video-library" class="choice-list" aria-label="Saved videos"></ul>
       <form id="video-title-form" hidden>
-        <label for="video-title">Tên video đang mở</label>
+        <label for="video-title">Current video title</label>
         <div class="title-row">
           <input id="video-title" type="text">
-          <button type="submit">Lưu tên</button>
+          <button type="submit">Save title</button>
         </div>
       </form>
       <p id="library-error" class="error" role="alert" hidden></p>
     </section>
     <section id="viewlog-panel" class="card tool-card" aria-labelledby="viewlog-heading" hidden>
       <div class="viewlog-header">
-        <h2 id="viewlog-heading">Tiến độ trong ngày</h2>
-        <div class="row viewlog-date-controls" role="group" aria-label="Chọn ngày nhật ký">
-          <button id="viewlog-prev-day" type="button" aria-label="Ngày trước" title="Ngày trước">‹</button>
-          <input id="viewlog-date" type="date" aria-label="Chọn ngày xem nhật ký">
-          <button id="viewlog-next-day" type="button" aria-label="Ngày sau" disabled title="Ngày sau">›</button>
-          <button id="viewlog-today" type="button" disabled>Hôm nay</button>
+        <h2 id="viewlog-heading">Daily Progress</h2>
+        <div class="row viewlog-date-controls" role="group" aria-label="Choose log date">
+          <button id="viewlog-prev-day" type="button" aria-label="Previous day" title="Previous day">‹</button>
+          <input id="viewlog-date" type="date" aria-label="Select log date">
+          <button id="viewlog-next-day" type="button" aria-label="Next day" disabled title="Next day">›</button>
+          <button id="viewlog-today" type="button" disabled>Today</button>
         </div>
       </div>
       <p id="viewlog-sync-warning" class="warning" role="status" hidden></p>
       <p id="viewlog-error" class="error" role="alert" hidden></p>
-      <p id="viewlog-empty" class="secondary" hidden>Chưa có hoạt động trong ngày này.</p>
+      <p id="viewlog-empty" class="secondary" hidden>No study activity recorded on this day.</p>
       <div id="viewlog-metrics" class="viewlog-metrics" hidden>
         <dl class="viewlog-totals">
-          <div><dt>Thời gian học</dt><dd id="viewlog-total-time"></dd></div>
-          <div><dt>Câu nghe chép</dt><dd id="viewlog-dictation-count"></dd></div>
-          <div><dt>Câu ôn tập</dt><dd id="viewlog-review-count"></dd></div>
+          <div><dt>Study time</dt><dd id="viewlog-total-time"></dd></div>
+          <div><dt>Dictation lines</dt><dd id="viewlog-dictation-count"></dd></div>
+          <div><dt>Review lines</dt><dd id="viewlog-review-count"></dd></div>
         </dl>
-        <ul id="viewlog-activities" aria-label="Thời gian theo hoạt động"></ul>
-        <p class="secondary viewlog-caveat">Thời gian ước tính trong Elis. Chỉ tính những câu đã kiểm tra.</p>
+        <ul id="viewlog-activities" aria-label="Time by activity"></ul>
+        <p class="secondary viewlog-caveat">Estimated study time in Elis. Only checked lines are counted.</p>
         <details id="viewlog-detail">
-          <summary>Gợi ý và gián đoạn</summary>
+          <summary>Hints and interruptions</summary>
           <ul id="viewlog-stats" class="viewlog-stat-list"></ul>
         </details>
       </div>
       <details id="viewlog-reflection">
-        <summary>Ghi chú và tổng kết ngày</summary>
+        <summary>Daily notes and summary</summary>
         <div class="tool-form">
-          <label for="viewlog-note">Ghi chú kèm tổng kết (tùy chọn, chỉ giữ khi trang còn mở)</label>
-          <textarea id="viewlog-note" rows="3" maxlength="500" placeholder="Ví dụ: Đoạn nói nhanh nghe sót từ cuối. Chiều đã kể lại 10 phút bên ngoài."></textarea>
+          <label for="viewlog-note">Optional note for your summary (kept while this page stays open)</label>
+          <textarea id="viewlog-note" rows="3" maxlength="500" placeholder="Example: Missed the final words in fast speech. Practiced retelling for 10 minutes afterward."></textarea>
           <div class="row viewlog-note-footer">
             <span id="viewlog-note-count" class="secondary">0 / 500</span>
-            <button id="viewlog-copy" class="primary" type="button">Sao chép prompt tổng kết</button>
+            <button id="viewlog-copy" class="primary" type="button">Copy summary prompt</button>
           </div>
           <p id="viewlog-copy-status" class="secondary" role="status" hidden></p>
           <div id="viewlog-fallback-box" class="tool-form" hidden>
-            <label for="viewlog-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+            <label for="viewlog-fallback-text">Clipboard unavailable — select and copy manually:</label>
             <textarea id="viewlog-fallback-text" rows="5" spellcheck="false" readonly></textarea>
           </div>
         </div>
@@ -76,52 +76,52 @@
     </section>
     <section id="ai-settings-panel" class="card tool-card" aria-labelledby="ai-settings-heading" hidden>
       <div class="viewlog-header">
-        <h2 id="ai-settings-heading">Cài đặt</h2>
-        <span id="ai-status-badge" class="secondary" role="status">Đang tắt</span>
+        <h2 id="ai-settings-heading">Settings</h2>
+        <span id="ai-status-badge" class="secondary" role="status">Off</span>
       </div>
-      <h3>Google AI · Phân tích lỗi nghe (tùy chọn)</h3>
-      <p class="secondary">Google AI chọn lỗi nghe cần luyện sau khi bạn xem trước và xác nhận. Elis tạo prompt để bạn dán vào chat. Bài viết chỉ dành cho chat bạn chọn. Bạn luôn có thể sao chép prompt thường mà không cần khóa.</p>
+      <h3>Google AI · Listening Error Analysis (Optional)</h3>
+      <p class="secondary">Google AI selects listening errors to practice after you preview and confirm. Elis builds a prompt to paste into your AI chat. Your writing stays local unless you copy it. You can always copy standard prompts without an API key.</p>
       <div class="row">
-        <button id="ai-enable-toggle" class="primary" type="button" aria-pressed="false">Bật Google AI</button>
-        <button id="ai-check-permission" type="button">Kiểm tra quyền</button>
-        <span id="ai-permission-status" class="secondary" role="status">Quyền mạng: chưa cấp</span>
+        <button id="ai-enable-toggle" class="primary" type="button" aria-pressed="false">Enable Google AI</button>
+        <button id="ai-check-permission" type="button">Check permission</button>
+        <span id="ai-permission-status" class="secondary" role="status">Network permission: not granted</span>
       </div>
       <div class="tool-form">
-        <label for="ai-api-key">Khóa Gemini API (dùng khóa riêng trên máy cá nhân)</label>
+        <label for="ai-api-key">Gemini API key (personal key on your device)</label>
         <div class="title-row">
-          <input id="ai-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Dán khóa Gemini API…">
-          <button id="ai-save-key" type="button">Lưu khóa</button>
-          <button id="ai-clear-key" type="button" disabled>Xóa khóa</button>
+          <input id="ai-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste Gemini API key…">
+          <button id="ai-save-key" type="button">Save key</button>
+          <button id="ai-clear-key" type="button" disabled>Clear key</button>
         </div>
-        <p id="ai-key-status" class="secondary" role="status">Khóa: chưa nhập (mặc định chỉ giữ trong phiên trình duyệt)</p>
+        <p id="ai-key-status" class="secondary" role="status">Key: not set (kept in this browser session by default)</p>
         <label class="overwrite-label">
           <input id="ai-remember-key" type="checkbox" aria-describedby="ai-storage-status">
-          <span>Nhớ khóa trên máy này (chỉ lưu trong vùng extension tin cậy)</span>
+          <span>Remember key on this device (stored in local extension storage)</span>
         </label>
-        <p id="ai-storage-status" class="secondary" hidden>Trình duyệt chỉ cho giữ khóa trong phiên này.</p>
-        <label for="ai-model-select">Cấu hình model</label>
+        <p id="ai-storage-status" class="secondary" hidden>This browser only allows session storage for the key.</p>
+        <label for="ai-model-select">Model preset</label>
         <select id="ai-model-select">
-          <option value="gemini-3.5-flash-lite" selected>Nhanh · gemini-3.5-flash-lite</option>
-          <option value="gemini-3.8-flash">Sâu · gemini-3.8-flash</option>
+          <option value="gemini-3.5-flash-lite" selected>Fast · gemini-3.5-flash-lite</option>
+          <option value="gemini-3.8-flash">Deep · gemini-3.8-flash</option>
         </select>
         <p id="ai-settings-feedback" class="secondary" role="status" hidden></p>
       </div>
       <section id="reference-materials" class="settings-subsection" aria-labelledby="reference-heading">
-        <h3 id="reference-heading">Tài liệu tham khảo</h3>
-        <p class="secondary">Dùng khi muốn tự ôn thêm quy tắc phát âm chung ngoài đoạn phim hiện tại.</p>
+        <h3 id="reference-heading">Reference Materials</h3>
+        <p class="secondary">Use when you want extra pronunciation practice outside the current clip.</p>
         <div class="row">
-          <a id="link-bbc-ipa" class="button" href="https://www.bbc.co.uk/learningenglish/english/features/pronunciation" target="_blank" rel="noopener noreferrer">Học IPA (BBC)</a>
+          <a id="link-bbc-ipa" class="button" href="https://www.bbc.co.uk/learningenglish/english/features/pronunciation" target="_blank" rel="noopener noreferrer">Learn IPA (BBC)</a>
         </div>
       </section>
     </section>
     <div id="study-workspace" class="workspace">
-      <section class="card video-card" aria-label="Video YouTube">
+      <section class="card video-card" aria-label="YouTube Video">
         <div id="learning-frame-dock" class="learning-frame-dock" data-available="false" data-open="false">
           <div class="frame-dock-bar">
-            <button id="frame-actions-handle" class="frame-actions-handle" type="button" disabled hidden aria-label="Điều khiển khung video" aria-expanded="false" aria-controls="watch-bar learning-frame-actions" title="Hiện điều khiển học">
+            <button id="frame-actions-handle" class="frame-actions-handle" type="button" disabled hidden aria-label="Video frame controls" aria-expanded="false" aria-controls="watch-bar learning-frame-actions" title="Show study controls">
               <span class="frame-actions-pill" aria-hidden="true"></span>
             </button>
-            <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Toàn màn hình học" title="Toàn màn hình học" data-fullscreen-state="off">
+            <button id="learning-fullscreen" class="frame-icon-button" type="button" disabled aria-label="Enter study fullscreen" title="Enter study fullscreen" data-fullscreen-state="off">
               <svg class="ui-icon icon-fullscreen-enter" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3.5 7.5V3.5h4"/>
                 <path d="M12.5 3.5h4v4"/>
@@ -137,72 +137,72 @@
             </button>
           </div>
           <div id="learning-frame-actions" class="learning-frame-actions" inert>
-            <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Tùy chọn học</button>
+            <button id="fullscreen-controls-toggle" type="button" aria-expanded="false" aria-controls="video-controls" hidden>Study options</button>
           </div>
         </div>
         <div id="player" class="player">
-          <p id="empty-guide">Mở popup Elis để nạp video</p>
+          <p id="empty-guide">Open the Elis 0.2 popup to load a video</p>
           <div id="player-embed" hidden></div>
           <p id="learning-caption" tabindex="-1" hidden></p>
           <div id="learning-drawer" hidden>
-            <button id="learning-drawer-toggle" type="button" aria-label="Mở bài" aria-expanded="false"
-              aria-controls="learning-sidebar" title="Mở bài">
+            <button id="learning-drawer-toggle" type="button" aria-label="Open practice panel" aria-expanded="false"
+              aria-controls="learning-sidebar" title="Open practice panel">
               <svg class="ui-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16"/>
                 <path class="drawer-chevron" d="m10 9-3 3 3 3"/>
               </svg>
             </button>
             <section id="learning-sidebar" class="card tool-card" aria-labelledby="learning-heading" hidden>
-              <div id="learning-drawer-resize" role="separator" aria-label="Chỉnh độ rộng bảng bài tập"
+              <div id="learning-drawer-resize" role="separator" aria-label="Resize practice panel"
                 aria-orientation="vertical" aria-controls="learning-sidebar" tabindex="0"
                 aria-valuemin="240" aria-valuemax="480" aria-valuenow="320"></div>
               <div class="learning-sidebar-header">
-                <h2 id="learning-heading">Nghe chép</h2>
-                <button id="sidebar-save-position" type="button" title="Lưu vị trí đầu đoạn" aria-label="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg></button>
+                <h2 id="learning-heading">Dictation</h2>
+                <button id="sidebar-save-position" type="button" title="Save clip start position" aria-label="Save spot"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg></button>
               </div>
               <div class="tool-form">
-                <div class="learning-transport" role="group" aria-label="Phát đoạn luyện tập">
-                  <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Nghe lại" aria-keyshortcuts="Control+Enter" title="Nghe lại (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
+                <div class="learning-transport" role="group" aria-label="Practice clip playback">
+                  <button id="learning-replay" class="learning-icon-button primary" type="button" aria-label="Replay clip" aria-keyshortcuts="Control+Enter" title="Replay clip (Ctrl+Enter)"><span class="learning-icon" aria-hidden="true"></span></button>
                   <div class="learning-timeline">
                     <span id="learning-clock">0:00 / 0:00</span>
-                    <progress id="learning-progress" value="0" aria-label="Tiến độ phát đoạn"></progress>
+                    <progress id="learning-progress" value="0" aria-label="Clip playback progress"></progress>
                   </div>
-                  <select id="learning-speed" class="speed-select learning-speed" aria-label="Tốc độ phát video" title="Chờ trình phát xác nhận tốc độ" disabled>
+                  <select id="learning-speed" class="speed-select learning-speed" aria-label="Playback speed" title="Waiting for player speed" disabled>
                     <option value="1">1×</option>
                   </select>
                 </div>
                 <p id="learning-source" class="cue-text"></p>
-                <label id="learning-input-label" class="visually-hidden" for="learning-draft">Bản dịch của bạn</label>
+                <label id="learning-input-label" class="visually-hidden" for="learning-draft">Your answer</label>
                 <div id="review-listen-box" class="review-listen-box" hidden>
-                  <p id="review-listen-status" role="status">Phát câu gốc trước — nghe xong sẽ hiện ô điền.</p>
-                  <button id="review-ready-input" type="button">Hiện ô điền</button>
+                  <p id="review-listen-status" role="status">Listen to the clip first — the input box opens when playback finishes.</p>
+                  <button id="review-ready-input" type="button">Show input</button>
                 </div>
                 <div id="dictation-input-wrap">
-                  <textarea id="learning-draft" rows="3" placeholder="Gõ những gì bạn nghe được…" aria-describedby="dictation-status" aria-keyshortcuts="Enter Control+Enter"></textarea>
+                  <textarea id="learning-draft" rows="3" placeholder="Type what you hear… (Enter to check, Ctrl+Enter to replay)" aria-describedby="dictation-status" aria-keyshortcuts="Enter Control+Enter"></textarea>
                   <div class="learning-input-footer">
                     <span id="learning-save-status" class="secondary" role="status" hidden></span>
                   </div>
                 </div>
                 <div class="practice-actions">
-                  <button id="practice-return" type="button">Về phim</button>
+                  <button id="practice-return" type="button">Back to video</button>
                   <div class="popover-wrap" id="hint-actions" hidden>
-                    <button id="hint-toggle" type="button" aria-controls="dictation-hints" aria-expanded="false">Gợi ý</button>
-                    <div id="dictation-hints" class="popover-menu" role="group" aria-label="Gợi ý từng từ" hidden>
-                      <button id="dictation-hint-letter" class="popover-item" type="button">Hé một chữ cái</button>
-                      <button id="dictation-hint-word" class="popover-item" type="button">Hiện cả từ</button>
+                    <button id="hint-toggle" type="button" aria-controls="dictation-hints" aria-expanded="false">Hints</button>
+                    <div id="dictation-hints" class="popover-menu" role="group" aria-label="Word hints" hidden>
+                      <button id="dictation-hint-letter" class="popover-item" type="button">Reveal one letter</button>
+                      <button id="dictation-hint-word" class="popover-item" type="button">Reveal full word</button>
                     </div>
                   </div>
                   <div id="cue-flags" class="popover-wrap" hidden>
-                    <button id="sidebar-more-toggle" type="button" aria-expanded="false" aria-controls="sidebar-more-menu" title="Thêm" aria-label="Thêm">
+                    <button id="sidebar-more-toggle" type="button" aria-expanded="false" aria-controls="sidebar-more-menu" title="More actions" aria-label="More">
                       <svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
                     </button>
-                    <div id="sidebar-more-menu" class="popover-menu sidebar-more-menu" role="group" aria-label="Thao tác phụ cho đoạn đang luyện" hidden>
-                      <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Ghi chú câu này" disabled>Ghi chú</button>
-                      <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Ưu tiên ôn</button>
-                      <button id="practice-sequential" class="popover-item" type="button" hidden>Luyện từ đây</button>
-                      <button id="sidebar-finish-session" class="popover-item" type="button">Kết thúc lượt</button>
-                      <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Tạm bỏ khỏi ôn vì nghi sai phụ đề</button>
-                      <button id="learning-redo" class="popover-item popover-item-danger" type="button">Xóa bài làm đoạn này</button>
+                    <div id="sidebar-more-menu" class="popover-menu sidebar-more-menu" role="group" aria-label="Extra clip actions" hidden>
+                      <button id="sidebar-note-save" class="popover-item" type="button" aria-label="Save note for this clip" disabled>Save note</button>
+                      <button id="cue-star-toggle" class="popover-item" type="button" aria-pressed="false">Prioritize review</button>
+                      <button id="practice-sequential" class="popover-item" type="button" hidden>Practice from here</button>
+                      <button id="sidebar-finish-session" class="popover-item" type="button">Finish session</button>
+                      <button id="cue-suspect-toggle" class="popover-item" type="button" aria-pressed="false">Exclude (suspect subtitle)</button>
+                      <button id="learning-redo" class="popover-item popover-item-danger" type="button">Reset this clip</button>
                     </div>
                   </div>
                 </div>
@@ -212,33 +212,33 @@
                 <p id="session-finish-status" class="secondary session-finish-status" role="status" hidden></p>
                 <section id="session-summary" class="session-summary tool-form" aria-labelledby="session-summary-heading" hidden>
                   <div class="session-summary-header">
-                    <h3 id="session-summary-heading">Tổng kết lượt</h3>
+                    <h3 id="session-summary-heading">Session Summary</h3>
                     <span id="session-summary-meta" class="secondary"></span>
                   </div>
                   <div id="session-unfinished-draft" class="missing-box" hidden>
                     <p id="session-unfinished-text"></p>
-                    <button id="session-return-draft" type="button">Quay lại sửa câu dở</button>
+                    <button id="session-return-draft" type="button">Resume unfinished clip</button>
                   </div>
                   <p id="session-notes-status" class="secondary" role="status" hidden></p>
-                  <p id="session-notes-empty" class="secondary" hidden>Chưa có ghi chú nào trong các đoạn đã kiểm của lượt này.</p>
+                  <p id="session-notes-empty" class="secondary" hidden>No notes saved for the checked clips in this session.</p>
                   <div id="v7-session-brush-host" class="v7-brush-host" hidden></div>
-                  <ul id="session-notes-list" class="v7-notes-list" aria-label="Ghi chú trong lượt vừa làm"></ul>
+                  <ul id="session-notes-list" class="v7-notes-list" aria-label="Notes from this session"></ul>
                   <div id="session-other-notes-row" class="v7-other-notes-row" hidden>
                     <span id="session-other-notes-text" class="secondary"></span>
-                    <button id="session-other-notes-open" type="button">Mở Sổ ghi chú</button>
+                    <button id="session-other-notes-open" type="button">Open Notebook</button>
                   </div>
                   <div id="v7-session-prompt-host" class="v7-prompt-host"></div>
                   <div class="row session-summary-actions">
-                    <button id="dictation-continue" class="primary" type="button" hidden>Làm tiếp</button>
-                    <button id="session-return-watch" type="button">Về phim</button>
+                    <button id="dictation-continue" class="primary" type="button" hidden>Continue</button>
+                    <button id="session-return-watch" type="button">Back to video</button>
                   </div>
                 </section>
                 <section id="dictation-feedback" hidden>
                   <p id="dictation-status" role="status"></p>
                   <p id="review-outcome-status" class="review-outcome" role="status" hidden></p>
-                  <ul id="dictation-words" aria-label="Kết quả theo từ"></ul>
+                  <ul id="dictation-words" aria-label="Word-by-word results"></ul>
                   <div id="result-actions"></div>
-                  <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Xem đáp án</button>
+                  <button id="dictation-show-answer" type="button" aria-expanded="false" aria-controls="dictation-answer">Show answer</button>
                   <p id="dictation-answer" class="cue-text" hidden></p>
                   <div id="checked-prompt" class="feedback-copy" hidden>
                     <label id="review-lesson-option" class="lesson-option" hidden>
@@ -246,19 +246,19 @@
                       <span id="review-lesson-label"></span>
                     </label>
                     <span id="checked-meta" class="secondary"></span>
-                    <button id="checked-copy" type="button" disabled>Sao chép prompt hỏi AI</button>
+                    <button id="checked-copy" type="button" disabled>Copy AI question prompt</button>
                     <span id="checked-status" role="status" hidden></span>
-                    <textarea id="checked-manual" rows="4" aria-label="Prompt câu vừa kiểm" readonly hidden></textarea>
+                    <textarea id="checked-manual" rows="4" aria-label="Checked clip prompt" readonly hidden></textarea>
                   </div>
                 </section>
-                <nav id="learning-lookup" class="learning-lookup" aria-label="Tra cứu phát âm và nghĩa ngoài" hidden>
+                <nav id="learning-lookup" class="learning-lookup" aria-label="Pronunciation and dictionary lookup" hidden>
                   <p id="lookup-context-label" class="lookup-context-label secondary"></p>
                   <div class="lookup-links-row">
-                    <a id="lookup-oxford" target="_blank" rel="noopener noreferrer">Oxford (từ điển)</a>
-                    <a id="lookup-cambridge" target="_blank" rel="noopener noreferrer">Cambridge (từ điển)</a>
-                    <a id="lookup-youglish" target="_blank" rel="noopener noreferrer">YouGlish (nghe mẫu)</a>
+                    <a id="lookup-oxford" target="_blank" rel="noopener noreferrer">Oxford</a>
+                    <a id="lookup-cambridge" target="_blank" rel="noopener noreferrer">Cambridge</a>
+                    <a id="lookup-youglish" target="_blank" rel="noopener noreferrer">YouGlish</a>
                     <a id="lookup-deepl" target="_blank" rel="noopener noreferrer">DeepL</a>
-                    <button id="lookup-replay-cue" type="button" class="lookup-replay-btn">▶ Nghe lời nhân vật</button>
+                    <button id="lookup-replay-cue" type="button" class="lookup-replay-btn">▶ Replay line</button>
                   </div>
                 </nav>
                 <div id="dictation-confirm" class="dictation-confirm" role="alertdialog" aria-labelledby="dictation-confirm-text" hidden>
@@ -271,23 +271,23 @@
                 <div id="dictation-reset-confirm" class="dictation-confirm dictation-reset-confirm" role="alertdialog" aria-labelledby="dictation-reset-confirm-text" hidden>
                   <p id="dictation-reset-confirm-text"></p>
                   <div class="row">
-                    <button id="dictation-reset-confirm-no" class="primary" type="button">Hủy</button>
-                    <button id="dictation-reset-confirm-yes" class="danger-button" type="button">Xóa bài làm đoạn này</button>
+                    <button id="dictation-reset-confirm-no" class="primary" type="button">Cancel</button>
+                    <button id="dictation-reset-confirm-yes" class="danger-button" type="button">Reset this clip</button>
                   </div>
                 </div>
-                <div class="learning-navigate" role="group" aria-label="Điều hướng câu luyện tập">
-                  <button id="learning-previous" class="learning-nav-button" type="button" aria-label="Câu trước" title="Câu trước">
+                <div class="learning-navigate" role="group" aria-label="Clip navigation">
+                  <button id="learning-previous" class="learning-nav-button" type="button" aria-label="Previous clip" title="Previous clip">
                     <span class="learning-icon learning-icon--step learning-icon--previous" aria-hidden="true"></span>
-                    <span>Trước</span>
+                    <span>Prev</span>
                   </button>
                   <span id="learning-position"></span>
-                  <button id="learning-next" class="learning-nav-button" type="button" aria-label="Câu sau" title="Câu sau" data-action="next">
-                    <span id="learning-next-label">Sau</span>
+                  <button id="learning-next" class="learning-nav-button" type="button" aria-label="Next clip" title="Next clip" data-action="next">
+                    <span id="learning-next-label">Next</span>
                     <span class="learning-icon learning-icon--step" aria-hidden="true"></span>
                   </button>
                 </div>
                 <details id="dictation-details" class="dictation-details" hidden>
-                  <summary>Chi tiết tiến độ</summary>
+                  <summary>Progress details</summary>
                   <div id="dictation-actions" class="row">
                     <span id="dictation-summary" class="secondary" role="status"></span>
                   </div>
@@ -295,37 +295,37 @@
                 <div id="review-banner" class="review-banner" hidden>
                   <p id="review-queue-status" class="secondary" role="status"></p>
                   <p id="review-item-meta" class="review-meta" hidden></p>
-                  <p id="review-empty" class="secondary" hidden>Hôm nay không còn câu cần ôn.</p>
+                  <p id="review-empty" class="secondary" hidden>No lines left to review today.</p>
                   <div id="summary-prompt" class="feedback-copy" hidden>
                     <span id="summary-meta" class="secondary"></span>
-                    <select id="summary-range" aria-label="Nhóm câu đã kiểm" hidden></select>
-                    <button id="summary-copy" type="button" disabled>Sao chép tổng kết</button>
+                    <select id="summary-range" aria-label="Checked line group" hidden></select>
+                    <button id="summary-copy" type="button" disabled>Copy summary</button>
                     <span id="summary-status" role="status" hidden></span>
-                    <textarea id="summary-manual" rows="5" aria-label="Prompt tổng kết lượt ôn" readonly hidden></textarea>
+                    <textarea id="summary-manual" rows="5" aria-label="Review summary prompt" readonly hidden></textarea>
                   </div>
-                  <button id="review-continue" type="button" hidden>Ôn tiếp</button>
+                  <button id="review-continue" type="button" hidden>Continue review</button>
                 </div>
                 <details id="review-suspect-box" class="review-suspect-box" hidden>
-                  <summary id="review-suspect-summary">Câu nghi sai phụ đề (0)</summary>
-                  <ul id="review-suspect-list" class="choice-list" aria-label="Danh sách câu nghi sai phụ đề"></ul>
+                  <summary id="review-suspect-summary">Suspect subtitles (0)</summary>
+                  <ul id="review-suspect-list" class="choice-list" aria-label="Suspect subtitle list"></ul>
                 </details>
               </div>
             </section>
           </div>
         </div>
-        <div id="watch-bar" class="watch-bar" role="toolbar" aria-label="Điều khiển khi xem" hidden>
-          <button id="practice-here" class="watch-button watch-action primary" type="button" aria-label="Luyện đoạn này" title="Luyện đoạn này" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Luyện đoạn này</span></button>
-          <div id="subtitle-mode-group" class="watch-subtitle-group" role="group" aria-label="Subtitle">
-            <span class="watch-subtitle-label" aria-hidden="true">Subtitle</span>
-            <button id="subtitle-mode-vi" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="vi" aria-pressed="false" aria-label="Vietsub" title="Vietsub">Vietsub</button>
-            <button id="subtitle-mode-en" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="en" aria-pressed="true" aria-label="Engsub" title="Engsub">Engsub</button>
-            <button id="toggle-bilingual" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="bilingual" aria-pressed="false" aria-label="Song ngữ" title="Song ngữ">Song ngữ</button>
+        <div id="watch-bar" class="watch-bar" role="toolbar" aria-label="Watch controls" hidden>
+          <button id="practice-here" class="watch-button watch-action primary" type="button" aria-label="Practice clip" title="Practice current clip" disabled><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Practice clip</span></button>
+          <div id="subtitle-mode-group" class="watch-subtitle-group" role="group" aria-label="Subtitles">
+            <span class="watch-subtitle-label" aria-hidden="true">Subtitles</span>
+            <button id="subtitle-mode-vi" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="vi" aria-pressed="false" aria-label="Vietsub" title="Vietnamese subtitles">Vietsub</button>
+            <button id="subtitle-mode-en" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="en" aria-pressed="true" aria-label="Engsub" title="English subtitles">Engsub</button>
+            <button id="toggle-bilingual" class="watch-button watch-icon-button watch-subtitle-option" type="button" data-subtitle-mode="bilingual" aria-pressed="false" aria-label="Bilingual" title="Bilingual subtitles (EN + VI)">Bilingual</button>
           </div>
-          <button id="save-position" class="watch-button watch-action" type="button" aria-label="Lưu vị trí" title="Lưu vị trí"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Lưu vị trí</span></button>
+          <button id="save-position" class="watch-button watch-action" type="button" aria-label="Save spot" title="Bookmark current timestamp"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>Save spot</span></button>
           <div class="popover-wrap watch-more-wrap">
-            <button id="watch-more-toggle" class="watch-button watch-action" type="button" aria-label="Thêm" title="Thêm" aria-haspopup="true" aria-expanded="false" aria-controls="watch-more-menu"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Thêm</span></button>
-            <div id="watch-more-menu" class="popover-menu watch-more-menu" role="group" aria-label="Thao tác bổ sung khi xem" hidden>
-                <button id="toggle-caption-visibility" class="watch-button watch-icon-button" type="button" aria-label="Ẩn chữ phụ đề Elis" title="Tạm ẩn phụ đề Elis (giữ nguyên cài đặt đã lưu)">
+            <button id="watch-more-toggle" class="watch-button watch-action" type="button" aria-label="More" title="More watch actions" aria-haspopup="true" aria-expanded="false" aria-controls="watch-more-menu"><svg class="ui-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>More</span></button>
+            <div id="watch-more-menu" class="popover-menu watch-more-menu" role="group" aria-label="More watch actions" hidden>
+                <button id="toggle-caption-visibility" class="watch-button watch-icon-button" type="button" aria-label="Hide Elis subtitles" title="Temporarily hide Elis subtitles (keeps saved preferences)">
                   <svg class="ui-icon icon-caption-visible" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M2 10s3.2-5 8-5 8 5 8 5-3.2 5-8 5-8-5-8-5Z"/>
                     <circle cx="10" cy="10" r="2.2"/>
@@ -335,43 +335,43 @@
                     <path d="M10.6 5.1A8.4 8.4 0 0 1 18 10s-1.5 2.4-4 3.8"/>
                     <path d="M6.4 6.5C3.8 7.9 2 10 2 10s3.2 5 8 5c1.1 0 2.1-.2 3-.6"/>
                   </svg>
-                  <span id="toggle-caption-visibility-label">Ẩn chữ</span>
+                  <span id="toggle-caption-visibility-label">Hide subtitles</span>
                 </button>
-              <button id="note-quick-save" class="popover-item" type="button" disabled>Ghi chú câu này</button>
-              <button id="notes-open" class="popover-item" type="button">Sổ ghi chú</button>
-              <button id="restore-position" class="popover-item" type="button" hidden>Mở vị trí đã lưu</button>
-              <button id="watch-continue" class="popover-item" type="button">Tiếp tục bài dở</button>
-              <button id="watch-review" class="popover-item" type="button">Ôn hôm nay</button>
-              <button id="retell-open" class="popover-item" type="button" disabled title="Kể lại nội dung tập bằng tiếng Anh">Kể lại</button>
+              <button id="note-quick-save" class="popover-item" type="button" disabled>Save current line</button>
+              <button id="notes-open" class="popover-item" type="button">Notebook</button>
+              <button id="restore-position" class="popover-item" type="button" hidden>Resume saved spot</button>
+              <button id="watch-continue" class="popover-item" type="button">Resume dictation</button>
+              <button id="watch-review" class="popover-item" type="button">Today's review</button>
+              <button id="retell-open" class="popover-item" type="button" disabled title="Retell this episode in English">Retell</button>
             </div>
           </div>
         </div>
         <div id="watch-seek-status" class="watch-seek-status row" role="status" hidden>
           <span id="watch-seek-message" class="secondary"></span>
-          <button id="watch-seek-retry" type="button">Thử lại</button>
+          <button id="watch-seek-retry" type="button">Retry</button>
         </div>
         <div id="retell-nudge" class="retell-nudge row" role="status" hidden>
-          <span>Kể lại bằng tiếng Anh?</span>
-          <button id="retell-nudge-speak" type="button">Nói</button>
-          <button id="retell-nudge-write" type="button">Viết</button>
-          <button id="retell-nudge-later" type="button">Để sau</button>
+          <span>Retell in English?</span>
+          <button id="retell-nudge-speak" type="button">Speak</button>
+          <button id="retell-nudge-write" type="button">Write</button>
+          <button id="retell-nudge-later" type="button">Later</button>
         </div>
         <section id="retell-panel" class="retell-panel" aria-labelledby="retell-heading" hidden>
           <div class="retell-header">
             <div>
-              <h2 id="retell-heading">Kể lại bằng tiếng Anh</h2>
+              <h2 id="retell-heading">Retell in English</h2>
               <p id="retell-meta" class="secondary"></p>
             </div>
-            <button id="retell-close" type="button" aria-label="Đóng bảng kể lại">Đóng</button>
+            <button id="retell-close" type="button" aria-label="Close retell panel">Close</button>
           </div>
-          <div class="row retell-tabs" role="group" aria-label="Chọn cách kể lại">
-            <button id="retell-tab-lesson" type="button" aria-pressed="true">Buổi học</button>
-            <button id="retell-tab-speak" type="button" aria-pressed="false">Nói</button>
-            <button id="retell-tab-write" type="button" aria-pressed="false">Viết</button>
+          <div class="row retell-tabs" role="group" aria-label="Choose retell mode">
+            <button id="retell-tab-lesson" type="button" aria-pressed="true">Lesson</button>
+            <button id="retell-tab-speak" type="button" aria-pressed="false">Speak</button>
+            <button id="retell-tab-write" type="button" aria-pressed="false">Write</button>
           </div>
-          <button id="retell-range-toggle" type="button" aria-expanded="false" aria-controls="retell-range-box">Chọn đoạn</button>
+          <button id="retell-range-toggle" type="button" aria-expanded="false" aria-controls="retell-range-box">Select range</button>
           <details id="retell-idea-help" class="retell-idea-help">
-            <summary>Gợi ý ý chính (khi bí ý)</summary>
+            <summary>Idea prompts (if stuck)</summary>
             <ul>
               <li>What happened?</li>
               <li>Why did it happen?</li>
@@ -381,140 +381,140 @@
           <div id="retell-range-box" class="retell-range-box tool-form" hidden>
             <p id="retell-range-warning" class="warning" role="status" hidden></p>
             <div class="retell-range-fields">
-              <label for="retell-start">Câu đầu <select id="retell-start"></select></label>
-              <label for="retell-end">Câu cuối <select id="retell-end"></select></label>
+              <label for="retell-start">Start line <select id="retell-start"></select></label>
+              <label for="retell-end">End line <select id="retell-end"></select></label>
             </div>
             <div class="row">
               <span id="retell-range-preview" class="secondary" role="status"></span>
-              <button id="retell-range-full" type="button">Toàn tập</button>
+              <button id="retell-range-full" type="button">Full episode</button>
             </div>
           </div>
           <div id="retell-lesson-section" class="tool-form" hidden>
             <label id="lesson-writing-option" class="lesson-option" hidden>
-              <input id="lesson-writing" type="checkbox"> Kèm bài viết của tôi
+              <input id="lesson-writing" type="checkbox"> Include my writing
             </label>
             <label id="lesson-errors-option" class="lesson-option" hidden>
               <input id="lesson-errors" type="checkbox">
               <span id="lesson-errors-label"></span>
             </label>
-            <button id="retell-copy-lesson" class="primary" type="button">Sao chép buổi học</button>
-            <p class="secondary">Dán vào chat AI để luyện kể lại, tự sửa và ôn theo đoạn đã chọn.</p>
-            <section id="analysis-panel" class="feedback-copy" aria-label="Tạo prompt từ lỗi nghe" hidden>
-              <button id="analysis-preview" type="button">Phân tích lỗi nghe để tạo prompt</button>
+            <button id="retell-copy-lesson" class="primary" type="button">Copy lesson prompt</button>
+            <p class="secondary">Paste into your AI chat to practice retelling, self-correction, and reviewing this range.</p>
+            <section id="analysis-panel" class="feedback-copy" aria-label="Generate prompt from listening errors" hidden>
+              <button id="analysis-preview" type="button">Analyze listening errors for prompt</button>
               <div id="analysis-confirmation" class="tool-form" hidden>
-                <label for="analysis-data">Google AI chỉ nhận lời Anh của đoạn sai và câu đã nộp. Không gửi bài viết.</label>
+                <label for="analysis-data">Google AI only receives English lines with mistakes and your submitted answers. Your writing is never sent.</label>
                 <textarea id="analysis-data" rows="5" readonly spellcheck="false"></textarea>
                 <div class="row">
-                  <button id="analysis-send" type="button" class="primary">Gửi Google AI phân tích</button>
-                  <button id="analysis-cancel" type="button">Hủy</button>
+                  <button id="analysis-send" type="button" class="primary">Analyze with Google AI</button>
+                  <button id="analysis-cancel" type="button">Cancel</button>
                 </div>
               </div>
               <span id="analysis-message" role="status"></span>
               <div id="analysis-prompt" class="feedback-copy" hidden>
                 <span id="analysis-meta"></span>
-                <button id="analysis-copy" type="button" class="primary">Sao chép prompt theo lỗi</button>
+                <button id="analysis-copy" type="button" class="primary">Copy error-focused prompt</button>
                 <span id="analysis-status" role="status" hidden></span>
-                <textarea id="analysis-manual" rows="5" aria-label="Prompt theo lỗi để chép tay" readonly hidden></textarea>
+                <textarea id="analysis-manual" rows="5" aria-label="Error-focused prompt to copy manually" readonly hidden></textarea>
               </div>
             </section>
           </div>
           <div id="retell-speak-section" class="tool-form" hidden>
-            <p class="secondary">Gồm toàn bộ lời Anh đã chọn. Dán vào chat AI rồi kể lại bằng giọng nói.</p>
+            <p class="secondary">Includes the selected English lines. Paste into your AI chat and retell aloud.</p>
             <div class="row">
-              <button id="retell-copy-speak" class="primary" type="button">Sao chép prompt</button>
+              <button id="retell-copy-speak" class="primary" type="button">Copy prompt</button>
             </div>
           </div>
           <div id="retell-write-section" class="tool-form" hidden>
             <div class="row retell-timer-bar">
-              <div class="row" role="group" aria-label="Thời lượng viết">
-                <button id="retell-dur-3" type="button" aria-pressed="true">3 phút</button>
-                <button id="retell-dur-5" type="button" aria-pressed="false">5 phút</button>
+              <div class="row" role="group" aria-label="Writing duration">
+                <button id="retell-dur-3" type="button" aria-pressed="true">3 min</button>
+                <button id="retell-dur-5" type="button" aria-pressed="false">5 min</button>
               </div>
-              <button id="retell-timer-start" class="primary" type="button">Bắt đầu</button>
-              <button id="retell-timer-reset" type="button">Viết lại</button>
+              <button id="retell-timer-start" class="primary" type="button">Start</button>
+              <button id="retell-timer-reset" type="button">Reset</button>
               <output id="retell-timer-clock" aria-live="off">03:00</output>
             </div>
             <p id="retell-timer-status" class="secondary" role="status" hidden></p>
-            <label for="retell-writing" class="visually-hidden">Bài viết kể lại bằng tiếng Anh</label>
-            <textarea id="retell-writing" rows="5" placeholder="Kể lại bằng tiếng Anh theo lời của bạn…"></textarea>
-            <p class="secondary">Gồm lời Anh đã chọn và bài viết. Bài viết mất khi tải lại hoặc đóng trang.</p>
+            <label for="retell-writing" class="visually-hidden">Your English retelling</label>
+            <textarea id="retell-writing" rows="5" placeholder="Retell the scene in your own English words…"></textarea>
+            <p class="secondary">Includes selected English lines and your writing. Draft resets if you reload or close the page.</p>
             <div class="row">
-              <button id="retell-copy-write" class="primary" type="button" disabled>Sao chép prompt</button>
+              <button id="retell-copy-write" class="primary" type="button" disabled>Copy prompt</button>
             </div>
           </div>
           <p id="retell-copy-status" class="secondary" role="status" hidden></p>
           <div id="retell-fallback-box" class="tool-form" hidden>
-            <label for="retell-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+            <label for="retell-fallback-text">Clipboard unavailable — select and copy manually:</label>
             <textarea id="retell-fallback-text" rows="5" spellcheck="false" readonly></textarea>
           </div>
         </section>
         <section id="notes-panel" class="notes-panel" aria-labelledby="notes-heading" hidden>
           <div class="retell-header">
             <div>
-              <h2 id="notes-heading">Sổ ghi chú <span id="notes-count" class="secondary"></span></h2>
+              <h2 id="notes-heading">Notebook <span id="notes-count" class="secondary"></span></h2>
             </div>
-            <button id="notes-close" type="button" aria-label="Đóng Sổ ghi chú">Đóng</button>
+            <button id="notes-close" type="button" aria-label="Close Notebook">Close</button>
           </div>
           <p id="notes-status" class="secondary" role="status" hidden></p>
           <div id="notes-list-view" class="tool-form">
-            <p id="notes-empty" class="secondary" hidden>Chưa có ghi chú. Chọn Ghi chú trong Thêm để lưu một câu.</p>
+            <p id="notes-empty" class="secondary" hidden>No notes yet. Choose Save current line in More to bookmark a line.</p>
             <div id="v7-notes-brush-host" class="v7-brush-host" hidden></div>
-            <ul id="notes-list" class="notes-list" aria-label="Danh sách ghi chú đã lưu"></ul>
+            <ul id="notes-list" class="notes-list" aria-label="Saved notes"></ul>
             <div id="v7-notes-prompt-host" class="v7-prompt-host"></div>
           </div>
           <div id="notes-practice-view" class="tool-form" hidden>
             <div class="row">
-              <button id="notes-practice-back" type="button">← Danh sách ghi chú</button>
+              <button id="notes-practice-back" type="button">← Back to notes</button>
             </div>
             <p id="notes-practice-meta" class="secondary"></p>
             <p id="notes-practice-target" class="notes-practice-target"></p>
             <div class="row">
-              <button id="notes-practice-reveal" type="button" aria-expanded="false" aria-controls="notes-practice-meaning">Xem nghĩa</button>
+              <button id="notes-practice-reveal" type="button" aria-expanded="false" aria-controls="notes-practice-meaning">Show meaning</button>
             </div>
             <div id="notes-practice-meaning" class="notes-practice-meaning" hidden></div>
-            <label for="notes-practice-input" class="visually-hidden">Câu tiếng Anh mới của bạn</label>
-            <textarea id="notes-practice-input" rows="3" placeholder="Đặt một câu tiếng Anh mới theo tình huống của bạn…"></textarea>
+            <label for="notes-practice-input" class="visually-hidden">Your new English sentence</label>
+            <textarea id="notes-practice-input" rows="3" placeholder="Write a new English sentence for your own situation…"></textarea>
             <div class="row">
-              <button id="notes-practice-copy" class="primary" type="button" disabled>Sao chép prompt</button>
+              <button id="notes-practice-copy" class="primary" type="button" disabled>Copy prompt</button>
             </div>
             <p id="notes-practice-status" class="secondary" role="status" hidden></p>
             <div id="notes-practice-fallback-box" class="tool-form" hidden>
-              <label for="notes-practice-fallback-text">Không truy cập được clipboard — chọn và sao chép thủ công:</label>
+              <label for="notes-practice-fallback-text">Clipboard unavailable — select and copy manually:</label>
               <textarea id="notes-practice-fallback-text" rows="5" spellcheck="false" readonly></textarea>
             </div>
           </div>
         </section>
         <p id="saved-position-status" class="secondary" role="status" hidden></p>
         <p id="note-quick-status" class="secondary" role="status" hidden></p>
-        <p id="player-status" role="status">Mở popup Elis để nạp video</p>
-        <p id="learning-caption-status" class="secondary" hidden>Câu đang phát chưa có bản dịch.</p>
+        <p id="player-status" role="status">Open the Elis 0.2 popup to load a video</p>
+        <p id="learning-caption-status" class="secondary" hidden>No translation available for the current line.</p>
         <p id="learning-fullscreen-error" class="error" role="status" hidden></p>
         <div id="video-controls">
           <div id="learning-modes" class="learning-modes" hidden>
-            <div class="row" role="group" aria-label="Nhiệm vụ học">
-              <button id="mode-understand" class="task-button" type="button" aria-pressed="false">Xem hiểu <span class="task-state"></span></button>
-              <button id="mode-translate" class="task-button" type="button" aria-pressed="false" hidden>Tự dịch <span class="task-state"></span></button>
-              <button id="mode-dictation" class="task-button" type="button" aria-pressed="false" title="Tiếp tục bài Nghe chép đã lưu">Nghe chép <span class="task-state"></span></button>
-              <button id="mode-review" class="task-button" type="button" aria-pressed="false" title="Ôn tập câu đánh sao, đến hạn và câu mới">Ôn tập <span class="task-state"></span></button>
-              <button id="mode-shadowing" class="task-button" type="button" disabled hidden>Shadowing <span class="task-state">Chưa có</span></button>
+            <div class="row" role="group" aria-label="Study modes">
+              <button id="mode-understand" class="task-button" type="button" aria-pressed="false">Watch <span class="task-state"></span></button>
+              <button id="mode-translate" class="task-button" type="button" aria-pressed="false" hidden>Translate <span class="task-state"></span></button>
+              <button id="mode-dictation" class="task-button" type="button" aria-pressed="false" title="Resume saved dictation practice">Dictation <span class="task-state"></span></button>
+              <button id="mode-review" class="task-button" type="button" aria-pressed="false" title="Review starred, due, and new lines">Review <span class="task-state"></span></button>
+              <button id="mode-shadowing" class="task-button" type="button" disabled hidden>Shadowing <span class="task-state">Unavailable</span></button>
             </div>
-            <label>Tập đang học <select id="learning-episode"></select></label>
+            <label>Active episode <select id="learning-episode"></select></label>
           </div>
           <div class="row captions">
-            <button id="mode-prepare" type="button" aria-pressed="true">Chuẩn bị nội dung</button>
+            <button id="mode-prepare" type="button" aria-pressed="true">Prepare content</button>
             <details id="caption-settings" class="caption-settings-popover">
-              <summary>Phụ đề Elis</summary>
+              <summary>Subtitle style</summary>
               <div class="tool-form">
-                <label for="caption-size">Cỡ chữ</label>
+                <label for="caption-size">Font size</label>
                 <select id="caption-size">
                   <option value="85">85%</option><option value="100" selected>100%</option>
                   <option value="125">125%</option><option value="150">150%</option>
                 </select>
-                <label for="caption-opacity">Độ đậm nền</label>
+                <label for="caption-opacity">Background opacity</label>
                 <input id="caption-opacity" type="range" min="0" max="100" value="78">
-                <label for="caption-placement">Vị trí</label>
-                <select id="caption-placement"><option value="low">Thấp</option><option value="high">Cao</option></select>
-                <label><input id="caption-color-names" type="checkbox" checked> Tô màu tên nhân vật</label>
+                <label for="caption-placement">Position</label>
+                <select id="caption-placement"><option value="low">Bottom</option><option value="high">Top</option></select>
+                <label><input id="caption-color-names" type="checkbox" checked> Color character names</label>
               </div>
             </details>
           </div>
@@ -522,48 +522,48 @@
         <div id="player-error-box" class="error-box" role="alert" hidden>
           <p id="player-error" class="error"></p>
           <div class="row">
-            <a id="open-original" class="button" target="_blank" rel="noopener" hidden>Mở bản gốc trên YouTube</a>
-            <button id="retry-privacy" type="button" hidden>Thử trình phát youtube-nocookie.com</button>
+            <a id="open-original" class="button" target="_blank" rel="noopener" hidden>Open original on YouTube</a>
+            <button id="retry-privacy" type="button" hidden>Try youtube-nocookie.com player</button>
           </div>
-          <p class="secondary">Mở mục Kỹ thuật ở cuối trang nếu cần sao chép nhật ký đo.</p>
+          <p class="secondary">Open Technical at the bottom of the page if you need to copy diagnostic logs.</p>
         </div>
       </section>
       <div class="study-tools">
         <details id="step-srt" class="card step-card" open>
           <summary>
-            <span>1. Phụ đề tiếng Anh</span>
-            <span id="step-srt-summary" class="step-summary">Chưa nạp</span>
+            <span>1. English Subtitles</span>
+            <span id="step-srt-summary" class="step-summary">Not loaded</span>
           </summary>
           <div class="step-content">
             <p id="srt-status" class="secondary" role="status"></p>
             <div class="row">
-              <button id="grant-youtube-subtitles" class="primary" type="button" hidden>Lấy phụ đề</button>
-              <button id="fetch-youtube-subtitles" class="primary" type="button" disabled>Lấy phụ đề tiếng Anh</button>
+              <button id="grant-youtube-subtitles" class="primary" type="button" hidden>Get subtitles</button>
+              <button id="fetch-youtube-subtitles" class="primary" type="button" disabled>Fetch English subtitles</button>
             </div>
             <p id="srt-error" class="error" role="alert" hidden></p>
           </div>
         </details>
         <details id="step-episode" class="card step-card">
           <summary>
-            <span>2. Chọn tập</span>
-            <span id="step-episode-summary" class="step-summary">Cần lấy phụ đề trước</span>
+            <span>2. Choose Episode</span>
+            <span id="step-episode-summary" class="step-summary">Load subtitles first</span>
           </summary>
           <div class="step-content">
-            <p id="step-episode-locked" class="secondary">Cần có phụ đề ở Bước 1 trước khi chọn tập.</p>
+            <p id="step-episode-locked" class="secondary">Load subtitles in Step 1 before choosing an episode.</p>
             <div id="step-episode-body" class="step-body" hidden>
-              <button id="new-episode" type="button" disabled>Tạo tập mới</button>
-              <ul id="episode-list" class="choice-list" aria-label="Tập đã lưu"></ul>
+              <button id="new-episode" type="button" disabled>New episode</button>
+              <ul id="episode-list" class="choice-list" aria-label="Saved episodes"></ul>
               <p id="episode-stale" class="warning" hidden></p>
               <form id="episode-form">
                 <fieldset id="episode-fields" disabled>
-                  <label for="episode-title">Tên tập</label>
-                  <input id="episode-title" type="text" placeholder="Tập 1">
-                  <label for="episode-start">Câu đầu</label>
+                  <label for="episode-title">Episode title</label>
+                  <input id="episode-title" type="text" placeholder="Episode 1">
+                  <label for="episode-start">Start line</label>
                   <select id="episode-start" aria-describedby="episode-error"></select>
-                  <label for="episode-end">Câu cuối</label>
+                  <label for="episode-end">End line</label>
                   <select id="episode-end" aria-describedby="episode-error"></select>
                   <div id="episode-preview" class="episode-preview" aria-live="polite" hidden></div>
-                  <button id="save-episode" class="primary" type="submit">Lưu tập</button>
+                  <button id="save-episode" class="primary" type="submit">Save episode</button>
                 </fieldset>
               </form>
               <p id="episode-error" class="error" role="alert" hidden></p>
@@ -572,67 +572,67 @@
         </details>
         <details id="step-translate" class="card step-card">
           <summary>
-            <span>3. Dịch với AI</span>
-            <span id="step-translate-summary" class="step-summary" role="status">Cần có phụ đề và chọn tập trước</span>
+            <span>3. Translate with AI</span>
+            <span id="step-translate-summary" class="step-summary" role="status">Requires subtitles and an episode</span>
           </summary>
           <div id="translation-card" class="step-content">
-            <p id="step-translate-locked" class="secondary">Cần có phụ đề và một tập đã chọn ở Bước 1–2 trước khi dịch.</p>
+            <p id="step-translate-locked" class="secondary">Load subtitles and select an episode in Steps 1–2 before translating.</p>
             <div id="step-translate-body" class="step-body" hidden>
               <details id="video-translation-notes-box" class="prompt-details">
-                <summary>Ghi chú chung của video</summary>
+                <summary>Video-wide translation notes</summary>
                 <form id="video-translation-notes-form" class="tool-form">
-                  <label for="video-translation-notes">Dùng cho các tập của video này</label>
-                  <textarea id="video-translation-notes" rows="2" placeholder="Ví dụ: quan hệ nhân vật hoặc thuật ngữ cần giữ." disabled></textarea>
-                  <button id="save-video-translation-notes" type="submit" disabled>Lưu ghi chú chung</button>
+                  <label for="video-translation-notes">Shared across all episodes of this video</label>
+                  <textarea id="video-translation-notes" rows="2" placeholder="Example: character relationships or terminology to keep consistent." disabled></textarea>
+                  <button id="save-video-translation-notes" type="submit" disabled>Save video notes</button>
                   <p id="video-translation-notes-status" role="status" hidden></p>
                   <p id="video-translation-notes-error" class="error" role="alert" hidden></p>
                 </form>
               </details>
               <div class="tool-form">
-                <label for="translation-notes">Ghi chú cho tập này (tùy chọn)</label>
-                <textarea id="translation-notes" rows="2" placeholder="Ví dụ: ai đang nói, cách họ gọi nhau hoặc bối cảnh của đoạn này." disabled></textarea>
+                <label for="translation-notes">Episode notes (optional)</label>
+                <textarea id="translation-notes" rows="2" placeholder="Example: who is speaking, how they address each other, or scene context." disabled></textarea>
                 <details id="translation-advanced" class="prompt-details">
-                  <summary>Cài đặt nâng cao</summary>
+                  <summary>Advanced settings</summary>
                   <div class="tool-form">
-                    <label for="translation-mode">Mẫu prompt</label>
+                    <label for="translation-mode">Prompt template</label>
                     <select id="translation-mode">
-                      <option value="1.2.1" selected>Dịch theo nhân vật · v1.2.1</option>
-                      <option value="">Legacy · Dịch thường</option>
+                      <option value="1.2.1" selected>Character-aware · v1.2.1</option>
+                      <option value="">Legacy · Standard</option>
                     </select>
                   </div>
                   <div id="translation-presets" class="tool-form">
-                    <label for="translation-preset">Số câu mỗi phần</label>
+                    <label for="translation-preset">Lines per batch</label>
                     <select id="translation-preset">
-                      <option value="all" selected>Toàn tập</option>
-                      <option value="20">Chính xác · 20 câu</option>
-                      <option value="25">Cân bằng · 25 câu</option>
-                      <option value="40">Nhanh · 40 câu</option>
-                      <option value="custom">Tùy chỉnh</option>
+                      <option value="all" selected>Full episode</option>
+                      <option value="20">Accurate · 20 lines</option>
+                      <option value="25">Balanced · 25 lines</option>
+                      <option value="40">Fast · 40 lines</option>
+                      <option value="custom">Custom</option>
                     </select>
-                    <label id="translation-custom-label" for="translation-custom-count" hidden>Số câu tối đa</label>
+                    <label id="translation-custom-label" for="translation-custom-count" hidden>Max lines</label>
                     <input id="translation-custom-count" type="number" min="1" step="1" value="25" hidden>
-                    <label for="translation-char-limit">Giới hạn mỗi prompt của Elis</label>
+                    <label for="translation-char-limit">Elis prompt character limit</label>
                     <select id="translation-char-limit">
-                      <option value="12000">12.000 ký tự</option>
-                      <option value="18000">18.000 ký tự</option>
-                      <option value="24000" selected>24.000 ký tự (mặc định)</option>
-                      <option value="36000">36.000 ký tự</option>
-                      <option value="48000">48.000 ký tự</option>
+                      <option value="12000">12,000 chars</option>
+                      <option value="18000">18,000 chars</option>
+                      <option value="24000" selected>24,000 chars (default)</option>
+                      <option value="36000">36,000 chars</option>
+                      <option value="48000">48,000 chars</option>
                     </select>
-                    <button id="rebuild-translation-prompt" type="button" disabled>Tạo lượt mới và sao chép</button>
+                    <button id="rebuild-translation-prompt" type="button" disabled>Start new batch & copy</button>
                     <details>
-                      <summary>Gợi ý chọn AI</summary>
+                      <summary>AI model tips</summary>
                       <ul>
-                        <li>Claude Sonnet 5.5 Medium và Gemini Nhiệm vụ/Công việc · 25–40 câu</li>
-                        <li>ChatGPT Thinking · 20–25 câu</li>
-                        <li>ChatGPT không Thinking · 15–20 câu, ưu tiên cảnh đã có hồ sơ</li>
-                        <li>Gemini Auto/Cuộc trò chuyện · dùng cho dịch thường</li>
+                        <li>Claude Sonnet & Gemini Pro · 25–40 lines</li>
+                        <li>ChatGPT Thinking · 20–25 lines</li>
+                        <li>ChatGPT Standard · 15–20 lines (best with existing character profiles)</li>
+                        <li>Gemini Auto · best for standard translation</li>
                       </ul>
                     </details>
                   </div>
                 </details>
                 <div class="row">
-                  <button id="copy-translation-prompt" class="primary" type="button" disabled>Sao chép prompt</button>
+                  <button id="copy-translation-prompt" class="primary" type="button" disabled>Copy prompt</button>
                 </div>
               </div>
               <p id="translation-prompt-status" role="status" hidden></p>
@@ -640,50 +640,50 @@
               <div id="translation-overflow" class="missing-box" hidden>
                 <p id="translation-overflow-message" role="status"></p>
                 <div class="row">
-                  <button id="split-translation-prompt" type="button">Chia phần và sao chép</button>
-                  <button id="increase-translation-limit" type="button">Tăng giới hạn và thử lại</button>
+                  <button id="split-translation-prompt" type="button">Split & copy</button>
+                  <button id="increase-translation-limit" type="button">Increase limit & retry</button>
                 </div>
               </div>
               <details id="translation-prompt-box" class="prompt-details" hidden>
-                <summary>Xem prompt vừa tạo</summary>
+                <summary>View generated prompt</summary>
                 <textarea id="translation-prompt-preview" rows="5" spellcheck="false" readonly></textarea>
               </details>
               <form id="translation-import-form" class="tool-form">
-                <label for="translation-json-input">Dán kết quả từ AI</label>
+                <label for="translation-json-input">Paste AI JSON result</label>
                 <textarea id="translation-json-input" rows="5" spellcheck="false" aria-describedby="translation-error" disabled></textarea>
-                <button id="validate-translation" type="submit" disabled>Kiểm tra</button>
+                <button id="validate-translation" type="submit" disabled>Validate</button>
                 <p id="translation-error" class="error" role="alert" hidden></p>
                 <div id="translation-sample-box" class="tool-form" hidden>
-                  <label for="translation-sample-json">JSON mẫu</label>
+                  <label for="translation-sample-json">Sample JSON</label>
                   <textarea id="translation-sample-json" rows="6" spellcheck="false" readonly></textarea>
                 </div>
               </form>
               <div id="translation-preview" hidden>
                 <p id="translation-preview-summary" role="status"></p>
                 <section id="translation-quality-box" hidden>
-                  <h3>Chất lượng dữ liệu nhập</h3>
+                  <h3>Import Quality</h3>
                   <p id="translation-quality"></p>
-                  <ul id="translation-character-warnings" class="translation-lines" aria-label="Cảnh báo nhân vật"></ul>
-                  <ul id="translation-character-conflicts" class="translation-lines" aria-label="Xung đột hồ sơ"></ul>
+                  <ul id="translation-character-warnings" class="translation-lines" aria-label="Character warnings"></ul>
+                  <ul id="translation-character-conflicts" class="translation-lines" aria-label="Profile conflicts"></ul>
                 </section>
                 <div id="translation-missing-box" class="missing-box" hidden>
-                  <h3>Câu còn thiếu</h3>
-                  <ul id="translation-missing-cues" class="translation-lines" tabindex="0" aria-label="Danh sách câu còn thiếu"></ul>
+                  <h3>Missing Lines</h3>
+                  <ul id="translation-missing-cues" class="translation-lines" tabindex="0" aria-label="Missing lines list"></ul>
                 </div>
                 <div id="translation-conflict-box" hidden>
-                  <h3>Đối chiếu bản dịch sẽ ghi đè</h3>
-                  <ul id="translation-conflicts" class="translation-lines" tabindex="0" aria-label="Danh sách câu sẽ ghi đè"></ul>
+                  <h3>Translations to Overwrite</h3>
+                  <ul id="translation-conflicts" class="translation-lines" tabindex="0" aria-label="Lines to overwrite"></ul>
                 </div>
                 <div>
-                  <h3>Xem trước bản dịch</h3>
-                  <ul id="translation-preview-lines" class="translation-lines" tabindex="0" aria-label="Danh sách câu xem trước bản dịch"></ul>
+                  <h3>Translation Preview</h3>
+                  <ul id="translation-preview-lines" class="translation-lines" tabindex="0" aria-label="Translation preview list"></ul>
                 </div>
                 <div id="translation-save-actions" class="save-actions">
                   <label id="overwrite-confirm-row" class="overwrite-label" hidden>
                     <input id="confirm-overwrite" type="checkbox">
-                    <span>Xác nhận ghi đè bản dịch đã lưu</span>
+                    <span>Confirm overwriting saved translations</span>
                   </label>
-                  <button id="save-translation" class="primary" type="button" disabled>Lưu bản dịch</button>
+                  <button id="save-translation" class="primary" type="button" disabled>Save translation</button>
                 </div>
               </div>
               <p id="translation-save-status" role="status" hidden></p>
@@ -692,40 +692,40 @@
         </details>
       </div>
       <section id="cue-card" class="card tool-card" aria-labelledby="cues-heading" hidden>
-        <h2 id="cues-heading">Danh sách câu của tập đang chọn</h2>
-        <p id="revision-help" class="secondary" hidden>Chọn các câu cần sửa, rồi sao chép prompt hiệu đính ở Bước 3.</p>
+        <h2 id="cues-heading">Lines in Active Episode</h2>
+        <p id="revision-help" class="secondary" hidden>Select lines to revise, then copy the revision prompt in Step 3.</p>
         <ol id="cue-list" class="cue-list" tabindex="0" aria-labelledby="cues-heading"></ol>
       </section>
       <details id="character-card" class="card tool-card" hidden>
-        <summary>Hồ sơ nhân vật của tập</summary>
+        <summary>Episode Character Profiles</summary>
         <p id="character-error" class="error" role="alert" hidden></p>
         <div id="character-manager"></div>
       </details>
       <details id="episode-quality" class="card tool-card" hidden>
-        <summary>Rà chất lượng phụ đề</summary>
+        <summary>Subtitle Quality Check</summary>
         <p id="episode-quality-summary"></p>
-        <p class="secondary">Cảnh báo gợi ý chỗ cần nghe lại. Lỗi chặn nhập xuất hiện ở Bước 3.</p>
-        <ul id="episode-quality-warnings" class="translation-lines" aria-label="Câu cần rà"></ul>
+        <p class="secondary">Warnings suggest lines to double-check. Blocking import errors appear in Step 3.</p>
+        <ul id="episode-quality-warnings" class="translation-lines" aria-label="Lines to review"></ul>
       </details>
       <details id="episode-export" class="card tool-card" hidden>
-        <summary>Xuất phụ đề và sao lưu</summary>
+        <summary>Export Subtitles & Backup</summary>
         <div class="tool-form">
           <div class="row">
-            <button id="export-srt" type="button" disabled>Tải SRT</button>
-            <button id="export-ass" type="button" disabled>Tải ASS</button>
-            <button id="export-backup" type="button" disabled>Sao lưu tập</button>
+            <button id="export-srt" type="button" disabled>Download SRT</button>
+            <button id="export-ass" type="button" disabled>Download ASS</button>
+            <button id="export-backup" type="button" disabled>Backup episode</button>
           </div>
-          <label class="overwrite-label"><input id="export-srt-colored" type="checkbox"> Tô màu tên trong SRT</label>
-          <p class="secondary">SRT và ASS chỉ xuất các câu đã dịch. Màu SRT tùy trình phát. ASS làm tròn mốc đến 1/100 giây.</p>
-          <p class="secondary">JSON sao lưu tập đang chọn cùng nguồn, bản dịch và hồ sơ. Thư viện, lượt xuất AI đang chờ và lịch sử hoàn tác cấp tập nằm ngoài bản sao lưu.</p>
+          <label class="overwrite-label"><input id="export-srt-colored" type="checkbox"> Color character names in SRT</label>
+          <p class="secondary">SRT and ASS export translated lines only. SRT colors depend on the media player. ASS rounds timestamps to 1/100s.</p>
+          <p class="secondary">JSON backs up the active episode with its source subtitles, translations, and character profiles. Library, pending AI batches, and episode undo history are excluded.</p>
           <form id="restore-backup-form" class="tool-form">
-            <label for="restore-backup-file">Chọn tệp sao lưu JSON</label>
+            <label for="restore-backup-file">Choose backup JSON file</label>
             <input id="restore-backup-file" type="file" accept=".json,application/json">
-            <label for="restore-backup-text">Hoặc dán nội dung JSON sao lưu</label>
+            <label for="restore-backup-text">Or paste backup JSON</label>
             <textarea id="restore-backup-text" rows="3" spellcheck="false"></textarea>
-            <label class="overwrite-label"><input id="restore-backup-overwrite" type="checkbox"> Thay bản dịch trùng và trường hồ sơ chưa khóa</label>
-            <p class="secondary">Mặc định khôi phục phần còn thiếu. Elis kiểm tra đúng video và nguồn phụ đề.</p>
-            <button id="restore-backup" type="submit">Khôi phục tập</button>
+            <label class="overwrite-label"><input id="restore-backup-overwrite" type="checkbox"> Overwrite matching translations and unlocked profile fields</label>
+            <p class="secondary">Restores missing items by default. Elis verifies the video and subtitle source.</p>
+            <button id="restore-backup" type="submit">Restore episode</button>
           </form>
           <p id="backup-error" class="error" role="alert" hidden></p>
           <p id="backup-status" role="status" hidden></p>
@@ -734,43 +734,43 @@
     </div>
     <dialog id="quick-edit-dialog" class="card quick-edit" aria-labelledby="quick-edit-title">
       <form id="quick-edit-form" class="tool-form">
-        <h2 id="quick-edit-title">Sửa câu</h2>
+        <h2 id="quick-edit-title">Edit Line</h2>
         <p id="quick-edit-source" class="secondary cue-text"></p>
-        <label for="quick-edit-text">Bản Việt</label>
+        <label for="quick-edit-text">Vietnamese translation</label>
         <textarea id="quick-edit-text" rows="6"></textarea>
-        <label for="quick-edit-turn">Lượt trong câu</label>
+        <label for="quick-edit-turn">Turn in line</label>
         <select id="quick-edit-turn"></select>
-        <label for="quick-edit-speaker">Người nói</label>
+        <label for="quick-edit-speaker">Speaker</label>
         <select id="quick-edit-speaker"></select>
         <div class="row">
-          <button id="quick-edit-assign" type="button">Gán người nói</button>
-          <button id="quick-edit-split" type="button">Tách tại con trỏ</button>
-          <button id="quick-edit-merge" type="button">Gộp với lượt trước</button>
-          <button id="quick-edit-sfx" type="button">Đổi thoại / SFX</button>
+          <button id="quick-edit-assign" type="button">Assign speaker</button>
+          <button id="quick-edit-split" type="button">Split at cursor</button>
+          <button id="quick-edit-merge" type="button">Merge with previous</button>
+          <button id="quick-edit-sfx" type="button">Toggle dialogue / SFX</button>
         </div>
-        <label for="quick-edit-person">Tên nhân vật mới</label>
+        <label for="quick-edit-person">New character name</label>
         <div class="row">
           <input id="quick-edit-person" type="text">
-          <button id="quick-edit-add" type="button">Thêm nhân vật</button>
+          <button id="quick-edit-add" type="button">Add character</button>
         </div>
         <p id="quick-edit-error" class="error" role="alert" hidden></p>
         <div class="row">
-          <button id="quick-edit-save" class="primary" type="submit">Lưu câu</button>
-          <button id="quick-edit-restore" type="button">Khôi phục bản trước khi chỉnh</button>
-          <button id="quick-edit-undo" type="button">Hoàn tác lần sửa của tập</button>
-          <button id="quick-edit-close" type="button">Đóng</button>
+          <button id="quick-edit-save" class="primary" type="submit">Save line</button>
+          <button id="quick-edit-restore" type="button">Revert edits</button>
+          <button id="quick-edit-undo" type="button">Undo last episode edit</button>
+          <button id="quick-edit-close" type="button">Close</button>
         </div>
       </form>
     </dialog>
     <details id="log-details" class="card log">
-      <summary id="log-heading">Kỹ thuật</summary>
-      <div class="telemetry" aria-label="Thông tin đang phát">
+      <summary id="log-heading">Technical</summary>
+      <div class="telemetry" aria-label="Playback telemetry">
         <span>Video <output id="video-id">—</output></span>
-        <span>Vị trí <output id="position">—</output></span>
-        <span>Thời lượng <output id="duration">—</output></span>
-        <span>Trạng thái <output id="transport-state">—</output></span>
+        <span>Position <output id="position">—</output></span>
+        <span>Duration <output id="duration">—</output></span>
+        <span>State <output id="transport-state">—</output></span>
       </div>
-      <button id="copy-log" type="button">Sao chép log kỹ thuật</button>
+      <button id="copy-log" type="button">Copy technical log</button>
       <p id="copy-status" role="status"></p>
       <textarea id="log-output" readonly aria-labelledby="log-heading" rows="10" spellcheck="false">[]</textarea>
     </details>

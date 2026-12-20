@@ -18,7 +18,7 @@ const SAMPLE = [
 const FIRST = { startCueId: 'cue-1', endCueId: 'cue-2' };
 const SECOND = { startCueId: 'cue-4', endCueId: 'cue-5' };
 const SRT_SIZE_LIMIT = 2 * 1024 * 1024;
-const SRT_SIZE_ERROR = 'Tệp SRT vượt quá giới hạn 2 MB. Hãy chọn tệp nhỏ hơn.';
+const SRT_SIZE_ERROR = '2 MB limit';
 
 function equal(actual, expected) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -115,7 +115,7 @@ test('Learning captions: show names as a group and preserve wrapped English', as
   const group = target.querySelector('.subtitle-speaker-list');
   equal(group?.textContent, 'Anais');
   equal(group?.getAttribute('role'), 'group');
-  equal(group?.getAttribute('aria-label'), 'Người nói');
+  equal(group?.getAttribute('aria-label'), 'Speakers');
   equal(target.querySelector('.subtitle-speaker'), null);
   equal(target.textContent, `Anais\n${text}`);
   equal(target.lastChild?.textContent, text);
@@ -267,7 +267,7 @@ test('M1 SRT: rejects malformed blocks with the original file line and block', (
   for (const [source, blockIndex, lineNumber] of cases) {
     const error = parseSrt(source);
     equal([error.ok, error.blockIndex, error.lineNumber], [false, blockIndex, lineNumber]);
-    equal(error.message.includes(`khối ${blockIndex}, dòng ${lineNumber}`), true);
+    equal(error.message.includes(`block ${blockIndex}, line ${lineNumber}`), true);
   }
 });
 
@@ -275,7 +275,7 @@ test('M1 SRT: detects a missing blank line and accepts numeric dialogue', () => 
   const blocks = SAMPLE.split('\n\n');
   const error = parseSrt('\r\n' + blocks.slice(0, 2).join('\r\n'));
   equal([error.ok, error.blockIndex, error.lineNumber], [false, 2, 6]);
-  equal(error.message.includes('Thiếu dòng trống'), true);
+  equal(error.message.includes('Missing blank line'), true);
   const numeric = parseSrt(blocks[0] + '\n42\n\n' + blocks[1]);
   equal(numeric.cues[0].text, 'First line\nSecond line\n42');
 });
@@ -284,7 +284,7 @@ test('M1 SRT: requires non-decreasing cue starts and allows overlapping cues', (
   const [one, two] = SAMPLE.split('\n\n');
   const early = parseSrt(one + '\n\n' + two.replace('01:05:14,000', '01:05:12,339'));
   equal([early.ok, early.blockIndex, early.lineNumber], [false, 2, 7]);
-  equal(early.message.includes('không được sớm hơn'), true);
+  equal(early.message.includes('cannot be earlier than'), true);
   for (const time of ['01:05:12,340', '01:05:13,000']) {
     equal(parseSrt(one + '\n\n' + two.replace('01:05:14,000', time)).ok, true);
   }
@@ -292,9 +292,9 @@ test('M1 SRT: requires non-decreasing cue starts and allows overlapping cues', (
 
 test('M1 SRT: rejects invalid UTF-8 and both UTF-16 BOMs and accepts SubRip coordinates', () => {
   for (const [bytes, message] of [
-    [[0x92], 'không phải UTF-8 hợp lệ'],
-    [[0xff, 0xfe, 0x31, 0x00], 'mã hóa UTF-16'],
-    [[0xfe, 0xff, 0x00, 0x31], 'mã hóa UTF-16'],
+    [[0x92], 'not valid UTF-8'],
+    [[0xff, 0xfe, 0x31, 0x00], 'UTF-16 encoding'],
+    [[0xfe, 0xff, 0x00, 0x31], 'UTF-16 encoding'],
   ]) {
     const error = parseSrt(Uint8Array.from(bytes));
     equal([error.ok, error.blockIndex, error.lineNumber], [false, 1, 1]);
@@ -365,10 +365,10 @@ test('M1 IndexedDB: versions SRT, remaps valid boundaries, preserves stale episo
   await Promise.all([library.saveEpisode(VIDEO_A, FIRST), createLibrary(options).saveEpisode(VIDEO_A, SECOND)]);
   const before = await library.getVideo(VIDEO_A);
   equal(before.episodes.map(({ id, title }) => [id, title]), [['ep-1', 'Tập 1'], ['ep-2', 'Tập 2']]);
-  await rejects(library.saveVideoSrt(VIDEO_A, parseSrt('bad')), 'khối 1, dòng 1');
+  await rejects(library.saveVideoSrt(VIDEO_A, parseSrt('bad')), 'block 1, line 1');
   await rejects(library.saveVideoSrt(VIDEO_A, { ...srt, cues: [{ ...srt.cues[0], startMs: -1 }] }), 'SRT');
   await rejects(library.saveVideoSrt(VIDEO_A, { ...srt, cues: Array(1) }), 'SRT');
-  await rejects(library.saveEpisode(VIDEO_A, { startCueId: 'cue-5', endCueId: 'cue-1' }), 'Câu đầu');
+  await rejects(library.saveEpisode(VIDEO_A, { startCueId: 'cue-5', endCueId: 'cue-1' }), 'Start line');
   await rejects(library.selectEpisode(VIDEO_A, 'ep-99'), 'tập');
   equal(await library.getVideo(VIDEO_A), before);
   await library.selectEpisode(VIDEO_A, 'ep-1');
@@ -701,9 +701,9 @@ test('M1 Study: Elis branding and popup-opening guidance in the empty state', ()
   await library.upsertVideo(VIDEO_A);
   await open('', async (page) => {
     const { document: doc } = page;
-    equal(doc.title, 'Trang học Elis');
-    equal(doc.querySelector('h1').textContent, 'Trang học Elis');
-    equal(doc.querySelector('#empty-guide').textContent, 'Mở popup Elis để nạp video');
+    equal(doc.title, 'Elis 0.2 — Study Room');
+    equal(doc.querySelector('h1').textContent, 'Elis 0.2');
+    equal(doc.querySelector('#empty-guide').textContent, 'Open the Elis 0.2 popup to load a video');
     equal(doc.querySelector('#empty-guide').hidden, false);
     await waitFor(doc, () => doc.querySelector('#video-library button'));
     equal(doc.querySelector('#library-panel').hidden, false);
@@ -721,7 +721,7 @@ test('M1 Study: saves before import, switches saved videos in place and register
     const panel = doc.querySelector('#library-panel');
     const toggle = doc.querySelector('#library-toggle');
     equal([panel.hidden, toggle.getAttribute('aria-expanded')], [true, 'false']);
-    equal(toggle.textContent, 'Thư viện (2)');
+    equal(toggle.textContent, 'Library (2)');
     equal(doc.querySelector('#empty-guide').hidden, true);
     equal(doc.querySelector('#player-status').textContent.includes('Mở popup'), false);
     equal(doc.querySelector('#episode-error').hidden, true);
@@ -760,15 +760,15 @@ test('M1 Study: auto-imports a short YouTube transcript, opens translation and r
   await open(query, async ({ document: doc }) => {
     const status = doc.querySelector('#srt-status');
     const copy = doc.querySelector('#copy-translation-prompt');
-    await waitFor(doc, () => status.textContent === 'Đang lấy phụ đề tiếng Anh từ YouTube…');
+    await waitFor(doc, () => status.textContent === 'Fetching English subtitles from YouTube…');
     equal(doc.querySelector(MANUAL_SRT), null);
     equal(doc.querySelector('#step-srt').open, true);
     equal(copy.disabled, true);
     reading.resolve({ id: VIDEO_A, rows: SHORT_TRANSCRIPT, englishConfirmed: true });
     await waitFor(doc, () => !copy.disabled);
-    equal(status.textContent, `${YOUTUBE_TRANSCRIPT_LABEL} · v1 · 2 câu · 00:00:07.000`);
+    equal(status.textContent, `${YOUTUBE_TRANSCRIPT_LABEL} · v1 · 2 lines · 00:00:07.000`);
     equal(doc.querySelector('#step-srt-summary').textContent, status.textContent);
-    equal(doc.querySelector('#step-episode-summary').textContent, 'Toàn bộ video · 2 câu');
+    equal(doc.querySelector('#step-episode-summary').textContent, 'Full video · 2 lines');
     equal([...doc.querySelectorAll('.step-card[open]')].map(({ id }) => id), ['step-translate']);
     equal(doc.querySelector('#srt-error').hidden, true);
     equal(doc.querySelector(MANUAL_SRT), null);
@@ -777,7 +777,7 @@ test('M1 Study: auto-imports a short YouTube transcript, opens translation and r
     equal([saved.title, doc.querySelector('#video-title').value], ['YouTube test title', 'YouTube test title']);
     equal([saved.srt.fileName, saved.srt.version, saved.srt.cues.map(({ id, startMs, endMs, text }) => [id, startMs, endMs, text])],
       [YOUTUBE_TRANSCRIPT_LABEL, 1, [['cue-1', 1000, 4200, SHORT_TRANSCRIPT[0].text], ['cue-2', 4200, 7000, SHORT_TRANSCRIPT[1].text]]]);
-    equal([active?.title, active?.startCueId, active?.endCueId, active?.srtVersion], ['Toàn bộ video', 'cue-1', 'cue-2', 1]);
+    equal([active?.title, active?.startCueId, active?.endCueId, active?.srtVersion], ['Full video', 'cue-1', 'cue-2', 1]);
   });
   equal(transcript.queries, [{ url: 'https://www.youtube.com/*' }]);
   equal(transcript.injections, [[VIDEO_A, 'MAIN'], [VIDEO_A, 'ISOLATED']]);
@@ -813,7 +813,7 @@ test('M1 Study: long YouTube transcript creates default full-video episode and c
     const saved = await library.getVideo(VIDEO_A);
     const active = saved.episodes.find(({ id }) => id === saved.activeEpisodeId);
     equal([saved.srt.cueCount, saved.episodes.length, active?.title, active?.startCueId, active?.endCueId],
-      [3, 1, 'Toàn bộ video', 'cue-1', 'cue-3']);
+      [3, 1, 'Full video', 'cue-1', 'cue-3']);
     equal(saved.studyProgress?.mode, 'understand');
     equal([saved.title, doc.querySelector('#video-title').value], ['Tên video bạn đặt', 'Tên video bạn đặt']);
     equal(doc.querySelector('#mode-understand').getAttribute('aria-pressed'), 'true');
@@ -835,13 +835,13 @@ test('M1 Study: requests permission on click, preserves saved data on denial and
     const grant = doc.querySelector('#grant-youtube-subtitles');
     const error = doc.querySelector('#srt-error');
     await waitFor(doc, () => !grant.hidden && !grant.disabled && doc.querySelector('#player-embed').firstElementChild);
-    equal(grant.textContent, 'Lấy phụ đề');
-    equal(/quyền/i.test(doc.querySelector('#srt-status').textContent), true);
+    equal(grant.textContent, 'Get subtitles');
+    equal(/permission/i.test(doc.querySelector('#srt-status').textContent), true);
     equal([error.hidden, transcript.permissions.length, transcript.injections.length], [true, 0, 0]);
     equal(doc.querySelector(MANUAL_SRT), null);
     grant.click();
     await waitFor(doc, () => !error.hidden && !grant.disabled);
-    equal(/quyền/i.test(error.textContent), true);
+    equal(/permission/i.test(error.textContent), true);
     equal([transcript.permissions.length, transcript.injections.length], [1, 0]);
     playerEvent(page, { event: 'onReady' });
     equal(doc.querySelector('#player-error-box').hidden, true);
@@ -872,7 +872,7 @@ test('M1 Study: retries missing English captions, an empty transcript and a load
     const failed = () => !error.hidden && !retry.hidden && !retry.disabled;
     const checkFailed = async () => {
       await waitFor(doc, failed);
-      equal(retry.textContent, 'Thử lại');
+      equal(retry.textContent, 'Retry');
       equal(error.getAttribute('role'), 'alert');
       equal(doc.querySelector(MANUAL_SRT), null);
       equal(doc.querySelector('#copy-translation-prompt').disabled, true);
@@ -880,7 +880,7 @@ test('M1 Study: retries missing English captions, an empty transcript and a load
       equal(await library.getVideo(VIDEO_B), old);
     };
     await checkFailed();
-    equal(/tiếng Anh/i.test(error.textContent), true);
+    equal(/English/i.test(error.textContent), true);
     await waitFor(doc, () => doc.querySelector('#player-embed').firstElementChild);
     playerEvent(page, { event: 'onReady' });
 
@@ -888,7 +888,7 @@ test('M1 Study: retries missing English captions, an empty transcript and a load
     transcript.read = (id) => ({ id, rows: [] });
     retry.click();
     await checkFailed();
-    equal(/bản chép lời/i.test(error.textContent), true);
+    equal(/transcript/i.test(error.textContent), true);
 
     transcript.meta = () => { throw new Error('mock load failure'); };
     retry.click();
@@ -954,7 +954,7 @@ test('M1 Study: discards a late transcript after switching the study video', () 
     await nextTask();
     equal((await library.getVideo(VIDEO_A)).srt, null);
     equal(await library.getVideo(VIDEO_B), before);
-    equal(status.textContent, 'saved.srt · v1 · 5 câu · 01:12:03.000');
+    equal(status.textContent, 'saved.srt · v1 · 5 lines · 01:12:03.000');
     equal(doc.querySelector(MANUAL_SRT), null);
   });
   equal(transcript.closed, [2]);
@@ -965,13 +965,13 @@ test('M1 Study: does not overwrite subtitles and an episode saved in another tab
   transcript.read = () => reading.promise;
   await open(`?v=${VIDEO_A}&source=popup`, async ({ document: doc }) => {
     const status = doc.querySelector('#srt-status');
-    await waitFor(doc, () => status.textContent === 'Đang lấy phụ đề tiếng Anh từ YouTube…');
+    await waitFor(doc, () => status.textContent === 'Fetching English subtitles from YouTube…');
     await library.saveVideoSrt(VIDEO_A, parseSrt(SAMPLE), { fileName: 'other-tab.srt' });
     const saved = await library.saveEpisode(VIDEO_A, FIRST);
     reading.resolve({ id: VIDEO_A, rows: SHORT_TRANSCRIPT, englishConfirmed: true });
     await waitFor(doc, () => !doc.querySelector('#copy-translation-prompt').disabled);
-    equal(status.textContent, 'other-tab.srt · v1 · 5 câu · 01:12:03.000');
-    equal(doc.querySelector('#step-episode-summary').textContent, 'Tập 1 · 2 câu');
+    equal(status.textContent, 'other-tab.srt · v1 · 5 lines · 01:12:03.000');
+    equal(doc.querySelector('#step-episode-summary').textContent, 'Tập 1 · 2 lines');
     equal(await library.getVideo(VIDEO_A), saved);
   });
 }, { granted: true }));
@@ -1160,15 +1160,15 @@ test('M1 Study: previews and restores disjoint episodes from saved subtitles and
     const { document: doc } = page;
     const status = doc.querySelector('#srt-status');
     const buttons = () => [...doc.querySelectorAll('#episode-list button strong')].map(({ textContent }) => textContent);
-    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled && buttons().includes('Toàn bộ video'));
-    equal(status.textContent, 'english.srt · v1 · 5 câu · 01:12:03.000');
+    await waitFor(doc, () => !doc.querySelector('#episode-fields').disabled && buttons().includes('Full video'));
+    equal(status.textContent, 'english.srt · v1 · 5 lines · 01:12:03.000');
     doc.querySelector('#mode-prepare').click();
     doc.querySelector('#step-episode').open = true;
     doc.querySelector('#episode-title').value = 'Tập 1';
     changeSelect(page, 'episode-end', 'cue-2');
     const preview = doc.querySelector('#episode-preview');
-    equal(preview.querySelector('p').textContent, '2 câu · 01:05:12.340 → 01:05:15.000');
-    equal([...preview.querySelectorAll('h3')].map(({ textContent }) => textContent), ['Đầu tập', 'Cuối tập']);
+    equal(preview.querySelector('p').textContent, '2 lines · 01:05:12.340 → 01:05:15.000');
+    equal([...preview.querySelectorAll('h3')].map(({ textContent }) => textContent), ['Episode start', 'Episode end']);
     equal(preview.querySelector('.cue-text').textContent, 'First line\nSecond line');
     doc.querySelector('#save-episode').click();
     await waitFor(doc, () => buttons().includes('Tập 1'));
@@ -1178,7 +1178,7 @@ test('M1 Study: previews and restores disjoint episodes from saved subtitles and
     doc.querySelector('#new-episode').click();
     changeSelect(page, 'episode-end', 'cue-2');
     changeSelect(page, 'episode-start', 'cue-4');
-    equal(doc.querySelector('#episode-error').textContent.includes('Câu đầu'), true);
+    equal(doc.querySelector('#episode-error').textContent.includes('Start line'), true);
     equal(doc.querySelector('#save-episode').disabled, true);
     equal(cueIds(doc), ['cue-1', 'cue-2']);
     changeSelect(page, 'episode-end', 'cue-5');
@@ -1197,12 +1197,12 @@ test('M1 Study: previews and restores disjoint episodes from saved subtitles and
     equal(replay.disabled, true);
     playerEvent(page, { event: 'onReady' });
     equal(replay.disabled, false);
-    equal(replay.getAttribute('aria-label'), 'Nghe lại câu 4 lúc 01:12:00.125');
+    equal(replay.getAttribute('aria-label'), 'Replay line 4 at 01:12:00.125');
     const from = outbound.length;
     replay.click();
     playerEvent(page, { event: 'infoDelivery', info: { currentTime: 4325, playerState: 1 } });
     equal(outbound.slice(from).map(({ func, args }) => [func, args]), [['seekTo', [4320.125, true]], ['playVideo', []]]);
-    equal(doc.querySelector('#transport-state').textContent, 'Đang phát');
+    equal(doc.querySelector('#transport-state').textContent, 'Playing');
     doc.querySelector('#step-episode').open = true;
     doc.querySelector('#episode-list button').click();
     await waitFor(doc, () => cueIds(doc)[0] === 'cue-1');
@@ -1255,7 +1255,7 @@ test('M1 Study: a stale episode shows the previous time range and stays out of t
     equal(doc.querySelector('#cue-card').hidden, true);
     equal(doc.querySelector('#step-episode').open, true);
     equal(doc.querySelector('#step-translate').open, false);
-    equal(doc.querySelector('#step-episode-summary').textContent, `${title} · Cần chọn lại phạm vi`);
+    equal(doc.querySelector('#step-episode-summary').textContent, `${title} · Reselect range`);
   });
 }));
 

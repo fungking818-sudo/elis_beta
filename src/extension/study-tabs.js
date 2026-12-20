@@ -294,7 +294,7 @@ function beginOpen(videoId, input) {
         }
       } while (saved !== pending.input);
       return /** @type {const} */ ({ ok: true });
-    }).catch(() => ({ ok: false, message: 'Chưa thể mở trang học Elis. Hãy thử lại.' })).finally(() => {
+    }).catch(() => ({ ok: false, message: 'Could not open Elis 0.2. Please try again.' })).finally(() => {
       if (pendingOpen === pending) pendingOpen = undefined;
     }),
   };

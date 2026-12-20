@@ -146,7 +146,7 @@ export function renderLearningCaption(target, { language, text, vi = '', registr
       const group = target.ownerDocument.createElement('span');
       group.className = 'subtitle-speaker-list';
       group.setAttribute('role', 'group');
-      group.setAttribute('aria-label', 'Người nói');
+      group.setAttribute('aria-label', 'Speakers');
       for (const name of new Set(names)) {
         if (group.firstChild) group.append(' · ');
         group.append(displayName(name));

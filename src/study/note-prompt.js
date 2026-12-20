@@ -127,7 +127,7 @@ export function buildV7NotePrompt({ entries, analysisByItemId = null }) {
       reason: 'empty',
       charCount: 0,
       limit: V7_PROMPT_LIMIT,
-      message: 'Hãy chọn ít nhất một từ/cụm và tick Luyện phát âm hoặc Luyện sử dụng.',
+      message: 'Select at least one word/phrase and enable Pronunciation or Usage.',
       prompt: null,
     };
   }
@@ -196,7 +196,7 @@ export function buildV7NotePrompt({ entries, analysisByItemId = null }) {
       reason: 'too-long',
       charCount: instructions.length,
       limit: V7_PROMPT_LIMIT,
-      message: `Prompt hiện dài ${instructions.length.toLocaleString('vi-VN')} ký tự, vượt trần ${V7_PROMPT_LIMIT.toLocaleString('vi-VN')} ký tự. Hãy bỏ bớt vài mục đã tick rồi thử lại.`,
+      message: `Prompt is ${instructions.length.toLocaleString('en-US')} chars, exceeding the ${V7_PROMPT_LIMIT.toLocaleString('en-US')}-char limit. Deselect a few items and try again.`,
       prompt: null,
     };
   }
@@ -221,7 +221,7 @@ export function buildV7NotePrompt({ entries, analysisByItemId = null }) {
  */
 export async function verifyNotesSnapshot(entries, noteStore) {
   if (!noteStore?.getVideo || !entries.length) {
-    return { ok: false, reason: 'missing-store', message: 'Không có dữ liệu ghi chú hợp lệ.' };
+    return { ok: false, reason: 'missing-store', message: 'No valid note data available.' };
   }
   const uniqueVideoIds = [...new Set(entries.map((e) => e.note.videoId))];
   /** @type {Map<string, import('../storage/library.js').Video | undefined>} */
@@ -234,7 +234,7 @@ export async function verifyNotesSnapshot(entries, noteStore) {
     return {
       ok: false,
       reason: 'read-error',
-      message: 'Không đọc được dữ liệu ghi chú mới nhất. Hãy tải lại trước khi sao chép.',
+      message: 'Could not read the latest notes. Reload before copying.',
     };
   }
 
@@ -246,14 +246,14 @@ export async function verifyNotesSnapshot(entries, noteStore) {
       return {
         ok: false,
         reason: 'deleted',
-        message: 'Một ghi chú đã bị xóa ở tab khác. Hãy tải lại danh sách trước khi sao chép.',
+        message: 'A note was deleted in another tab. Reload the list before copying.',
       };
     }
     if ((liveNote.revision ?? null) !== (snap.revision ?? null)) {
       return {
         ok: false,
         reason: 'revision-changed',
-        message: 'Ghi chú đã thay đổi ở tab khác. Hãy tải lại danh sách trước khi sao chép.',
+        message: 'A note changed in another tab. Reload the list before copying.',
       };
     }
     if (
@@ -265,7 +265,7 @@ export async function verifyNotesSnapshot(entries, noteStore) {
       return {
         ok: false,
         reason: 'source-changed',
-        message: 'Lời thoại hoặc mốc thời gian ghi chú đã đổi. Hãy tải lại trước khi sao chép.',
+        message: 'Note text or timestamp changed. Reload before copying.',
       };
     }
     // Verify live selections still match the exact ticked items being copied/sent.
@@ -295,7 +295,7 @@ export async function verifyNotesSnapshot(entries, noteStore) {
       return {
         ok: false,
         reason: 'selections-changed',
-        message: 'Lựa chọn từ trong ghi chú đã thay đổi. Hãy tải lại danh sách trước khi sao chép.',
+        message: 'Word selections in this note changed. Reload before copying.',
       };
     }
     // If entry included verified surrounding context, confirm source still matches!
@@ -303,7 +303,7 @@ export async function verifyNotesSnapshot(entries, noteStore) {
       return {
         ok: false,
         reason: 'source-mismatch',
-        message: 'Phụ đề gốc đã thay đổi so với bản xem trước. Hãy tải lại trước khi sao chép.',
+        message: 'Source subtitles changed since preview. Reload before copying.',
       };
     }
   }
@@ -332,7 +332,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
   const panel = document.createElement('section');
   panel.id = 'v7-note-prompt-panel';
   panel.className = 'v7-prompt-panel feedback-copy';
-  panel.setAttribute('aria-label', 'Tạo prompt luyện từ ghi chú');
+  panel.setAttribute('aria-label', 'Build study prompt from notes');
   panel.hidden = true;
 
   const meta = document.createElement('span');
@@ -348,12 +348,12 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
   copyBtn.id = 'v7-note-prompt-copy';
   copyBtn.type = 'button';
   copyBtn.className = 'primary';
-  copyBtn.textContent = 'Sao chép prompt ghi chú';
+  copyBtn.textContent = 'Copy notes prompt';
 
   const reloadBtn = document.createElement('button');
   reloadBtn.id = 'v7-note-prompt-reload';
   reloadBtn.type = 'button';
-  reloadBtn.textContent = 'Tải lại ghi chú';
+  reloadBtn.textContent = 'Reload notes';
   reloadBtn.hidden = true;
 
   row.append(copyBtn, reloadBtn);
@@ -369,7 +369,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
   manual.rows = 5;
   manual.readOnly = true;
   manual.spellcheck = false;
-  manual.setAttribute('aria-label', 'Prompt ghi chú để sao chép thủ công');
+  manual.setAttribute('aria-label', 'Notes prompt to copy manually');
   manual.hidden = true;
 
   const analysisSlot = document.createElement('div');
@@ -430,8 +430,8 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
       copying = false;
       current = null;
       lastRenderSignature = sig;
-      meta.textContent = 'Cần đồng bộ ghi chú trước khi sao chép';
-      copyBtn.textContent = 'Sao chép prompt';
+      meta.textContent = 'Sync notes before copying';
+      copyBtn.textContent = 'Copy prompt';
       copyBtn.disabled = true;
       status.textContent = state.conflictMessage;
       status.hidden = false;
@@ -477,11 +477,11 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
         if (it.goals.includes('usage')) usageCount++;
       }
     }
-    const parts = [`${totalItems} mục`];
-    if (pronCount) parts.push(`${pronCount} phát âm`);
-    if (usageCount) parts.push(`${usageCount} sử dụng`);
+    const parts = [`${totalItems} item${totalItems === 1 ? '' : 's'}`];
+    if (pronCount) parts.push(`${pronCount} pronunciation`);
+    if (usageCount) parts.push(`${usageCount} usage`);
     meta.textContent = parts.join(' · ');
-    copyBtn.textContent = `Sao chép prompt (${totalItems} mục)`;
+    copyBtn.textContent = `Copy prompt (${totalItems})`;
     copyBtn.disabled = copying || !evaluated.ok;
     if (!evaluated.ok) {
       status.textContent = evaluated.message;
@@ -526,7 +526,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
       await document.defaultView.navigator.clipboard.writeText(prompt);
       const afterState = getState();
       if (ticket !== getCurrentTicket() || !afterState || afterState.key !== expectedKey) return false;
-      statusEl.textContent = 'Đã sao chép prompt ghi chú.';
+      statusEl.textContent = 'Copied notes prompt.';
       statusEl.hidden = false;
       manualEl.hidden = true;
       manualEl.value = '';
@@ -545,7 +545,7 @@ export function createV7NotePromptPanel({ document, noteStore, getState, onReloa
         if (reloadEl) reloadEl.hidden = false;
         return false;
       }
-      statusEl.textContent = 'Không truy cập được clipboard — hãy sao chép bằng tay.';
+      statusEl.textContent = 'Clipboard unavailable — select and copy manually.';
       statusEl.hidden = false;
       manualEl.value = prompt;
       manualEl.hidden = false;

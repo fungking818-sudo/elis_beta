@@ -113,7 +113,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'video-missing',
-      message: 'Không tìm thấy video gốc của ghi chú này trong thư viện. Bạn vẫn có thể đọc và luyện ghi chú.',
+      message: 'Original video not found in your library. You can still read and practice this note.',
     };
   }
   const { srt, episodes } = video;
@@ -121,7 +121,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'srt-version-changed',
-      message: 'Phụ đề đã đổi phiên bản nên không thể mở đúng đoạn gốc. Bạn vẫn có thể đọc và luyện ghi chú này.',
+      message: 'Subtitles changed version, so the exact clip cannot be opened. You can still read and practice this note.',
     };
   }
   const episode = episodes.find(ep => ep.id === note.episodeId);
@@ -129,7 +129,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'episode-missing',
-      message: 'Tập gốc của ghi chú đã thay đổi hoặc không còn khớp phiên bản phụ đề.',
+      message: 'The original episode changed or no longer matches this subtitle version.',
     };
   }
   const range = validateEpisodeSelection(srt, episode);
@@ -137,7 +137,7 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'episode-invalid',
-      message: 'Phạm vi tập gốc không còn hợp lệ để mở đoạn này.',
+      message: 'The original episode range is no longer valid for this clip.',
     };
   }
   if (Array.isArray(note.cueIds) && note.cueIds.length > 1) {
@@ -146,7 +146,7 @@ export function validateNoteSourceMatch(note, video) {
       return {
         ok: false,
         reason: 'cue-missing',
-        message: 'Đoạn gốc của ghi chú không còn đầy đủ trong phạm vi tập này.',
+        message: 'The original clip is no longer complete in this episode range.',
       };
     }
     const matchedCues = [];
@@ -156,7 +156,7 @@ export function validateNoteSourceMatch(note, video) {
         return {
           ok: false,
           reason: 'cue-changed',
-          message: 'Thứ tự câu nguồn của đoạn ghép đã thay đổi nên không thể mở đúng đoạn gốc.',
+          message: 'The source line order changed, so the exact clip cannot be opened.',
         };
       }
       matchedCues.push(candidate);
@@ -168,7 +168,7 @@ export function validateNoteSourceMatch(note, video) {
       return {
         ok: false,
         reason: 'cue-changed',
-        message: 'Nội dung hoặc mốc thời gian đoạn ghép đã thay đổi nên không thể mở đúng đoạn gốc.',
+        message: 'Clip text or timestamps changed, so the exact clip cannot be opened.',
       };
     }
     return { ok: true, episode, cue: matchedCues[0], cues: matchedCues };
@@ -178,14 +178,14 @@ export function validateNoteSourceMatch(note, video) {
     return {
       ok: false,
       reason: 'cue-missing',
-      message: 'Câu gốc không còn nằm trong phạm vi tập này.',
+      message: 'The original line is no longer within this episode range.',
     };
   }
   if (cue.text !== note.en || cue.startMs !== note.startMs || cue.endMs !== note.endMs) {
     return {
       ok: false,
       reason: 'cue-changed',
-      message: 'Nội dung hoặc mốc thời gian câu đã thay đổi nên không thể mở đúng đoạn gốc.',
+      message: 'Line text or timestamps changed, so the exact clip cannot be opened.',
     };
   }
   return { ok: true, episode, cue, cues: [cue] };
@@ -199,13 +199,13 @@ export function validateNoteSourceMatch(note, video) {
  */
 export function buildNotePracticePrompt({ note, sentence }) {
   if (!note || !note.en) {
-    return { ok: false, reason: 'missing-note', message: 'Chưa chọn ghi chú để luyện.', prompt: null };
+    return { ok: false, reason: 'missing-note', message: 'No note selected for practice.', prompt: null };
   }
   if (typeof sentence !== 'string' || !sentence.trim()) {
     return {
       ok: false,
       reason: 'empty-sentence',
-      message: 'Hãy nhập một câu tiếng Anh mới trước khi sao chép prompt nhận xét.',
+      message: 'Write a new English sentence before copying the feedback prompt.',
       prompt: null,
     };
   }

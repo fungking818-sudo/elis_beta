@@ -31,7 +31,7 @@ const systemInstruction = [
 ].join('\n');
 
 export function validateListeningSelection(raw, errors) {
-  const fail = { ok: false, message: 'Phân tích không khớp bài đã kiểm. Bạn vẫn có thể chép prompt thường.' };
+  const fail = { ok: false, message: 'Analysis did not match checked lines. You can still copy the standard prompt.' };
   if (!Array.isArray(raw?.priorities) || ![1, 2].includes(raw.priorities.length)) return fail;
   const seen = new Set();
   const data = [];
@@ -98,9 +98,9 @@ export function createLessonAnalysis(document, gemini, getSource) {
     context = { key, request: source.request, epoch: status.sessionEpoch, errors, userText };
     if (panel.parentElement !== source.host) source.host.append(panel);
     panel.hidden = false;
-    el('preview').textContent = 'Phân tích ' + errors.length + ' đoạn sai để tạo prompt';
+    el('preview').textContent = 'Analyze ' + errors.length + ' error clips for prompt';
     el('preview').disabled = userText.length > MAX_GEMINI_INPUT_CHARS;
-    if (el('preview').disabled) el('message').textContent = 'Dữ liệu quá dài. Hãy chọn ít đoạn hơn hoặc chép prompt thường.';
+    if (el('preview').disabled) el('message').textContent = 'Input is too long. Select fewer clips or copy the standard prompt.';
   }
 
   function current(snapshot) {
@@ -129,7 +129,7 @@ export function createLessonAnalysis(document, gemini, getSource) {
     const controller = new AbortController();
     active = controller;
     el('send').disabled = true;
-    el('message').textContent = 'Đang chọn lỗi cần luyện…';
+    el('message').textContent = 'Selecting listening errors to practice…';
     const result = await gemini.sendStructured({
       systemInstruction, userText: snapshot.userText, responseSchema,
       validate: raw => validateListeningSelection(raw, snapshot.errors),
@@ -149,13 +149,13 @@ export function createLessonAnalysis(document, gemini, getSource) {
     el('confirmation').hidden = true;
     el('data').value = '';
     if (!lesson.ok) {
-      el('message').textContent = 'Prompt phân tích vượt 24.000 ký tự. Hãy chép bản thường hoặc chọn ít đoạn hơn.';
+      el('message').textContent = 'Analysis prompt exceeds 24,000 characters. Copy the standard prompt or select fewer clips.';
       return;
     }
     el('message').textContent = '';
     copy.render({
-      key: snapshot.key, action: 'Sao chép prompt theo lỗi', prompt: lesson.prompt,
-      label: 'Ưu tiên ' + priorities.map(p => p.practice).join(' · '),
+      key: snapshot.key, action: 'Copy error-focused prompt', prompt: lesson.prompt,
+      label: 'Priority: ' + priorities.map(p => p.practice).join(' · '),
       valid: () => current(snapshot),
     });
     el('copy').focus();

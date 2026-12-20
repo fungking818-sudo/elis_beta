@@ -38,23 +38,23 @@ export function validateRanges(episode, sentence, durationMs) {
   const sentenceStart = parseTime(sentence.start);
   const sentenceEnd = parseTime(sentence.end);
 
-  if (episodeStart === null) return invalidTime('episode-start', 'Đầu tập');
-  if (episodeEnd === null) return invalidTime('episode-end', 'Cuối tập');
-  if (sentenceStart === null) return invalidTime('sentence-start', 'Đầu câu');
-  if (sentenceEnd === null) return invalidTime('sentence-end', 'Cuối câu');
+  if (episodeStart === null) return invalidTime('episode-start', 'Episode start');
+  if (episodeEnd === null) return invalidTime('episode-end', 'Episode end');
+  if (sentenceStart === null) return invalidTime('sentence-start', 'Line start');
+  if (sentenceEnd === null) return invalidTime('sentence-end', 'Line end');
 
   if (episodeStart >= episodeEnd) {
-    return { ok: false, field: 'episode-end', message: 'Mốc đầu tập phải nhỏ hơn mốc cuối tập.' };
+    return { ok: false, field: 'episode-end', message: 'Episode start must be earlier than episode end.' };
   }
   if (sentenceStart >= sentenceEnd) {
-    return { ok: false, field: 'sentence-end', message: 'Mốc đầu câu phải nhỏ hơn mốc cuối câu.' };
+    return { ok: false, field: 'sentence-end', message: 'Line start must be earlier than line end.' };
   }
   if (durationMs !== null) {
     const fields = [['episode-start', episodeStart], ['episode-end', episodeEnd],
       ['sentence-start', sentenceStart], ['sentence-end', sentenceEnd]];
     for (const [field, time] of /** @type {[string, number][]} */ (fields)) {
       if (time > durationMs) {
-        return { ok: false, field, message: `Mốc này vượt thời lượng video (${formatTime(durationMs)}).` };
+        return { ok: false, field, message: `Timestamp exceeds video duration (${formatTime(durationMs)}).` };
       }
     }
   }
@@ -62,7 +62,7 @@ export function validateRanges(episode, sentence, durationMs) {
     return {
       ok: false,
       field: sentenceStart < episodeStart ? 'sentence-start' : 'sentence-end',
-      message: 'Mốc câu phải nằm trong khoảng đầu và cuối tập.',
+      message: 'Line timestamps must stay within the episode range.',
     };
   }
 
@@ -81,5 +81,5 @@ export function validateRanges(episode, sentence, durationMs) {
  * @returns {{ok: false, field: string, message: string}}
  */
 function invalidTime(field, name) {
-  return { ok: false, field, message: `${name} phải có dạng MM:SS hoặc HH:MM:SS, có thể thêm .mmm.` };
+  return { ok: false, field, message: `${name} must use MM:SS or HH:MM:SS format (optional .mmm).` };
 }

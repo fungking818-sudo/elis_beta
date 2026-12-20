@@ -1,16 +1,16 @@
 import { isVideoId, parseVideoInput } from '../video/url.js';
 
-export const YOUTUBE_TRANSCRIPT_LABEL = 'Bản chép lời YouTube · mốc kết thúc ước tính';
+export const YOUTUBE_TRANSCRIPT_LABEL = 'YouTube transcript · estimated end times';
 export const YOUTUBE_TRANSCRIPT_PERMISSIONS = {
   permissions: ['scripting'],
   origins: ['https://www.youtube.com/*'],
 };
 
-export const YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE = 'Cần cấp quyền truy cập youtube.com để tự lấy bản chép lời tiếng Anh.';
-const LOAD_ERROR = 'Không thể tải video YouTube để lấy bản chép lời.';
-const TRANSCRIPT_UNAVAILABLE = 'Không thể đọc bản chép lời tiếng Anh từ YouTube.';
-const WRONG_VIDEO = 'Tab YouTube đã chuyển sang video khác hoặc chưa tải đúng video.';
-const STALE = 'Yêu cầu lấy phụ đề đã được thay thế.';
+export const YOUTUBE_TRANSCRIPT_PERMISSION_MESSAGE = 'Permission for youtube.com is required to fetch the English transcript automatically.';
+const LOAD_ERROR = 'Could not load the YouTube video to fetch its transcript.';
+const TRANSCRIPT_UNAVAILABLE = 'Could not read the English transcript from YouTube.';
+const WRONG_VIDEO = 'The YouTube tab navigated to another video or has not loaded the right video yet.';
+const STALE = 'This subtitle request was superseded by a newer one.';
 
 /** @typedef {{ok: false, code: string, message: string}} TranscriptFailure */
 /**
@@ -63,7 +63,7 @@ export function buildTranscriptSrt(rawLines, durationMs) {
     const previous = cues.at(-1);
     const adjustedStart = previous ? Math.max(startMs, previous.startMs + 1) : startMs;
     if (adjustedStart >= Number.MAX_SAFE_INTEGER) {
-      return { ok: false, message: 'Bản chép lời YouTube có mốc thời gian không hợp lệ.' };
+      return { ok: false, message: 'YouTube transcript contains invalid timestamps.' };
     }
     // Keep source boundaries around sound-only rows and distinct captions at the same second.
     const estimatedEnd = Math.min(startMs + 4500, Number.MAX_SAFE_INTEGER);
@@ -74,7 +74,7 @@ export function buildTranscriptSrt(rawLines, durationMs) {
     cues.push({ id: `cue-${index}`, index, startMs: adjustedStart, endMs, text });
   }
   const last = cues.at(-1);
-  if (!last) return { ok: false, message: 'Bản chép lời YouTube không có câu thoại hợp lệ.' };
+  if (!last) return { ok: false, message: 'YouTube transcript has no valid dialogue lines.' };
   return { ok: true, cues, durationMs: last.endMs };
 }
 
@@ -229,7 +229,7 @@ async function readTabTranscript(chrome, tabId, videoId, isCurrent) {
   if (meta?.id !== videoId) return failure('wrong-video', WRONG_VIDEO);
   if (meta.playabilityStatus && meta.playabilityStatus !== 'OK') return failure('load-error', LOAD_ERROR);
   if (!meta.hasEnglishCaptions) {
-    return failure('missing-english-captions', 'Video YouTube này không có phụ đề tiếng Anh.');
+    return failure('missing-english-captions', 'This YouTube video has no English subtitles.');
   }
 
   let transcript;

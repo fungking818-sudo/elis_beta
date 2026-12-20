@@ -383,7 +383,7 @@ async function enableAnalysis(doc) {
   await waitFor(doc, () => el('ai-enable-toggle').getAttribute('aria-pressed') === 'true');
   el('ai-api-key').value = SECRET_KEY;
   el('ai-save-key').click();
-  await waitFor(doc, () => el('ai-key-status').textContent.includes('đã lưu') && !el('ai-api-key').value);
+  await waitFor(doc, () => el('ai-key-status').textContent.includes('saved') && !el('ai-api-key').value);
   el('ai-settings-toggle').click();
 }
 
@@ -453,7 +453,7 @@ test('V1: dictation analysis previews only checked errors, generates V6, writing
       equal([el('retell-copy-lesson').disabled, el('analysis-prompt').hidden, fetchCalls.length], [false, true, 2]);
       setAiFetch(async () => makeGeminiCandidate({ priorities: [{ id: 'e1', focus: 'bus', drill: 'chunk' }] }));
       el('analysis-send').click();
-      await waitFor(doc, () => el('analysis-message').textContent.includes('không khớp'));
+      await waitFor(doc, () => el('analysis-message').textContent.includes('did not match'));
       revokeGeminiPermission();
       await waitFor(doc, () => el('analysis-panel').hidden);
       el('analysis-send').click();
@@ -522,7 +522,7 @@ test('V1: clearing, disabling or rotating the key in another tab invalidates pre
       };
       await open(async second => {
         const doc = second.document, b = id => doc.getElementById(id);
-        await waitFor(doc, () => !b('watch-bar').hidden && b('ai-key-status').textContent.includes('đã lưu'));
+        await waitFor(doc, () => !b('watch-bar').hidden && b('ai-key-status').textContent.includes('saved'));
         b('mode-dictation').click();
         submitListening(second, 'The bus.');
         b('mode-understand').click();
@@ -540,7 +540,7 @@ test('V1: clearing, disabling or rotating the key in another tab invalidates pre
         };
         await preview();
         a('ai-clear-key').click();
-        await waitFor(first.document, () => a('ai-settings-feedback').textContent.includes('Đã xóa khóa'));
+        await waitFor(first.document, () => a('ai-settings-feedback').textContent.includes('Cleared Google AI key'));
         await blocked();
         await save(SECRET_KEY);
         await preview();

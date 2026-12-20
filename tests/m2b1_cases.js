@@ -240,11 +240,11 @@ test('Đợt 2b.1 UI & storage: 💡/👁 persist hints, first Enter error survi
       // Progressive 💡 hints and 👁 full-word hint do NOT reveal full answer or lookup links.
       hintLetter.click();
       equal([hintOut.hidden, hintOut.textContent, byId('dictation-answer').hidden, byId('learning-lookup').hidden],
-        [false, 'Từ #1: L____', true, true]);
+        [false, 'Word #1: L____', true, true]);
       hintLetter.click();
-      equal(hintOut.textContent, 'Từ #1: Le___');
+      equal(hintOut.textContent, 'Word #1: Le___');
       hintWord.click();
-      equal(hintOut.textContent, 'Từ #1: Leave');
+      equal(hintOut.textContent, 'Word #1: Leave');
 
       // First Enter with wrong word -> records firstResult with wrongWords: 1.
       const enter = text => {
@@ -267,7 +267,7 @@ test('Đợt 2b.1 UI & storage: 💡/👁 persist hints, first Enter error survi
       input.value = 'i am fine you are right.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       hintWord.click();
-      expect(/dấu chấm/i.test(hintOut.textContent) && !hintOut.textContent.includes('You'),
+      expect(/punctuation/i.test(hintOut.textContent) && !hintOut.textContent.includes('You'),
         `Punctuation-only hint must not leak next word: ${hintOut.textContent}`);
     }, { width: 360, height: 768 });
 
@@ -322,7 +322,7 @@ test('Đợt 2b.1 vá: Enter hides obsolete hint while preserving hint history, 
         a.type('Leave is alone.');
         a.enter();
         a.byId('dictation-hint-letter').click();
-        equal([a.byId('dictation-hint-output').hidden, a.byId('dictation-hint-output').textContent], [false, 'Từ #2: i_']);
+        equal([a.byId('dictation-hint-output').hidden, a.byId('dictation-hint-output').textContent], [false, 'Word #2: i_']);
         await waitForSaved(library, VIDEO_A, v => entryOf(v)?.firstResult?.wrongWords === 1 && entryOf(v)?.hints?.['1']?.letters === 1);
 
         // Tab B (stale tab) types a draft -> preserves Tab A's firstResult, attempts and hints!
@@ -459,7 +459,7 @@ test('V4: Enter kiểm đúng một lần, phân biệt dấu chấm, giữ nhá
       equal(el('dictation-feedback').hidden, true);
       el('hint-toggle').click();
       equal([el('dictation-hints').hidden, el('dictation-hint-letter').textContent.trim(), el('dictation-hint-word').textContent.trim()],
-        [false, 'Hé một chữ cái', 'Hiện cả từ']);
+        [false, 'Reveal one letter', 'Reveal full word']);
       key(el('dictation-hint-letter'));
       el('dictation-hint-letter').click();
       equal([el('dictation-hints').hidden, el('dictation-feedback').hidden, doc.activeElement === input], [true, true, true]);
@@ -467,7 +467,7 @@ test('V4: Enter kiểm đúng một lần, phân biệt dấu chấm, giữ nhá
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       key(input);
       key(input, { repeat: true });
-      expect(el('dictation-status').textContent.includes('dấu chấm'), el('dictation-status').textContent);
+      expect(el('dictation-status').textContent.includes('periods'), el('dictation-status').textContent);
       for (const id of ['sidebar-note-save', 'cue-star-toggle']) {
         expect(el('dictation-feedback').contains(el(id)) && doc.querySelectorAll('#' + id).length === 1, id);
       }
@@ -475,7 +475,7 @@ test('V4: Enter kiểm đúng một lần, phân biệt dấu chấm, giữ nhá
       input.value = 'Hello world.';
       input.dispatchEvent(new page.Event('input', { bubbles: true }));
       key(input, { ctrlKey: true });
-      await waitFor(doc, () => el('learning-save-status').textContent === 'Đã lưu nháp');
+      await waitFor(doc, () => el('learning-save-status').textContent === 'Draft saved');
       const attempt = (await library.getVideo(VIDEO_A)).studyProgress.episodes[episodeId].dictation['cue-1'];
       equal([attempt.attempts, attempt.value, attempt.checkedValue, attempt.firstResult.punctuationErrors], [1, 'Hello world.', 'Hello world', 1]);
     });

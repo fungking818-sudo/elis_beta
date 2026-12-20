@@ -30,7 +30,7 @@ async function updateEmbedRefererRules(dnr, extensionId) {
     await dnr.updateDynamicRules({ removeRuleIds: [1, 2], addRules });
     return { status: 'registered' };
   } catch (error) {
-    console.warn('[Elis] Không đăng ký được quy tắc DNR cho Referer của iframe YouTube.', error);
+    console.warn('[Elis] Failed to register DNR Referer rule for YouTube iframe.', error);
     return { status: 'failed', error: error instanceof Error ? error.message : String(error) };
   }
 }

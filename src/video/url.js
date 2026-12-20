@@ -23,18 +23,18 @@ export function normalizeYouTubeTitle(value, videoId) {
  */
 export function parseVideoInput(input) {
   const value = input.trim();
-  if (!value) return { ok: false, message: 'Hãy nhập link YouTube hoặc ID video.' };
+  if (!value) return { ok: false, message: 'Enter a YouTube link or video ID.' };
   if (isVideoId(value)) return { ok: true, videoId: value };
 
   let url;
   try {
     url = new URL(BARE_YOUTUBE.test(value) ? `https://${value}` : value);
   } catch {
-    return { ok: false, message: 'Link sai định dạng. ID video cần đúng 11 ký tự (chữ, số, dấu _ hoặc -).' };
+    return { ok: false, message: 'Invalid link format. Video ID must be exactly 11 characters (letters, digits, _ or -).' };
   }
 
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port) {
-    return { ok: false, message: 'Dùng link HTTP hoặc HTTPS chuẩn của YouTube.' };
+    return { ok: false, message: 'Use a standard HTTP or HTTPS YouTube link.' };
   }
 
   let id = null;
@@ -42,17 +42,17 @@ export function parseVideoInput(input) {
     id = /^\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? null;
   } else if (YOUTUBE_HOSTS.has(url.hostname) && url.pathname === '/watch') {
     const ids = url.searchParams.getAll('v');
-    if (ids.length !== 1) return { ok: false, message: 'Link xem video cần đúng một tham số v.' };
+    if (ids.length !== 1) return { ok: false, message: 'Watch link must contain exactly one v parameter.' };
     id = ids[0];
   } else if (YOUTUBE_HOSTS.has(url.hostname)) {
     id = /^\/(?:shorts|embed|live)\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? null;
   } else if (PRIVACY_HOSTS.has(url.hostname)) {
     id = /^\/embed\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? null;
   } else {
-    return { ok: false, message: 'Tên miền của link phải thuộc YouTube hoặc youtu.be.' };
+    return { ok: false, message: 'Link domain must belong to YouTube or youtu.be.' };
   }
 
-  if (id === null) return { ok: false, message: 'Dùng link video dạng watch, youtu.be, Shorts, /live/<ID> hoặc embed.' };
-  if (!isVideoId(id)) return { ok: false, message: 'ID trong link phải có đúng 11 ký tự hợp lệ.' };
+  if (id === null) return { ok: false, message: 'Use a YouTube watch, youtu.be, Shorts, /live/<ID>, or embed link.' };
+  if (!isVideoId(id)) return { ok: false, message: 'Video ID in the link must be 11 valid characters.' };
   return { ok: true, videoId: id };
 }

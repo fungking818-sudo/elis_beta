@@ -29,11 +29,11 @@ export function createQuickEditor(dialog) {
   const refreshTurns = (index = Number(turnSelect.value)) => {
     const turns = parseSubtitleTurns(text.value, edit?.registry);
     turnSelect.replaceChildren(...turns.map(({ original }, offset) =>
-      new Option(`${offset + 1} · ${original.slice(0, 60) || 'Dòng trống'}`, String(offset))));
+      new Option(`${offset + 1} · ${original.slice(0, 60) || 'Empty line'}`, String(offset))));
     turnSelect.value = String(Math.min(index, turns.length - 1));
   };
   const refreshSpeakers = (value = '') => {
-    speaker.replaceChildren(new Option('Bỏ nhãn người nói', ''), ...Object.keys(edit?.registry ?? {})
+    speaker.replaceChildren(new Option('Remove speaker label', ''), ...Object.keys(edit?.registry ?? {})
       .map((name) => new Option(name, name)));
     speaker.value = value;
   };
@@ -75,7 +75,7 @@ export function createQuickEditor(dialog) {
     const current = turns[index];
     if (!previous || previous.kind === 'sfx' || current.kind === 'sfx'
       || (current.label && previous.speaker !== current.speaker)) {
-      notice('Chọn hai lượt thoại liền nhau của cùng người nói để gộp.');
+      notice('Select two adjacent turns from the same speaker to merge.');
       return false;
     }
     values[index - 1] = `${values[index - 1].trimEnd()} ${withoutLabel(values[index], current)}`;
@@ -93,7 +93,7 @@ export function createQuickEditor(dialog) {
       await work();
       if (close) dialog.close();
     } catch (error) {
-      notice(error instanceof Error ? error.message : 'Chưa thể lưu thao tác.');
+      notice(error instanceof Error ? error.message : 'Could not save changes.');
     } finally {
       busy = false;
       for (const button of buttons) button.disabled = false;
@@ -123,7 +123,7 @@ export function createQuickEditor(dialog) {
     open(next) {
       if (busy) return;
       edit = next;
-      byId('quick-edit-title').textContent = `Sửa câu ${next.cue.index}`;
+      byId('quick-edit-title').textContent = `Edit line ${next.cue.index}`;
       byId('quick-edit-source').textContent = next.cue.text;
       text.value = next.vi;
       person.value = '';

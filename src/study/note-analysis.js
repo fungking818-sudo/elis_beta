@@ -116,7 +116,7 @@ function resolveValidWiderPhrase(sentence, startIndex, endIndex, candidate) {
 export function validateV7NoteAnalysis(raw, entries) {
   const fail = {
     ok: false,
-    message: 'Phân tích không khớp danh sách mục đã chọn. Bạn vẫn có thể chép prompt thường.',
+    message: 'Analysis did not match your selected items. You can still copy the standard prompt.',
   };
   if (!raw || !Array.isArray(raw.items)) return fail;
 
@@ -203,7 +203,7 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
   const previewBtn = document.createElement('button');
   previewBtn.id = 'v7-analysis-preview';
   previewBtn.type = 'button';
-  previewBtn.textContent = 'Phân tích ngữ cảnh (Google AI)';
+  previewBtn.textContent = 'Analyze context (Google AI)';
 
   const confirmBox = document.createElement('div');
   confirmBox.id = 'v7-analysis-confirmation';
@@ -212,7 +212,7 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
 
   const confirmLabel = document.createElement('label');
   confirmLabel.htmlFor = 'v7-analysis-data';
-  confirmLabel.textContent = 'Google AI chỉ nhận câu gốc, ngữ cảnh đã khớp (nếu có) và các mục bạn đã tick. Không gửi cả sổ.';
+  confirmLabel.textContent = 'Google AI only receives the source line, matched context (if any), and your selected items — never your whole notebook.';
 
   const previewData = document.createElement('textarea');
   previewData.id = 'v7-analysis-data';
@@ -226,11 +226,11 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
   sendBtn.id = 'v7-analysis-send';
   sendBtn.type = 'button';
   sendBtn.className = 'primary';
-  sendBtn.textContent = 'Gửi Google AI phân tích';
+  sendBtn.textContent = 'Analyze with Google AI';
   const cancelBtn = document.createElement('button');
   cancelBtn.id = 'v7-analysis-cancel';
   cancelBtn.type = 'button';
-  cancelBtn.textContent = 'Hủy';
+  cancelBtn.textContent = 'Cancel';
   confirmRow.append(sendBtn, cancelBtn);
   confirmBox.append(confirmLabel, previewData, confirmRow);
 
@@ -251,11 +251,11 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
   copyAnalyzedBtn.id = 'v7-analysis-copy';
   copyAnalyzedBtn.type = 'button';
   copyAnalyzedBtn.className = 'primary';
-  copyAnalyzedBtn.textContent = 'Sao chép prompt kèm phân tích';
+  copyAnalyzedBtn.textContent = 'Copy prompt with analysis';
   const reloadBtn = document.createElement('button');
   reloadBtn.id = 'v7-analysis-reload';
   reloadBtn.type = 'button';
-  reloadBtn.textContent = 'Tải lại ghi chú';
+  reloadBtn.textContent = 'Reload notes';
   reloadBtn.hidden = true;
   resultBtnRow.append(copyAnalyzedBtn, reloadBtn);
 
@@ -270,7 +270,7 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
   manualBox.rows = 5;
   manualBox.readOnly = true;
   manualBox.spellcheck = false;
-  manualBox.setAttribute('aria-label', 'Prompt ghi chú kèm phân tích để sao chép thủ công');
+  manualBox.setAttribute('aria-label', 'Analyzed notes prompt to copy manually');
   manualBox.hidden = true;
 
   resultRow.append(resultBtnRow, copyStatus, manualBox);
@@ -363,10 +363,10 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     };
     box.hidden = false;
     const totalItems = snap.entries.reduce((sum, e) => sum + e.items.length, 0);
-    previewBtn.textContent = `Phân tích ngữ cảnh ${totalItems} mục (Google AI)`;
+    previewBtn.textContent = `Analyze ${totalItems} items (Google AI)`;
     previewBtn.disabled = userText.length > MAX_GEMINI_INPUT_CHARS;
     if (previewBtn.disabled) {
-      setMsg('Dữ liệu ngữ cảnh quá dài. Hãy giảm số mục hoặc sao chép prompt thường.');
+      setMsg('Context payload is too long. Deselect a few items or copy the standard prompt.');
     }
   }
 
@@ -404,7 +404,7 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     active = controller;
     sendBtn.disabled = true;
     reloadBtn.hidden = true;
-    setMsg('Đang kiểm tra ghi chú mới nhất…');
+    setMsg('Checking latest notes…');
 
     if (promptPanel.waitForPending) {
       await promptPanel.waitForPending(snapshot.entries);
@@ -433,7 +433,7 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
       return;
     }
 
-    setMsg('Đang phân tích ngữ cảnh…');
+    setMsg('Analyzing context…');
     const result = await gemini.sendStructured({
       systemInstruction: V7_SYSTEM_INSTRUCTION,
       userText: snapshot.userText,
@@ -473,12 +473,12 @@ export function createV7NoteAnalysis({ document, gemini, noteStore, promptPanel,
     previewData.value = '';
     previewBtn.hidden = false;
     if (!built.ok) {
-      setMsg('Prompt kèm phân tích vượt 24.000 ký tự. Bạn vẫn có thể chép prompt thường hoặc bỏ bớt mục.');
+      setMsg('Analyzed prompt exceeds 24,000 characters. Copy the standard prompt or deselect some items.');
       return;
     }
 
     analyzedPrompt = { prompt: built.prompt, sig: snapshot.sig };
-    setMsg(`Đã phân tích ${result.data.size} mục. Bạn có thể sao chép prompt kèm phân tích.`);
+    setMsg(`Analyzed ${result.data.size} items. Ready to copy the analyzed prompt.`);
     copyAnalyzedBtn.hidden = false;
     copyAnalyzedBtn.disabled = false;
     reloadBtn.hidden = true;
